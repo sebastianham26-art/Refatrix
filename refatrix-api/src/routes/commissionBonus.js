@@ -21,7 +21,7 @@ import { logEvent } from '../audit.js';
 // 완납 판정 공통 허용치(잔액 0.5 페소 미만 = 완납) — 수금/정산·고객 화면과 같은 기준 (2026-10-05)
 import { AR_PAID_EPS } from '../ar.js';
 
-export const SEE_ALL_ROLES = ['director', 'treasury', 'socio'];
+export const SEE_ALL_ROLES = ['director', 'treasury', 'hr_admin', 'socio'];
 export const canSeeAll = (perm) => SEE_ALL_ROLES.includes(perm.role);
 
 // ── 날짜 유틸 (순수·벽시계 무관) ──────────────────────────────────────

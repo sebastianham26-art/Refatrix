@@ -67,6 +67,7 @@ function normSettings(r) {
     threshold_basis: s.threshold_basis === 'sub' ? 'sub' : 'total',
     variance_tolerance_pct: n(s.variance_tolerance_pct ?? 10),
     ceo_user_id: id(s.ceo_user_id), director_user_id: id(s.director_user_id), finance_user_id: id(s.finance_user_id),
+    reviewer_user_id: id(s.reviewer_user_id),   // 0344 · 직원 기안 → 검토·승인(인사·총무·재무) → 디렉터 결재
     updated_at: s.updated_at || null, updated_by: id(s.updated_by),
   };
 }
@@ -194,7 +195,7 @@ async function applyAdvance(q, bundle, actorId, settings, { silent } = {}) {
     if (doc.exec_required === false) { await autoExecute(q, doc, lines, actorId); return res; }
     const fin = settings.finance_user_id
       ? [settings.finance_user_id]
-      : (await q(`SELECT id FROM users WHERE role='treasury' AND deleted_at IS NULL`)).rows.map((r) => Number(r.id));
+      : (await q(`SELECT id FROM users WHERE role IN ('treasury','hr_admin') AND deleted_at IS NULL`)).rows.map((r) => Number(r.id));
     for (const u of fin) await notify(q, u, doc.id, '집행 대기', null, actorId);
   }
   return res;
@@ -208,6 +209,12 @@ function fail(reply, code, extra) {
   return reply.code(ERR[code] || 400).send({ error: code, ...(extra || {}) });
 }
 export class Stop extends Error { constructor(code, extra) { super(code); this.code = code; this.extra = extra; } }
+// 0348 금액 없는 카테고리(휴가신청) — 0원 상신 허용 · 승인 즉시 집행 단계 없음. 컬럼이 아직 없으면(마이그레이션 전) false.
+async function catNoAmount(q, catId) {
+  if (!catId) return false;
+  try { const r = (await q(`SELECT no_amount FROM approval_categories WHERE id=$1`, [catId])).rows[0]; return !!(r && r.no_amount === true); }
+  catch (e) { if (e && e.code === '42703') return false; throw e; }
+}
 async function tx(reply, fn) {
   try { return await withTx((c) => fn(c.query.bind(c))); }
   catch (e) { if (e instanceof Stop) return fail(reply, e.code, e.extra); throw e; }
@@ -354,7 +361,9 @@ export default async function approvalRoutes(app) {
     const ctx = ctxOf(req, settings);
     const users = await loadUsers(query);
     const finOk = await approvalFinReady(query);
-    const cats = (await query(`SELECT id, name, sort_order, active${finOk ? ', fin_category_code' : ''} FROM approval_categories ORDER BY sort_order, id`)).rows;
+    let cats;
+    try { cats = (await query(`SELECT id, name, sort_order, active, no_amount${finOk ? ', fin_category_code' : ''} FROM approval_categories ORDER BY sort_order, id`)).rows; }
+    catch (e) { if (!(e && e.code === '42703')) throw e; cats = (await query(`SELECT id, name, sort_order, active${finOk ? ', fin_category_code' : ''} FROM approval_categories ORDER BY sort_order, id`)).rows; }   // 0348 전
     const finCats = (await query(`SELECT code, name, group_name FROM categories ORDER BY sort_order, code`)).rows;
     const steps = (await query(`SELECT id, category_id, step_order, step_type, user_id FROM approval_category_steps ORDER BY step_order, id`)).rows;
     const unread = Number((await query(`SELECT count(*)::int AS c FROM approval_notifications WHERE user_id=$1 AND read_at IS NULL`, [ctx.uid])).rows[0].c);
@@ -364,7 +373,7 @@ export default async function approvalRoutes(app) {
       settings,
       settings_log: log.map((r) => ({ at: r.changed_at, by: r.changed_by == null ? null : Number(r.changed_by), detail: r.detail })),
       categories: cats.map((c) => ({
-        id: Number(c.id), name: c.name, sort_order: Number(c.sort_order), active: c.active, fin_category_code: c.fin_category_code || null,
+        id: Number(c.id), name: c.name, sort_order: Number(c.sort_order), active: c.active, fin_category_code: c.fin_category_code || null, no_amount: c.no_amount === true,
         steps: steps.filter((s) => sameId(s.category_id, c.id)).map((s) => ({ id: Number(s.id), step_order: Number(s.step_order), step_type: s.step_type, user_id: Number(s.user_id) })),
       })),
       users: [...users.values()],
@@ -684,7 +693,10 @@ export default async function approvalRoutes(app) {
       if (!b || !sameId(b.doc.drafter_id, uid)) throw new Stop('not_found');
       if (b.doc.status !== 'draft') throw new Stop('bad_state');
       if (!b.doc.category_id) throw new Stop('bad_input', { detail: 'category_required' });
-      if (!(n(b.doc.orig_sub ?? b.doc.planned_sub) > 0)) throw new Stop('bad_input', { detail: 'amount_required' });
+      const noAmount = await catNoAmount(q, b.doc.category_id);   // 0348 휴가신청 등
+      if (!noAmount && !(n(b.doc.orig_sub ?? b.doc.planned_sub) > 0)) throw new Stop('bad_input', { detail: 'amount_required' });
+      if (noAmount && n(b.doc.orig_sub ?? b.doc.planned_sub) !== 0) throw new Stop('bad_input', { detail: 'no_amount_category' });
+      if (noAmount && b.doc.exec_required !== false) { await q(`UPDATE approval_documents SET exec_required=false WHERE id=$1`, [id]); b.doc.exec_required = false; }
       if (!(await loadPayments(q, id)).length) {                    // 0237 이전에 만든 임시저장 — 일시불 1회로
         await saveSchedule(q, id, [{ seq: 1, due_date: b.doc.pay_due, amount: n(b.doc.orig_total ?? b.doc.planned_total) }]);
       }
@@ -1084,7 +1096,7 @@ export default async function approvalRoutes(app) {
       if (!b || !canSeeDoc(ctx, b.doc, b.lines, b.viewers)) throw new Stop('not_found');
       if (!canEditContent(ctx, b.doc, b.lines)) throw new Stop('forbidden');
       if (!f.category_id) throw new Stop('bad_input', { detail: 'category_required' });
-      if (!(n(f.orig_sub) > 0)) throw new Stop('bad_input', { detail: 'amount_required' });
+      if (!(n(f.orig_sub) > 0) && !(await catNoAmount(q, f.category_id) && n(f.orig_sub) === 0)) throw new Stop('bad_input', { detail: 'amount_required' });
       if (b.doc.fx_locked_at && f.currency !== b.doc.currency) throw new Stop('bad_input', { detail: 'currency_locked' });
       f.include_finance = b.doc.include_finance;                    // 결재선 성격 값은 결재선 수정으로만
       const before = await docState(q, id);
@@ -1408,11 +1420,13 @@ export default async function approvalRoutes(app) {
     if (!(thr > 0) || tol < 0 || tol > 1000) return fail(reply, 'bad_input');
     const uidOrNull = (v) => (v == null || v === '' ? null : Number(v));
     const ceo = uidOrNull(bd.ceo_user_id), fin = uidOrNull(bd.finance_user_id), dir = uidOrNull(bd.director_user_id);
+    const hasRev = Object.prototype.hasOwnProperty.call(bd, 'reviewer_user_id');   // 옛 화면(키 없음)은 검토자를 건드리지 않는다
     const uid = Number(req.ctx.perm.userId);
     return tx(reply, async (q) => {
       const cur = await loadSettings(q);
       const users = await loadUsers(q);
-      for (const u of [ceo, fin, dir]) if (u != null && !(users.get(u) || {}).active) throw new Stop('bad_input', { detail: 'bad_user' });
+      const rev = hasRev ? uidOrNull(bd.reviewer_user_id) : cur.reviewer_user_id;
+      for (const u of [ceo, fin, dir, hasRev ? rev : null]) if (u != null && !(users.get(u) || {}).active) throw new Stop('bad_input', { detail: 'bad_user' });
       const nm = (v) => (v == null ? '(없음)' : (users.get(v) || {}).name || v);
       const money = (v) => '$' + n(v).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const changes = [];
@@ -1422,9 +1436,11 @@ export default async function approvalRoutes(app) {
       if (!sameId(ceo, cur.ceo_user_id) && !(ceo == null && cur.ceo_user_id == null)) changes.push(`대표이사 계정 ${nm(cur.ceo_user_id)} → ${nm(ceo)}`);
       if (!sameId(fin, cur.finance_user_id) && !(fin == null && cur.finance_user_id == null)) changes.push(`재무 담당 ${nm(cur.finance_user_id)} → ${nm(fin)}`);
       if (!sameId(dir, cur.director_user_id) && !(dir == null && cur.director_user_id == null)) changes.push(`디렉터 결재자 ${nm(cur.director_user_id)} → ${nm(dir)}`);
+      if (!sameId(rev, cur.reviewer_user_id) && !(rev == null && cur.reviewer_user_id == null)) changes.push(`검토·승인자 ${nm(cur.reviewer_user_id)} → ${nm(rev)}`);
       await q(`INSERT INTO approval_settings(id) VALUES (1) ON CONFLICT (id) DO NOTHING`);
       await q(`UPDATE approval_settings SET ceo_pre_threshold=$1, threshold_basis=$2, variance_tolerance_pct=$3, ceo_user_id=$4,
                  finance_user_id=$5, director_user_id=$6, updated_at=now(), updated_by=$7 WHERE id=1`, [thr, basis, tol, ceo, fin, dir, uid]);
+      if (hasRev) await q(`UPDATE approval_settings SET reviewer_user_id=$1 WHERE id=1`, [rev]);
       for (const c of changes) await logSet(q, uid, c);
       return { ok: true, changes };
     });

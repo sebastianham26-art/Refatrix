@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 커미션 · build b1112pay</title>
+<title>Refatrix ERP · 커미션 · build b1127hr</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;
     --income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;--brand:#0058A3;--gold:#C9A75C;--radius:12px;}
@@ -407,8 +407,8 @@
 
   // 역할 기반 권한 (디렉터=전권 / 재무·소시오=전체 열람 / 영업사원=본인)
   const ROLE=()=> (session.user&&session.user.role)||'';
-  const canSeeAll=()=> ['director','treasury','socio'].includes(ROLE());
-  const canPay=()=> ['director','treasury'].includes(ROLE());
+  const canSeeAll=()=> ['director','treasury','hr_admin','socio'].includes(ROLE());
+  const canPay=()=> ['director','treasury','hr_admin'].includes(ROLE());
   const isDir=()=> ROLE()==='director';
 
   function portalSession(){
@@ -2308,6 +2308,6 @@
   (function(){ const ps=portalSession(); if(ps&&ps.token){ $('api').value=ps.api||$('api').value; $('lid').value='-';$('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
 <script src="refatrix-guide-referral.js?v=20261030ty"></script>
-<script src="refatrix-nav.js?v=20261127th"></script>
+<script src="refatrix-nav.js?v=20261130hr"></script>
 </body>
 </html>

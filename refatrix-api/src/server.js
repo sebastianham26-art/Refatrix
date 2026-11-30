@@ -78,6 +78,7 @@ import priceMasterRoutes from './routes/priceMasterRoutes.js';   // 제품·마�
 import promoRoutes from './routes/promoRoutes.js';               // 관리 › 연동 관리 › 프로모션 배너(0237)
 import { startPromoWorker } from './promoSync.js';               // 0237 · 종료 프로모션 자동 내리기
 import approvalRoutes from './routes/approvalRoutes.js';         // 공통 › 전자결재(0234) — 비용집행 품의·증빙·사전/사후승인
+import hrRoutes from './routes/hrRoutes.js';   // 0348 · 인사(근로계약·출퇴근·휴가·주급)
 import treasuryRoutes from './routes/treasuryRoutes.js';       // 재무 › 일일 자금·월간실적(0240) — 일별 스냅샷 누적 + WhatsApp 지정 수신자
 import waScheduleRoutes from './routes/waScheduleRoutes.js';   // 0262 · 관리 › WhatsApp 발송 시각
 import waWebhookRoutes from './routes/waWebhookRoutes.js'; // 0253 · WhatsApp 웹훅(도착·읽음·실패)
@@ -197,6 +198,7 @@ export function buildApp() {
   app.register(priceMasterRoutes);  // 가격 마스터 — 날짜별 정가 이력 · % 일괄/선택 변경 · 예약 · 되돌리기
   app.register(promoRoutes);        // 프로모션 배너 → CRM 여러 곳(0237) · 공개 배너 이미지 주소 포함
   app.register(approvalRoutes);     // 전자결재 — 품의 · 결재선 · 증빙(파일당 20MB, 라우트 전용 bodyLimit) · 댓글 · 알림 · 설정
+  app.register(hrRoutes);          // 0348 · /api/hr/* — 인사(hr_admin·디렉터) · /api/hr/me/* 본인(급여는 RFC 재입력)
   app.register(treasuryRoutes);     // 일일 자금·월간실적 — 주간(유첨 양식)·월간·수신자·WhatsApp 발송
   app.register(waScheduleRoutes);   // 관리 › WhatsApp 발송 시각 — 작업별 시각·대상일(0262)
   app.register(waWebhookRoutes);    // 0253 · WhatsApp 웹훅 — 실제 도착/읽음/실패 사유 + 24시간 창

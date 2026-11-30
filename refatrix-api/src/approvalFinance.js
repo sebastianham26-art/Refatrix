@@ -135,7 +135,7 @@ export async function syncApprovalDoc(q, docId, actorId = null) {
     if (isActual(p)) continue;
     // 0259: 전자결재에서 집행·집행생략한 회차(done · exec_source≠finance)도 거래등록 실적 연결 전까지 예정 유지
     const apDone = p.status === 'done' && p.exec_source !== 'finance';
-    const want = live && (p.status === 'planned' || apDone);
+    const want = live && (p.status === 'planned' || apDone) && !(n(p.planned_amount) === 0 && n(p.actual_amount) === 0);   // 0348 금액 없는 결재(휴가신청)는 자금계획에 넣지 않음
     const date = (apDone && p.exec_date) || p.due_date || doc.pay_due || new Date().toISOString().slice(0, 10);
     const amt = round2(n(apDone && p.actual_amount != null ? p.actual_amount : p.planned_amount));
     const mxn = round2(n(apDone && p.actual_mxn != null ? p.actual_mxn : (p.planned_mxn ?? p.planned_amount)));

@@ -27,9 +27,9 @@ function nextMonth15(ym) {
 }
 
 // 열람 범위: 디렉터·재무담당·소시오 = 전체 영업사원 / 그 외(영업사원) = 본인만
-export const SEE_ALL_ROLES = ['director', 'treasury', 'socio'];
+export const SEE_ALL_ROLES = ['director', 'treasury', 'hr_admin', 'socio'];
 // 지급(반제) 가능: 디렉터·재무담당
-export const PAY_ROLES = ['director', 'treasury'];
+export const PAY_ROLES = ['director', 'treasury', 'hr_admin'];
 export const canSeeAll = (perm) => SEE_ALL_ROLES.includes(perm.role);
 
 // 커미션 판정 모드 (순수). per = 발행일이 속한 기간(basis·match_on).

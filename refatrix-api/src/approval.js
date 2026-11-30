@@ -1,7 +1,7 @@
 // 전자결재(0234) — DB·HTTP 에 의존하지 않는 순수 규칙.
 //   라우트(routes/approvalRoutes.js)와 테스트가 같은 함수를 쓴다.
 //
-//   결재 흐름: 기안 → [카테고리 템플릿: 중간결재·합의·경유] → 디렉터 결재
+//   결재 흐름: 기안 → [카테고리 템플릿: 중간결재·합의·경유] → [0344 검토·승인자(인사·총무·재무)] → 디렉터 결재
 //              → [기준액 이상] 대표이사 사전승인 → 승인완료(집행대기)
 //              → 재무 집행(실적 입력) → 대표이사 사후승인 → 완결
 //   디렉터 기안: 템플릿 대신 「재무 합의 포함」 토글(include_finance). 본인 결재 칸은 자동 완료.
@@ -129,7 +129,7 @@ export function roleCtx(perm, settings) {
     role: perm.role,
     isDirector: perm.role === 'director',
     isCeo: sameId(uid, settings.ceo_user_id),
-    isFinance: perm.role === 'treasury' || sameId(uid, settings.finance_user_id),
+    isFinance: perm.role === 'treasury' || perm.role === 'hr_admin' || sameId(uid, settings.finance_user_id),   // 2026-11-27 hr_admin = 재무 포함
   };
 }
 
@@ -140,6 +140,7 @@ export function buildLines({ drafterId, drafterIsDirector, catSteps = [], doc, c
   const dirId = settings.director_user_id != null ? Number(settings.director_user_id) : null;
   const ceoId = settings.ceo_user_id != null ? Number(settings.ceo_user_id) : null;
   const finId = settings.finance_user_id != null ? Number(settings.finance_user_id) : null;
+  const revId = settings.reviewer_user_id != null ? Number(settings.reviewer_user_id) : null;   // 0344
   const me = Number(drafterId);
   const isDir = !!drafterIsDirector || sameId(me, dirId);
   if (!isDir && dirId == null) return { error: 'director_unset' };
@@ -162,6 +163,9 @@ export function buildLines({ drafterId, drafterIsDirector, catSteps = [], doc, c
   } else {
     [...catSteps].sort((a, b) => n(a.step_order) - n(b.step_order) || n(a.id) - n(b.id))
       .forEach((s) => add(s.step_type, s.user_id));
+    // 0344 (2026-11-27 디렉터 결정): 직원 기안은 검토·승인자(인사·총무·재무)가 먼저 승인 → 디렉터 결재.
+    //   본인이 검토자면 add() 가 칸을 생략, 카테고리 템플릿에 이미 같은 사람이 '중간결재'로 있으면 중복 제거.
+    if (revId != null && !sameId(revId, dirId)) add('approve', revId);
     lines.push({ step_order: o++, step_type: 'director', user_id: dirId, status: 'waiting', comment: null });
   }
   const ceoDrafter = sameId(me, ceoId);

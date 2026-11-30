@@ -14,7 +14,7 @@ const SRC_LABEL = { sales_edit: '매출 수정', sales_delete: '매출 삭제', 
 export default async function settlementVarianceRoutes(app) {
   app.get('/api/settlement/variances', { preHandler: [authGuard] }, async (req, reply) => {
     // 정산차액(비현금 원가조정)은 재무(treasury)·디렉터 전용
-    if (!['director', 'treasury'].includes(req.ctx.perm.role)) {
+    if (!['director', 'treasury', 'hr_admin'].includes(req.ctx.perm.role)) {
       return reply.code(403).send({ error: 'finance_only' });
     }
     const year = req.query.year ? String(req.query.year) : null;

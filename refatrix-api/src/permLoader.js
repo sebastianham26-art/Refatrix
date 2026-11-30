@@ -1,6 +1,7 @@
 import { query } from './db.js';
 import { hashDeviceKey } from './auth.js';
 import { buildAccountAccess } from './accountScope.js';
+import { ROLE_DENY, isSecretAccount } from './permissions.js';
 
 // ── 타팀 고객 수정요청 권한 ──────────────────────────────────────────
 // 이 권한은 **새 컬럼을 만들지 않고** 기존 user_page_access 테이블에 한 줄로 저장한다.
@@ -42,8 +43,15 @@ export async function loadPerm(userId) {
     teamAccess.push({ teamId: Number(r.team_id), canEdit: r.can_edit });
   }
   // 계좌별 열람/운영 권한.
-  const accRows = (await query(
+  let accRows = (await query(
     `SELECT account_id, can_operate, can_detail FROM user_account_access WHERE user_id=$1`, [userId])).rows;
+  // hr_admin(인사·총무·재무): 금고·불공제 계좌는 권한 행이 있어도 통째로 뺀다 → 잔액·거래·현금흐름 어디에도 안 보임.
+  if (ROLE_DENY[u.role]?.secretAccounts && accRows.length) {
+    const secret = new Set((await query(
+      `SELECT id, name, type, non_deductible, treasury_exclude FROM accounts`)).rows
+      .filter(isSecretAccount).map((a) => Number(a.id)));
+    accRows = accRows.filter((r) => !secret.has(Number(r.account_id)));
+  }
   // 소시오: 디렉터가 계좌별로 '잔액만'(can_detail=false)으로 지정한 계좌는 세부내역(드릴다운·거래목록·현금흐름)·운영 차단.
   //   디렉터는 항상 무제한(blockIds 비움). 비디렉터는 buildAccountAccess 가 기존대로 처리.
   let blockIds = [];

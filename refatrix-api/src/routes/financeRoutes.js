@@ -1421,7 +1421,7 @@ export default async function financeRoutes(app) {
   // ===== 미배분 입금함 (bank_deposits_pending) =====
   // 재무담당/디렉터가 은행에 들어온 매출 입금을 '통지'로 등록 → 영업지원이 수금/정산에서 반제.
   // 등록은 transactions 미생성(이중계상 방지). 반제 시점에만 거래 1건 생성됨.
-  function _bdCanRegister(perm) { return perm.role === 'director' || perm.role === 'treasury'; }
+  function _bdCanRegister(perm) { return perm.role === 'director' || perm.role === 'treasury' || perm.role === 'hr_admin'; }
   function _bdCanNotify(perm) { return perm.role === 'director' || perm.role === 'sales_support'; }
 
   // 등록 (디렉터·재무) — 은행 입금내역 스크린캡처 첨부 필수(file: data URL, 이미지/PDF 8MB↓)
@@ -1471,7 +1471,7 @@ export default async function financeRoutes(app) {
   // 목록 (디렉터·재무·정산권한자) — status=pending(기본) | all
   app.get('/api/bank-deposits', { preHandler: [authGuard] }, async (req) => {
     const perm = req.ctx.perm;
-    const allowed = perm.role === 'director' || perm.role === 'treasury' || pageAllowed(perm, 'settlement', req.ctx.isRegistered);
+    const allowed = perm.role === 'director' || perm.role === 'treasury' || perm.role === 'hr_admin' || pageAllowed(perm, 'settlement', req.ctx.isRegistered);
     if (!allowed) return { items: [] };
     const status = String((req.query && req.query.status) || 'pending').toLowerCase();
     const where = status === 'all' ? '' : `WHERE d.status='pending'`;
@@ -1569,7 +1569,7 @@ export default async function financeRoutes(app) {
   // 캡처 파일 보기 (디렉터·재무·정산권한자) — 통지의 은행 입금내역 스크린캡처
   app.get('/api/bank-deposits/:id/file', { preHandler: [authGuard] }, async (req, reply) => {
     const perm = req.ctx.perm;
-    const allowed = perm.role === 'director' || perm.role === 'treasury' || pageAllowed(perm, 'settlement', req.ctx.isRegistered);
+    const allowed = perm.role === 'director' || perm.role === 'treasury' || perm.role === 'hr_admin' || pageAllowed(perm, 'settlement', req.ctx.isRegistered);
     if (!allowed) return reply.code(403).send({ error: 'forbidden' });
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) return reply.code(400).send({ error: 'bad_id' });

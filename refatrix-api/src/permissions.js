@@ -9,10 +9,36 @@
 
 export const ALWAYS_PAGES = new Set(['home']);
 
+// ── 인사·총무·재무 담당(hr_admin) — 2026-11-27 디렉터 결정 ─────────────────────
+//   화면은 사용자·권한에서 고른 만큼 열리지만(재무담당 treasury 처럼 그룹이 잠기지 않음),
+//   아래 항목은 디렉터가 실수로 켜도 **절대 열리지 않는다**(역할 하드 차단).
+//     · 제품·마케팅 › 가격 마스터(pricemaster)
+//     · 구매단가·원가·마진 필드(unit_cost / unit_margin / margin_rate) — 구매 화면은 canSeeCost 로 이미 차단
+//     · 금고·불공제 계좌 — permLoader 가 계좌권한에서 아예 뺀다(isSecretAccount)
+//   재무 업무(커미션 지급·입금통지 등록·전자결재 집행·정산차액)는 재무담당과 같게 FINANCE_ROLES 로 허용.
+export const FINANCE_ROLES = ['treasury', 'hr_admin'];
+export const isFinanceRole = (role) => FINANCE_ROLES.includes(role);
+export const ROLE_DENY = {
+  hr_admin: {
+    pages: new Set(['pricemaster']),
+    fields: new Set(['unit_cost', 'unit_margin', 'margin_rate']),
+    secretAccounts: true,
+  },
+};
+// 금고(현금)·불공제 계좌 판정 — 이름/유형/플래그 어느 하나라도 해당하면 비밀 계좌.
+//   (불공제 계좌는 non_deductible 플래그 없이 「자금일보 제외」만 켜져 있는 경우가 있어 둘 다 본다)
+export const SECRET_ACCOUNT_RE = /금고|caja|efectivo|현금|cash|불공제|no\s*deduc/i;
+export function isSecretAccount(a) {
+  if (!a) return false;
+  if (a.non_deductible === true || a.treasury_exclude === true) return true;
+  return SECRET_ACCOUNT_RE.test(`${a.name || ''} ${a.type || ''}`);
+}
+
 // 메뉴 접근 가능 여부 (+ 기기 요구 반영)
 export function pageAllowed(perm, pageKey, isRegisteredDevice) {
   if (perm.role === 'director') return true;          // 디렉터 전체 허용
   if (pageKey === 'settings') return false;           // 기준정의는 디렉터 전용
+  if (ROLE_DENY[perm.role]?.pages.has(pageKey)) return false;   // 역할 하드 차단(hr_admin = 가격 마스터)
   if (ALWAYS_PAGES.has(pageKey)) return true;         // 요약은 항상
   const req = perm.pages?.[pageKey];
   if (!req || req === 'blocked') return false;
@@ -23,6 +49,7 @@ export function pageAllowed(perm, pageKey, isRegisteredDevice) {
 // 민감 필드 노출 여부
 export function fieldVisible(perm, fieldKey) {
   if (perm.role === 'director') return true;
+  if (ROLE_DENY[perm.role]?.fields.has(fieldKey)) return false;  // 역할 하드 차단(hr_admin = 원가·마진)
   // 영업 대시보드 핵심 지표는 전 직원 공개(디렉터 외 모두):
   //   매출 금액(매출목표 대비 실적·주차별 워터폴·주간 캘린더), 수금/외상 금액(수금계획 대비 실적)
   if (fieldKey === 'sales_amount' || fieldKey === 'ar_amount') return true;

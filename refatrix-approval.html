@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Refatrix ERP · 전자결재 · b20261120cl</title>
+<title>Refatrix ERP · 전자결재 · b20261130hr</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -451,8 +451,9 @@ function showLogin(){$('#loginCard').classList.remove('hidden');$('#tabs').class
 /* ═════════ 표시 도우미 ═════════ */
 const U=id=>{if(id==null)return '—';const u=B&&B.users.find(x=>same(x.id,id));return u?u.name:'#'+id;};
 const UT=id=>{const u=B&&B.users.find(x=>same(x.id,id));return u?(u.dept||ROLE_KO[u.role]||u.role):'';};
-const ROLE_KO={director:'디렉터',socio:'소시오',treasury:'재무',marketing:'마케팅',ops:'영업지원',sales:'영업',sales_support:'영업지원',warehouse:'창고',viewer:'뷰어'};
+const ROLE_KO={director:'디렉터',socio:'소시오',treasury:'재무',hr_admin:'인사·총무·재무',marketing:'마케팅',ops:'영업지원',sales:'영업',sales_support:'영업지원',warehouse:'창고',viewer:'뷰어'};
 const catName=id=>{const c=B&&B.categories.find(x=>same(x.id,id));return c?c.name:'—';};
+const catNoAmt=id=>{const c=B&&B.categories.find(x=>same(x.id,id));return !!(c&&c.no_amount);};   // 0348 금액 없는 결재(휴가신청)
 const SL=t=>(B&&B.step_label[t])||t;
 const STAGE_L={draft:'기안',progress:'결재중',exec:'집행',post:'사후'};
 const STAGE_BADGE={draft:['임시저장','gray'],rejected:['반려','red'],progress:['결재중','blue'],pre:['사전승인 대기','gold'],execwait:['집행대기','gold'],postwait:['사후승인 대기','blue'],flagged:['이의제기','red'],closed:['완결','brand']};
@@ -1044,7 +1045,7 @@ function previewLines(cd){
  const isDir=B.me.isDirector||same(me,S.director_user_id);
  const ls=[{t:'draft',u:me}];const add=(t,u)=>{if(u==null||same(u,me))return;if(ls.some(x=>x.t===t&&same(x.u,u)))return;ls.push({t,u});};
  if(isDir){ls.push({t:'director',u:me});cdSteps(cd).forEach(x=>add(x.step_type,x.user_id));}
- else{const cat=B.categories.find(x=>same(x.id,cd.category_id));(cat?cat.steps:[]).forEach(s=>add(s.step_type,s.user_id));ls.push({t:'director',u:S.director_user_id});}
+ else{const cat=B.categories.find(x=>same(x.id,cd.category_id));(cat?cat.steps:[]).forEach(s=>add(s.step_type,s.user_id));if(S.reviewer_user_id!=null&&!same(S.reviewer_user_id,S.director_user_id))add('approve',S.reviewer_user_id);ls.push({t:'director',u:S.director_user_id});}   // 0344 검토·승인자 → 디렉터
  const ceoD=same(me,S.ceo_user_id),b=S.threshold_basis==='sub'?mx.sub:mx.total,hasPre=ls.some(x=>x.t==='pre_ceo'),pre=hasPre||(!ceoD&&b>=S.ceo_pre_threshold);
  if(pre&&!hasPre)ls.push({t:'pre_ceo',u:S.ceo_user_id});
  ls.push({t:'post_ceo',u:ceoD?S.director_user_id:S.ceo_user_id});
@@ -1280,8 +1281,8 @@ async function saveCd(submit){
  if(!cd.title.trim()){toast('제목을 입력하세요');return;}
  if((submit||cd.revise)&&!cd.category_id){toast('카테고리를 선택하세요');return;}
  if(B.me.isDirector&&!cd.revise){const st=cdSteps(cd),pi=st.findIndex(x=>x.step_type==='pre_ceo');if(pi>=0&&pi!==st.length-1){toast('대표이사 사전승인은 맨 끝에만 둘 수 있습니다');return;}}
- if(cd.revise&&!(c.total>0)){toast('금액을 입력하세요');return;}
- if(submit&&!(c.total>0)){toast('금액을 입력하세요');return;}
+ if(cd.revise&&!(c.total>0)&&!catNoAmt(cd.category_id)){toast('금액을 입력하세요');return;}
+ if(submit&&!(c.total>0)&&!catNoAmt(cd.category_id)){toast('금액을 입력하세요');return;}
  {const mc=(submit||cd.revise)&&clMissing('cd');if(mc){toast(ERRMSG[mc]);const el=$('#clCard-cd');if(el&&el.scrollIntoView)el.scrollIntoView({block:'center'});return;}}
  if(submit&&!cd.revise&&repRules(cd).length&&!cd.replace_choice){toast(ERRMSG.fixed_cost_choice_required);const rc=$('#cRepCard');if(rc&&rc.scrollIntoView)rc.scrollIntoView({block:'center'});return;}
  if(cd.payment_type==='recurring'&&c.rows.length<2){toast('정기 지급은 첫 지급일과 횟수(2회 이상)가 필요합니다');return;}
@@ -1381,6 +1382,7 @@ function tplRow(c){
  return `<div class="tpl ${c.active?'':'off'}"><div class="nm">${esc(c.name)}${c.active?'':' <span class="bdg b-gray">사용 중지</span>'}<span style="flex:1"></span>${B.fin_link?finCatSel(c):''}<button class="btn sm ghost" data-act="catren" data-c="${c.id}">이름</button><button class="btn sm ghost" data-act="cattog" data-c="${c.id}">${c.active?'사용 중지':'다시 사용'}</button></div><div class="lineprev">
   <span class="lp fixed"><small>기안</small>기안자</span><span class="arrow">›</span>
   ${c.steps.map(s=>`<span class="lp"><small>${SL(s.step_type)}</small>${esc(U(s.user_id))} <button class="x" data-act="tpldel" data-s="${s.id}" aria-label="삭제">×</button></span><span class="arrow">›</span>`).join('')}
+  ${B.settings.reviewer_user_id!=null?`<span class="lp fixed"><small>검토·승인</small>${esc(U(B.settings.reviewer_user_id))}</span><span class="arrow">›</span>`:''}
   <span class="lp fixed"><small>디렉터 결재</small>${esc(U(B.settings.director_user_id))}</span><span class="arrow">›</span>
   <span class="lp ceo"><small>기준액 이상</small>대표이사 사전</span><span class="arrow">›</span>
   <span class="lp fixed"><small>집행</small>재무</span><span class="arrow">›</span>
@@ -1402,6 +1404,7 @@ function renderSettings(){
    <div class="fld"><label>대표이사 (사전·사후승인)</label>${sel('sCeo',s.ceo_user_id)}</div>
    <div class="fld"><label>디렉터 결재자</label>${sel('sDir',s.director_user_id,u=>u.role==='director')}</div>
    <div class="fld"><label>재무 담당 (합의 · 집행)</label>${sel('sFin',s.finance_user_id)}</div>
+   <div class="fld"><label>검토·승인자 (직원 기안 → 이 사람 승인 → 디렉터 결재)</label>${sel('sRev',s.reviewer_user_id,u=>u.role!=='director')}</div>
    <p class="sub" style="margin:0">모든 문서는 집행완료 후 대표이사 사후승인으로 완결됩니다. 대표이사 본인 기안은 사전승인을 건너뛰고 디렉터가 사후 확인합니다.</p></div>
  </div>
  <div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button class="btn pri" data-act="ssave">설정 저장</button></div>
@@ -1762,7 +1765,7 @@ const H={
  rchoose(a){const cd=ui.cd;if(!cd)return;const v=a.dataset.v;cd.replace_choice=v;cd.replace_rule_id=v==='rule'?Number(a.dataset.rid):null;if(v!=='manual')cd.replaces=[];repPaint();},
  csubmit(){saveCd(true);},
  async ssave(){const body={ceo_pre_threshold:r2(val('#sThr')),threshold_basis:$('#sBasis').value,variance_tolerance_pct:r2(val('#sTol')),
-   ceo_user_id:val('#sCeo')||null,director_user_id:val('#sDir')||null,finance_user_id:val('#sFin')||null};
+   ceo_user_id:val('#sCeo')||null,director_user_id:val('#sDir')||null,finance_user_id:val('#sFin')||null,reviewer_user_id:val('#sRev')||null};
   if(!(body.ceo_pre_threshold>0)){toast('기준액을 입력하세요');return;}
   const r=await run(()=>api('PUT','/api/approvals/settings',body));if(!r)return;await loadBoot();render();toast(r.changes.length?'설정이 저장되었습니다':'바뀐 내용이 없습니다');},
  async tpladd(a){const c=a.dataset.c,t=$(`[data-ns="${c}-t"]`).value,u=$(`[data-ns="${c}-u"]`).value;if(!u){toast('사용자를 선택하세요');return;}
@@ -1893,6 +1896,6 @@ async function start(){
  else showLogin();
 })();
 </script>
-<script src="refatrix-nav.js?v=20261127th"></script>
+<script src="refatrix-nav.js?v=20261130hr"></script>
 </body>
 </html>

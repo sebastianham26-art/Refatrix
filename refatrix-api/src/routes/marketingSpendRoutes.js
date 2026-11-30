@@ -202,7 +202,7 @@ export async function syncPlanCalendar(run, planId, actorId) {
 //   마케팅 담당은 상태 열람만 한다(디렉터 결정 2026-09-03).
 export function canExecute(perm) {
   const r = perm && perm.role;
-  return r === 'director' || r === 'treasury';
+  return r === 'director' || r === 'treasury' || r === 'hr_admin';
 }
 
 // 라인 집행 상태 — 화면 배지와 서버 판단이 항상 같도록 한 곳에서 계산.

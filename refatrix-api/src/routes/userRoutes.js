@@ -3,6 +3,7 @@ import { authGuard, requireDirector } from '../middleware/authGuard.js';
 import { hashPin } from '../auth.js';
 import { logEvent } from '../audit.js';
 import { ROLE_DEFAULTS, SCREEN_PAGE_KEY, applyRoleDefaults } from '../roleDefaults.js';
+import { isSecretAccount } from '../permissions.js';
 
 function genPin() { return String(Math.floor(1000 + Math.random() * 9000)); }
 
@@ -25,8 +26,9 @@ export default async function userRoutes(app) {
     const fieldsByUser = {};
     for (const f of fieldRows) (fieldsByUser[f.user_id] ||= []).push(f.field_key);
     // 계좌 목록 + 사용자별 계좌권한(인라인 선택용)
-    const accountsRows = (await query(`SELECT id, name, currency FROM accounts WHERE deleted_at IS NULL ORDER BY id`)).rows;
-    const accounts = accountsRows.map((a) => ({ id: Number(a.id), name: a.name, currency: a.currency }));
+    const accountsRows = (await query(`SELECT id, name, currency, type, non_deductible, treasury_exclude FROM accounts WHERE deleted_at IS NULL ORDER BY id`)).rows;
+    const accounts = accountsRows.map((a) => ({ id: Number(a.id), name: a.name, currency: a.currency, type: a.type || null,
+      secret: isSecretAccount(a) }));   // 2026-11-27 · 금고·불공제(hr_admin 차단 대상) 표시용
     const aaRows = (await query(`SELECT user_id, account_id, can_operate, can_detail FROM user_account_access`)).rows;
     const aaByUser = {};
     for (const r of aaRows) {
@@ -141,6 +143,48 @@ export default async function userRoutes(app) {
     await logEvent({ userId: req.ctx.perm.userId, action: 'delete', target: `user:${id}`,
       detail: { name: u.name, login_id: u.login_id } });
     return { ok: true, id, freed_login_id: u.login_id };
+  });
+
+  // 사용자 기본정보 수정(디렉터) — 2026-11-27: 이름·로그인 아이디·역할·부서를 그 자리에서 바꾼다.
+  //   (복제 계정 「christopher (복제)」→ Mauricio 처럼 이름을 통째로 바꾸고 역할을 hr_admin 으로 전환)
+  //   body 에 온 키만 바꾼다. 역할을 director 로 올리거나 디렉터 계정의 역할을 내리는 것은 막는다(디렉터 1명 원칙).
+  //   역할을 바꿔도 페이지·필드·계좌 권한 행은 그대로 둔다(디렉터가 고른 값 보존) — 기본 권한은 「기본 권한 적용」으로.
+  app.patch('/api/users/:id/profile', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return reply.code(400).send({ error: 'bad_id' });
+    const b = req.body || {};
+    const u = (await query(`SELECT id, name, login_id, role, dept FROM users WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
+    if (!u) return reply.code(404).send({ error: 'not_found' });
+    const set = {};
+    if (b.name !== undefined) {
+      const v = String(b.name || '').trim().slice(0, 80);
+      if (!v) return reply.code(400).send({ error: 'name_required' });
+      set.name = v;
+    }
+    if (b.login_id !== undefined) {
+      const v = String(b.login_id || '').trim().slice(0, 60);
+      if (!v) return reply.code(400).send({ error: 'login_id_required' });
+      if (v !== u.login_id) {
+        const dup = (await query(`SELECT 1 FROM users WHERE login_id=$1 AND id<>$2`, [v, id])).rows[0];
+        if (dup) return reply.code(409).send({ error: 'login_id_taken' });
+      }
+      set.login_id = v;
+    }
+    if (b.role !== undefined) {
+      const v = String(b.role || '');
+      if (!Object.prototype.hasOwnProperty.call(ROLE_DEFAULTS, v)) return reply.code(400).send({ error: 'bad_role' });
+      if (v !== u.role && (v === 'director' || u.role === 'director')) return reply.code(400).send({ error: 'director_role_locked' });
+      set.role = v;
+    }
+    if (b.dept !== undefined) set.dept = String(b.dept || '').trim().slice(0, 60) || null;
+    const keys = Object.keys(set).filter((k) => set[k] !== u[k]);
+    if (!keys.length) return { ok: true, changed: [] };
+    const cols = keys.map((k, i) => `${k}=$${i + 1}`).join(', ');
+    await query(`UPDATE users SET ${cols}, updated_by=$${keys.length + 1} WHERE id=$${keys.length + 2}`,
+      [...keys.map((k) => set[k]), req.ctx.perm.userId, id]);
+    const detail = {}; for (const k of keys) detail[k] = { from: u[k], to: set[k] };
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `user:${id}`, detail });
+    return { ok: true, changed: keys };
   });
 
   // 계정 복제(디렉터): 권한이 동일한 사용자를 새 로그인 아이디로 생성.

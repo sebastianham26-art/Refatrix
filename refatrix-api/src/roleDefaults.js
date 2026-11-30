@@ -59,6 +59,12 @@ export const ROLE_DEFAULTS = {
     pages: [['products', 'edit'], ['inventory', 'edit'], ['stock', 'edit'], ['devrequest', 'edit'], ['sales', 'view']],
     fields: [],
   },
+  hr_admin: {
+    // 인사·총무·재무(2026-11-27): 재무 기본 화면만 추천 — 나머지는 디렉터가 사용자·권한에서 선택.
+    //   가격 마스터·원가·금고/불공제 계좌는 permissions.ROLE_DENY 로 항상 차단.
+    pages: [['transactions', 'edit'], ['settlement', 'edit'], ['budget', 'edit'], ['commission', 'edit']],
+    fields: ['sales_amount', 'ar_amount'],
+  },
   viewer: {
     pages: [],            // 공통 화면(대시보드·일정·영업대시보드)만
     fields: [],

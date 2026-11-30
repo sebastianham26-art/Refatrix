@@ -16,7 +16,7 @@ import {
   referralsReady, loadReferral, listReferrals, currentDoc, referralState, recomputeDocsComplete, referralLines,
 } from '../commissionReferralData.js';
 
-const SEE_ALL_ROLES = ['director', 'treasury', 'socio'];
+const SEE_ALL_ROLES = ['director', 'treasury', 'hr_admin', 'socio'];
 const canSeeAll = (perm) => SEE_ALL_ROLES.includes(perm.role);
 const isDirector = (perm) => perm.role === 'director';
 const MIG = { error: 'migration_required', migration: '0307', note: '서버에서 npm run migrate(0307)를 먼저 실행하세요.' };

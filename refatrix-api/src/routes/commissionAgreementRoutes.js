@@ -13,7 +13,7 @@ import { authGuard } from '../middleware/authGuard.js';
 import { verifyPin } from '../auth.js';
 import { logEvent } from '../audit.js';
 
-const SEE_ALL_ROLES = ['director', 'treasury', 'socio'];
+const SEE_ALL_ROLES = ['director', 'treasury', 'hr_admin', 'socio'];
 const canSeeAll = (perm) => SEE_ALL_ROLES.includes(perm.role);
 
 // 규칙 문구 버전 — 문서의 공통 규칙(지급일·조정·독점 등) 문구를 바꾸면 올린다 → 전원 재합의 대상.

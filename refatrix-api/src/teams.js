@@ -6,6 +6,7 @@ export function visibleTeamIds(perm) {
   if (!perm) return [];
   if (perm.role === 'director') return null;        // 전체
   if (perm.role === 'sales_support') return null;   // 영업지원: 전 영업팀 지원 → 전체 가시
+  if (perm.role === 'hr_admin') return null;        // 인사·총무·재무(2026-11-27): 전사 → 전체 가시
   const ids = new Set();
   if (perm.teamId != null) ids.add(perm.teamId);    // 소속팀
   for (const t of (perm.teamAccess || [])) ids.add(t.teamId); // 부여받은 상대팀
