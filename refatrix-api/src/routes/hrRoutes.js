@@ -91,13 +91,13 @@ async function loadHolidays(q, from, to) {
   const rows = (await q(`SELECT to_char(holiday_date,'YYYY-MM-DD') AS d, name FROM hr_holidays WHERE holiday_date BETWEEN $1 AND $2 ORDER BY holiday_date`, [from, to])).rows;
   return { set: new Set(rows.map((r) => r.d)), rows };
 }
-const EMP_COLS = `e.id, e.user_id, e.emp_no, e.name, e.rfc, e.curp, e.nss, to_char(e.hire_date,'YYYY-MM-DD') AS hire_date,
+const EMP_COLS = `e.id, e.user_id, e.emp_no, e.staff_no, e.name, e.rfc, e.curp, e.nss, to_char(e.hire_date,'YYYY-MM-DD') AS hire_date,
   to_char(e.leave_date,'YYYY-MM-DD') AS leave_date, e.dept, e.position, e.attendance_exempt,
   to_char(e.vac_base_date,'YYYY-MM-DD') AS vac_base_date, e.vac_base_days, e.note, e.updated_at`;
 function normEmp(r) {
   if (!r) return null;
   return {
-    id: Number(r.id), user_id: r.user_id == null ? null : Number(r.user_id), emp_no: r.emp_no || null, name: r.name,
+    id: Number(r.id), user_id: r.user_id == null ? null : Number(r.user_id), emp_no: r.emp_no || null, staff_no: r.staff_no || null, name: r.name,
     rfc: r.rfc || null, curp: r.curp || null, nss: r.nss || null, hire_date: r.hire_date, leave_date: r.leave_date || null,
     dept: r.dept || null, position: r.position || null, attendance_exempt: r.attendance_exempt === true,
     vac_base_date: r.vac_base_date || null, vac_base_days: n(r.vac_base_days), note: r.note || null,
@@ -108,7 +108,7 @@ async function loadEmployees(q, { ids = null } = {}) {
   const rows = (await q(
     `SELECT ${EMP_COLS}, u.name AS user_name, u.login_id AS user_login
        FROM hr_employees e LEFT JOIN users u ON u.id = e.user_id
-      WHERE e.deleted_at IS NULL ORDER BY e.name, e.id`)).rows.map(normEmp);
+      WHERE e.deleted_at IS NULL ORDER BY e.staff_no NULLS LAST, e.name, e.id`)).rows.map(normEmp);
   return ids ? rows.filter((e) => ids.includes(e.id)) : rows;
 }
 async function loadEmployee(q, id) {
@@ -209,7 +209,7 @@ export async function attendance(q, from, to, employees, settings = null) {
   return {
     settings, holidays: hol.rows,
     rows: employees.map((emp) => ({
-      employee_id: emp.id, name: emp.name, emp_no: emp.emp_no, attendance_exempt: emp.attendance_exempt,
+      employee_id: emp.id, name: emp.name, emp_no: emp.emp_no, staff_no: emp.staff_no, attendance_exempt: emp.attendance_exempt,
       days: days.map((d) => {
         const p = emp.emp_no && punches.get(emp.emp_no) ? (punches.get(emp.emp_no).get(d) || []) : [];
         const o = ovr.get(`${emp.id}|${d}`) || null;
@@ -278,7 +278,7 @@ function recalcLineTotals(l) {
 function normLine(r) {
   let detail = [];
   try { detail = r.detail ? JSON.parse(r.detail) : []; } catch { detail = []; }
-  const o = { id: Number(r.id), run_id: Number(r.run_id), employee_id: Number(r.employee_id), name: r.name || null, rfc: r.rfc || null, emp_no: r.emp_no || null, detail };
+  const o = { id: Number(r.id), run_id: Number(r.run_id), employee_id: Number(r.employee_id), name: r.name || null, rfc: r.rfc || null, emp_no: r.emp_no || null, staff_no: r.staff_no || null, detail };
   for (const k of ['daily_rate', 'ot_auto_hours', 'ot_hours', 'base_pay', 'absence_ded', 'unpaid_ded', 'ot_pay', 'prima_vac', 'other_earn', 'gross', 'other_ded', 'net']) o[k] = n(r[k]);
   for (const k of ['days_employed', 'workdays', 'worked_days', 'absent_days', 'unpaid_days', 'vacation_days', 'paid_leave_days', 'holiday_days', 'late_count', 'late_minutes', 'incomplete_days']) o[k] = n(r[k]);
   o.isr = r.isr == null ? null : n(r.isr);
@@ -306,8 +306,8 @@ async function loadRun(q, id, lock = false) {
   return { ...r, id: Number(r.id), document_id: r.document_id == null ? null : Number(r.document_id) };
 }
 async function runLines(q, runId) {
-  return (await q(`SELECT l.*, e.name, e.rfc, e.emp_no FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id
-                    WHERE l.run_id=$1 ORDER BY e.name, l.id`, [runId])).rows.map(normLine);
+  return (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id
+                    WHERE l.run_id=$1 ORDER BY e.staff_no NULLS LAST, e.name, l.id`, [runId])).rows.map(normLine);
 }
 const totals = (lines) => ({
   count: lines.length,
@@ -383,7 +383,7 @@ export default async function hrRoutes(app) {
 
   function empFields(b) {
     const f = {
-      name: clean(b.name, 120), user_id: b.user_id ? Number(b.user_id) : null, emp_no: clean(b.emp_no, 40),
+      name: clean(b.name, 120), user_id: b.user_id ? Number(b.user_id) : null, emp_no: clean(b.emp_no, 40), staff_no: clean(b.staff_no, 40),
       rfc: b.rfc ? normRfc(b.rfc) : null, curp: clean(b.curp, 18) ? String(b.curp).toUpperCase().trim() : null, nss: clean(b.nss, 20),
       hire_date: b.hire_date, leave_date: b.leave_date || null, dept: clean(b.dept, 80), position: clean(b.position, 80),
       attendance_exempt: b.attendance_exempt === true, vac_base_date: b.vac_base_date || null, vac_base_days: n(b.vac_base_days), note: clean(b.note, 2000),
@@ -405,6 +405,10 @@ export default async function hrRoutes(app) {
       const d = (await q(`SELECT id, name FROM hr_employees WHERE emp_no=$1 AND deleted_at IS NULL AND id<>$2`, [f.emp_no, selfId])).rows[0];
       if (d) stop(409, 'emp_no_taken', { other: d.name });
     }
+    if (f.staff_no) {   // 0349 직원번호
+      const d = (await q(`SELECT id, name FROM hr_employees WHERE staff_no=$1 AND deleted_at IS NULL AND id<>$2`, [f.staff_no, selfId])).rows[0];
+      if (d) stop(409, 'staff_no_taken', { other: d.name });
+    }
   }
   app.post('/api/hr/employees', hg, async (req, reply) => run(reply, async () => {
     const f = empFields(req.body || {});
@@ -414,9 +418,9 @@ export default async function hrRoutes(app) {
       await checkDup(q, f);
       const id = Number((await q(
         `INSERT INTO hr_employees (user_id, emp_no, name, rfc, curp, nss, hire_date, leave_date, dept, position, attendance_exempt,
-           vac_base_date, vac_base_days, note, created_by, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15) RETURNING id`,
+           vac_base_date, vac_base_days, note, created_by, updated_by, staff_no) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16) RETURNING id`,
         [f.user_id, f.emp_no, f.name, f.rfc, f.curp, f.nss, f.hire_date, f.leave_date, f.dept, f.position, f.attendance_exempt,
-          f.vac_base_date, f.vac_base_days, f.note, uidOf(req)])).rows[0].id);
+          f.vac_base_date, f.vac_base_days, f.note, uidOf(req), f.staff_no])).rows[0].id);
       // 첫 급여를 같이 받으면 바로 등록
       const s = req.body && req.body.salary;
       if (s && n(s.amount) > 0) {
@@ -438,9 +442,9 @@ export default async function hrRoutes(app) {
       if (!before) stop(404, 'not_found');
       await checkDup(q, f, id);
       await q(`UPDATE hr_employees SET user_id=$2, emp_no=$3, name=$4, rfc=$5, curp=$6, nss=$7, hire_date=$8, leave_date=$9, dept=$10,
-                 position=$11, attendance_exempt=$12, vac_base_date=$13, vac_base_days=$14, note=$15, updated_by=$16, updated_at=now() WHERE id=$1`,
+                 position=$11, attendance_exempt=$12, vac_base_date=$13, vac_base_days=$14, note=$15, updated_by=$16, staff_no=$17, updated_at=now() WHERE id=$1`,
         [id, f.user_id, f.emp_no, f.name, f.rfc, f.curp, f.nss, f.hire_date, f.leave_date, f.dept, f.position, f.attendance_exempt,
-          f.vac_base_date, f.vac_base_days, f.note, uidOf(req)]);
+          f.vac_base_date, f.vac_base_days, f.note, uidOf(req), f.staff_no]);
       const changed = Object.keys(f).filter((k) => String(before[k] ?? '') !== String(f[k] ?? ''));
       await hrLog({ userId: uidOf(req), kind: 'hr_employee_update', target: `hr_employee:${id}`, detail: { changed } });
       return { ok: true };
@@ -859,20 +863,20 @@ export default async function hrRoutes(app) {
         otManual, otHours, otPay, t.gross, t.net, uidOf(req)]);
     return { ok: true, gross: t.gross, net: t.net, ot_pay: otPay, ot_hours: otHours };
   })));
-  // 공제 일괄 입력(엑셀) — rows:[{key(RFC 또는 지문기 번호 또는 이름), isr, imss, other_ded}]
+  // 공제 일괄 입력(엑셀) — rows:[{key(RFC 또는 직원번호 또는 지문기 번호 또는 이름), isr, imss, other_ded}]
   app.post('/api/hr/payroll/runs/:id/deductions', hg, async (req, reply) => run(reply, async () => withTx(async (c) => {
     const q = c.query.bind(c);
     const r = await loadRun(q, Number(req.params.id), true);
     if (!r) stop(404, 'not_found');
     if (r.status !== 'draft') stop(409, 'confirmed');
     const rows = Array.isArray(req.body && req.body.rows) ? req.body.rows : [];
-    const lines = (await q(`SELECT l.*, e.name, e.rfc, e.emp_no FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id WHERE l.run_id=$1`, [r.id])).rows;
+    const lines = (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id WHERE l.run_id=$1`, [r.id])).rows;
     const low = (s) => String(s || '').trim().toLowerCase();
     let applied = 0; const unknown = [];
     for (const x of rows) {
       const key = String((x && x.key) || '').trim();
       if (!key) continue;
-      const L = lines.find((l) => (l.rfc && normRfc(l.rfc) === normRfc(key)) || (l.emp_no && l.emp_no === key) || low(l.name) === low(key));
+      const L = lines.find((l) => (l.rfc && normRfc(l.rfc) === normRfc(key)) || (l.emp_no && l.emp_no === key) || (l.staff_no && l.staff_no === key) || low(l.name) === low(key));
       if (!L) { unknown.push(key); continue; }
       const isr = numOrNull(x.isr), imss = numOrNull(x.imss), od = numOrNull(x.other_ded);
       if ([isr, imss, od].some((v) => Number.isNaN(v) || (v != null && v < 0))) { unknown.push(key + ' (금액 오류)'); continue; }
@@ -963,7 +967,7 @@ export default async function hrRoutes(app) {
     const att = await attendance(query, from, to, [emp], settings);
     const cons = await loadContracts(query, emp.id);
     return {
-      employee: { id: emp.id, name: emp.name, hire_date: emp.hire_date, dept: emp.dept, position: emp.position, emp_no: emp.emp_no, has_rfc: !!emp.rfc },
+      employee: { id: emp.id, name: emp.name, hire_date: emp.hire_date, dept: emp.dept, position: emp.position, emp_no: emp.emp_no, staff_no: emp.staff_no, has_rfc: !!emp.rfc },
       contract: cons[0] ? { type_label: cons[0].type_label, start_date: cons[0].start_date, end_date: cons[0].end_date } : null,
       vacation: vacationBalance(emp, leaves, today), leaves, attendance: { from, to, days: att.rows[0] ? att.rows[0].days : [], holidays: att.holidays }, settings,
     };

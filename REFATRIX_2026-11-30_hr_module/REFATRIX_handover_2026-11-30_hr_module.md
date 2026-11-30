@@ -31,13 +31,13 @@
 > ⚠ `REFATRIX_2026-11-27g_hr_admin_role_patch` 폴더는 **올리지 마세요**(이 패키지에 포함 · 그 파일들은 27k 디자인 이전 버전).
 1. GitHub Desktop **Fetch/Pull** 먼저.
 2. `REFATRIX_2026-11-30_hr_module_BACKEND.zip` → 레포 루트에 풀기(refatrix-api/…) → Commit → Push → Railway **Success** 확인.
-3. Railway 콘솔 `npm run migrate` → **0344** · **0348** 적용 확인.
+3. Railway 콘솔 `npm run migrate` → **0344** · **0348** · **0349** 적용 확인.
 4. `REFATRIX_2026-11-30_hr_module_FRONTEND.zip` → 레포 루트에 풀기(5개 파일) → Push.
 5. 1~2분 뒤 `Ctrl+Shift+R`. **Mauricio 는 로그아웃 후 다시 로그인**(역할 hr_admin 반영).
 - 대기 중인 27j(pf_vehicles · 0346 · products/quote 화면)와 **파일이 겹치지 않아** 순서 상관없이 올려도 됩니다.
 
 ## ③ 테스트방법
-1. 탭 제목: 인사 `build hr20261130b` · 전자결재 `b20261130hr` · 사용자·권한 `build u18hr` · 커미션 `b1127hr`. 콘솔 `[refatrix-nav] v20261130rh`.
+1. 탭 제목: 인사 `build hr20261130e` · 전자결재 `b20261130hr` · 사용자·권한 `build u18hr` · 커미션 `b1127hr`. 콘솔 `[refatrix-nav] v20261130rh`.
 2. 사용자·권한: Mauricio 행 역할 = 「인사·총무·재무」, 가격 마스터·금고·불공제 🔒.
 3. Mauricio 로그인 → 메뉴 「인사」 → ① 직원 등록(ERP 계정 연결 · 지문기 번호 · 첫 급여) → 계약 추가(PDF) → 📄 열기.
 4. ② 출퇴근 → 지문기 파일(없으면 엑셀: 번호·날짜·시각 3열) 올리기 → 근태표 → 결근 칸 눌러 보정(사유).
@@ -50,6 +50,7 @@
 |---|---|
 | `refatrix-api/migrations/0344_hr_admin_role_reviewer.sql` | (27g) hr_admin 역할 · 검토·승인자 · Mauricio 계정 정리 |
 | `refatrix-api/migrations/0348_hr_core.sql` | **신규** 인사 테이블 11개 · 공휴일 · 전자결재 `no_amount` · 카테고리 「휴가신청」「급여(6010)」 |
+| `refatrix-api/migrations/0349_hr_staff_no.sql` | **신규** 직원번호(staff_no) 칸 |
 | `refatrix-api/src/hr.js` | **신규** 근태 판정 · LFT 휴가 · 주급 계산 · 지문기 행 정규화(순수 함수) |
 | `refatrix-api/src/routes/hrRoutes.js` | **신규** /api/hr/* (42개 경로) |
 | `refatrix-api/src/server.js` | hrRoutes 등록 |
