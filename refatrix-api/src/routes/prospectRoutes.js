@@ -19,7 +19,7 @@ import { authGuard, requirePage, requirePageEdit } from '../middleware/authGuard
 import { logEvent } from '../audit.js';
 import {
   STAGES, STAGE_KEYS, DISCARD_REASONS, SEGMENTS, METRICS, METRIC_NAMES, allocateTarget, POINT_WEIGHTS, pointsTarget, fieldPoints, planStatus, estimateRoute, stateFromCp, nameScore, nameTokens, normTxt, ROUTE_SETTINGS_DEFAULT, checkStageMove, autoAdvance, normalizeImportRow,
-  territoryFor, orderStops, suggestCustomers, prefillFromProspect, mergeForReview, validateAltaValues, parseMxAddress, prefillFromCustomer, customerFillFromValues,
+  territoryFor, territoriesFor, teamOf, orderStops, suggestCustomers, prefillFromProspect, mergeForReview, validateAltaValues, parseMxAddress, prefillFromCustomer, customerFillFromValues,
   missingRequired, pct, paceStatus, periodBounds, CHECKIN_WARN_M, ALTA_FORM, potentialOf, POTENTIAL_TIERS,
   STAGE_RANK_SQL, CLOSED_SQL, MARK_SQL, MARK_STAGES, isClosedStage, SCORE_RULES, SECTION_WEIGHTS, SCORE_BANDS, stageRank, nameSimilarity,
   inPolygon, distanceM, rankForRoute, optimizeRoute, routeMinutes, weekBounds, planDays, nextWorkDates, convexHull, pickDayRoute,
@@ -175,13 +175,84 @@ async function territoryState({ polygon = null, cps = [] } = {}) {
   return null;
 }
 
+// 0349(공동 지역) 칸이 있는지 — 배포 직후 마이그레이션 전에도 옛 방식으로 돌게
+let teamColsCache = null; let teamColsAt = 0; let teamRefreshed = false;
+async function hasTeamCols(q) {
+  if (teamColsCache === true) return true;
+  if (teamColsCache === false && Date.now() - teamColsAt < 60000) return false;   // 마이그레이션 전: 1분마다 다시 확인
+  try { teamColsCache = (await (q || query)(`SELECT 1 FROM information_schema.columns WHERE table_name='prospects' AND column_name='team_ids' LIMIT 1`)).rows.length > 0; }
+  catch (_) { teamColsCache = false; }
+  teamColsAt = Date.now();
+  if (teamColsCache && !teamRefreshed && globalThis.__refatrixTeamRefreshRun) { teamRefreshed = true; setTimeout(() => globalThis.__refatrixTeamRefreshRun(), 1000).unref?.(); }
+  return teamColsCache;
+}
+const sameIds = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => Number(v) === Number(b[i]));
+
+// 지역 판정 — 후보마다 덮는 지역들(territory_ids) · 그 지역들의 담당 팀(team_ids) · 대표 지역(territory_id)을 다시 계산한다.
+//   팀이 1명: 담당 없는 후보는 그 사람에게 배정(예전 방식).
+//   팀이 2명 이상(같은 지역을 여러 담당이): 「공동 지역」 — 담당을 미리 정하지 않는다. 팀 누구나 루트에 넣고 방문할 수 있고,
+//     먼저 루트에 넣은 사람이 계획(다른 팀원 루트에서 빠짐), 먼저 방문한 사람이 담당이 된다.
+//     팀이 새로 공동이 되면, 팀원 한 명이 「배정」만 받아 두고 아직 방문·루트 계획이 없는 후보는 공동으로 풀어 준다.
 async function applyTerritories(client, { onlyIds = null, cveEnt = null, byUser = null } = {}) {
   const q = client ? client.query.bind(client) : query;
+  if (!(await hasTeamCols(q))) return applyTerritoriesOld(q, { onlyIds, cveEnt, byUser });
+  const terrs = (await q(`SELECT * FROM prospect_territories WHERE active`)).rows;
+  const params = []; const conds = ['p.deleted_at IS NULL'];
+  if (onlyIds) { params.push(onlyIds); conds.push(`p.id = ANY($${params.length})`); }
+  const ents = cveEnt == null ? null : [...new Set([].concat(cveEnt).filter(Boolean).map(String))];
+  if (ents && ents.length) { params.push(ents); conds.push(`p.cve_ent = ANY($${params.length})`); }
+  if (!terrs.length && !onlyIds) conds.push(`(p.territory_ids IS NOT NULL OR p.team_ids IS NOT NULL OR p.territory_id IS NOT NULL)`);
+  const rows = (await q(`SELECT p.id, p.cve_ent, p.cp, p.municipio, p.lat, p.lng, p.owner_user_id, p.stage, p.territory_id, p.territory_ids, p.team_ids
+                           FROM prospects p WHERE ${conds.join(' AND ')}`, params)).rows;
+  if (!rows.length) return 0;
+  // 공동으로 풀어도 되는지: 방문 기록 없음 · 담당 본인의 남은 루트 계획 없음
+  const ids = rows.map((r) => Number(r.id));
+  const visited = new Set((await q(`SELECT DISTINCT prospect_id FROM sales_consults WHERE prospect_id = ANY($1) AND deleted_at IS NULL`, [ids])).rows.map((r) => Number(r.prospect_id)));
+  const plannedBy = {};
+  (await q(`SELECT s.prospect_id, r.user_id FROM prospect_route_stops s JOIN prospect_routes r ON r.id=s.route_id
+             WHERE s.prospect_id = ANY($1) AND s.consult_id IS NULL AND (r.route_date IS NULL OR r.route_date >= $2::date)`, [ids, mxToday()])).rows
+    .forEach((r) => { (plannedBy[r.prospect_id] = plannedBy[r.prospect_id] || new Set()).add(Number(r.user_id)); });
+  let n = 0;
+  for (const p of rows) {
+    const list = territoriesFor(p, terrs);
+    const tids = list.map((t) => Number(t.id));
+    const team = []; for (const t of list) for (const u of teamOf(t)) if (!team.includes(u)) team.push(u);
+    team.sort((a, b) => a - b);
+    if (tids.length) n++;
+    const prevTeam = p.team_ids == null ? null : p.team_ids.map(Number);
+    const teamChanged = prevTeam == null || !sameIds(prevTeam, team);
+    const curTid = p.territory_id == null ? null : Number(p.territory_id);
+    const prim = territoryFor(p, terrs);
+    const tid = curTid != null && tids.includes(curTid) ? curTid : (prim ? Number(prim.id) : (tids[0] || null));
+    let owner = p.owner_user_id == null ? null : Number(p.owner_user_id);
+    const early = ['sin_asignar', 'asignado'].includes(p.stage);
+    if (owner == null && team.length === 1 && early && (curTid == null || (prevTeam != null && teamChanged))) {
+      owner = team[0];
+      await q(`UPDATE prospects SET owner_user_id=$2, assigned_at=now(), updated_at=now() WHERE id=$1`, [p.id, owner]);
+      await q(`INSERT INTO prospect_assign_history (prospect_id, from_user, to_user, by_user) VALUES ($1,NULL,$2,$3)`, [p.id, owner, byUser]);
+      const nx = autoAdvance(p.stage, 'asignado');
+      if (nx) await moveStage(q, Number(p.id), p.stage, nx, { userId: byUser, auto: true, reason: 'territorio' });
+    } else if (owner != null && team.length > 1 && team.includes(owner) && p.stage === 'asignado' && teamChanged
+               && !visited.has(Number(p.id)) && !(plannedBy[p.id] && plannedBy[p.id].has(owner))) {
+      // 공동 지역으로 풀기 — 단계는 「배정」 그대로(팀에 배정된 상태)
+      await q(`UPDATE prospects SET owner_user_id=NULL, updated_at=now() WHERE id=$1`, [p.id]);
+      await q(`INSERT INTO prospect_assign_history (prospect_id, from_user, to_user, by_user) VALUES ($1,$2,NULL,$3)`, [p.id, owner, byUser]);
+      owner = null;
+    }
+    if (curTid !== tid || !sameIds((p.territory_ids || []).map(Number), tids) || teamChanged) {
+      await q(`UPDATE prospects SET territory_id=$2, territory_ids=$3, team_ids=$4 WHERE id=$1`,
+        [p.id, tid, tids.length ? tids : null, team.length ? team : null]);
+    }
+  }
+  return n;
+}
+// 0349 전 — 예전 방식(지역 없는 후보만, 대표 담당에게)
+async function applyTerritoriesOld(q, { onlyIds = null, cveEnt = null, byUser = null } = {}) {
   const terrs = (await q(`SELECT * FROM prospect_territories WHERE active`)).rows;
   if (!terrs.length) return 0;
   const params = []; const conds = ['deleted_at IS NULL', 'territory_id IS NULL'];
   if (onlyIds) { params.push(onlyIds); conds.push(`id = ANY($${params.length})`); }
-  if (cveEnt) { params.push(cveEnt); conds.push(`cve_ent = $${params.length}`); }
+  if (cveEnt) { params.push([].concat(cveEnt).map(String)); conds.push(`cve_ent = ANY($${params.length})`); }
   const rows = (await q(`SELECT id, cve_ent, cp, municipio, lat, lng, owner_user_id, stage FROM prospects WHERE ${conds.join(' AND ')}`, params)).rows;
   let n = 0;
   for (const p of rows) {
@@ -289,7 +360,7 @@ export default async function prospectRoutes(app) {
     }
     if (qs.owner === 'none' && isDir(req)) conds.push('p.owner_user_id IS NULL');
     else if (int(qs.owner) && isDir(req)) add('p.owner_user_id = ?', int(qs.owner));
-    if (int(qs.territory)) add('p.territory_id = ?', int(qs.territory));
+    if (int(qs.territory)) add((teamColsCache ? '(? = ANY(p.territory_ids) OR p.territory_id = ' + int(qs.territory) + ')' : 'p.territory_id = ?'), int(qs.territory));
     if (qs.idle === '1') conds.push(`p.stage IN ('asignado','contactado','interesado','cotizado') AND COALESCE(p.last_activity_at, p.assigned_at) < now() - INTERVAL '30 days'`);
     if (qs.q) { params.push('%' + String(qs.q).trim() + '%'); conds.push(`(p.nom_estab ILIKE $${params.length} OR p.raz_social ILIKE $${params.length} OR p.colonia ILIKE $${params.length} OR p.phone ILIKE $${params.length})`); }
     const limit = Math.min(500, int(qs.limit) || 100); const offset = Math.max(0, Number(qs.offset) || 0);
@@ -701,6 +772,21 @@ export default async function prospectRoutes(app) {
     if (globalThis.__refatrixProspectAudioSweep.unref) globalThis.__refatrixProspectAudioSweep.unref();
     setTimeout(sweep, 60000).unref?.();
   }
+  // 11-30 · 공동 지역(같은 지역을 여러 담당이) — 서버가 뜰 때 한 번 지역·팀을 다시 판정(0349 이후 첫 배포 때 기존 후보도 정리)
+  if (!globalThis.__refatrixTeamRefresh && process.env.NODE_ENV !== 'test') {
+    globalThis.__refatrixTeamRefresh = true;
+    const run = async () => {
+      try {
+        if (!(await hasTeamCols(query))) return;
+        teamRefreshed = true;
+        const ents = (await query(`SELECT DISTINCT cve_ent FROM prospect_territories WHERE active
+                                   UNION SELECT DISTINCT cve_ent FROM prospects WHERE team_ids IS NOT NULL AND deleted_at IS NULL`)).rows.map((r) => r.cve_ent);
+        for (const e of ents) await withTx((client) => applyTerritories(client, { cveEnt: e }));
+      } catch (err) { app.log.warn({ err: String(err && err.message) }, 'prospect team refresh failed'); }
+    };
+    globalThis.__refatrixTeamRefreshRun = run;   // 마이그레이션이 서버보다 늦게 돌면, 칸이 생긴 걸 처음 알아챌 때 한 번 실행
+    setTimeout(run, 15000).unref?.();
+  }
 
   // municipio 목록 — 주를 고르지 않으면 전국(주 코드·이름 함께, 같은 이름 municipio 구분)
   app.get('/api/prospects/municipios', view, async (req) => {
@@ -1009,17 +1095,28 @@ export default async function prospectRoutes(app) {
 
   // ── 지역 ───────────────────────────────────────────────────────────
   app.get('/api/prospect-territories', view, async () => {
+    const teamOK = await hasTeamCols(query);
     const rows = (await query(
-      `SELECT t.*, u.name AS owner_name,
+      teamOK ? `SELECT t.*, u.name AS owner_name,
+              (SELECT array_agg(m.name ORDER BY m.name) FROM users m WHERE m.id = ANY(t.member_ids)) AS member_names,
+              (SELECT COUNT(*)::int FROM prospects p WHERE (t.id = ANY(p.territory_ids) OR p.territory_id=t.id) AND p.deleted_at IS NULL) AS total,
+              (SELECT COUNT(*)::int FROM prospects p WHERE (t.id = ANY(p.territory_ids) OR p.territory_id=t.id) AND p.deleted_at IS NULL AND p.stage NOT IN ('sin_asignar','asignado','descartado')) AS worked,
+              (SELECT COUNT(*)::int FROM prospects p WHERE t.id = ANY(p.territory_ids) AND p.deleted_at IS NULL AND p.owner_user_id IS NULL AND cardinality(p.team_ids) > 1
+                  AND p.stage NOT IN ('cliente_activo','descartado','no_relacionado','no_existe')) AS pooled
+         FROM prospect_territories t LEFT JOIN users u ON u.id=t.owner_user_id ORDER BY t.cve_ent, t.name`
+      : `SELECT t.*, u.name AS owner_name,
               (SELECT COUNT(*)::int FROM prospects p WHERE p.territory_id=t.id AND p.deleted_at IS NULL) AS total,
               (SELECT COUNT(*)::int FROM prospects p WHERE p.territory_id=t.id AND p.deleted_at IS NULL AND p.stage NOT IN ('sin_asignar','asignado','descartado')) AS worked
          FROM prospect_territories t LEFT JOIN users u ON u.id=t.owner_user_id ORDER BY t.cve_ent, t.name`)).rows;
     // 지도 윤곽: 지도 구역은 그대로, municipio·CP 지역은 후보 위치의 볼록 껍질
     const need = rows.filter((r) => !(Array.isArray(r.polygon) && r.polygon.length >= 3)).map((r) => Number(r.id));
     const pts = {};
-    if (need.length) (await query(`SELECT territory_id, lat, lng FROM prospects WHERE territory_id = ANY($1) AND deleted_at IS NULL AND lat IS NOT NULL`, [need])).rows
+    if (need.length) (await query(teamOK ? `SELECT t AS territory_id, lat, lng FROM prospects, unnest(COALESCE(territory_ids, ARRAY[territory_id])) AS t
+                                              WHERE t = ANY($1) AND deleted_at IS NULL AND lat IS NOT NULL`
+      : `SELECT territory_id, lat, lng FROM prospects WHERE territory_id = ANY($1) AND deleted_at IS NULL AND lat IS NOT NULL`, [need])).rows
       .forEach((r) => (pts[r.territory_id] = pts[r.territory_id] || []).push([Number(r.lat), Number(r.lng)]));
     return { rows: rows.map((r) => ({ ...r, id: Number(r.id), owner_user_id: r.owner_user_id == null ? null : Number(r.owner_user_id),
+      member_ids: (r.member_ids || []).map(Number), member_names: r.member_names || [], team: teamOf(r),
       outline: Array.isArray(r.polygon) && r.polygon.length >= 3 ? r.polygon : convexHull(pts[r.id] || []) })) };
   });
   // 지역 저장 — 디렉터: 누구의 지역이든(구역 그리기 또는 municipio/CP) / 담당자: 자기 지역만, 지도 구역으로만
@@ -1033,16 +1130,21 @@ export default async function prospectRoutes(app) {
     if (!dir && !polygon) { reply.code(400).send({ error: 'polygon_required' }); return null; }
     if (!polygon && !mun.length && !cps.length) { reply.code(400).send({ error: 'area_required' }); return null; }
     const owner = dir ? int(b.owner_user_id) : me(req);
+    const teamOK = await hasTeamCols(query);
+    // 함께 맡는 담당(디렉터·관리자만 지정) — 대표 담당은 빼고
+    const members = dir && teamOK ? [...new Set((Array.isArray(b.member_ids) ? b.member_ids : []).map(int).filter((x) => x && x !== owner))].slice(0, 20) : null;
     const ent = txt(b.cve_ent, 4) || await territoryState({ polygon, cps }) || '19';
     return withTx(async (client) => {
       const q = client.query.bind(client);
-      let tid = id;
+      let tid = id; let oldEnt = null;
       if (tid) {
-        const old = (await q(`SELECT owner_user_id FROM prospect_territories WHERE id=$1`, [tid])).rows[0];
+        const old = (await q(`SELECT owner_user_id, cve_ent FROM prospect_territories WHERE id=$1`, [tid])).rows[0];
         if (!old) return { code: 404 };
         if (!dir && Number(old.owner_user_id) !== me(req)) return { code: 403 };
+        oldEnt = old.cve_ent;
         await q(`UPDATE prospect_territories SET name=$2, cve_ent=$3, municipios=$4, cps=$5, owner_user_id=$6, active=$7, polygon=$8, updated_at=now() WHERE id=$1`,
           [tid, name, ent, mun, cps, owner, b.active !== false, polygon ? JSON.stringify(polygon) : null]);
+        if (members) await q(`UPDATE prospect_territories SET member_ids=$2 WHERE id=$1`, [tid, members]);
         // 지역 경계가 바뀌었을 수 있으니 이 지역 표시를 풀고 다시 판정
         await q(`UPDATE prospects SET territory_id=NULL WHERE territory_id=$1`, [tid]);
         // 담당이 바뀌면 그 지역에서 옛 담당이 들고 있던 「배정」 단계 후보를 새 담당에게(진행 중인 건은 유지)
@@ -1053,9 +1155,12 @@ export default async function prospectRoutes(app) {
       } else {
         tid = Number((await q(`INSERT INTO prospect_territories (name, cve_ent, municipios, cps, owner_user_id, created_by, polygon) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
           [name, ent, mun, cps, owner, me(req), polygon ? JSON.stringify(polygon) : null])).rows[0].id);
+        if (members && members.length) await q(`UPDATE prospect_territories SET member_ids=$2 WHERE id=$1`, [tid, members]);
       }
-      const n = await applyTerritories(client, { cveEnt: ent, byUser: me(req) });
-      return { id: tid, matched: n };
+      const n = await applyTerritories(client, { cveEnt: oldEnt && oldEnt !== ent ? [ent, oldEnt] : ent, byUser: me(req) });
+      let pooled = null;
+      if (teamOK) pooled = Number((await q(`SELECT COUNT(*)::int AS n FROM prospects WHERE $1 = ANY(territory_ids) AND deleted_at IS NULL AND owner_user_id IS NULL AND cardinality(team_ids) > 1`, [tid])).rows[0].n);
+      return { id: tid, matched: n, pooled };
     });
   }
   app.post('/api/prospect-territories', edit, async (req, reply) => {
@@ -1085,23 +1190,32 @@ export default async function prospectRoutes(app) {
     const poly = cleanPolygon(b.polygon); if (!poly) return reply.code(400).send({ error: 'bad_polygon' });
     const owner = isDir(req) ? int(b.owner_user_id) : me(req);
     const exclude = int(b.territory_id);
+    const teamOK = await hasTeamCols(query);
     const lats = poly.map((p) => p[0]), lngs = poly.map((p) => p[1]);
     const rows = (await query(
-      `SELECT p.id, p.lat, p.lng, p.nom_estab, p.owner_user_id, p.stage, t.owner_user_id AS t_owner, u.name AS owner_name
+      `SELECT p.id, p.lat, p.lng, p.nom_estab, p.owner_user_id, p.stage, t.owner_user_id AS t_owner, u.name AS owner_name, ${teamOK ? 'p.team_ids' : 'NULL::bigint[] AS team_ids'}
          FROM prospects p LEFT JOIN prospect_territories t ON t.id=p.territory_id AND t.id IS DISTINCT FROM $5
          LEFT JOIN users u ON u.id=COALESCE(p.owner_user_id, t.owner_user_id)
         WHERE p.deleted_at IS NULL AND p.lat BETWEEN $1 AND $2 AND p.lng BETWEEN $3 AND $4`,
       [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs), exclude])).rows
       .filter((p) => inPolygon(Number(p.lat), Number(p.lng), poly));
-    const out = { inside: rows.length, free: 0, mine: 0, taken: 0, taken_by: {}, points: [] };
+    // free 담당 없음 · mine 이미 이 담당(팀) · shared 다른 담당 지역과 겹침 → 함께 맡는 공동 지역이 됨(방문 전) · taken 다른 담당이 진행 중
+    const out = { inside: rows.length, free: 0, mine: 0, shared: 0, taken: 0, taken_by: {}, shared_with: {}, points: [] };
     for (const p of rows) {
-      const holder = p.owner_user_id != null ? Number(p.owner_user_id) : p.t_owner != null ? Number(p.t_owner) : null;
-      const st = holder == null ? 'free' : owner != null && holder === owner ? 'mine' : 'taken';
+      const own = p.owner_user_id != null ? Number(p.owner_user_id) : null;
+      const team = (p.team_ids || []).map(Number); if (!team.length && p.t_owner != null) team.push(Number(p.t_owner));
+      let st;
+      if (own != null) st = owner != null && own === owner ? 'mine' : (teamOK && p.stage === 'asignado' && owner != null ? 'shared' : 'taken');
+      else if (owner != null && team.includes(owner)) st = 'mine';
+      else if (team.length) st = teamOK && owner != null ? 'shared' : 'taken';
+      else st = 'free';
       out[st]++;
       if (st === 'taken') out.taken_by[p.owner_name || '?'] = (out.taken_by[p.owner_name || '?'] || 0) + 1;
+      if (st === 'shared') out.shared_with[p.owner_name || '?'] = (out.shared_with[p.owner_name || '?'] || 0) + 1;
       if (out.points.length < 3000) out.points.push({ id: Number(p.id), lat: Number(p.lat), lng: Number(p.lng), st });
     }
     out.taken_by = Object.entries(out.taken_by).map(([name, n]) => ({ name, n })).sort((a, c) => c.n - a.n);
+    out.shared_with = Object.entries(out.shared_with).map(([name, n]) => ({ name, n })).sort((a, c) => c.n - a.n);
     return out;
   });
 
@@ -1119,8 +1233,10 @@ export default async function prospectRoutes(app) {
         const ids = (await q(`SELECT id FROM prospects WHERE territory_id=$1 AND stage='asignado' AND deleted_at IS NULL`, [tid])).rows.map((r) => Number(r.id));
         if (ids.length) released = await assignMany(client, ids, null, me(req));
       }
+      const ent = (await q(`SELECT cve_ent FROM prospect_territories WHERE id=$1`, [tid])).rows[0].cve_ent;
       const r = await q(`UPDATE prospects SET territory_id=NULL WHERE territory_id=$1`, [tid]);
       await q(`DELETE FROM prospect_territories WHERE id=$1`, [tid]);
+      await applyTerritories(client, { cveEnt: ent, byUser: me(req) });   // 남은 지역으로 다시 판정(공동 지역 팀도)
       return { name: t.name, detached: r.rowCount, released };
     });
     if (!out) return reply.code(404).send({ error: 'not_found' });
@@ -1542,7 +1658,7 @@ export default async function prospectRoutes(app) {
     const rows = (await query(
       `SELECT p.id, p.nom_estab, p.lat, p.lng, p.priority, p.pot_tier, p.score, p.stage
          FROM prospects p
-        WHERE p.deleted_at IS NULL AND p.owner_user_id=$1 AND p.lat IS NOT NULL AND p.stage NOT IN ('cliente_activo','descartado','no_relacionado','no_existe')
+        WHERE p.deleted_at IS NULL AND (p.owner_user_id=$1${(await hasTeamCols(query)) ? ' OR (p.owner_user_id IS NULL AND $1 = ANY(p.team_ids))' : ''}) AND p.lat IS NOT NULL AND p.stage NOT IN ('cliente_activo','descartado','no_relacionado','no_existe')
           AND NOT EXISTS (SELECT 1 FROM sales_consults c WHERE c.prospect_id=p.id AND c.deleted_at IS NULL AND c.created_at > now() - INTERVAL '7 days')
           AND NOT EXISTS (SELECT 1 FROM prospect_route_stops s JOIN prospect_routes r ON r.id=s.route_id
                            WHERE s.prospect_id=p.id AND s.consult_id IS NULL AND (r.route_date IS NULL OR (r.route_date >= $2::date AND r.route_date <> $3::date)))`,
@@ -1596,14 +1712,15 @@ export default async function prospectRoutes(app) {
   });
   // 후보 행: 그린 구역(polygon) 또는 지역(territory_ids) 안
   async function areaRows({ polygon = null, territoryIds = null }) {
+    const teamOK = await hasTeamCols(query);
     const sel = `SELECT p.id, p.nom_estab, p.lat, p.lng, p.priority, p.pot_tier, p.score, p.stage, p.owner_user_id, p.last_activity_at, p.colonia, p.municipio,
-              p.territory_id, t.owner_user_id AS terr_owner,
+              p.territory_id, t.owner_user_id AS terr_owner, ${teamOK ? 'p.territory_ids, p.team_ids,' : ''}
               (SELECT MAX(c.created_at) FROM sales_consults c WHERE c.prospect_id=p.id AND c.deleted_at IS NULL) AS last_visit,
               (SELECT MIN(r.user_id) FROM prospect_route_stops s JOIN prospect_routes r ON r.id=s.route_id
                 WHERE s.prospect_id=p.id AND s.consult_id IS NULL AND (r.route_date IS NULL OR r.route_date >= $1::date)) AS planned_by
          FROM prospects p LEFT JOIN prospect_territories t ON t.id=p.territory_id
         WHERE p.deleted_at IS NULL AND p.lat IS NOT NULL AND p.lng IS NOT NULL`;
-    if (territoryIds) return (await query(sel + ` AND p.territory_id = ANY($2) LIMIT 5000`, [mxToday(), territoryIds])).rows;
+    if (territoryIds) return (await query(sel + (teamOK ? ` AND (p.territory_ids && $2::bigint[] OR p.territory_id = ANY($2)) LIMIT 8000` : ` AND p.territory_id = ANY($2) LIMIT 5000`), [mxToday(), territoryIds])).rows;
     const lats = polygon.map((p) => p[0]), lngs = polygon.map((p) => p[1]);
     return (await query(sel + ` AND p.lat BETWEEN $2 AND $3 AND p.lng BETWEEN $4 AND $5`,
       [mxToday(), Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)])).rows
@@ -1613,11 +1730,12 @@ export default async function prospectRoutes(app) {
   //   · unassigned_skipped 미배정 제외 · visited 최근 방문 · planned 내 목록·루트에 이미 있음
   function whyOut(r, uid, { skipDays = 7, includeUnassigned = true } = {}) {
     const owner = r.owner_user_id == null ? null : Number(r.owner_user_id);
-    const tOwner = r.terr_owner == null ? null : Number(r.terr_owner);
+    // 지역 팀(같은 지역을 함께 맡는 담당들) — 팀이 있으면 팀원만, 없으면 대표 지역 담당
+    const team = Array.isArray(r.team_ids) && r.team_ids.length ? r.team_ids.map(Number) : (r.terr_owner == null ? [] : [Number(r.terr_owner)]);
     const pBy = r.planned_by == null ? null : Number(r.planned_by);
     if (r.stage === 'cliente_activo' || isClosedStage(r.stage)) return 'closed';
     if (owner != null && owner !== uid) return 'others';
-    if (owner == null && tOwner != null && tOwner !== uid) return 'others_terr';
+    if (owner == null && team.length && !team.includes(uid)) return 'others_terr';
     if (pBy != null && pBy !== uid) return 'others_planned';
     if (owner == null && !includeUnassigned) return 'unassigned_skipped';
     if (skipDays && r.last_visit && new Date(r.last_visit).getTime() > Date.now() - skipDays * 86400000) return 'visited';
@@ -1640,32 +1758,95 @@ export default async function prospectRoutes(app) {
   // 내(또는 고른 담당자의) 지역 목록 + 지역별 남은 방문 대상 수
   app.get('/api/prospect-routes/my-territories', view, async (req) => {
     const uid = isDir(req) && int(req.query?.user) ? int(req.query.user) : me(req);
-    const terrs = (await query(`SELECT id, name, polygon, municipios, cps FROM prospect_territories WHERE owner_user_id=$1 AND active IS NOT FALSE ORDER BY name`, [uid])).rows;
+    const teamOK = await hasTeamCols(query);
+    const terrs = (await query(`SELECT t.id, t.name, t.polygon, t.municipios, t.cps, t.owner_user_id, ${teamOK ? 't.member_ids' : `'{}'::bigint[] AS member_ids`}
+                                  FROM prospect_territories t WHERE (t.owner_user_id=$1 ${teamOK ? 'OR $1 = ANY(t.member_ids)' : ''}) AND t.active IS NOT FALSE ORDER BY t.name`, [uid])).rows;
     if (!terrs.length) return { user_id: uid, rows: [] };
     const ids = terrs.map((t) => Number(t.id));
     const rows = await areaRows({ territoryIds: ids });
+    const names = Object.fromEntries((await query(`SELECT id, name FROM users`)).rows.map((u) => [Number(u.id), u.name]));
     const by = {}; const pts = {};
     for (const r of rows) {
-      const k = Number(r.territory_id); const o = by[k] = by[k] || { total: 0, todo: 0, planned: 0, visited: 0, closed: 0, others: 0 };
-      o.total++; const w = whyOut(r, uid, { skipDays: 7 });
-      if (!w) o.todo++; else if (w === 'planned') o.planned++; else if (w === 'visited') o.visited++; else if (w === 'closed') o.closed++; else o.others++;
-      (pts[k] = pts[k] || []).push([Number(r.lat), Number(r.lng)]);
+      const ks = (r.territory_ids && r.territory_ids.length ? r.territory_ids.map(Number) : [Number(r.territory_id)]).filter((k) => ids.includes(k));
+      const w = whyOut(r, uid, { skipDays: 7 });
+      for (const k of ks) {
+        const o = by[k] = by[k] || { total: 0, todo: 0, planned: 0, visited: 0, closed: 0, others: 0 };
+        o.total++;
+        if (!w) o.todo++; else if (w === 'planned') o.planned++; else if (w === 'visited') o.visited++; else if (w === 'closed') o.closed++; else o.others++;
+        (pts[k] = pts[k] || []).push([Number(r.lat), Number(r.lng)]);
+      }
     }
+    // 같은 구역을 함께 맡는 사람(이 지역 팀 + 같은 구역을 덮는 다른 지역 담당)
+    const mates = {};
+    for (const r of rows) for (const k of (r.territory_ids || []).map(Number)) if (ids.includes(k)) for (const u of (r.team_ids || []).map(Number)) if (u !== uid) (mates[k] = mates[k] || new Set()).add(u);
     return { user_id: uid, rows: terrs.map((t) => ({ id: Number(t.id), name: t.name, kind: Array.isArray(t.polygon) && t.polygon.length >= 3 ? 'polygon' : (t.cps || []).length ? 'cp' : 'municipio',
+      shared_with: [...new Set([...teamOf(t).filter((u) => u !== uid), ...(mates[t.id] || [])])].map((u) => names[u] || '?'),
       outline: Array.isArray(t.polygon) && t.polygon.length >= 3 ? t.polygon : convexHull(pts[t.id] || []),
       ...(by[t.id] || { total: 0, todo: 0, planned: 0, visited: 0, closed: 0, others: 0 }) })) };
   });
+  // ── 11-30 · 내 고객 목록 — 방문 계획된 고객 + 내 담당·내 지역(공동 지역 포함) 고객을 한 목록으로 ──
+  //   plan: 아직 방문 안 한 루트 계획(날짜 · 날짜 미정 목록) · area: 내 지역 이름들 · mine: 담당 상태(me / team 공동 / other / none)
+  app.get('/api/prospect-routes/my-list', view, async (req) => {
+    const uid = isDir(req) && int(req.query?.user) ? int(req.query.user) : me(req);
+    const today = mxToday();
+    const teamOK = await hasTeamCols(query);
+    const terrs = (await query(`SELECT t.id, t.name FROM prospect_territories t WHERE (t.owner_user_id=$1 ${teamOK ? 'OR $1 = ANY(t.member_ids)' : ''}) AND t.active IS NOT FALSE ORDER BY t.name`, [uid])).rows
+      .map((t) => ({ id: Number(t.id), name: t.name }));
+    const tIds = terrs.map((t) => t.id);
+    const rows = (await query(
+      `WITH plan AS (
+         SELECT s.prospect_id, r.route_date, r.id AS route_id, r.name AS route_name
+           FROM prospect_route_stops s JOIN prospect_routes r ON r.id=s.route_id
+          WHERE r.user_id=$1 AND s.consult_id IS NULL AND (r.route_date IS NULL OR r.route_date >= $2::date)),
+       ids AS (
+         SELECT prospect_id AS id FROM plan
+         UNION SELECT p.id FROM prospects p WHERE p.deleted_at IS NULL AND p.owner_user_id=$1
+         ${teamOK ? `UNION SELECT p.id FROM prospects p WHERE p.deleted_at IS NULL AND (p.territory_ids && $3::bigint[] OR (p.owner_user_id IS NULL AND $1 = ANY(p.team_ids)))` : `UNION SELECT p.id FROM prospects p WHERE p.deleted_at IS NULL AND p.territory_id = ANY($3)`})
+       SELECT p.id, p.nom_estab, p.address, p.colonia, p.municipio, p.phone, p.stage, p.score, p.priority, p.segment, p.lat, p.lng, p.owner_user_id, u.name AS owner_name,
+              p.customer_id, p.territory_id, ${teamOK ? 'p.territory_ids, p.team_ids,' : ''}
+              (SELECT json_agg(json_build_object('d', to_char(pl.route_date,'YYYY-MM-DD'), 'route_id', pl.route_id, 'name', pl.route_name) ORDER BY pl.route_date NULLS LAST) FROM plan pl WHERE pl.prospect_id=p.id) AS plans,
+              (SELECT MIN(r2.user_id) FROM prospect_route_stops s2 JOIN prospect_routes r2 ON r2.id=s2.route_id
+                WHERE s2.prospect_id=p.id AND s2.consult_id IS NULL AND r2.user_id <> $1 AND (r2.route_date IS NULL OR r2.route_date >= $2::date)) AS other_planner,
+              (SELECT MAX(c.created_at) FROM sales_consults c WHERE c.prospect_id=p.id AND c.deleted_at IS NULL) AS last_visit,
+              (SELECT COUNT(*)::int FROM sales_consults c WHERE c.prospect_id=p.id AND c.deleted_at IS NULL) AS visits
+         FROM ids JOIN prospects p ON p.id=ids.id LEFT JOIN users u ON u.id=p.owner_user_id
+        WHERE p.deleted_at IS NULL
+        ORDER BY p.nom_estab LIMIT 6000`, [uid, today, tIds])).rows;
+    const names = Object.fromEntries((await query(`SELECT id, name FROM users`)).rows.map((u) => [Number(u.id), u.name]));
+    const tName = Object.fromEntries(terrs.map((t) => [t.id, t.name]));
+    const out = rows.map((r) => {
+      const own = r.owner_user_id == null ? null : Number(r.owner_user_id);
+      const team = (r.team_ids || []).map(Number);
+      const tids = (r.territory_ids && r.territory_ids.length ? r.territory_ids.map(Number) : (r.territory_id ? [Number(r.territory_id)] : [])).filter((k) => tName[k]);
+      const plans = (r.plans || []).map((x) => ({ date: x.d || null, route_id: Number(x.route_id), name: x.name || null }));
+      const mine = own === uid ? 'me' : own != null ? 'other' : team.includes(uid) && team.length > 1 ? 'team' : team.includes(uid) || tids.length ? 'area' : 'none';
+      return { id: Number(r.id), nom_estab: r.nom_estab, address: r.address, colonia: r.colonia, municipio: r.municipio, phone: r.phone,
+        stage: r.stage, score: r.score == null ? null : Number(r.score), priority: r.priority, segment: r.segment,
+        lat: r.lat == null ? null : Number(r.lat), lng: r.lng == null ? null : Number(r.lng), customer_id: r.customer_id == null ? null : Number(r.customer_id),
+        owner: own, owner_name: r.owner_name || null, mine, team: team.filter((u) => u !== uid).map((u) => names[u] || '?'),
+        areas: tids.map((k) => ({ id: k, name: tName[k] })), plans, next_plan: plans.find((x) => x.date) || plans[0] || null,
+        other_planner: r.other_planner == null ? null : (names[Number(r.other_planner)] || '?'),
+        last_visit: r.last_visit || null, visits: Number(r.visits) || 0 };
+    });
+    const open = (x) => !['cliente_activo', 'descartado', 'no_relacionado', 'no_existe'].includes(x.stage);
+    const counts = { total: out.length, planned: out.filter((x) => x.plans.length).length,
+      planned_dated: out.filter((x) => x.plans.some((p) => p.date)).length,
+      unplanned: out.filter((x) => !x.plans.length && open(x) && x.mine !== 'other' && !x.other_planner).length,
+      visited: out.filter((x) => x.visits > 0).length, team: out.filter((x) => x.mine === 'team').length, closed: out.filter((x) => !open(x)).length };
+    return { user_id: uid, today, territories: terrs, counts, rows: out };
+  });
+
   // 고른 지역들의 후보(지도 핀) — why=null 이 방문 대상
   app.get('/api/prospect-routes/territory-cands', view, async (req, reply) => {
     const uid = isDir(req) && int(req.query?.user) ? int(req.query.user) : me(req);
     const ids = String(req.query?.ids || '').split(',').map(int).filter(Boolean).slice(0, 50);
     if (!ids.length) return { rows: [] };
     // 담당자는 자기 지역만
-    if (!isDir(req)) { const own = (await query(`SELECT COUNT(*)::int AS n FROM prospect_territories WHERE id = ANY($1) AND owner_user_id=$2`, [ids, uid])).rows[0].n; if (own !== ids.length) return reply.code(403).send({ error: 'not_your_territory' }); }
+    if (!isDir(req)) { const own = (await query(`SELECT COUNT(*)::int AS n FROM prospect_territories WHERE id = ANY($1) AND (owner_user_id=$2${(await hasTeamCols(query)) ? ' OR $2 = ANY(member_ids)' : ''})`, [ids, uid])).rows[0].n; if (own !== ids.length) return reply.code(403).send({ error: 'not_your_territory' }); }
     const skipDays = req.query?.skip === '0' ? 0 : 7;
     const rows = await areaRows({ territoryIds: ids });
     return { user_id: uid, rows: rows.map((r) => ({ id: Number(r.id), nom_estab: r.nom_estab, lat: Number(r.lat), lng: Number(r.lng), priority: r.priority, score: r.score,
-      stage: r.stage, colonia: r.colonia, territory_id: Number(r.territory_id), why: whyOut(r, uid, { skipDays, includeUnassigned: req.query?.unas !== '0' }) })) };
+      stage: r.stage, colonia: r.colonia, territory_id: Number(((r.territory_ids || []).map(Number).find((k) => ids.includes(k))) || r.territory_id), shared: Array.isArray(r.team_ids) && r.team_ids.length > 1 && r.owner_user_id == null, why: whyOut(r, uid, { skipDays, includeUnassigned: req.query?.unas !== '0' }) })) };
   });
 
   // ── 검토(Alta de clientes) ─────────────────────────────────────────

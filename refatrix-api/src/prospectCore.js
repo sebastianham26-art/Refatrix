@@ -225,24 +225,48 @@ export function nameScore(q, name) {
   return Math.round(Math.max(tok * 72, dice(a, b) * 65));
 }
 
-// 후보가 속하는 지역(같은 주 + CP 우선 → municipio). 여러 개면 첫 번째(id 순).
-// 후보가 속할 지역: 지도 구역(다각형) > 우편번호 > municipio.
-// 다른 담당이 이미 맡은 후보는 그 담당의 지역(또는 담당 없는 지역)에만 들어간다 — 남의 지역 구역에 끌려가지 않음.
+// 지역 담당 팀 — 대표 담당(owner_user_id) + 함께 맡는 담당(member_ids). 11-30 · 같은 지역을 여러 사람이 맡을 수 있다.
+export function teamOf(t) {
+  const out = [];
+  for (const v of [t && t.owner_user_id, ...((t && t.member_ids) || [])]) { const n = v == null ? null : Number(v); if (n && !out.includes(n)) out.push(n); }
+  return out;
+}
+const polyOk = (x) => Array.isArray(x.polygon) && x.polygon.length >= 3;
+function covers(x, p) {
+  if (String(x.cve_ent) !== String(p.cve_ent) || x.active === false) return false;
+  if (polyOk(x)) return p.lat != null && p.lng != null && inPolygon(Number(p.lat), Number(p.lng), x.polygon);
+  const cp = String(p.cp || '').trim();
+  if ((x.cps || []).length) return !!cp && x.cps.map(String).includes(cp);
+  const m = normTxt(p.municipio);
+  return !!m && (x.municipios || []).some((y) => normTxt(y) === m);
+}
+// 후보를 덮는 모든 지역(id 순) — 같은 구역을 여러 지역(여러 담당)이 덮으면 모두
+export function territoriesFor(p, territories) {
+  return (territories || []).filter((x) => covers(x, p)).sort((a, b) => Number(a.id) - Number(b.id));
+}
+// 후보를 덮는 지역들의 팀(담당자 합집합)
+export function teamFor(p, territories) {
+  const out = [];
+  for (const t of territoriesFor(p, territories)) for (const u of teamOf(t)) if (!out.includes(u)) out.push(u);
+  return out.sort((a, b) => a - b);
+}
+
+// 후보가 속할 대표 지역: 지도 구역(다각형) > 우편번호 > municipio.
+// 다른 담당이 이미 맡은 후보는 그 담당이 팀에 있는 지역(또는 담당 없는 지역)에만 들어간다 — 남의 지역 구역에 끌려가지 않음.
 export function territoryFor(p, territories) {
   const own = p.owner_user_id == null ? null : Number(p.owner_user_id);
-  const ok = (x) => own == null || x.owner_user_id == null || Number(x.owner_user_id) === own;
+  const ok = (x) => { const tm = teamOf(x); return own == null || !tm.length || tm.includes(own); };
   const list = (territories || []).filter((x) => x.active !== false && String(x.cve_ent) === String(p.cve_ent) && ok(x));
-  const pref = (arr) => arr.find((x) => own != null && Number(x.owner_user_id) === own) || arr[0] || null;
-  const poly = (x) => Array.isArray(x.polygon) && x.polygon.length >= 3;
+  const pref = (arr) => arr.find((x) => own != null && teamOf(x).includes(own)) || arr[0] || null;
   if (p.lat != null && p.lng != null) {
-    const byPoly = pref(list.filter((x) => poly(x) && inPolygon(Number(p.lat), Number(p.lng), x.polygon)));
+    const byPoly = pref(list.filter((x) => polyOk(x) && inPolygon(Number(p.lat), Number(p.lng), x.polygon)));
     if (byPoly) return byPoly;
   }
   const cp = String(p.cp || '').trim();
-  const byCp = pref(list.filter((x) => !poly(x) && cp && (x.cps || []).map(String).includes(cp)));
+  const byCp = pref(list.filter((x) => !polyOk(x) && cp && (x.cps || []).map(String).includes(cp)));
   if (byCp) return byCp;
   const m = normTxt(p.municipio);
-  return pref(list.filter((x) => !poly(x) && (!x.cps || !x.cps.length) && (x.municipios || []).some((y) => normTxt(y) === m)));
+  return pref(list.filter((x) => !polyOk(x) && (!x.cps || !x.cps.length) && (x.municipios || []).some((y) => normTxt(y) === m)));
 }
 
 export function distanceM(aLat, aLng, bLat, bLng) {

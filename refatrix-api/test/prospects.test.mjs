@@ -9,7 +9,7 @@ import {
   potentialOf, POTENTIAL_TIERS, infoCompleteness, scoreOf, deriveStage, stageRank, STAGE_RANK_SQL, SCORE_RULES, allocateTarget, planDays, nextWorkDates, convexHull, planStatus, workdaysBetween,
   checkStageMove, autoAdvance, segmentOf, priorityOf, normalizeImportRow, parseCsv, territoryFor,
   distanceM, orderStops, nameSimilarity, matchScore, suggestCustomers, prefillFromProspect, buildAltaPrompt,
-  parseAltaDraft, coerceValue, mergeForReview, validateAltaValues, missingRequired, pct, paceStatus, periodBounds, STAGE_KEYS, isClosedStage,
+  parseAltaDraft, coerceValue, mergeForReview, validateAltaValues, missingRequired, pct, paceStatus, periodBounds, STAGE_KEYS, isClosedStage, teamOf, teamFor, territoriesFor,
 } from '../src/prospectCore.js';
 import { ALTA_FIELDS, ALTA_FIELD_MAP, ALTA_FORM } from '../src/altaClientesForm.js';
 
@@ -385,4 +385,17 @@ test('1127 · ERP 고객 ↔ 고객개발 양식: 주소 나누기 · ERP→양�
   assert.equal(m['datos_generales.telefono'].source, 'guardado');                                                   // 저장값 > ERP
   const c = customerFillFromValues({ 'datos_generales.calle': 'Calle Hidalgo', 'datos_generales.numero': '120', 'datos_generales.colonia': 'Centro', 'datos_generales.codigo_postal': '64000', 'datos_generales.ciudad': 'Monterrey', 'facturacion.rfc': 'NO' });
   assert.equal(c.ship_address, 'Calle Hidalgo 120, Col. Centro, C.P. 64000, Monterrey'); assert.equal(c.rfc, undefined);
+});
+
+test('공동 지역: 같은 구역을 여러 담당이 (11-30)', () => {
+  const T = [{ id: 1, cve_ent: '19', municipios: ['Guadalupe'], owner_user_id: 3 }, { id: 2, cve_ent: '19', municipios: ['GUADALUPE'], owner_user_id: 4 },
+    { id: 3, cve_ent: '19', municipios: ['Apodaca'], owner_user_id: 5, member_ids: [6, 5] }, { id: 4, cve_ent: '19', polygon: [[25, -100.5], [25, -100], [26, -100], [26, -100.5]], owner_user_id: 7 }];
+  assert.deepEqual(teamOf(T[2]), [5, 6]);
+  const g = { cve_ent: '19', municipio: 'Guadalupe', lat: 25.6, lng: -100.2 };
+  assert.deepEqual(territoriesFor(g, T).map((t) => t.id), [1, 2, 4]);
+  assert.deepEqual(teamFor(g, T), [3, 4, 7]);
+  assert.deepEqual(teamFor({ cve_ent: '19', municipio: 'Apodaca' }, T), [5, 6]);
+  assert.equal(territoryFor({ ...g, owner_user_id: 4 }, T).id, 2);                   // 담당이 있으면 그 담당 팀 지역
+  assert.equal(territoryFor({ cve_ent: '19', municipio: 'Apodaca', owner_user_id: 6 }, T).id, 3);   // 팀원
+  assert.deepEqual(teamFor({ cve_ent: '05', municipio: 'Guadalupe' }, T), []);       // 다른 주
 });

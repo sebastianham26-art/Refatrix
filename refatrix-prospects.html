@@ -207,6 +207,7 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
     <button class="tab work" role="tab" data-tab="terr">지역·담당</button>
     <button class="tab work" role="tab" data-tab="map">지도</button>
     <button class="tab work" role="tab" data-tab="route">오늘 루트</button>
+    <button class="tab work" role="tab" data-tab="mine">내 고객</button>
     <button class="tab work" role="tab" data-tab="today">오늘 방문</button>
     <button class="tab work" role="tab" data-tab="review">검토 대기<span class="cnt hide" id="rv-cnt">0</span></button>
     <button class="tab dir" role="tab" data-tab="links">연결 승인<span class="cnt hide" id="lk-cnt">0</span></button>
@@ -240,6 +241,24 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
     <div class="card" style="margin-top:16px"><h2>영업사원 비교</h2><div class="scroll" style="margin-top:12px"><table class="tb resp" id="b-reps"></table></div></div>
     <div class="card" style="margin-top:16px"><h2 id="b-movers-title">이번 달 점수가 오른 업체</h2><div class="scroll" style="margin-top:12px"><table class="tb resp" id="b-movers"></table></div></div>
     <div class="card" style="margin-top:16px"><h2>단계와 점수 기준</h2><div id="b-rules" style="margin-top:12px"></div></div>
+  </section>
+
+  <!-- 내 고객 목록 (11-30) — 방문 계획된 고객 + 내 담당·내 지역 고객 -->
+  <section id="p-mine" class="tabp hide">
+    <div class="card" style="margin-top:12px">
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between">
+        <div><h2>내 고객 목록</h2><p class="note" style="margin-top:4px">방문 계획된 고객과 내 담당 지역의 고객을 한 목록으로 봅니다. 줄을 누르면 업체 상세, 「＋루트」로 그 날 루트에 넣습니다.</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+          <label class="fld dir" style="min-width:150px"><span>담당자</span><select id="mn-user"></select></label>
+          <label class="fld" style="min-width:150px"><span>지역</span><select id="mn-terr"></select></label>
+          <label class="fld" style="min-width:180px"><span>찾기</span><input type="search" id="mn-q" placeholder="상호 · colonia · 전화"></label>
+          <label class="fld" style="min-width:140px"><span>루트에 넣을 날짜</span><input type="date" id="mn-date"></label>
+        </div>
+      </div>
+      <div id="mn-chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"></div>
+      <div class="scroll" style="margin-top:10px"><table class="tb resp" id="mn-table"></table></div>
+      <div class="note" id="mn-more" style="margin-top:8px"></div>
+    </div>
   </section>
 
   <!-- 오늘 루트 (모바일 기본) -->
@@ -415,7 +434,8 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
         <p class="note" id="t-help" style="margin-top:4px"></p>
         <div class="grid" style="margin-top:12px">
           <label class="fld"><span>이름</span><input type="text" id="t-name" placeholder="예: Guadalupe 서부"></label>
-          <label class="fld dir"><span>담당자</span><select id="t-owner"></select></label>
+          <label class="fld dir"><span>담당자 (대표)</span><select id="t-owner"></select></label>
+          <div class="fld dir"><span>함께 맡는 담당 <small>— 같은 지역을 여러 사람이 방문할 때. 고른 사람 모두 이 지역으로 루트를 짤 수 있고, 먼저 루트에 넣은 사람이 그 업체를 가져갑니다.</small></span><div id="t-members" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px"></div></div>
           <div class="seg dir" id="t-mode" role="radiogroup" style="display:flex;gap:6px">
             <label class="chip" style="padding:8px 12px"><input type="radio" name="t-mode" value="map" checked> 지도에서 구역 그리기</label>
             <label class="chip" style="padding:8px 12px"><input type="radio" name="t-mode" value="mun"> municipio · 우편번호</label>
@@ -424,7 +444,7 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
             <div id="t-map" style="height:340px;border-radius:4px;border:1px solid var(--line)"></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center"><button class="btn ghost sm" id="t-draw">구역 그리기</button>
               <span class="seg" style="display:inline-flex;gap:4px"><label class="chip" style="padding:6px 10px"><input type="radio" name="t-shape" value="rect" checked> ▭ 네모</label><label class="chip" style="padding:6px 10px"><input type="radio" name="t-shape" value="free"> ✎ 자유형</label></span>
-              <span class="legend" style="margin:0"><span><span class="dot" style="background:#E2231A"></span>새로 맡음</span><span><span class="dot" style="background:#1E7A46"></span>이미 내 담당</span><span><span class="dot" style="background:#A8A8A8"></span>다른 담당(선택 안 됨)</span></span></div>
+              <span class="legend" style="margin:0"><span><span class="dot" style="background:#E2231A"></span>새로 맡음</span><span><span class="dot" style="background:#1E7A46"></span>이미 내 담당</span><span><span class="dot" style="background:#F5A300"></span>공동(겹침)</span><span><span class="dot" style="background:#A8A8A8"></span>다른 담당 진행 중</span></span></div>
             <div id="t-prev" style="margin-top:8px"></div>
           </div>
           <div id="t-bymun" class="hide">
@@ -622,7 +642,7 @@ function show(tab){
   $('f-range-wrap').classList.toggle('hide',tab!=='board');
   document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab?'true':'false'));
   document.querySelectorAll('.tabp').forEach(p=>p.classList.toggle('hide',p.id!=='p-'+tab));
-  ({board:loadBoard,route:loadRoute,today:loadToday,dash:loadDash,map:loadMap,list:()=>{loadMuns();loadList(0);},review:loadReviews,links:loadLinks,terr:loadTerr,targets:loadTargets,import:loadPurge})[tab]();
+  ({board:loadBoard,route:loadRoute,mine:loadMine,today:loadToday,dash:loadDash,map:loadMap,list:()=>{loadMuns();loadList(0);},review:loadReviews,links:loadLinks,terr:loadTerr,targets:loadTargets,import:loadPurge})[tab]();
 }
 $('tabs').addEventListener('click',e=>{ const b=e.target.closest('.tab'); if(b) show(b.dataset.tab); });
 $('f-range').addEventListener('change',()=>show('board'));
@@ -1106,7 +1126,8 @@ function renderTrList(){
   if(!TR.terrs.length){ $('tr-list').innerHTML='<div class="banner warn">'+esc(nm?nm.text:'')+'에게 정해진 지역이 없습니다. 「지역·담당」 탭에서 지역을 정하거나 「▭ 구역 그리기」를 쓰세요.</div>'; return; }
   $('tr-list').innerHTML='<div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto">'+TR.terrs.map(t=>{ const on=TR.sel.has(t.id);
     return '<label class="chip" style="display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:10px;cursor:pointer;'+(on?'border-color:#E2231A;background:#fff3f2':'')+'"><input type="checkbox" data-tr="'+t.id+'"'+(on?' checked':'')+'>'+
-      '<span style="flex:1;min-width:0"><b>'+esc(t.name)+'</b><br><span class="note">남은 방문 <b style="color:#E2231A">'+fmt(t.todo)+'곳</b> · 내 목록 '+fmt(t.planned)+' · 최근 방문 '+fmt(t.visited)+' · 전체 '+fmt(t.total)+'</span></span>'+
+      '<span style="flex:1;min-width:0"><b>'+esc(t.name)+'</b><br><span class="note">남은 방문 <b style="color:#E2231A">'+fmt(t.todo)+'곳</b> · 내 목록 '+fmt(t.planned)+' · 최근 방문 '+fmt(t.visited)+' · 전체 '+fmt(t.total)+'</span>'+
+      (t.shared_with&&t.shared_with.length?'<br><span class="note">👥 함께 맡음: '+esc(t.shared_with.join(', '))+' — 다른 사람이 루트에 넣은 곳은 빠집니다</span>':'')+'</span>'+
       '<button class="iconbtn" data-trzoom="'+t.id+'" title="지도에서 보기" aria-label="지도에서 보기">🔍</button></label>'; }).join('')+'</div>';
   $('tr-list').querySelectorAll('[data-tr]').forEach(c=>c.onchange=()=>{ const id=Number(c.dataset.tr); c.checked?TR.sel.add(id):TR.sel.delete(id); renderTrList(); loadTrCands(); });
   $('tr-list').querySelectorAll('[data-trzoom]').forEach(b=>b.onclick=e=>{ e.preventDefault(); e.stopPropagation(); const t=TR.terrs.find(x=>x.id===Number(b.dataset.trzoom)); if(t&&t.outline&&MAP) MAP.fitBounds(L.latLngBounds(t.outline),{padding:[30,30]}); });
@@ -1237,6 +1258,58 @@ let RT_MAP=null, rtLayer=null, ROUTE=null;
 // 루트 = 날짜가 정해진 방문 순서 · 방문 목록 = 날짜 미정 루트(RT_VIEW 로 보는 중). 날짜는 본인이 고른다(토·일 제외).
 let RT_VIEW=null, RT_PLANS=[];
 const isWorkday=d=>{ const g=new Date(d+'T12:00:00').getDay(); return g!==0&&g!==6; };
+// ── 11-30 · 내 고객 목록 — 방문 계획된 고객 + 내 담당·내 지역(공동 포함) 고객 ──
+const MN={d:null,f:'all',n:300};
+async function loadMine(){
+  fillMembers();
+  if(!$('mn-date').value) $('mn-date').value=META.today;
+  const uid=isDir?(Number($('mn-user').value)||META.me):META.me;
+  $('mn-table').innerHTML='<tbody><tr><td class="empty">불러오는 중…</td></tr></tbody>';
+  try{ MN.d=await api('/api/prospect-routes/my-list?user='+uid); }catch(e){ $('mn-table').innerHTML='<tbody><tr><td class="empty">'+esc(e.message)+'</td></tr></tbody>'; return; }
+  const keep=$('mn-terr').value;
+  $('mn-terr').innerHTML='<option value="">전체 지역</option>'+MN.d.territories.map(t=>'<option value="'+t.id+'">'+esc(t.name)+'</option>').join('')+'<option value="none">지역 밖(내 담당·계획)</option>';
+  if([...$('mn-terr').options].some(o=>o.value===keep)) $('mn-terr').value=keep;
+  MN.n=300; renderMine();
+}
+function mnRows(){
+  const D=MN.d, tf=$('mn-terr').value, q=$('mn-q').value.trim().toLowerCase();
+  const open=x=>!CLOSED.includes(x.stage)&&x.stage!=='cliente_activo';
+  const F={all:()=>true, planned:x=>x.plans.length>0, dated:x=>x.plans.some(p=>p.date), unplanned:x=>!x.plans.length&&open(x)&&x.mine!=='other'&&!x.other_planner,
+    team:x=>x.mine==='team', visited:x=>x.visits>0, closed:x=>!open(x)}[MN.f]||(()=>true);
+  return D.rows.filter(F).filter(x=>!tf||(tf==='none'?!x.areas.length:x.areas.some(a=>String(a.id)===tf)))
+    .filter(x=>!q||[x.nom_estab,x.colonia,x.municipio,x.phone,x.address].some(v=>String(v||'').toLowerCase().includes(q)))
+    .sort((a,b)=>{ const da=a.next_plan?(a.next_plan.date||'9999'):'~', db=b.next_plan?(b.next_plan.date||'9999'):'~'; return da<db?-1:da>db?1:String(a.nom_estab).localeCompare(String(b.nom_estab)); });
+}
+function renderMine(){
+  const D=MN.d; if(!D) return; const C=D.counts;
+  $('mn-chips').innerHTML=[['all','전체',C.total],['planned','방문 계획됨',C.planned],['dated','날짜 정한 계획',C.planned_dated],['unplanned','아직 계획 안 함',C.unplanned],['team','👥 공동 지역',C.team],['visited','방문함',C.visited],['closed','종료(첫 매출·중단·관련 없음·업체 없음)',C.closed]]
+    .map(([k,l,n])=>'<button class="chip" data-mnf="'+k+'" style="padding:8px 12px;cursor:pointer;'+(MN.f===k?'background:#111;color:#fff;border-color:#111':'')+'">'+l+' <b>'+fmt(n)+'</b></button>').join('');
+  $('mn-chips').querySelectorAll('[data-mnf]').forEach(b=>b.onclick=()=>{ MN.f=b.dataset.mnf; MN.n=300; renderMine(); });
+  const rows=mnRows(), show=rows.slice(0,MN.n), today=D.today;
+  const own=x=>x.mine==='me'?'<b>나</b>':x.mine==='team'?'<span title="'+esc(x.team.join(', '))+'">👥 공동</span>':x.mine==='other'?'<span class="st-warn">'+esc(x.owner_name||'다른 담당')+'</span>':'<span class="note">—</span>';
+  const plan=x=>x.plans.length?x.plans.map(p=>p.date?'<span class="chip" style="padding:3px 8px'+(p.date===today?';background:#E2231A;color:#fff;border-color:#E2231A':'')+'">'+(p.date===today?'오늘':p.date.slice(5).replace('-','/'))+'</span>':'<span class="chip" style="padding:3px 8px">📋 '+esc(p.name||'날짜 미정')+'</span>').join(' ')
+    :x.other_planner?'<span class="note">'+esc(x.other_planner)+' 계획</span>':'<span class="note">—</span>';
+  const canAdd=x=>!x.plans.some(p=>p.date===$('mn-date').value)&&!CLOSED.includes(x.stage)&&x.mine!=='other'&&!x.other_planner;
+  $('mn-table').innerHTML='<thead><tr><th>업체</th><th>지역</th><th>주소</th><th>단계</th><th class="num">점수</th><th>방문 계획</th><th>최근 방문</th><th>담당</th><th></th></tr></thead><tbody>'+
+    (show.length?show.map(x=>'<tr data-open="'+x.id+'" style="cursor:pointer">'+
+      '<td data-l="업체"><b>'+esc(x.nom_estab)+'</b>'+(x.customer_id?' <span class="tag B" title="ERP 고객">ERP</span>':'')+(x.priority?' <span class="tag '+x.priority+'">'+x.priority+'</span>':'')+(x.phone?'<div class="note">'+esc(x.phone)+'</div>':'')+'</td>'+
+      '<td data-l="지역"><span class="note">'+esc(x.areas.map(a=>a.name).join(', ')||'—')+'</span></td>'+
+      '<td data-l="주소"><span class="note">'+esc([x.colonia,x.municipio].filter(Boolean).join(', '))+'</span>'+(x.lat==null?' <span class="st-warn">📍 없음</span>':'')+'</td>'+
+      '<td data-l="단계">'+stageDot(x.stage)+'</td><td class="num" data-l="점수">'+(x.score!=null?'<b style="color:'+scoreColor(x.score)+'">'+x.score+'</b>':'—')+'</td>'+
+      '<td data-l="방문 계획">'+plan(x)+'</td>'+
+      '<td data-l="최근 방문">'+(x.last_visit?esc(mxTime(x.last_visit).slice(0,10))+(x.visits>1?' <span class="note">('+x.visits+'회)</span>':''):'<span class="note">—</span>')+'</td>'+
+      '<td data-l="담당">'+own(x)+'</td>'+
+      '<td>'+(canAdd(x)?'<button class="btn ghost sm" data-mnadd="'+x.id+'" title="고른 날짜 루트에 넣기" style="white-space:nowrap">＋루트</button>':'')+'</td></tr>').join('')
+      :'<tr><td colspan="9" class="empty">'+(D.rows.length?'조건에 맞는 고객이 없습니다.':'배정된 지역·담당 고객·방문 계획이 없습니다. 「지역·담당」에서 지역을 정하거나 지도에서 루트를 만드세요.')+'</td></tr>')+'</tbody>';
+  $('mn-more').innerHTML=rows.length>MN.n?fmt(MN.n)+' / '+fmt(rows.length)+'곳 표시 · <a href="#" id="mn-morebtn">더 보기</a>':fmt(rows.length)+'곳';
+  if($('mn-morebtn')) $('mn-morebtn').onclick=e=>{ e.preventDefault(); MN.n+=500; renderMine(); };
+  $('mn-table').querySelectorAll('[data-mnadd]').forEach(b=>b.onclick=async e=>{ e.stopPropagation();
+    const uid=isDir?(Number($('mn-user').value)||META.me):META.me, date=$('mn-date').value||META.today;
+    try{ const r=await post('/api/prospect-routes/add-stop',{prospect_id:Number(b.dataset.mnadd),date,user_id:uid});
+      toast(r.already?'이미 그 날 루트에 있습니다':(date===META.today?'오늘':date)+' 루트에 추가 ('+r.seq+'번)'); ROUTE=null; loadMine(); }
+    catch(x){ toast('실패: '+x.message); } });
+}
+$('mn-user').onchange=()=>loadMine(); $('mn-terr').onchange=()=>{ MN.n=300; renderMine(); }; $('mn-q').oninput=()=>{ MN.n=300; renderMine(); }; $('mn-date').onchange=()=>renderMine();
 async function loadRoute(){
   const uid=isDir?$('rt-user').value:META.me, date=$('rt-date').value;
   const uname=isDir?($('rt-user').options[$('rt-user').selectedIndex]||{}).text:'';
@@ -1926,6 +1999,12 @@ function refillStaff(){
   const uo=META.staff.map(u=>[u.id,u.name]);
   opts($('m-owner'),uo,'전체'); opts($('l-owner'),[['none','미배정'],...uo],'전체'); opts($('rt-user'),uo,null); $('rt-user').value=META.me;
   opts($('l-assign-to'),[['','(배정 해제)'],...uo],null); opts($('t-owner'),uo,'(담당 없음)');
+  fillMembers();
+}
+function fillMembers(){
+  const uo=META.staff.map(u=>[u.id,u.name]);
+  if(!$('mn-user').options.length||$('mn-user').options.length!==uo.length){ opts($('mn-user'),uo,null); $('mn-user').value=META.me; }
+  if($('t-members').children.length!==uo.length) $('t-members').innerHTML=META.staff.map(u=>'<label class="chip" style="padding:6px 10px"><input type="checkbox" value="'+u.id+'"> '+esc(u.name)+'</label>').join('');
 }
 const canEditTerr=t=>isDir||(t&&t.owner_user_id===META.me);
 let T_MAP=null, tAll=null, tDraw=null, tPts=null, T_POLY=null;
@@ -1934,7 +2013,7 @@ async function loadTerr(){
   try{ TERRS=(await api('/api/prospect-territories')).rows; if(isDir) MUNS=(await api('/api/prospects/municipios')).rows; }catch(e){ return; }
   const area=t=>t.polygon&&t.polygon.length?'지도 구역':(t.cps&&t.cps.length?'CP '+t.cps.join(', '):(t.municipios||[]).join(', '));
   $('t-table').innerHTML='<thead><tr><th>지역</th><th>담당</th><th class="num">후보</th><th class="num">진행</th><th></th></tr></thead><tbody>'+
-    (TERRS.length?TERRS.map(t=>'<tr'+(t.owner_user_id===META.me?' style="background:var(--ctr-soft,#FDECEB)"':'')+'><td data-tname="'+t.id+'"><b>'+esc(t.name)+'</b>'+(canEditTerr(t)?' <button class="btn ghost sm" data-trename="'+t.id+'" title="이름 바꾸기" style="padding:2px 8px;min-height:0">✏</button>':'')+'<div class="note">'+esc(area(t).slice(0,120))+'</div></td><td>'+esc(t.owner_name||'—')+'</td><td class="num">'+fmt(t.total)+'</td><td class="num">'+fmt(t.worked)+'</td><td style="white-space:nowrap">'+
+    (TERRS.length?TERRS.map(t=>'<tr'+(t.owner_user_id===META.me?' style="background:var(--ctr-soft,#FDECEB)"':'')+'><td data-tname="'+t.id+'"><b>'+esc(t.name)+'</b>'+(canEditTerr(t)?' <button class="btn ghost sm" data-trename="'+t.id+'" title="이름 바꾸기" style="padding:2px 8px;min-height:0">✏</button>':'')+'<div class="note">'+esc(area(t).slice(0,120))+'</div></td><td>'+esc(t.owner_name||'—')+((t.member_names||[]).length?'<div class="note">👥 + '+esc(t.member_names.join(', '))+'</div>':'')+(t.pooled?'<div class="note">공동 방문 대상 '+fmt(t.pooled)+'곳</div>':'')+'</td><td class="num">'+fmt(t.total)+'</td><td class="num">'+fmt(t.worked)+'</td><td style="white-space:nowrap">'+
       (canEditTerr(t)?'<button class="btn ghost sm" data-tedit="'+t.id+'">수정</button> <button class="btn ghost sm" data-tdel="'+t.id+'" style="border-color:var(--ctr);color:var(--ctr)">삭제</button>':'')+'</td></tr>').join('')
       :'<tr><td colspan="5" class="empty">아직 지역이 없습니다. 오른쪽에서 만드세요.</td></tr>')+'</tbody>';
   // ✏ 이름만 바로 바꾸기(그 자리에서 입력 → Enter 또는 저장)
@@ -1978,6 +2057,7 @@ function editTerr(t){
     :'지도에서 내가 맡을 구역을 마우스(휴대폰은 손가락)로 둘러 그리세요. 구역 안 미배정 후보가 내 담당이 됩니다. 다른 담당이 이미 맡은 곳(회색)은 선택되지 않습니다.';
   $('t-save').textContent=t?'수정 저장 · 미배정 자동 배정':'저장 · 미배정 자동 배정';
   $('t-name').value=t?t.name:''; $('t-owner').value=t&&t.owner_user_id?t.owner_user_id:''; $('t-cps').value=t?(t.cps||[]).join(', '):'';
+  fillMembers(); const mem=new Set(((t&&t.member_ids)||[]).map(Number)); $('t-members').querySelectorAll('input').forEach(i=>{ i.checked=mem.has(Number(i.value)); });
   $('t-move-wrap').classList.toggle('hide',!t||!isDir); $('t-move').checked=false;
   const sel=new Set((t?t.municipios:[]).map(m=>(t.cve_ent||'')+'|'+m));
   // 전국 municipio — 주별로 묶어 보여 줌(한 지역은 한 주 안에서)
@@ -1998,11 +2078,12 @@ async function previewTerr(){
   if(!T_POLY) return;
   let r; try{ r=await post('/api/prospect-territories/preview',{polygon:T_POLY,owner_user_id:isDir?($('t-owner').value||null):META.me,territory_id:T_EDIT?T_EDIT.id:null}); }catch(e){ return toast('실패: '+e.message); }
   tPts.clearLayers();
-  const C={free:'#E2231A',mine:'#1E7A46',taken:'#A8A8A8'};
+  const C={free:'#E2231A',mine:'#1E7A46',shared:'#F5A300',taken:'#A8A8A8'};
   r.points.forEach(p=>L.circleMarker([p.lat,p.lng],{radius:p.st==='taken'?3:4,weight:0,fillColor:C[p.st],fillOpacity:p.st==='taken'?.7:1}).addTo(tPts));
   const ownerless=isDir&&!$('t-owner').value;
   $('t-prev').innerHTML='<div class="banner info">구역 안 후보 <b>'+fmt(r.inside)+'곳</b> · '+(ownerless?'담당 없는 곳 '+fmt(r.free)+'곳':'새로 맡음 <b>'+fmt(r.free)+'곳</b> · 이미 이 담당 '+fmt(r.mine)+'곳')+
-    (r.taken?'<br><span class="note">다른 담당이라 선택 안 됨 '+fmt(r.taken)+'곳 — '+r.taken_by.map(x=>esc(x.name)+' '+fmt(x.n)).join(', ')+'</span>':'')+'</div>';
+    (r.shared?'<br><span class="note" style="color:#B26B00">다른 담당 지역과 겹침 → <b>함께 맡는 공동 지역</b> '+fmt(r.shared)+'곳 — '+(r.shared_with||[]).map(x=>esc(x.name)+' '+fmt(x.n)).join(', ')+'</span>':'')+
+    (r.taken?'<br><span class="note">다른 담당이 진행 중이라 선택 안 됨 '+fmt(r.taken)+'곳 — '+r.taken_by.map(x=>esc(x.name)+' '+fmt(x.n)).join(', ')+'</span>':'')+'</div>';
 }
 $('t-new').onclick=()=>editTerr(null);
 $('t-save').onclick=async()=>{
@@ -2013,8 +2094,9 @@ $('t-save').onclick=async()=>{
   if(mode!=='map'&&ents.length>1) return toast('한 지역에는 한 주(州)의 municipio만 넣을 수 있습니다 — 주별로 나눠 만드세요');
   // 주는 고르지 않음: 구역이면 서버가 구역 안 후보로, municipio면 고른 municipio의 주로 정함
   const body={name:$('t-name').value,owner_user_id:isDir?($('t-owner').value||null):META.me,move_owner:$('t-move').checked,
+    ...(isDir?{member_ids:[...$('t-members').querySelectorAll('input:checked')].map(i=>Number(i.value)).filter(v=>String(v)!==String($('t-owner').value))}:{}),
     ...(mode==='map'?{polygon:T_POLY}:{municipios:picked.map(x=>x[1]),cps:$('t-cps').value,...(ents[0]?{cve_ent:ents[0]}:{})})};
-  try{ const r=T_EDIT?await post('/api/prospect-territories/'+T_EDIT.id,body,'PATCH'):await post('/api/prospect-territories',body); toast('저장 · 후보 '+fmt(r.matched)+'곳 판정'); T_EDIT=null; loadTerr(); }
+  try{ const r=T_EDIT?await post('/api/prospect-territories/'+T_EDIT.id,body,'PATCH'):await post('/api/prospect-territories',body); toast('저장 · 후보 '+fmt(r.matched)+'곳 판정'+(r.pooled?' · 공동 방문 대상 '+fmt(r.pooled)+'곳':'')); T_EDIT=null; loadTerr(); }
   catch(e){ toast({name_required:'이름을 넣어 주세요',area_required:'municipio나 우편번호를 고르세요',polygon_required:'지도에서 구역을 그려 주세요',own_territory_only:'내 지역만 고칠 수 있습니다'}[e.message]||'실패: '+e.message); }
 };
 
