@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<!-- __sessbridge --><script>(function(){try{var k="refatrix_session";if(!sessionStorage.getItem(k)){var v=localStorage.getItem(k);if(v)sessionStorage.setItem(k,v);}var _s=sessionStorage.setItem.bind(sessionStorage);sessionStorage.setItem=function(key,val){_s(key,val);if(key===k){try{localStorage.setItem(k,val);}catch(e){}}};}catch(e){}})();</script>
+<!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refatrix ERP · RH · build hr20261130f</title>
+<style>
+  :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
+    --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:var(--ink);font-family:'Noto Sans KR',system-ui,-apple-system,'Malgun Gothic',sans-serif;padding:16px 16px 60px}
+  .wrap{max-width:1360px;margin:0 auto}
+  .hidden{display:none!important}
+  .top{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:8px 0 6px}
+  .top h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
+  .top .sub{font-size:13px;color:var(--muted)}
+  .who{margin-left:auto;font-size:12.5px;text-align:right;color:var(--muted)}
+  .card{background:#fff;border:1px solid var(--line);border-radius:4px;padding:18px;margin-top:14px}
+  h2{font-size:17px;margin:0 0 10px;font-weight:700}
+  h3{font-size:15px;margin:14px 0 8px;font-weight:700}
+  .hint{font-size:12px;color:var(--muted);line-height:1.65}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+  .row>.sp{flex:1}
+  label{display:block;font-size:12px;color:var(--muted);font-weight:700;margin-bottom:4px}
+  input,select,textarea{padding:8px 10px;border:1px solid #929292;border-radius:4px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink)}
+  textarea{width:100%;min-height:60px}
+  .btn{padding:9px 18px;border:1px solid var(--brand);border-radius:64px;background:var(--brand);color:#fff;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-block}
+  .btn.ghost{background:#fff;color:var(--ink);border-color:var(--ink)}
+  .btn.gold{background:var(--yel);color:var(--ink);border-color:var(--yel)}
+  .btn.danger{background:#fff;color:var(--bad);border-color:var(--bad)}
+  .btn.sm{padding:5px 12px;font-size:12.5px;min-height:30px}
+  .btn:disabled{opacity:.45;cursor:default}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  .tab{font:inherit;font-weight:700;border:1px solid var(--line);background:#fff;padding:9px 18px;cursor:pointer;border-radius:64px;color:var(--ink)}
+  .tab.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .kpis{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px}
+  .kpi{background:var(--surf);border-radius:4px;padding:12px 16px;min-width:140px}
+  .kpi .l{font-size:12px;color:var(--muted)}
+  .kpi b{display:block;font-size:22px;font-weight:800;letter-spacing:-.4px;margin-top:2px}
+  .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 9px;border-bottom:1px solid #F0F0F0;text-align:left;vertical-align:middle}
+  th{background:var(--surf);color:var(--muted);font-weight:700;font-size:12px;border-bottom:2px solid var(--ink)}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr.click{cursor:pointer}
+  tr.click:hover>td,tr.sel>td{background:var(--yel-bg)}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:64px;white-space:nowrap}
+  .b-ok{background:var(--ok-bg);color:var(--ok)}.b-bad{background:var(--bad-bg);color:var(--bad)}.b-warn{background:var(--warn-bg);color:var(--warn)}
+  .b-info{background:var(--info-bg);color:var(--brand)}.b-mute{background:var(--surf);color:var(--muted)}.b-yel{background:var(--yel);color:var(--ink)}
+  .msg{font-size:13px;margin-top:8px;min-height:18px;white-space:pre-wrap}
+  .msg.ok{color:var(--ok)}.msg.err{color:var(--bad)}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 14px}
+  .grid2 input,.grid2 select{width:100%}
+  .att td.c{font-size:12px;white-space:nowrap;cursor:pointer;text-align:center;min-width:92px}
+  .att td.c:hover{outline:2px solid var(--brand);outline-offset:-2px}
+  .s-present{}.s-incomplete{background:var(--warn-bg)}.s-absent{background:var(--bad-bg);color:var(--bad);font-weight:700}
+  .s-vacation,.s-permiso_con_goce{background:var(--info-bg);color:var(--brand);font-weight:700}
+  .s-permiso_sin_goce,.s-incapacidad{background:#EFE8F7;color:#5B3B8C;font-weight:700}
+  .s-rest,.s-holiday,.s-na{color:#929292;background:#FAFAFA}
+  .late{color:var(--warn);font-weight:700}
+  .ovr::after{content:' ✎';color:var(--brand)}
+  .flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:500}
+  .flow span{padding:5px 12px;border-radius:64px;background:var(--surf)}
+  .flow span.on{background:var(--yel);color:var(--ink);font-weight:700}
+  .flow span.done{background:var(--ok-bg);color:var(--ok)}
+  .pl input{width:84px;padding:5px 6px;text-align:right}
+  .pl input.memo{width:120px;text-align:left}
+  .pl input.miss{background:var(--yel-bg);border-color:var(--gold)}
+  .runs .r{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;margin-bottom:6px;cursor:pointer;background:#fff}
+  .runs .r.on{border-color:var(--brand);box-shadow:inset 3px 0 0 var(--brand)}
+  .layout{display:grid;grid-template-columns:280px 1fr;gap:14px}
+  @media (max-width:900px){.layout{grid-template-columns:1fr}}
+  .modal{position:fixed;inset:0;background:rgba(17,17,17,.5);display:none;align-items:center;justify-content:center;z-index:10001;padding:12px}
+  .modal.on{display:flex}
+  .modal .box{background:#fff;border-radius:4px;padding:22px;width:520px;max-width:100%;max-height:92vh;overflow:auto}
+  .daydet{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+  .daydet span{font-size:11.5px;padding:3px 8px;border-radius:4px;background:var(--surf)}
+  .lock{text-align:center;padding:26px;color:var(--muted)}
+  .muted{color:var(--muted)}
+  .chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);font-weight:500}
+  .sens{display:inline-block;min-width:44px;padding:0 6px;border-radius:4px;background:#EDEDED;color:#767676;cursor:pointer;letter-spacing:1px;user-select:none;text-align:center}
+  .sens.on{background:var(--yel-bg);color:var(--ink);letter-spacing:0}
+  .sens:hover{outline:1px solid var(--brand)}
+  input.sensi:not(:focus){-webkit-text-security:disc}
+  body.sv-all input.sensi{-webkit-text-security:none}
+  .sched td{padding:5px 8px;white-space:nowrap}
+  .sched input[type=time]{width:auto;min-width:150px;max-width:none}
+  .rx-tr{display:none}
+  html.translated-ltr .rx-ko,html.translated-rtl .rx-ko{display:none}
+  html.translated-ltr .rx-tr,html.translated-rtl .rx-tr{display:inline}
+</style>
+
+<!-- __rfxTheme 20261127k · 공통 디자인(차종으로 제품찾기 기준) — 화면 자체 스타일 뒤에 로드 -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="refatrix-theme.css?v=20261127k" id="rfx-theme">
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div><h1><span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span></h1><div class="sub">Recursos Humanos · 근로계약 · 출퇴근·휴가 · 급여(주급)</div></div><div class="who"><button type="button" class="btn ghost sm" id="svAll" title="일급·급여·공제 금액을 1분 동안 모두 보기">👁 금액 보기</button><div id="who" style="margin-top:6px"></div></div></div>
+
+  <div class="card" id="loginCard">
+    <h2>로그인</h2>
+    <div class="row"><div><label>아이디</label><input id="lid" type="text" style="width:140px"></div><div><label>PIN</label><input id="pin" type="password" placeholder="••••" style="width:120px"></div><button type="button" class="btn" id="go">로그인</button></div>
+    <div class="msg" id="loginMsg"></div>
+    <div class="hint" style="margin-top:8px">서버 주소(API) <input id="api" type="text" value="https://refatrix-production.up.railway.app" style="width:320px"></div>
+  </div>
+
+  <div class="hidden" id="app">
+    <div class="tabs" id="tabs"></div>
+    <div class="msg" id="msg"></div>
+
+    <!-- ① 직원·계약 -->
+    <section class="hidden" id="t-emp">
+      <div class="kpis" id="empKpi"></div>
+      <div class="card">
+        <div class="row" style="align-items:center"><h2 style="margin:0">직원 마스터</h2><span class="sp"></span>
+          <label class="chk"><input type="checkbox" id="empShowLeft"> 퇴사자 포함</label>
+          <button type="button" class="btn ghost sm" id="empXls">📥 엑셀</button><button type="button" class="btn" id="empNew">＋ 직원 등록</button></div>
+        <div class="tblwrap" style="margin-top:10px"><table id="empTbl"></table></div>
+        <div class="hint" style="margin-top:8px">• 일급(salario diario)이 급여 계산의 기준입니다. 주급·월급으로 입력하면 일급으로 바꿔 저장합니다(주급 ÷ 7 · 월급 ÷ 30).<br>
+          • ERP 계정을 연결한 직원만 「내 <span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span>」에서 본인 근태·휴가·급여(ERP 로그인 + RFC 재입력)를 봅니다. • 지문기 번호 = 지문인식기에 등록한 사용자 번호.</div>
+      </div>
+      <div class="card hidden" id="empDet"></div>
+    </section>
+
+    <!-- ② 근태 -->
+    <section class="hidden" id="t-att">
+      <div class="card">
+        <div class="row" style="align-items:center">
+          <button type="button" class="btn ghost sm" id="attPrev">◀</button><b id="attLabel"></b><button type="button" class="btn ghost sm" id="attNext">▶</button>
+          <button type="button" class="btn ghost sm" id="attThis">이번 주</button>
+          <span class="sp"></span>
+          <input type="file" id="punchFile" accept=".csv,.xlsx,.xls,.txt,.dat" class="hidden">
+          <button type="button" class="btn" id="punchUp">⬆ 지문기 기록 올리기</button>
+        </div>
+        <div class="kpis" id="attKpi" style="margin-top:12px"></div>
+        <div class="tblwrap"><table class="att" id="attTbl"></table></div>
+        <div class="hint" style="margin-top:8px" id="attLegend"></div>
+      </div>
+      <div class="card">
+        <h2>업로드 이력 · 직원 마스터에 없는 번호</h2>
+        <div class="tblwrap"><table id="batchTbl"></table></div>
+        <div id="unmatched" style="margin-top:10px"></div>
+      </div>
+    </section>
+
+    <!-- ③ 휴가 -->
+    <section class="hidden" id="t-leave">
+      <div class="card">
+        <h2>휴가 신청 (직원 대신 작성)</h2>
+        <div class="grid2" id="lvForm"></div>
+        <div class="row" style="margin-top:10px"><label class="chk"><input type="checkbox" id="lvForce"> 잔여 초과도 신청(담당자 <span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span> 확인)</label><span class="sp"></span><button type="button" class="btn" id="lvSubmit">결재 올리기</button></div>
+        <div class="hint">휴가 신청은 전자결재 「휴가신청」(금액 없음)으로 올라갑니다 → 검토(Mauricio) → 디렉터 결재. 승인되면 근태·휴가 잔여·급여에 자동 반영됩니다. 대신 작성하면 기안자는 작성한 사람입니다.</div>
+      </div>
+      <div class="card"><h2>휴가 잔여 (LFT 2023)</h2><div class="tblwrap"><table id="vacTbl"></table></div>
+        <div class="hint" style="margin-top:6px">근속 1년 12일 → 매년 +2일(5년 20일) → 이후 5년마다 +2일. 입사 기념일마다 부여. 이전 기록이 있으면 직원 정보의 「휴가 기준일 · 기준일 잔여」로 시작 잔여를 넣으세요.</div></div>
+      <div class="card"><h2>신청 목록</h2><div id="lvTbl"></div></div>
+    </section>
+
+    <!-- ④ 급여 -->
+    <section class="hidden" id="t-pay">
+      <div class="layout">
+        <div>
+          <div class="card" style="margin-top:0">
+            <h2>주급 계산</h2>
+            <div class="row"><div><label>주 시작일</label><input type="date" id="runStart"></div><button type="button" class="btn" id="runNew">계산</button></div>
+            <div class="hint" id="runHint" style="margin-top:6px"></div>
+          </div>
+          <div class="runs" id="runList" style="margin-top:12px"></div>
+        </div>
+        <div id="runDet"><div class="card" style="margin-top:0"><div class="hint">왼쪽에서 주를 고르거나 새로 계산하세요.</div></div></div>
+      </div>
+    </section>
+
+    <!-- ⑤ 설정 -->
+    <section class="hidden" id="t-set">
+      <div class="card">
+        <h2>근무시간표 · 급여 기준</h2>
+        <div class="tblwrap"><table class="sched" id="schedTbl" style="width:auto"></table></div>
+        <div class="grid2" style="margin-top:12px" id="setForm"></div>
+        <div class="row" style="margin-top:12px"><span class="sp"></span><button type="button" class="btn" id="setSave">저장</button></div>
+        <div class="hint" id="setHint"></div>
+      </div>
+      <div class="card">
+        <h2>공휴일 (días de descanso obligatorio)</h2>
+        <div class="row"><div><label>날짜</label><input type="date" id="holD"></div><div style="flex:1"><label>이름</label><input id="holN" style="width:100%"></div><button type="button" class="btn ghost" id="holAdd">추가</button></div>
+        <div class="tblwrap" style="margin-top:10px"><table id="holTbl"></table></div>
+      </div>
+    </section>
+
+    <!-- ⑥ 내 인사 -->
+    <section class="hidden" id="t-me"><div id="meBox"></div></section>
+  </div>
+</div>
+
+<div class="modal" id="modal"><div class="box" id="mbox"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+(function(){
+  'use strict';
+  const $=(id)=>document.getElementById(id);
+  // 「인사」는 크롬 자동번역이 Saludo(인사말)로 옮김 → 번역 중에는 RH 로 보이게(번역 제외 + 한/번역 두 글자)
+  const RHH='<span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span>';
+  const esc=(s)=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const n=(v)=>{const x=Number(v);return Number.isFinite(x)?x:0;};
+  const money=(v)=>n(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  // 2026-11-30e 민감 숫자(일급·급여·공제·실수령) 자동 가림 — 눌러야 보이고 20초 뒤 다시 가림. 값은 화면(HTML)에 남기지 않고 메모리에만.
+  const SV=new Map();let svSeq=0,showAll=false,showAllT=null;
+  const M=(v)=>{const id='s'+(++svSeq);SV.set(id,money(v));return '<span class="sens'+(showAll?' on':'')+'" data-s="'+id+'" title="눌러서 보기">'+(showAll?money(v):'••••')+'</span>';};
+  const addDays=(d,k)=>new Date(Date.parse(d+'T00:00:00Z')+k*86400000).toISOString().slice(0,10);
+  const isoDow=(d)=>{const x=new Date(Date.parse(d+'T00:00:00Z')).getUTCDay();return x===0?7:x;};
+  const DOW=['','월','화','수','목','금','토','일'];
+  const ST={present:'출근',incomplete:'확인 필요',absent:'결근',vacation:'휴가',permiso_con_goce:'유급 허가',permiso_sin_goce:'무급 허가',incapacidad:'Incapacidad',rest:'휴무',holiday:'공휴일',na:'—'};
+  const OVR={times:'출퇴근 시각 수정',present:'정상 출근 인정',absent:'결근 처리',rest:'휴무로 처리(대체휴무)',permiso_con_goce:'유급 허가',permiso_sin_goce:'무급 허가',incapacidad:'Incapacidad(IMSS)'};
+  const PH={none:['문서 없음','b-mute'],draft:['임시저장','b-warn'],progress:['결재 중','b-info'],rejected:['반려','b-bad'],approved:['승인 · 집행 대기','b-ok'],paid:['지급 완료','b-ok'],deleted:['삭제됨','b-mute']};
+  const LPH={approved:['승인','b-ok'],pending:['결재 전/중','b-warn'],void:['무효(반려·취소)','b-mute']};
+  const ERR={hr_only:'담당자(RH · Mauricio)·디렉터만 쓰는 화면입니다.',name_required:'이름을 입력하세요.',hire_date_required:'입사일을 입력하세요.',bad_rfc:'RFC 형식이 아닙니다(예: HEMA900101AB1).',bad_leave_date:'퇴사일이 입사일보다 빠릅니다.',
+    user_linked:'이 ERP 계정은 다른 직원에 이미 연결돼 있습니다.',emp_no_taken:'이 지문기 번호는 다른 직원이 쓰고 있습니다.',staff_no_taken:'이 직원번호는 다른 직원이 쓰고 있습니다.',has_payroll:'급여 이력이 있어 삭제할 수 없습니다. 퇴사일을 입력하세요.',
+    period_locked:'이미 확정된 급여 주간입니다.',bad_amount:'금액을 확인하세요.',bad_date:'날짜를 확인하세요.',bad_file:'파일을 올릴 수 없습니다(형식·20MB).',bad_type:'종류를 고르세요.',bad_start:'시작일을 입력하세요.',bad_end:'종료일을 확인하세요.',
+    note_required:'사유를 입력하세요(원본 기록은 그대로 두고 보정만 남깁니다).',bad_times:'시각을 확인하세요(퇴근이 출근보다 늦어야 합니다).',no_employee:'직원 정보가 연결되지 않았습니다.',overlap:'겹치는 신청이 있습니다.',vac_insufficient:'남은 휴가가 부족합니다.',
+    no_workdays:'고른 기간에 근무일이 없습니다.',bad_dates:'기간을 확인하세요.',in_approval:'결재 진행 중·승인된 신청은 전자결재에서 회수하세요.',run_exists:'이 주의 급여가 이미 있습니다.',not_week_start:'주 시작일이 아닙니다.',confirmed:'확정된 급여는 고칠 수 없습니다(확정 풀기 먼저).',
+    deductions_missing:'ISR·IMSS 를 모두 입력해야 확정됩니다(없으면 0).',negative_net:'실수령이 음수인 직원이 있습니다.',approval_active:'지급승인 문서가 진행 중입니다.',not_confirmed:'먼저 급여를 확정하세요.',nothing_payable:'지급할 금액이 없습니다.',
+    rfc_mismatch:'RFC 가 맞지 않습니다.',locked:'잠겼습니다. RFC 를 다시 입력하세요.',no_rfc:'직원 정보에 RFC 가 없습니다. 담당자(RH)에게 문의하세요.',migration_required:'서버 업데이트(npm run migrate 0348)가 필요합니다.',director_only:'디렉터만 할 수 있습니다.',
+    director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요(퇴근이 출근보다 늦어야 합니다).',bad_grace:'지각 허용(분)은 0~180 정수입니다.',bad_week_start:'급여 주 시작 요일을 고르세요.',bad_pay_offset:'지급일 N일은 -6~14 정수입니다.',bad_prima:'Prima vacacional 은 25~100% 입니다.',bad_hours:'하루 근무시간은 0~12시간입니다.',bad_ot_min:'「연장 인정: 퇴근 후 최소(분)」은 1~600 정수입니다. 하루 근무시간(8.6)은 그 위 칸에 넣으세요.',range_too_long:'기간이 너무 깁니다.'};
+  const errText=(e)=>{const d=e.data||{};return (d.note?d.note:(ERR[e.message]||('오류: '+e.message)))+(d.names&&!d.note?' — '+d.names.join(', '):'');};
+  let session=null,B=null,S={tab:null,emps:[],empSel:null,attFrom:null,att:null,runs:[],runSel:null,run:null,me:null,unlock:null,unlockExp:0,showLeft:false};
+
+  function say(ok,t){const m=$('msg');m.className='msg '+(ok?'ok':'err');m.textContent=t||'';if(t)setTimeout(()=>{if(m.textContent===t)m.textContent='';},8000);}
+  async function api(method,path,body,extraHeaders){
+    const o={method,headers:Object.assign({'Authorization':'Bearer '+session.token},extraHeaders||{})};
+    if(body!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(body);}
+    const r=await fetch(session.api+path,o);const d=await r.json().catch(()=>({}));
+    if(!r.ok){const e=new Error(d.error||('http_'+r.status));e.data=d;e.status=r.status;throw e;}
+    return d;
+  }
+  async function blobOpen(path){
+    const r=await fetch(session.api+path,{headers:{'Authorization':'Bearer '+session.token}});
+    if(!r.ok){say(false,'파일을 열 수 없습니다.');return;}
+    const b=await r.blob();const u=URL.createObjectURL(b);window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),60000);
+  }
+  const fileToDataUrl=(f)=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f);});
+  function modal(html){$('mbox').innerHTML=html;$('modal').classList.add('on');}
+  function closeModal(){$('modal').classList.remove('on');$('mbox').innerHTML='';}
+  $('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal();});
+  function svPaint(el,on){const v=SV.get(el.dataset.s);if(v==null)return;el.textContent=on?v:'••••';el.classList.toggle('on',on);clearTimeout(el.__t);if(on&&!showAll)el.__t=setTimeout(()=>svPaint(el,false),20000);}
+  document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('.sens');if(!el)return;e.stopPropagation();e.preventDefault();svPaint(el,!el.classList.contains('on'));},true);
+  function setShowAll(on){showAll=on;clearTimeout(showAllT);document.body.classList.toggle('sv-all',on);document.querySelectorAll('.sens').forEach(el=>svPaint(el,on));
+    const b=$('svAll');if(b)b.textContent=on?'🙈 금액 가리기':'👁 금액 보기';if(on)showAllT=setTimeout(()=>setShowAll(false),60000);}
+  $('svAll').addEventListener('click',()=>setShowAll(!showAll));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&showAll)setShowAll(false);});
+  const badge=(t,c)=>'<span class="badge '+c+'">'+esc(t)+'</span>';
+  const phB=(p)=>{const x=PH[p]||PH.none;return badge(x[0],x[1]);};
+  const docLink=(id,no)=>id?'<a href="refatrix-approval.html#doc='+id+'" target="_blank">'+esc(no||'임시저장')+'</a>':'—';
+
+  // ── 로그인 ─────────────────────────────────────────────────────────────
+  function portalSession(){
+    try{const raw=sessionStorage.getItem('refatrix_session');if(raw){const o=JSON.parse(raw);if(o&&o.token)return o;}}catch(e){}
+    try{const h=location.hash.slice(1);if(h){const p=new URLSearchParams(h);const token=p.get('token');if(token){const o={token,api:p.get('api')||'',user:JSON.parse(p.get('user')||'{}')};try{sessionStorage.setItem('refatrix_session',JSON.stringify(o));}catch(e){}return o;}}}catch(e){}
+    return null;
+  }
+  async function login(){
+    const apiBase=$('api').value.replace(/\/+$/,'');const login_id=$('lid').value.trim(),pin=$('pin').value.trim();
+    const m=$('loginMsg');m.className='msg';const ps=portalSession();
+    if(!ps&&(!login_id||!pin)){m.className='msg err';m.textContent='아이디와 PIN을 입력하세요.';return;}
+    $('go').disabled=true;
+    try{
+      let d,res={ok:true};
+      if(ps&&ps.token){d={token:ps.token,user:ps.user};}
+      else{res=await fetch(apiBase+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login_id,pin})});d=await res.json();}
+      if(!res.ok||d.error){m.className='msg err';m.textContent='로그인 실패: '+(d.error||res.status);return;}
+      session={token:d.token,user:d.user,api:(ps&&ps.api)||apiBase};
+      try{sessionStorage.setItem('refatrix_session',JSON.stringify({token:session.token,api:session.api,user:session.user||{}}));}catch(e){}
+      B=await api('GET','/api/hr/bootstrap');
+      $('who').innerHTML='<b>'+esc(B.me.name||'')+'</b><br>'+(B.me.is_hr?'담당자 '+RHH:'직원');
+      $('loginCard').classList.add('hidden');$('app').classList.remove('hidden');
+      buildTabs();
+    }catch(e){m.className='msg err';m.textContent=e.message&&e.message!=='Failed to fetch'?errText(e):'서버에 연결할 수 없습니다.';}
+    finally{$('go').disabled=false;}
+  }
+  $('go').addEventListener('click',login);
+  $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
+
+  const TABS=[['emp','① 직원·계약',true],['att','② 출퇴근',true],['leave','③ 휴가',true],['pay','④ 급여(주급)',true],['set','⚙ 설정',true],['me','🙋 내 '+RHH,false]];
+  function buildTabs(){
+    const vis=TABS.filter(t=>B.me.is_hr||!t[2]);
+    $('tabs').innerHTML=vis.map(t=>'<button type="button" class="tab" data-t="'+t[0]+'">'+t[1]+'</button>').join('');
+    let want=null;try{want=new URLSearchParams(location.hash.slice(1)).get('hrtab');}catch(e){}
+    show(vis.some(t=>t[0]===want)?want:vis[0][0]);
+  }
+  $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)show(b.dataset.t);});
+  function show(t){
+    S.tab=t;
+    document.querySelectorAll('#tabs .tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+    TABS.forEach(x=>$('t-'+x[0]).classList.toggle('hidden',x[0]!==t));
+    ({emp:loadEmps,att:loadAtt,leave:loadLeave,pay:loadRuns,set:loadSet,me:loadMe})[t]().catch(e=>say(false,errText(e)));
+  }
+
+  // ═════ ① 직원·계약 ═════
+  async function loadEmps(){
+    const d=await api('GET','/api/hr/employees');S.emps=d.rows;S.today=d.today;
+    const act=d.rows.filter(e=>e.active);
+    $('empKpi').innerHTML=[['재직',act.length+'명'],['계약 만료 30일 내',act.filter(e=>e.contract_alert==='soon').length+'건','warn'],['계약 만료 지남',act.filter(e=>e.contract_alert==='expired').length+'건','bad'],
+      ['계약서 미첨부',act.filter(e=>!e.file_count).length+'명','bad'],['급여 미정',act.filter(e=>!e.salary).length+'명','bad'],['ERP 계정 미연결',act.filter(e=>!e.user_id).length+'명']]
+      .map(k=>'<div class="kpi"><div class="l">'+k[0]+'</div><b style="'+(k[2]==='bad'&&parseInt(k[1])>0?'color:var(--bad)':(k[2]==='warn'&&parseInt(k[1])>0?'color:var(--warn)':''))+'">'+k[1]+'</b></div>').join('');
+    renderEmpTbl();
+    if(S.empSel)openEmp(S.empSel,true);
+  }
+  function renderEmpTbl(){
+    const rows=S.emps.filter(e=>S.showLeft||e.active);
+    $('empTbl').innerHTML='<thead><tr><th>직원번호</th><th>이름</th><th>부서·직책</th><th>RFC</th><th>NSS</th><th>입사일</th><th>계약</th><th class="n">일급(MXN)</th><th class="n">휴가 잔여</th><th>ERP 계정</th><th>지문기 번호</th><th>계약서</th></tr></thead><tbody>'+
+      (rows.length?rows.map(e=>{
+        const c=e.contract;const al=e.contract_alert==='expired'?badge('만료 '+c.end_date,'b-bad'):(e.contract_alert==='soon'?badge('만료 '+c.end_date,'b-warn'):'');
+        return '<tr class="click'+(S.empSel===e.id?' sel':'')+'" data-emp="'+e.id+'"><td>'+(e.staff_no?'<b>'+esc(e.staff_no)+'</b>':'<span class="muted">—</span>')+'</td><td><b>'+esc(e.name)+'</b>'+(e.active?'':' '+badge('퇴사 '+e.leave_date,'b-mute'))+'</td><td>'+esc([e.dept,e.position].filter(Boolean).join(' · ')||'—')+'</td>'+
+          '<td>'+esc(e.rfc||'—')+'</td><td>'+esc(e.nss||'—')+'</td><td>'+e.hire_date+'</td><td>'+(c?esc(c.type_label)+' '+al:badge('없음','b-bad'))+'</td>'+
+          '<td class="n">'+(e.salary?M(e.salary.daily_rate):badge('미정','b-bad'))+'</td><td class="n">'+e.vacation.balance+'일</td>'+
+          '<td>'+(e.user_id?esc(e.user_login||e.user_name):'<span class="muted">—</span>')+'</td><td>'+esc(e.emp_no||'—')+(e.attendance_exempt?' '+badge('타각 제외','b-info'):'')+'</td>'+
+          '<td>'+(e.file_count?'📎 '+e.file_count:badge('미첨부','b-bad'))+'</td></tr>';}).join(''):'<tr><td colspan="12" class="muted">등록된 직원이 없습니다. 「＋ 직원 등록」으로 시작하세요.</td></tr>')+'</tbody>';
+  }
+  $('empShowLeft').addEventListener('change',e=>{S.showLeft=e.target.checked;renderEmpTbl();});
+  $('empTbl').addEventListener('click',e=>{const tr=e.target.closest('[data-emp]');if(tr)openEmp(Number(tr.dataset.emp));});
+  $('empNew').addEventListener('click',()=>{S.empSel=null;renderEmpTbl();empForm(null);});
+  $('empXls').addEventListener('click',()=>{
+    const H=['직원번호','이름','부서','직책','RFC','CURP','NSS','입사일','퇴사일','계약','계약 만료','일급','휴가 잔여','ERP 계정','지문기 번호'];
+    const R=S.emps.map(e=>[e.staff_no||'',e.name,e.dept||'',e.position||'',e.rfc||'',e.curp||'',e.nss||'',e.hire_date,e.leave_date||'',e.contract?e.contract.type_label:'',e.contract&&e.contract.end_date||'',e.salary?e.salary.daily_rate:'',e.vacation.balance,e.user_login||'',e.emp_no||'']);
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([H].concat(R)),'Empleados');XLSX.writeFile(wb,'refatrix_empleados_'+(S.today||'')+'.xlsx');
+  });
+  function empForm(e){
+    const v=(k,d)=>esc(e&&e[k]!=null?e[k]:(d||''));
+    const users=(B.users||[]);
+    const html='<h2>'+(e?'직원 정보 수정 — '+esc(e.name):'새 직원 등록')+'</h2><div class="grid2">'+
+      '<div><label>직원번호</label><input id="f_staffno" maxlength="40" value="'+v('staff_no')+'" placeholder="예: 0012"></div>'+
+      '<div><label>이름 *</label><input id="f_name" value="'+v('name')+'"></div>'+
+      '<div><label>입사일 *</label><input type="date" id="f_hire" value="'+v('hire_date')+'"></div>'+
+      '<div><label>퇴사일(마지막 근무일)</label><input type="date" id="f_leave" value="'+v('leave_date')+'"></div>'+
+      '<div><label>부서</label><input id="f_dept" value="'+v('dept')+'"></div>'+
+      '<div><label>직책</label><input id="f_pos" value="'+v('position')+'"></div>'+
+      '<div><label>RFC</label><input id="f_rfc" maxlength="13" value="'+v('rfc')+'" style="text-transform:uppercase"></div>'+
+      '<div><label>CURP</label><input id="f_curp" maxlength="18" value="'+v('curp')+'" style="text-transform:uppercase"></div>'+
+      '<div><label>NSS (IMSS)</label><input id="f_nss" maxlength="20" value="'+v('nss')+'"></div>'+
+      '<div><label>ERP 계정 연결</label><select id="f_user"><option value="">— 없음 —</option>'+users.map(u=>'<option value="'+u.id+'"'+(e&&e.user_id===u.id?' selected':'')+'>'+esc(u.name)+(u.login_id?' ('+esc(u.login_id)+')':'')+'</option>').join('')+'</select></div>'+
+      '<div><label>지문기 번호 (직원번호와 같으면 같은 값)</label><input id="f_empno" value="'+v('emp_no')+'"></div>'+
+      '<div><label>휴가 기준일(선택)</label><input type="date" id="f_vbd" value="'+v('vac_base_date')+'"></div>'+
+      '<div><label>기준일 현재 남은 휴가(일)</label><input type="number" step="0.5" min="0" id="f_vbn" value="'+v('vac_base_days','0')+'"></div>'+
+      '</div><label class="chk" style="margin-top:10px"><input type="checkbox" id="f_exempt"'+(e&&e.attendance_exempt?' checked':'')+'> 타각 제외(외근 영업 등 — 근무일은 출근으로 인정)</label>'+
+      '<div style="margin-top:10px"><label>메모</label><textarea id="f_note">'+v('note')+'</textarea></div>'+
+      (e?'':'<h3>첫 급여 기준</h3><div class="grid2"><div><label>기준</label><select id="f_sb"><option value="daily" translate="no">Diaria · 일급</option><option value="weekly" translate="no">Semanal · 주급 (÷7)</option><option value="monthly" translate="no">Mensual · 월급 (÷30)</option></select></div><div><label>금액(MXN)</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_sa"></div><div><label>적용 시작일(비우면 입사일)</label><input type="date" id="f_sf"></div></div>')+
+      '<div class="row" style="margin-top:14px">'+(e?'<button type="button" class="btn danger sm" id="f_del">삭제</button>':'')+'<span class="sp"></span><button type="button" class="btn ghost" id="f_cancel">닫기</button><button type="button" class="btn" id="f_save">저장</button></div><div class="msg" id="f_msg"></div>';
+    modal(html);
+    $('f_cancel').addEventListener('click',closeModal);
+    if(e)$('f_del').addEventListener('click',async()=>{if(!confirm(e.name+' 직원을 삭제할까요? (잘못 만든 경우만 — 급여 이력이 있으면 퇴사일을 쓰세요)'))return;try{await api('DELETE','/api/hr/employees/'+e.id);closeModal();S.empSel=null;$('empDet').classList.add('hidden');await loadEmps();say(true,'삭제했습니다.');}catch(x){$('f_msg').className='msg err';$('f_msg').textContent=errText(x);}});
+    $('f_save').addEventListener('click',async()=>{
+      const body={staff_no:$('f_staffno').value,name:$('f_name').value,hire_date:$('f_hire').value,leave_date:$('f_leave').value||null,dept:$('f_dept').value,position:$('f_pos').value,rfc:$('f_rfc').value,curp:$('f_curp').value,nss:$('f_nss').value,
+        user_id:$('f_user').value?Number($('f_user').value):null,emp_no:$('f_empno').value,vac_base_date:$('f_vbd').value||null,vac_base_days:Number($('f_vbn').value||0),attendance_exempt:$('f_exempt').checked,note:$('f_note').value};
+      if(!e&&$('f_sa').value)body.salary={basis:$('f_sb').value,amount:Number(String($('f_sa').value).replace(/[,\s$]/g,'')),effective_from:$('f_sf').value||null};
+      $('f_save').disabled=true;
+      try{const r=e?await api('PUT','/api/hr/employees/'+e.id,body):await api('POST','/api/hr/employees',body);closeModal();S.empSel=e?e.id:r.id;await loadEmps();say(true,'저장했습니다.');}
+      catch(x){$('f_msg').className='msg err';$('f_msg').textContent=errText(x);}finally{const b=$('f_save');if(b)b.disabled=false;}
+    });
+  }
+  async function openEmp(id,quiet){
+    S.empSel=id;renderEmpTbl();
+    const e=S.emps.find(x=>x.id===id);if(!e){$('empDet').classList.add('hidden');return;}
+    const [sal,con,pay,vac]=await Promise.all([api('GET','/api/hr/employees/'+id+'/salaries'),api('GET','/api/hr/employees/'+id+'/contracts'),api('GET','/api/hr/employees/'+id+'/payroll'),api('GET','/api/hr/vacation/'+id)]);
+    const d=$('empDet');d.classList.remove('hidden');
+    const BAS={daily:'<span translate="no">Diaria · 일급</span>',weekly:'<span translate="no">Semanal · 주급</span>',monthly:'<span translate="no">Mensual · 월급</span>'};
+    d.innerHTML='<div class="row" style="align-items:center"><h2 style="margin:0">'+(e.staff_no?'<span class="muted">#'+esc(e.staff_no)+'</span> ':'')+esc(e.name)+'</h2><span class="muted">'+esc([e.dept,e.position].filter(Boolean).join(' · '))+' · 입사 '+e.hire_date+(e.leave_date?' · 퇴사 '+e.leave_date:'')+'</span><span class="sp"></span><button type="button" class="btn ghost sm" id="eEdit">✎ 정보 수정</button></div>'+
+      '<h3>근로계약 · 원본</h3><div class="tblwrap"><table><thead><tr><th>종류</th><th>시작</th><th>종료</th><th>파일</th><th>메모</th><th>등록</th><th></th></tr></thead><tbody>'+
+      (con.rows.length?con.rows.map(c=>'<tr><td>'+esc(c.type_label)+'</td><td>'+c.start_date+'</td><td>'+(c.end_date||'기간 정함 없음')+(c.end_date&&c.end_date<S.today?' '+badge('만료','b-bad'):'')+'</td><td>'+(c.file_name?'<a href="#" data-cfile="'+c.id+'">📄 '+esc(c.file_name)+'</a>':'<label class="btn ghost sm" style="margin:0">📎 파일 붙이기<input type="file" class="hidden" data-cattach="'+c.id+'" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx"></label>')+'</td><td>'+esc(c.note||'')+'</td><td>'+c.created_at+'</td><td>'+(B.me.is_director?'<button type="button" class="btn danger sm" data-cdel="'+c.id+'">삭제</button>':'')+'</td></tr>').join(''):'<tr><td colspan="7" class="muted">계약이 없습니다.</td></tr>')+'</tbody></table></div>'+
+      '<div class="grid2" style="margin-top:10px"><div><label>종류</label><select id="cType">'+Object.entries(B.contract_types).map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join('')+'</select></div><div><label>시작일</label><input type="date" id="cStart"></div><div><label>종료일(없으면 비움)</label><input type="date" id="cEnd"></div><div><label>원본 파일(PDF·스캔, 20MB)</label><input type="file" id="cFile" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx"></div><div style="grid-column:1/-1"><label>메모</label><input id="cNote" style="width:100%"></div></div>'+
+      '<div class="row" style="margin-top:8px"><span class="sp"></span><button type="button" class="btn" id="cAdd">＋ 계약 추가(갱신)</button></div>'+
+      '<h3>급여 기준 이력</h3><div class="tblwrap"><table><thead><tr><th>적용 시작</th><th>기준</th><th class="n">금액</th><th class="n">일급</th><th>메모</th><th></th></tr></thead><tbody>'+
+      (sal.rows.length?[...sal.rows].reverse().map(s=>'<tr><td>'+s.effective_from+(s.effective_from>S.today?' '+badge('예정','b-info'):'')+'</td><td>'+BAS[s.basis]+'</td><td class="n">'+M(s.amount)+'</td><td class="n"><b>'+M(s.daily_rate)+'</b></td><td>'+esc(s.note||'')+'</td><td><button type="button" class="btn ghost sm" data-sdel="'+s.id+'">삭제</button></td></tr>').join(''):'<tr><td colspan="6" class="muted">급여 기준이 없습니다 — 급여 계산에서 빠집니다.</td></tr>')+'</tbody></table></div>'+
+      '<div class="grid2" style="margin-top:10px"><div><label>적용 시작일</label><input type="date" id="sFrom"></div><div><label>기준</label><select id="sBasis"><option value="daily" translate="no">Diaria · 일급</option><option value="weekly" translate="no">Semanal · 주급 (÷7)</option><option value="monthly" translate="no">Mensual · 월급 (÷30)</option></select></div><div><label>금액(MXN)</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="sAmt"></div><div><label>메모(인상 사유 등)</label><input id="sNote"></div></div>'+
+      '<div class="row" style="margin-top:8px"><span class="sp"></span><button type="button" class="btn" id="sAdd">＋ 급여 기준 추가</button></div>'+
+      '<h3>휴가</h3><div class="kpis"><div class="kpi"><div class="l">잔여</div><b>'+vac.balance.balance+'일</b></div><div class="kpi"><div class="l">신청 가능(결재 중 제외)</div><b>'+vac.balance.available+'일</b></div><div class="kpi"><div class="l">근속</div><b>'+vac.balance.years+'년</b></div><div class="kpi"><div class="l">다음 부여</div><b>'+(vac.balance.next_grant?vac.balance.next_grant.date+' · '+vac.balance.next_grant.days+'일':'—')+'</b></div></div>'+
+      leaveTable(vac.leaves,false)+
+      '<h3>급여 이력</h3>'+payHistTable(pay.rows,true);
+    $('eEdit').addEventListener('click',()=>empForm(e));
+    $('cAdd').addEventListener('click',async()=>{
+      const f=$('cFile').files[0];const body={contract_type:$('cType').value,start_date:$('cStart').value,end_date:$('cEnd').value||null,note:$('cNote').value};
+      try{if(f){if(f.size>20*1024*1024){say(false,ERR.bad_file);return;}body.file_name=f.name;body.file_data=await fileToDataUrl(f);}
+        $('cAdd').disabled=true;await api('POST','/api/hr/employees/'+id+'/contracts',body);say(true,'계약을 추가했습니다.');await loadEmps();}catch(x){say(false,errText(x));}finally{const b=$('cAdd');if(b)b.disabled=false;}
+    });
+    $('sAdd').addEventListener('click',async()=>{
+      try{const r=await api('POST','/api/hr/employees/'+id+'/salaries',{effective_from:$('sFrom').value,basis:$('sBasis').value,amount:Number(String($('sAmt').value).replace(/[,\s$]/g,'')),note:$('sNote').value});say(true,'급여 기준을 저장했습니다.');await loadEmps();}catch(x){say(false,errText(x)+(x.data&&x.data.locked_until?' (확정: '+x.data.locked_until+'까지)':''));}
+    });
+    d.querySelectorAll('[data-sdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 급여 기준을 지울까요?'))return;try{await api('DELETE','/api/hr/salaries/'+b.dataset.sdel);await loadEmps();}catch(x){say(false,errText(x));}}));
+    d.querySelectorAll('[data-cfile]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();blobOpen('/api/hr/contracts/'+a.dataset.cfile+'/file');}));
+    d.querySelectorAll('[data-cdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 계약 기록을 지울까요?'))return;try{await api('DELETE','/api/hr/contracts/'+b.dataset.cdel);await loadEmps();}catch(x){say(false,errText(x));}}));
+    d.querySelectorAll('[data-cattach]').forEach(inp=>inp.addEventListener('change',async()=>{const f=inp.files[0];if(!f)return;try{await api('POST','/api/hr/contracts/'+inp.dataset.cattach+'/file',{file_name:f.name,file_data:await fileToDataUrl(f)});say(true,'파일을 붙였습니다.');await loadEmps();}catch(x){say(false,errText(x));}}));
+    bindLeaveCancel(d);
+    if(!quiet)d.scrollIntoView({behavior:'smooth',block:'start'});
+  }
+  function leaveTable(rows,withEmp){
+    return '<div class="tblwrap"><table><thead><tr>'+(withEmp?'<th>직원</th>':'')+'<th>종류</th><th>기간</th><th class="n">일수</th><th>결재</th><th>효력</th><th></th></tr></thead><tbody>'+
+      (rows.length?rows.map(l=>'<tr>'+(withEmp?'<td>'+esc(l.employee_name)+'</td>':'')+'<td>'+esc(l.type_label)+'</td><td>'+l.start_date+(l.end_date!==l.start_date?' ~ '+l.end_date:'')+'</td><td class="n">'+l.days+'</td><td>'+docLink(l.document_id,l.doc_no)+' '+phB(l.doc_phase)+'</td><td>'+badge(LPH[l.phase][0],LPH[l.phase][1])+'</td><td>'+(l.phase!=='void'&&['draft','none','rejected','deleted'].includes(l.doc_phase)?'<button type="button" class="btn ghost sm" data-lvcancel="'+l.id+'">취소</button>':'')+'</td></tr>').join(''):'<tr><td colspan="7" class="muted">신청이 없습니다.</td></tr>')+'</tbody></table></div>';
+  }
+  function bindLeaveCancel(root){root.querySelectorAll('[data-lvcancel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 휴가 신청을 취소할까요?'))return;try{await api('POST','/api/hr/leaves/'+b.dataset.lvcancel+'/cancel');say(true,'취소했습니다.');show(S.tab);}catch(x){say(false,errText(x));}}));}
+  function payHistTable(rows,hr){
+    return '<div class="tblwrap"><table><thead><tr><th>기간</th><th>지급일</th><th class="n">근무/결근/휴가</th><th class="n">총지급</th><th class="n">ISR</th><th class="n">IMSS</th><th class="n">기타공제</th><th class="n">실수령</th><th>상태</th></tr></thead><tbody>'+
+      (rows.length?rows.map(r=>'<tr><td>'+r.period_start+' ~ '+r.period_end.slice(5)+'</td><td>'+r.pay_date+'</td><td class="n">'+r.worked_days+' / '+r.absent_days+' / '+r.vacation_days+'</td><td class="n">'+M(r.gross)+'</td><td class="n">'+(r.isr==null?'—':M(r.isr))+'</td><td class="n">'+(r.imss==null?'—':M(r.imss))+'</td><td class="n">'+M(r.other_ded)+'</td><td class="n"><b>'+M(r.net)+'</b></td><td>'+(r.run_status==='confirmed'?phB(r.pay_phase):badge('계산 중','b-warn'))+'</td></tr>').join(''):'<tr><td colspan="9" class="muted">급여 이력이 없습니다.</td></tr>')+'</tbody></table></div>';
+  }
+
+  // ═════ ② 출퇴근 ═════
+  function weekStartOf(d){const w=(B.settings&&B.settings.week_start_dow)||1;const back=(isoDow(d)-w+7)%7;return addDays(d,-back);}
+  async function loadAtt(){
+    if(!S.attFrom)S.attFrom=weekStartOf(B.today);
+    const to=addDays(S.attFrom,6);$('attLabel').textContent=S.attFrom+' ~ '+to;
+    const [d,bt,um]=await Promise.all([api('GET','/api/hr/attendance?from='+S.attFrom+'&to='+to),api('GET','/api/hr/punches/batches'),api('GET','/api/hr/punches/unmatched')]);
+    S.att=d;
+    const days=[];for(let i=0;i<7;i++)days.push(addDays(S.attFrom,i));
+    const holi=new Map((d.holidays||[]).map(h=>[h.d,h.name]));
+    let tl=0,ta=0,ti=0;
+    $('attTbl').innerHTML='<thead><tr><th>직원</th>'+days.map(x=>'<th style="text-align:center">'+DOW[isoDow(x)]+' '+x.slice(5)+(holi.has(x)?'<br><span class="badge b-yel">'+esc(holi.get(x))+'</span>':'')+'</th>').join('')+'<th class="n">지각</th><th class="n">결근</th><th class="n">확인 필요</th><th class="n">연장</th></tr></thead><tbody>'+
+      (d.rows.length?d.rows.map(r=>{
+        const late=r.days.filter(x=>x.late_min>0).length,abs=r.days.filter(x=>x.status==='absent').length,inc=r.days.filter(x=>x.status==='incomplete').length;
+        const ot=r.days.reduce((s,x)=>s+(['present','incomplete'].includes(x.status)?x.ot_min:0),0);tl+=late;ta+=abs;ti+=inc;
+        return '<tr><td><b>'+esc(r.name)+'</b><div class="muted" style="font-size:11px">#'+esc(r.emp_no||'—')+(r.attendance_exempt?' · 타각 제외':'')+'</div></td>'+r.days.map(x=>cellHtml(r,x)).join('')+
+          '<td class="n">'+(late||'')+'</td><td class="n">'+(abs||'')+'</td><td class="n">'+(inc||'')+'</td><td class="n">'+(ot>=60?(Math.floor(ot/60))+'h':'')+'</td></tr>';}).join(''):'<tr><td colspan="12" class="muted">이 주에 재직한 직원이 없습니다.</td></tr>')+'</tbody>';
+    $('attKpi').innerHTML='<div class="kpi"><div class="l">지각</div><b style="color:var(--warn)">'+tl+'건</b></div><div class="kpi"><div class="l">결근</div><b style="color:var(--bad)">'+ta+'건</b></div><div class="kpi"><div class="l">확인 필요(타각 1번)</div><b>'+ti+'건</b></div>';
+    const sc=d.settings.schedule;
+    $('attLegend').innerHTML='근무시간표: '+Object.keys(sc).sort().map(k=>DOW[k]+' '+sc[k][0]+'~'+sc[k][1]).join(' · ')+' · 지각 허용 '+d.settings.late_grace_min+'분. 칸을 누르면 사유와 함께 보정합니다(지문기 원본은 그대로). '+
+      '<span class="badge b-warn">확인 필요</span> 한 번만 찍힘 · <span class="badge b-bad">결근</span> · <span class="badge b-info">휴가(전자결재 승인)</span> · ✎ = 보정됨';
+    $('batchTbl').innerHTML='<thead><tr><th>올린 시각</th><th>파일</th><th>기간</th><th class="n">행</th><th class="n">새로 저장</th><th class="n">중복</th><th class="n">번호 미등록</th><th>올린 사람</th></tr></thead><tbody>'+
+      (bt.rows.length?bt.rows.map(b=>'<tr><td>'+b.created_at+'</td><td>'+esc(b.file_name||'')+'</td><td>'+(b.date_from||'')+' ~ '+(b.date_to||'')+'</td><td class="n">'+b.total_rows+'</td><td class="n">'+b.inserted+'</td><td class="n">'+b.duplicates+'</td><td class="n">'+(b.unmatched?'<b style="color:var(--bad)">'+b.unmatched+'</b>':0)+'</td><td>'+esc(b.by_name||'')+'</td></tr>').join(''):'<tr><td colspan="8" class="muted">아직 올린 파일이 없습니다.</td></tr>')+'</tbody>';
+    $('unmatched').innerHTML=um.rows.length?'<div class="hint"><b style="color:var(--bad)">직원 마스터에 없는 지문기 번호(최근 60일)</b> — 직원 정보의 「지문기 번호」에 넣으면 그 기록이 그 직원에게 붙습니다.</div><div class="daydet">'+um.rows.map(u=>'<span>#'+esc(u.emp_no)+' · '+u.count+'건 · 마지막 '+u.last+'</span>').join('')+'</div>':'';
+  }
+  function cellHtml(r,x){
+    let t='';
+    if(['present','incomplete'].includes(x.status)||(x.worked_off&&(x.in||x.out)))t=(x.in||'?')+'–'+(x.out||'?');
+    else t=ST[x.status]||x.status;
+    if(x.status==='incomplete')t+='<br><small>확인 필요</small>';
+    if(x.worked_off)t+='<br><small>'+ST[x.status]+' 근무</small>';
+    const late=x.late_min>0?' <span class="late">+'+x.late_min+'′</span>':'';
+    return '<td class="c s-'+x.status+(x.override?' ovr':'')+'" data-cell="'+r.employee_id+'|'+x.date+'">'+t+late+'</td>';
+  }
+  $('attTbl').addEventListener('click',e=>{const td=e.target.closest('[data-cell]');if(!td)return;const [eid,date]=td.dataset.cell.split('|');ovrModal(Number(eid),date);});
+  function ovrModal(eid,date){
+    const r=S.att.rows.find(x=>x.employee_id===eid);const x=r&&r.days.find(y=>y.date===date);if(!x)return;
+    if(x.status==='na'){say(false,'재직 기간이 아닌 날입니다.');return;}
+    const o=x.override||{};
+    modal('<h2>'+esc(r.name)+' · '+date+' ('+DOW[isoDow(date)]+')</h2>'+
+      '<div class="hint">판정: <b>'+esc(ST[x.status])+'</b>'+(x.late_min?' · 지각 '+x.late_min+'분':'')+(x.ot_min?' · 퇴근 후 '+x.ot_min+'분':'')+'<br>지문기 원본: '+(x.punches&&x.punches.length?x.punches.join(', '):'없음')+
+      (x.override?'<br>현재 보정: <b>'+esc(OVR[o.kind])+'</b>'+(o.in_time||o.out_time?' '+esc((o.in_time||'')+'–'+(o.out_time||'')):'')+' · '+esc(o.note)+' ('+esc(o.by||'')+' '+esc(o.at||'')+')':'')+'</div>'+
+      '<div class="grid2" style="margin-top:12px"><div><label>보정</label><select id="oKind">'+Object.entries(OVR).map(([k,v])=>'<option value="'+k+'"'+(o.kind===k?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></div>'+
+      '<div><label>출근</label><input type="time" id="oIn" value="'+esc(o.in_time||x.in||'')+'"></div><div><label>퇴근</label><input type="time" id="oOut" value="'+esc(o.out_time||x.out||'')+'"></div></div>'+
+      '<div style="margin-top:10px"><label>사유 *</label><input id="oNote" style="width:100%" value="'+esc(o.note||'')+'" placeholder="예: 지문기 고장 — 본인 확인"></div>'+
+      '<div class="hint">무급 허가·Incapacidad 는 그날 일급이 빠지고, 결근은 일급 + séptimo 비례분이 빠집니다. 휴가는 전자결재 「휴가신청」으로 받으세요.</div>'+
+      '<div class="row" style="margin-top:14px">'+(x.override?'<button type="button" class="btn danger sm" id="oDel">보정 지우기</button>':'')+'<span class="sp"></span><button type="button" class="btn ghost" id="oCancel">닫기</button><button type="button" class="btn" id="oSave">저장</button></div><div class="msg" id="oMsg"></div>');
+    const tog=()=>{const t=$('oKind').value==='times';$('oIn').disabled=!t;$('oOut').disabled=!t;};tog();$('oKind').addEventListener('change',tog);
+    $('oCancel').addEventListener('click',closeModal);
+    $('oSave').addEventListener('click',async()=>{try{await api('PUT','/api/hr/attendance/override',{employee_id:eid,work_date:date,kind:$('oKind').value,in_time:$('oIn').value||null,out_time:$('oOut').value||null,note:$('oNote').value});closeModal();await loadAtt();say(true,'보정했습니다.');}catch(e){$('oMsg').className='msg err';$('oMsg').textContent=errText(e);}});
+    if(x.override)$('oDel').addEventListener('click',async()=>{try{await api('DELETE','/api/hr/attendance/override?employee_id='+eid+'&work_date='+date);closeModal();await loadAtt();}catch(e){$('oMsg').className='msg err';$('oMsg').textContent=errText(e);}});
+  }
+  $('attPrev').addEventListener('click',()=>{S.attFrom=addDays(S.attFrom,-7);loadAtt().catch(e=>say(false,errText(e)));});
+  $('attNext').addEventListener('click',()=>{S.attFrom=addDays(S.attFrom,7);loadAtt().catch(e=>say(false,errText(e)));});
+  $('attThis').addEventListener('click',()=>{S.attFrom=weekStartOf(B.today);loadAtt().catch(e=>say(false,errText(e)));});
+  $('punchUp').addEventListener('click',()=>$('punchFile').click());
+  // 지문기 파일 → 행 배열(문자열). ZKTeco attlog(.dat/.txt)는 바로, 엑셀·CSV 는 열을 고른다.
+  const p2=(x)=>String(x).padStart(2,'0');
+  function cellStr(v){
+    if(v==null)return '';
+    if(v instanceof Date)return v.getFullYear()+'-'+p2(v.getMonth()+1)+'-'+p2(v.getDate())+' '+p2(v.getHours())+':'+p2(v.getMinutes())+':'+p2(v.getSeconds());
+    if(typeof v==='number'&&v>20000&&v<80000&&window.XLSX){const o=XLSX.SSF.parse_date_code(v);if(o)return o.y+'-'+p2(o.m)+'-'+p2(o.d)+' '+p2(o.H)+':'+p2(o.M)+':'+p2(Math.floor(o.S));}
+    if(typeof v==='number'&&v>=0&&v<1){const m=Math.round(v*1440);return p2(Math.floor(m/60))+':'+p2(m%60);}
+    return String(v).trim();
+  }
+  $('punchFile').addEventListener('change',async()=>{
+    const f=$('punchFile').files[0];$('punchFile').value='';if(!f)return;
+    try{
+      if(/\.(dat|txt)$/i.test(f.name)){
+        const txt=await f.text();const rows=[];
+        txt.split(/\r?\n/).forEach(l=>{const m=l.match(/^\s*(\S+)\s+(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})[ T]+(\d{1,2}:\d{2}(?::\d{2})?)/);if(m)rows.push({emp_no:m[1],date:m[2],time:m[3]});});
+        if(!rows.length){say(false,'파일에서 「번호 · 날짜 · 시각」 줄을 찾지 못했습니다. 엑셀/CSV 로 내보내 올려 주세요.');return;}
+        await sendPunches(f.name,rows);return;
+      }
+      const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
+      const ws=wb.Sheets[wb.SheetNames[0]];const aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}).map(r=>r.map(cellStr));
+      const hi=aoa.findIndex(r=>r.filter(x=>x!=='').length>=2);if(hi<0){say(false,ERR.no_rows);return;}
+      const head=aoa[hi],data=aoa.slice(hi+1).filter(r=>r.some(x=>x!==''));
+      const guess=(re)=>head.findIndex(h=>re.test(String(h)));
+      let gNo=guess(/(^no\.?$|id|enroll|n[uú]m|ac-?no|사번|번호|empleado|user)/i),gDt=guess(/(fecha.*hora|date.*time|datetime|일시|checktime|marcaje)/i),gD=guess(/(fecha|date|날짜)/i),gT=guess(/(hora|time|시각|시간)/i);
+      if(gDt>=0){gD=gDt;gT=-1;}
+      const opt=(sel)=>'<option value="-1">— 없음 —</option>'+head.map((h,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(h||('열 '+(i+1)))+'</option>').join('');
+      modal('<h2>지문기 파일 열 고르기 — '+esc(f.name)+'</h2><div class="hint">'+data.length+'행. 날짜와 시각이 한 칸에 있으면 「시각」은 「없음」으로 두세요. 날짜는 일/월/년(멕시코 기본)과 년-월-일을 읽습니다.</div>'+
+        '<div class="grid2" style="margin-top:10px"><div><label>지문기 번호 열</label><select id="pmNo">'+opt(gNo)+'</select></div><div><label>날짜(또는 일시) 열</label><select id="pmD">'+opt(gD)+'</select></div><div><label>시각 열</label><select id="pmT">'+opt(gT)+'</select></div></div>'+
+        '<div class="tblwrap" style="margin-top:10px"><table><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+data.slice(0,5).map(r=>'<tr>'+head.map((_,i)=>'<td>'+esc(r[i]||'')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
+        '<div class="row" style="margin-top:14px"><span class="sp"></span><button type="button" class="btn ghost" id="pmC">취소</button><button type="button" class="btn" id="pmGo">올리기</button></div><div class="msg" id="pmMsg"></div>');
+      $('pmC').addEventListener('click',closeModal);
+      $('pmGo').addEventListener('click',async()=>{
+        const a=Number($('pmNo').value),b=Number($('pmD').value),c=Number($('pmT').value);
+        if(a<0||b<0){$('pmMsg').className='msg err';$('pmMsg').textContent='번호 열과 날짜 열을 고르세요.';return;}
+        const rows=data.map(r=>({emp_no:r[a],date:r[b],time:c>=0?r[c]:null}));
+        closeModal();await sendPunches(f.name,rows);
+      });
+    }catch(e){say(false,'파일을 읽지 못했습니다: '+(e.message||e));}
+  });
+  async function sendPunches(name,rows){
+    try{
+      const r=await api('POST','/api/hr/punches/upload',{file_name:name,rows});
+      say(true,'저장 '+r.inserted+'건 · 중복 '+r.duplicates+'건'+(r.invalid?' · 읽지 못한 행 '+r.invalid+'건(예: '+r.bad_rows.slice(0,5).join(', ')+'행)':'')+' · 기간 '+r.date_from+' ~ '+r.date_to+(r.unmatched_emp_nos.length?'\n직원 마스터에 없는 번호: '+r.unmatched_emp_nos.join(', '):''));
+      if(r.date_from){S.attFrom=weekStartOf(r.date_to);}
+      await loadAtt();
+    }catch(e){say(false,errText(e)+(e.data&&e.data.bad_rows?' (행 '+e.data.bad_rows.slice(0,5).join(', ')+')':''));}
+  }
+
+  // ═════ ③ 휴가 ═════
+  function leaveFormHtml(p,emps){
+    return (emps?'<div><label>직원</label><select id="'+p+'Emp">'+emps.filter(e=>e.active).map(e=>'<option value="'+e.id+'">'+(e.staff_no?esc(e.staff_no)+' · ':'')+esc(e.name)+'</option>').join('')+'</select></div>':'')+
+      '<div><label>종류</label><select id="'+p+'Type">'+Object.entries(B.leave_types).map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join('')+'</select></div>'+
+      '<div><label>시작일</label><input type="date" id="'+p+'S"></div><div><label>종료일</label><input type="date" id="'+p+'E"></div><div style="grid-column:1/-1"><label>사유</label><input id="'+p+'R" style="width:100%"></div>';
+  }
+  async function submitLeave(body,msgEl){
+    const r=await api('POST','/api/hr/leaves',body);
+    try{await api('POST','/api/approvals/'+r.document_id+'/submit');say(true,'휴가 신청을 결재에 올렸습니다 ('+r.days+'일).');}
+    catch(e){say(false,'임시저장은 됐지만 상신하지 못했습니다: '+errText(e)+' — 전자결재에서 이어서 상신하세요.');}
+    return r;
+  }
+  async function loadLeave(){
+    if(!S.emps.length){const d=await api('GET','/api/hr/employees');S.emps=d.rows;S.today=d.today;}
+    $('lvForm').innerHTML=leaveFormHtml('lv',S.emps);
+    $('vacTbl').innerHTML='<thead><tr><th>직원</th><th>입사일</th><th class="n">근속</th><th class="n">잔여</th><th class="n">신청 가능</th><th>다음 부여</th></tr></thead><tbody>'+
+      S.emps.filter(e=>e.active).map(e=>'<tr><td>'+esc(e.name)+'</td><td>'+e.hire_date+'</td><td class="n">'+e.vacation.years+'년</td><td class="n"><b>'+e.vacation.balance+'</b></td><td class="n">'+e.vacation.available+'</td><td>'+(e.vacation.next_grant?e.vacation.next_grant.date+' · '+e.vacation.next_grant.days+'일':'')+'</td></tr>').join('')+'</tbody>';
+    const d=await api('GET','/api/hr/leaves');
+    $('lvTbl').innerHTML=leaveTable(d.rows,true);
+    bindLeaveCancel($('lvTbl'));
+  }
+  $('lvSubmit').addEventListener('click',async()=>{
+    $('lvSubmit').disabled=true;
+    try{await submitLeave({employee_id:Number($('lvEmp').value),leave_type:$('lvType').value,start_date:$('lvS').value,end_date:$('lvE').value,reason:$('lvR').value,force:$('lvForce').checked});S.emps=[];await loadLeave();}
+    catch(e){say(false,errText(e));}finally{$('lvSubmit').disabled=false;}
+  });
+
+  // ═════ ④ 급여 ═════
+  async function loadRuns(){
+    const d=await api('GET','/api/hr/payroll/runs');S.runs=d.rows;
+    const last=weekStartOf(addDays(B.today,-7));
+    if(!$('runStart').value)$('runStart').value=d.rows.some(r=>r.period_start===last)?weekStartOf(B.today):last;
+    const st=B.settings;$('runHint').textContent='주 = '+DOW[st.week_start_dow]+'요일 시작 7일 · 지급일 = 마지막 날 '+(st.pay_offset_days>=0?'+':'')+st.pay_offset_days+'일(설정에서 변경)';
+    $('runList').innerHTML=d.rows.length?d.rows.map(r=>'<div class="r'+(S.runSel===r.id?' on':'')+'" data-run="'+r.id+'"><div><b>'+r.period_start+' ~ '+r.period_end.slice(5)+'</b><div class="muted" style="font-size:12px">지급 '+r.pay_date+' · '+r.totals.count+'명</div></div><div style="text-align:right"><b>'+M(r.totals.net)+'</b><div>'+(r.status==='draft'?badge('계산 중','b-warn'):phB(r.doc_phase))+'</div></div></div>').join(''):'<div class="hint">아직 계산한 주가 없습니다.</div>';
+    if(S.runSel&&d.rows.some(r=>r.id===S.runSel))await openRun(S.runSel);
+  }
+  $('runList').addEventListener('click',e=>{const x=e.target.closest('[data-run]');if(x){S.runSel=Number(x.dataset.run);document.querySelectorAll('#runList .r').forEach(r=>r.classList.toggle('on',r===x));openRun(S.runSel).catch(er=>say(false,errText(er)));}});
+  $('runNew').addEventListener('click',async()=>{
+    const s=$('runStart').value;if(!s)return;const ws=weekStartOf(s);
+    try{$('runNew').disabled=true;const r=await api('POST','/api/hr/payroll/runs',{period_start:ws});S.runSel=r.id;await loadRuns();if(r.skipped&&r.skipped.length)say(false,'급여 기준이 없어 빠진 직원: '+r.skipped.map(x=>x.name).join(', '));else say(true,'계산했습니다.');}
+    catch(e){if(e.message==='run_exists'){S.runSel=e.data.run_id;await loadRuns();say(false,ERR.run_exists);}else say(false,errText(e));}finally{$('runNew').disabled=false;}
+  });
+  async function openRun(id){
+    const d=await api('GET','/api/hr/payroll/runs/'+id);S.run=d;
+    const r=d.run,draft=r.status==='draft',t=d.totals,ph=d.doc_phase;
+    const steps=[['계산',true,draft],['확정',!draft,false],['지급승인 결재',!draft&&!['none','deleted','rejected'].includes(ph),!draft&&['none','deleted','rejected','draft','progress'].includes(ph)],['지급',ph==='paid',false]];
+    let h='<div class="card" style="margin-top:0"><div class="row" style="align-items:center"><h2 style="margin:0">주급 '+r.period_start+' ~ '+r.period_end+'</h2><span class="sp"></span>'+
+      '<div class="flow">'+steps.map((s,i)=>'<span class="'+(s[1]&&!s[2]?'done':(s[2]?'on':''))+'">'+(i+1)+' '+s[0]+'</span>').join('›')+'</div></div>'+
+      '<div class="row" style="margin-top:10px"><div><label>지급일</label><input type="date" id="rPay" value="'+r.pay_date+'"'+(draft?'':' disabled')+'></div>'+
+      (d.doc?'<div><label>지급승인 문서</label>'+docLink(d.doc.id,d.doc.doc_no)+' '+phB(ph)+'</div>':'')+(r.confirmed_at?'<div class="hint">확정 '+esc(r.confirmed_at)+' · '+esc(r.confirmed_by_name||'')+'</div>':'')+'</div>'+
+      '<div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">대상</div><b>'+t.count+'명</b></div><div class="kpi"><div class="l">총지급</div><b>'+M(t.gross)+'</b></div><div class="kpi"><div class="l">ISR+IMSS+기타</div><b>'+M(t.isr+t.imss+t.other_ded)+'</b></div><div class="kpi"><div class="l">실수령 합계</div><b>'+M(t.net)+'</b></div>'+(t.missing_ded?'<div class="kpi"><div class="l">공제 미입력</div><b style="color:var(--bad)">'+t.missing_ded+'명</b></div>':'')+'</div>'+
+      (d.missing.length?'<div class="msg err">급여 기준이 없어 빠진 직원: '+d.missing.map(m=>esc(m.name)).join(', ')+' — 직원·계약에서 급여 기준을 넣고 「재계산」.</div>':'')+
+      '<div class="tblwrap pl"><table><thead><tr><th>직원</th><th class="n">일급</th><th class="n">근무·결근·휴가</th><th class="n">기본(7일)</th><th class="n">결근·무급 공제</th><th class="n">연장(h)</th><th class="n">연장 수당</th><th class="n">Prima vac.</th><th class="n">기타 지급</th><th class="n">총지급</th><th class="n">ISR</th><th class="n">IMSS</th><th class="n">기타 공제</th><th class="n">실수령</th></tr></thead><tbody>'+
+      d.lines.map(l=>{
+        const inp=(k,v,cls)=>draft?'<input type="text" inputmode="decimal" autocomplete="off" data-l="'+l.id+'" data-k="'+k+'" value="'+(v==null?'':v)+'" class="sensi '+(cls||'')+'" title="눌러서 입력·보기">':(v==null?'—':M(v));
+        return '<tr><td>'+(l.staff_no?'<span class="muted" style="font-size:11px">#'+esc(l.staff_no)+'</span> ':'')+'<a href="#" data-ldet="'+l.id+'"><b>'+esc(l.name)+'</b></a>'+(l.late_count?'<div class="late" style="font-size:11px">지각 '+l.late_count+'회 '+l.late_minutes+'분</div>':'')+(l.incomplete_days?'<div style="font-size:11px;color:var(--warn)">확인 필요 '+l.incomplete_days+'일</div>':'')+'</td>'+
+          '<td class="n">'+M(l.daily_rate)+'</td><td class="n">'+l.worked_days+' · '+l.absent_days+' · '+l.vacation_days+(l.unpaid_days?' · 무급 '+l.unpaid_days:'')+'</td><td class="n">'+M(l.base_pay)+'</td>'+
+          '<td class="n" style="color:var(--bad)">'+(l.absence_ded+l.unpaid_ded?'−'+M(l.absence_ded+l.unpaid_ded):'')+'</td>'+
+          '<td class="n">'+(draft?'<input type="number" step="0.5" min="0" data-l="'+l.id+'" data-k="ot_hours" value="'+l.ot_hours+'" title="자동 '+l.ot_auto_hours+'h'+(l.ot_manual?' · 수동 입력':'')+'" style="width:64px'+(l.ot_manual?';background:var(--info-bg)':'')+'">':l.ot_hours)+'</td>'+
+          '<td class="n">'+(l.ot_pay?M(l.ot_pay):'')+'</td><td class="n">'+(l.prima_vac?M(l.prima_vac):'')+'</td>'+
+          '<td class="n">'+inp('other_earn',l.other_earn)+(draft?'<br><input class="memo" data-l="'+l.id+'" data-k="other_earn_memo" value="'+esc(l.other_earn_memo||'')+'" placeholder="내용">':(l.other_earn_memo?'<div class="muted" style="font-size:11px">'+esc(l.other_earn_memo)+'</div>':''))+'</td>'+
+          '<td class="n"><b>'+M(l.gross)+'</b></td><td class="n">'+inp('isr',l.isr,l.isr==null?'miss':'')+'</td><td class="n">'+inp('imss',l.imss,l.imss==null?'miss':'')+'</td>'+
+          '<td class="n">'+inp('other_ded',l.other_ded)+(draft?'<br><input class="memo" data-l="'+l.id+'" data-k="other_ded_memo" value="'+esc(l.other_ded_memo||'')+'" placeholder="Infonavit 등">':(l.other_ded_memo?'<div class="muted" style="font-size:11px">'+esc(l.other_ded_memo)+'</div>':''))+'</td>'+
+          '<td class="n"><b>'+M(l.net)+'</b></td></tr><tr class="hidden" id="ld'+l.id+'"><td colspan="14">'+dayDetail(l)+'</td></tr>';}).join('')+'</tbody></table></div>'+
+      '<div class="row" style="margin-top:12px">'+
+      (draft?'<button type="button" class="btn ghost sm" id="rRecalc">⟳ 근태 다시 반영</button><input type="file" id="dedFile" class="hidden" accept=".xlsx,.xls,.csv"><button type="button" class="btn ghost sm" id="rDed">⬆ ISR·IMSS 엑셀</button>':'')+
+      '<button type="button" class="btn ghost sm" id="rXls">📥 엑셀</button><span class="sp"></span>'+
+      (draft?'<button type="button" class="btn danger sm" id="rDel">삭제</button><button type="button" class="btn" id="rConfirm">확정</button>':'')+
+      (!draft&&['none','rejected','deleted'].includes(ph)?'<button type="button" class="btn ghost sm" id="rReopen">확정 풀기</button><button type="button" class="btn gold" id="rDoc">지급승인 문서 만들기</button>':'')+
+      (d.doc&&!['none','deleted'].includes(ph)?'<a class="btn ghost sm" href="refatrix-approval.html#doc='+d.doc.id+'" target="_blank">전자결재 열기</a>':'')+
+      '</div><div class="hint" style="margin-top:10px">• <b>자동</b>: 기본 = 재직일 일급 합(séptimo día 포함 7일) · 무단 결근 = 일급 + séptimo 비례(일급 ÷ 주 근무일 '+Object.keys(B.settings.schedule).length+'일) · 무급 허가·Incapacidad = 일급 · 연장 = 시급(일급÷'+B.settings.hours_per_day+') × 2배, 주 9시간 초과분 3배 · Prima vacacional = 휴가일 × 일급 × '+B.settings.prima_vac_pct+'%.<br>'+
+      '• <b>입력</b>: ISR·IMSS(노란 칸)는 회계사무소 숫자 — 직접 입력하거나 엑셀(열: RFC 또는 직원번호·지문기 번호 또는 이름 · ISR · IMSS · 기타공제)로 올립니다. 모두 입력해야 확정됩니다(없으면 0). 연장 시간을 고치면 수동(파란 칸)으로 고정, 비우면 자동으로 돌아갑니다.<br>'+
+      '• 확정 → 「지급승인 문서 만들기」 → 전자결재 「급여」 임시저장(실수령 합계, 계좌이체) → 결재선 확인 후 상신 → 승인·집행. 확정 후에는 근태·급여 기준을 그 주로 소급해 고칠 수 없습니다.</div></div>';
+    $('runDet').innerHTML=h;
+    const det=$('runDet');
+    det.querySelectorAll('[data-ldet]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();$('ld'+a.dataset.ldet).classList.toggle('hidden');}));
+    if(draft){
+      $('rPay').addEventListener('change',async()=>{try{await api('PUT','/api/hr/payroll/runs/'+r.id,{pay_date:$('rPay').value,note:r.note});say(true,'지급일을 바꿨습니다.');await loadRuns();}catch(e){say(false,errText(e));}});
+      det.querySelectorAll('input[data-l]').forEach(inp=>inp.addEventListener('change',()=>saveLine(Number(inp.dataset.l))));
+      $('rRecalc').addEventListener('click',async()=>{try{const x=await api('POST','/api/hr/payroll/runs/'+r.id+'/recalc');await loadRuns();say(true,'근태를 다시 반영했습니다.'+(x.skipped.length?' 빠진 직원: '+x.skipped.map(s=>s.name).join(', '):''));}catch(e){say(false,errText(e));}});
+      $('rDed').addEventListener('click',()=>$('dedFile').click());
+      $('dedFile').addEventListener('change',()=>dedUpload(r.id));
+      $('rDel').addEventListener('click',async()=>{if(!confirm('이 주의 급여 계산을 지울까요?'))return;try{await api('DELETE','/api/hr/payroll/runs/'+r.id);S.runSel=null;$('runDet').innerHTML='';await loadRuns();}catch(e){say(false,errText(e));}});
+      $('rConfirm').addEventListener('click',async()=>{if(!confirm('확정하면 숫자가 잠깁니다. 확정할까요?'))return;try{await api('POST','/api/hr/payroll/runs/'+r.id+'/confirm');await loadRuns();say(true,'확정했습니다. 이제 지급승인 문서를 만드세요.');}catch(e){say(false,errText(e));}});
+    }
+    if($('rReopen'))$('rReopen').addEventListener('click',async()=>{if(!confirm('확정을 풀고 다시 고칠까요?'))return;try{await api('POST','/api/hr/payroll/runs/'+r.id+'/reopen');await loadRuns();}catch(e){say(false,errText(e));}});
+    if($('rDoc'))$('rDoc').addEventListener('click',async()=>{try{$('rDoc').disabled=true;const x=await api('POST','/api/hr/payroll/runs/'+r.id+'/approval-doc');await loadRuns();say(true,'지급승인 문서(임시저장)를 만들었습니다. 전자결재에서 결재선 확인 후 상신하세요.');window.open(x.url,'_blank');}catch(e){say(false,errText(e));const b=$('rDoc');if(b)b.disabled=false;}});
+    $('rXls').addEventListener('click',()=>{
+      const H=['직원번호','직원','RFC','일급','재직일','근무일','결근','무급','휴가','지각(회)','지각(분)','기본','결근·무급 공제','연장(h)','연장 수당','Prima vacacional','기타 지급','내용','총지급','ISR','IMSS','기타 공제','내용','실수령'];
+      const R=d.lines.map(l=>[l.staff_no||'',l.name,l.rfc||'',l.daily_rate,l.days_employed,l.worked_days,l.absent_days,l.unpaid_days,l.vacation_days,l.late_count,l.late_minutes,l.base_pay,l.absence_ded+l.unpaid_ded,l.ot_hours,l.ot_pay,l.prima_vac,l.other_earn,l.other_earn_memo||'',l.gross,l.isr==null?'':l.isr,l.imss==null?'':l.imss,l.other_ded,l.other_ded_memo||'',l.net]);
+      R.push(['','합계','','','','','','','','','','','','','','','','',t.gross,t.isr,t.imss,t.other_ded,'',t.net]);
+      const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([H].concat(R)),'Nomina');XLSX.writeFile(wb,'refatrix_nomina_'+r.period_start+'.xlsx');
+    });
+  }
+  function dayDetail(l){return '<div class="daydet">'+(l.detail||[]).map(x=>'<span class="s-'+x.s+'">'+DOW[isoDow(x.d)]+' '+x.d.slice(5)+' · '+esc(ST[x.s]||x.s)+(x.i||x.o?' '+(x.i||'?')+'–'+(x.o||'?'):'')+(x.l?' · 지각 '+x.l+'′':'')+(x.x>=60?' · 퇴근 후 '+x.x+'′':'')+(x.r?' · 일급 '+M(x.r):'')+'</span>').join('')+'</div>';}
+  async function saveLine(lid){
+    const v=(k)=>{const el=document.querySelector('input[data-l="'+lid+'"][data-k="'+k+'"]');return el?(/memo$/.test(k)?el.value:String(el.value).replace(/[,\s$]/g,'')):'';};
+    const l=S.run.lines.find(x=>x.id===lid);
+    const body={other_earn:Number(v('other_earn')||0),other_earn_memo:v('other_earn_memo'),isr:v('isr')===''?null:Number(v('isr')),imss:v('imss')===''?null:Number(v('imss')),other_ded:Number(v('other_ded')||0),other_ded_memo:v('other_ded_memo')};
+    const oh=v('ot_hours');if(oh===''||Number(oh)!==l.ot_hours)body.ot_hours=oh===''?null:Number(oh);
+    try{await api('PUT','/api/hr/payroll/lines/'+lid,body);await openRun(S.run.run.id);const rr=S.runs.find(x=>x.id===S.run.run.id);if(rr){rr.totals=S.run.totals;}}catch(e){say(false,errText(e));}
+  }
+  async function dedUpload(runId){
+    const f=$('dedFile').files[0];$('dedFile').value='';if(!f)return;
+    try{
+      const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
+      const hi=aoa.findIndex(r=>r.some(x=>/isr/i.test(String(x))));if(hi<0){say(false,'ISR 열 머리글을 찾지 못했습니다.');return;}
+      const h=aoa[hi].map(x=>String(x).trim());const f1=(re)=>h.findIndex(x=>re.test(x));
+      const ki=[f1(/^rfc$/i),f1(/(n[uú]m|no\.?|id|번호|empleado)/i),f1(/(nombre|name|이름|직원|empleado)/i)].find(i=>i>=0);
+      const ii=f1(/isr/i),mi=f1(/imss/i),oi=f1(/(otro|기타|infonavit)/i);
+      if(ki==null||mi<0){say(false,'RFC(또는 번호·이름)와 IMSS 열이 필요합니다.');return;}
+      const rows=aoa.slice(hi+1).filter(r=>String(r[ki]||'').trim()).map(r=>({key:String(r[ki]).trim(),isr:r[ii]===''?null:r[ii],imss:r[mi]===''?null:r[mi],other_ded:oi>=0&&r[oi]!==''?r[oi]:null}));
+      const x=await api('POST','/api/hr/payroll/runs/'+runId+'/deductions',{rows});await loadRuns();
+      say(!x.unknown.length,'반영 '+x.applied+'명'+(x.unknown.length?' · 찾지 못함: '+x.unknown.join(', '):''));
+    }catch(e){say(false,errText(e));}
+  }
+
+  // ═════ ⚙ 설정 ═════
+  async function loadSet(){
+    const d=await api('GET','/api/hr/settings');const s=d.settings;
+    $('schedTbl').innerHTML='<thead><tr><th>요일</th><th>근무</th><th>출근</th><th>퇴근</th></tr></thead><tbody>'+[1,2,3,4,5,6,7].map(k=>{const v=s.schedule[k];return '<tr><td>'+DOW[k]+'</td><td><input type="checkbox" data-sd="'+k+'"'+(v?' checked':'')+'></td><td><input type="time" data-ss="'+k+'" value="'+(v?v[0]:'08:30')+'"></td><td><input type="time" data-se="'+k+'" value="'+(v?v[1]:'17:30')+'"></td></tr>';}).join('')+'</tbody>';
+    $('setForm').innerHTML='<div><label>지각 허용(분)</label><input type="number" id="sGrace" min="0" max="180" value="'+s.late_grace_min+'"></div>'+
+      '<div><label>급여 주 시작 요일</label><select id="sWsd">'+[1,2,3,4,5,6,7].map(k=>'<option value="'+k+'"'+(k===s.week_start_dow?' selected':'')+'>'+DOW[k]+'요일</option>').join('')+'</select></div>'+
+      '<div><label>지급일 = 주 마지막 날 + N일</label><input type="number" id="sOff" min="-6" max="14" value="'+s.pay_offset_days+'"></div>'+
+      '<div><label>Prima vacacional(%)</label><input type="number" id="sPct" min="25" max="100" step="1" value="'+s.prima_vac_pct+'"></div>'+
+      '<div><label>하루 근무시간 (시간 · 예 8.6)</label><input type="number" id="sHpd" min="1" max="12" step="0.1" value="'+s.hours_per_day+'"><div class="hint">시급 = 일급 ÷ 이 값 (연장수당 계산에만 사용)</div></div>'+
+      '<div><label>연장 인정: 퇴근 후 최소 (분 · 정수)</label><input type="number" id="sOtm" min="1" max="600" step="1" value="'+s.ot_min_minutes+'"><div class="hint">예 60 = 퇴근 후 1시간 이상 남아야 연장 1시간</div></div>';
+    S.set=s;
+    $('setHint').textContent='마지막 변경 '+(s.updated_at||'—')+'. 바꾸면 계산 중인 주는 「근태 다시 반영」 때 적용, 확정된 주는 그대로입니다.';
+    $('holTbl').innerHTML='<thead><tr><th>날짜</th><th>요일</th><th>이름</th><th></th></tr></thead><tbody>'+d.holidays.map(h=>'<tr><td>'+h.d+'</td><td>'+DOW[isoDow(h.d)]+'</td><td>'+esc(h.name)+'</td><td><button type="button" class="btn ghost sm" data-hdel="'+h.d+'">삭제</button></td></tr>').join('')+'</tbody>';
+    $('holTbl').querySelectorAll('[data-hdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm(b.dataset.hdel+' 공휴일을 지울까요?'))return;try{await api('DELETE','/api/hr/holidays/'+b.dataset.hdel);await loadSet();}catch(e){say(false,errText(e));}}));
+  }
+  $('setSave').addEventListener('click',async()=>{
+    const sch={};[1,2,3,4,5,6,7].forEach(k=>{if(document.querySelector('[data-sd="'+k+'"]').checked)sch[k]=[document.querySelector('[data-ss="'+k+'"]').value,document.querySelector('[data-se="'+k+'"]').value];});
+    // 2026-11-30b 빈 칸은 지금 값 유지 · 정수 칸은 반올림 · 칸별로 어떤 값이 틀렸는지 알려줌
+    const cur=S.set||{};
+    const num=(id,k)=>{const v=String($(id).value||'').trim().replace(',','.');return v===''?Number(cur[k]):Number(v);};
+    const body={schedule:sch,late_grace_min:num('sGrace','late_grace_min'),week_start_dow:Number($('sWsd').value),pay_offset_days:num('sOff','pay_offset_days'),
+      prima_vac_pct:num('sPct','prima_vac_pct'),hours_per_day:Math.round(num('sHpd','hours_per_day')*100)/100,ot_min_minutes:num('sOtm','ot_min_minutes')};
+    const I=Number.isInteger;
+    const chk=[['sGrace',I(body.late_grace_min)&&body.late_grace_min>=0&&body.late_grace_min<=180,'지각 허용(분)은 0~180 사이 정수로 입력하세요.'],
+      ['sOff',I(body.pay_offset_days)&&body.pay_offset_days>=-6&&body.pay_offset_days<=14,'지급일 N일은 -6~14 사이 정수로 입력하세요(예: 화요일 마감 → 금요일 지급 = 3).'],
+      ['sPct',body.prima_vac_pct>=25&&body.prima_vac_pct<=100,'Prima vacacional 은 25~100(%)로 입력하세요.'],
+      ['sHpd',body.hours_per_day>0&&body.hours_per_day<=12,'하루 근무시간은 0~12 사이 시간으로 입력하세요(예: 8.6).'],
+      ['sOtm',I(body.ot_min_minutes)&&body.ot_min_minutes>=1&&body.ot_min_minutes<=600,'「연장 인정: 퇴근 후 최소(분)」은 1~600 사이 정수입니다(예: 60). 8.6 은 「하루 근무시간」 칸에 넣으세요.']].find(x=>!x[1]);
+    if(chk){say(false,chk[2]);try{$(chk[0]).focus();}catch(e){}return;}
+    if(!Object.keys(sch).length){say(false,'근무 요일을 하나 이상 체크하세요.');return;}
+    try{await api('PUT','/api/hr/settings',body);
+      B=await api('GET','/api/hr/bootstrap');say(true,'저장했습니다.');await loadSet();}catch(e){say(false,errText(e));}
+  });
+  $('holAdd').addEventListener('click',async()=>{try{await api('POST','/api/hr/holidays',{date:$('holD').value,name:$('holN').value});$('holN').value='';await loadSet();}catch(e){say(false,errText(e));}});
+
+  // ═════ 🙋 내 인사 ═════
+  async function loadMe(from){
+    const d=await api('GET','/api/hr/me'+(from?'?from='+from+'&to='+addDays(from,6):''));S.me=d;
+    const box=$('meBox');
+    if(!d.employee){box.innerHTML='<div class="card"><h2>내 '+RHH+'</h2><div class="hint">내 ERP 계정이 직원 정보에 연결되어 있지 않습니다. 담당자('+RHH+' · Mauricio)에게 연결을 요청하세요.</div></div>';return;}
+    const e=d.employee,v=d.vacation,a=d.attendance;
+    box.innerHTML='<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">'+(e.staff_no?'<span class="muted">#'+esc(e.staff_no)+'</span> ':'')+esc(e.name)+'</h2><span class="muted">'+esc([e.dept,e.position].filter(Boolean).join(' · '))+' · 입사 '+e.hire_date+(d.contract?' · '+esc(d.contract.type_label)+(d.contract.end_date?' (~'+d.contract.end_date+')':''):'')+'</span></div>'+
+      '<div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">휴가 잔여</div><b>'+v.balance+'일</b></div><div class="kpi"><div class="l">신청 가능</div><b>'+v.available+'일</b></div><div class="kpi"><div class="l">근속</div><b>'+v.years+'년</b></div><div class="kpi"><div class="l">다음 부여</div><b>'+(v.next_grant?v.next_grant.date+' · '+v.next_grant.days+'일':'—')+'</b></div></div></div>'+
+      '<div class="card"><h2>휴가 신청</h2><div class="grid2">'+leaveFormHtml('meLv_',null)+'</div><div class="row" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn" id="meLv">결재 올리기</button></div>'+
+      '<div class="hint">전자결재 「휴가신청」으로 올라갑니다(검토 → 디렉터). 승인되면 휴가 잔여에서 빠집니다.</div><h3>내 신청</h3>'+leaveTable(d.leaves,false)+'</div>'+
+      '<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">내 출퇴근</h2><button type="button" class="btn ghost sm" id="meP">◀</button><b>'+a.from+' ~ '+a.to+'</b><button type="button" class="btn ghost sm" id="meN">▶</button></div>'+
+      '<div class="tblwrap" style="margin-top:10px"><table class="att"><thead><tr>'+a.days.map(x=>'<th style="text-align:center">'+DOW[isoDow(x.date)]+' '+x.date.slice(5)+'</th>').join('')+'</tr></thead><tbody><tr>'+a.days.map(x=>cellHtml({employee_id:0},x).replace(/ data-cell="[^"]*"/,'')).join('')+'</tr></tbody></table></div>'+
+      '<div class="hint">기록이 틀리면 담당자('+RHH+')에게 말하세요(보정은 담당자가 사유와 함께 합니다).</div></div>'+
+      '<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">내 급여</h2><span class="sp"></span><button type="button" class="btn ghost sm hidden" id="meLock">🔒 잠그기</button></div><div id="mePay"></div></div>';
+    $('meLv').addEventListener('click',async()=>{$('meLv').disabled=true;try{await submitLeave({leave_type:$('meLv_Type').value,start_date:$('meLv_S').value,end_date:$('meLv_E').value,reason:$('meLv_R').value});await loadMe(a.from);}catch(x){say(false,errText(x));}finally{const b=$('meLv');if(b)b.disabled=false;}});
+    $('meP').addEventListener('click',()=>loadMe(addDays(a.from,-7)).catch(x=>say(false,errText(x))));
+    $('meN').addEventListener('click',()=>loadMe(addDays(a.from,7)).catch(x=>say(false,errText(x))));
+    $('meLock').addEventListener('click',()=>{S.unlock=null;S.unlockExp=0;renderMePay();});
+    bindLeaveCancel(box);
+    renderMePay();
+  }
+  async function renderMePay(){
+    const el=$('mePay');if(!el)return;
+    const lockBtn=$('meLock');
+    if(!S.unlock||Date.now()>S.unlockExp){
+      S.unlock=null;lockBtn.classList.add('hidden');
+      el.innerHTML='<div class="lock">🔒 본인 확인을 위해 <b>RFC</b>를 다시 입력하세요. 10분 뒤 자동으로 잠깁니다.<div class="row" style="justify-content:center;margin-top:12px"><input id="meRfc" maxlength="13" autocomplete="off" style="text-transform:uppercase;width:200px" placeholder="RFC 13자리"><button type="button" class="btn" id="meUn">확인</button></div><div class="msg" id="meMsg"></div></div>';
+      const go=async()=>{try{const r=await api('POST','/api/hr/me/unlock',{rfc:$('meRfc').value});S.unlock=r.token;S.unlockExp=r.exp;renderMePay();}catch(e){$('meMsg').className='msg err';$('meMsg').textContent=errText(e)+(e.data&&e.data.left!=null?' (남은 시도 '+e.data.left+'번)':'');}};
+      $('meUn').addEventListener('click',go);$('meRfc').addEventListener('keydown',ev=>{if(ev.key==='Enter')go();});
+      return;
+    }
+    lockBtn.classList.remove('hidden');
+    try{
+      const d=await api('GET','/api/hr/me/payroll',undefined,{'X-HR-Unlock':S.unlock});
+      el.innerHTML=payHistTable(d.rows,false)+'<div class="hint">확정된 주만 보입니다. 행 아래 일자별 근거: '+'</div>'+d.rows.slice(0,4).map(r=>'<div style="margin-top:6px"><b style="font-size:12px">'+r.period_start+' ~ '+r.period_end.slice(5)+'</b>'+dayDetail(r)+'</div>').join('');
+      clearTimeout(S.lockT);S.lockT=setTimeout(()=>{S.unlock=null;renderMePay();},Math.max(1000,S.unlockExp-Date.now()));
+    }catch(e){S.unlock=null;el.innerHTML='<div class="msg err">'+esc(errText(e))+'</div>';}
+  }
+
+  if(portalSession())login();
+})();
+</script>
+<script src="refatrix-nav.js?v=20261130rh"></script>
+</body>
+</html>
