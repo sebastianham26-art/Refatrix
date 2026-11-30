@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 인사 · build hr20261130a</title>
+<title>Refatrix ERP · RH · build hr20261130b</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -83,8 +83,11 @@
   .lock{text-align:center;padding:26px;color:var(--muted)}
   .muted{color:var(--muted)}
   .chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);font-weight:500}
-  .sched td{padding:5px 8px}
-  .sched input[type=time]{width:110px}
+  .sched td{padding:5px 8px;white-space:nowrap}
+  .sched input[type=time]{width:auto;min-width:150px;max-width:none}
+  .rx-tr{display:none}
+  html.translated-ltr .rx-ko,html.translated-rtl .rx-ko{display:none}
+  html.translated-ltr .rx-tr,html.translated-rtl .rx-tr{display:inline}
 </style>
 
 <!-- __rfxTheme 20261127k · 공통 디자인(차종으로 제품찾기 기준) — 화면 자체 스타일 뒤에 로드 -->
@@ -93,7 +96,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><div><h1>인사</h1><div class="sub">Recursos Humanos · 근로계약 · 출퇴근·휴가 · 급여(주급)</div></div><div class="who" id="who"></div></div>
+  <div class="top"><div><h1><span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span></h1><div class="sub">Recursos Humanos · 근로계약 · 출퇴근·휴가 · 급여(주급)</div></div><div class="who" id="who"></div></div>
 
   <div class="card" id="loginCard">
     <h2>로그인</h2>
@@ -115,7 +118,7 @@
           <button type="button" class="btn ghost sm" id="empXls">📥 엑셀</button><button type="button" class="btn" id="empNew">＋ 직원 등록</button></div>
         <div class="tblwrap" style="margin-top:10px"><table id="empTbl"></table></div>
         <div class="hint" style="margin-top:8px">• 일급(salario diario)이 급여 계산의 기준입니다. 주급·월급으로 입력하면 일급으로 바꿔 저장합니다(주급 ÷ 7 · 월급 ÷ 30).<br>
-          • ERP 계정을 연결한 직원만 「내 인사」에서 본인 근태·휴가·급여(ERP 로그인 + RFC 재입력)를 봅니다. • 지문기 번호 = 지문인식기에 등록한 사용자 번호.</div>
+          • ERP 계정을 연결한 직원만 「내 <span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span>」에서 본인 근태·휴가·급여(ERP 로그인 + RFC 재입력)를 봅니다. • 지문기 번호 = 지문인식기에 등록한 사용자 번호.</div>
       </div>
       <div class="card hidden" id="empDet"></div>
     </section>
@@ -146,7 +149,7 @@
       <div class="card">
         <h2>휴가 신청 (직원 대신 작성)</h2>
         <div class="grid2" id="lvForm"></div>
-        <div class="row" style="margin-top:10px"><label class="chk"><input type="checkbox" id="lvForce"> 잔여 초과도 신청(인사담당 확인)</label><span class="sp"></span><button type="button" class="btn" id="lvSubmit">결재 올리기</button></div>
+        <div class="row" style="margin-top:10px"><label class="chk"><input type="checkbox" id="lvForce"> 잔여 초과도 신청(담당자 <span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span> 확인)</label><span class="sp"></span><button type="button" class="btn" id="lvSubmit">결재 올리기</button></div>
         <div class="hint">휴가 신청은 전자결재 「휴가신청」(금액 없음)으로 올라갑니다 → 검토(Mauricio) → 디렉터 결재. 승인되면 근태·휴가 잔여·급여에 자동 반영됩니다. 대신 작성하면 기안자는 작성한 사람입니다.</div>
       </div>
       <div class="card"><h2>휴가 잔여 (LFT 2023)</h2><div class="tblwrap"><table id="vacTbl"></table></div>
@@ -173,7 +176,7 @@
     <section class="hidden" id="t-set">
       <div class="card">
         <h2>근무시간표 · 급여 기준</h2>
-        <table class="sched" id="schedTbl" style="max-width:520px"></table>
+        <div class="tblwrap"><table class="sched" id="schedTbl" style="width:auto"></table></div>
         <div class="grid2" style="margin-top:12px" id="setForm"></div>
         <div class="row" style="margin-top:12px"><span class="sp"></span><button type="button" class="btn" id="setSave">저장</button></div>
         <div class="hint" id="setHint"></div>
@@ -197,6 +200,8 @@
 (function(){
   'use strict';
   const $=(id)=>document.getElementById(id);
+  // 「인사」는 크롬 자동번역이 Saludo(인사말)로 옮김 → 번역 중에는 RH 로 보이게(번역 제외 + 한/번역 두 글자)
+  const RHH='<span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span>';
   const esc=(s)=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const n=(v)=>{const x=Number(v);return Number.isFinite(x)?x:0;};
   const money=(v)=>n(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -207,13 +212,13 @@
   const OVR={times:'출퇴근 시각 수정',present:'정상 출근 인정',absent:'결근 처리',rest:'휴무로 처리(대체휴무)',permiso_con_goce:'유급 허가',permiso_sin_goce:'무급 허가',incapacidad:'Incapacidad(IMSS)'};
   const PH={none:['문서 없음','b-mute'],draft:['임시저장','b-warn'],progress:['결재 중','b-info'],rejected:['반려','b-bad'],approved:['승인 · 집행 대기','b-ok'],paid:['지급 완료','b-ok'],deleted:['삭제됨','b-mute']};
   const LPH={approved:['승인','b-ok'],pending:['결재 전/중','b-warn'],void:['무효(반려·취소)','b-mute']};
-  const ERR={hr_only:'인사 담당(Mauricio)·디렉터만 쓰는 화면입니다.',name_required:'이름을 입력하세요.',hire_date_required:'입사일을 입력하세요.',bad_rfc:'RFC 형식이 아닙니다(예: HEMA900101AB1).',bad_leave_date:'퇴사일이 입사일보다 빠릅니다.',
+  const ERR={hr_only:'담당자(RH · Mauricio)·디렉터만 쓰는 화면입니다.',name_required:'이름을 입력하세요.',hire_date_required:'입사일을 입력하세요.',bad_rfc:'RFC 형식이 아닙니다(예: HEMA900101AB1).',bad_leave_date:'퇴사일이 입사일보다 빠릅니다.',
     user_linked:'이 ERP 계정은 다른 직원에 이미 연결돼 있습니다.',emp_no_taken:'이 지문기 번호는 다른 직원이 쓰고 있습니다.',has_payroll:'급여 이력이 있어 삭제할 수 없습니다. 퇴사일을 입력하세요.',
     period_locked:'이미 확정된 급여 주간입니다.',bad_amount:'금액을 확인하세요.',bad_date:'날짜를 확인하세요.',bad_file:'파일을 올릴 수 없습니다(형식·20MB).',bad_type:'종류를 고르세요.',bad_start:'시작일을 입력하세요.',bad_end:'종료일을 확인하세요.',
     note_required:'사유를 입력하세요(원본 기록은 그대로 두고 보정만 남깁니다).',bad_times:'시각을 확인하세요(퇴근이 출근보다 늦어야 합니다).',no_employee:'직원 정보가 연결되지 않았습니다.',overlap:'겹치는 신청이 있습니다.',vac_insufficient:'남은 휴가가 부족합니다.',
     no_workdays:'고른 기간에 근무일이 없습니다.',bad_dates:'기간을 확인하세요.',in_approval:'결재 진행 중·승인된 신청은 전자결재에서 회수하세요.',run_exists:'이 주의 급여가 이미 있습니다.',not_week_start:'주 시작일이 아닙니다.',confirmed:'확정된 급여는 고칠 수 없습니다(확정 풀기 먼저).',
     deductions_missing:'ISR·IMSS 를 모두 입력해야 확정됩니다(없으면 0).',negative_net:'실수령이 음수인 직원이 있습니다.',approval_active:'지급승인 문서가 진행 중입니다.',not_confirmed:'먼저 급여를 확정하세요.',nothing_payable:'지급할 금액이 없습니다.',
-    rfc_mismatch:'RFC 가 맞지 않습니다.',locked:'잠겼습니다. RFC 를 다시 입력하세요.',no_rfc:'직원 정보에 RFC 가 없습니다. 인사 담당에게 문의하세요.',migration_required:'서버 업데이트(npm run migrate 0348)가 필요합니다.',director_only:'디렉터만 할 수 있습니다.',
+    rfc_mismatch:'RFC 가 맞지 않습니다.',locked:'잠겼습니다. RFC 를 다시 입력하세요.',no_rfc:'직원 정보에 RFC 가 없습니다. 담당자(RH)에게 문의하세요.',migration_required:'서버 업데이트(npm run migrate 0348)가 필요합니다.',director_only:'디렉터만 할 수 있습니다.',
     director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요.',range_too_long:'기간이 너무 깁니다.'};
   const errText=(e)=>{const d=e.data||{};return (d.note?d.note:(ERR[e.message]||('오류: '+e.message)))+(d.names&&!d.note?' — '+d.names.join(', '):'');};
   let session=null,B=null,S={tab:null,emps:[],empSel:null,attFrom:null,att:null,runs:[],runSel:null,run:null,me:null,unlock:null,unlockExp:0,showLeft:false};
@@ -258,7 +263,7 @@
       session={token:d.token,user:d.user,api:(ps&&ps.api)||apiBase};
       try{sessionStorage.setItem('refatrix_session',JSON.stringify({token:session.token,api:session.api,user:session.user||{}}));}catch(e){}
       B=await api('GET','/api/hr/bootstrap');
-      $('who').innerHTML='<b>'+esc(B.me.name||'')+'</b><br>'+(B.me.is_hr?'인사 담당':'직원');
+      $('who').innerHTML='<b>'+esc(B.me.name||'')+'</b><br>'+(B.me.is_hr?'담당자 '+RHH:'직원');
       $('loginCard').classList.add('hidden');$('app').classList.remove('hidden');
       buildTabs();
     }catch(e){m.className='msg err';m.textContent=e.message&&e.message!=='Failed to fetch'?errText(e):'서버에 연결할 수 없습니다.';}
@@ -267,10 +272,10 @@
   $('go').addEventListener('click',login);
   $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
 
-  const TABS=[['emp','① 직원·계약',true],['att','② 출퇴근',true],['leave','③ 휴가',true],['pay','④ 급여(주급)',true],['set','⚙ 설정',true],['me','🙋 내 인사',false]];
+  const TABS=[['emp','① 직원·계약',true],['att','② 출퇴근',true],['leave','③ 휴가',true],['pay','④ 급여(주급)',true],['set','⚙ 설정',true],['me','🙋 내 '+RHH,false]];
   function buildTabs(){
     const vis=TABS.filter(t=>B.me.is_hr||!t[2]);
-    $('tabs').innerHTML=vis.map(t=>'<button type="button" class="tab" data-t="'+t[0]+'">'+esc(t[1])+'</button>').join('');
+    $('tabs').innerHTML=vis.map(t=>'<button type="button" class="tab" data-t="'+t[0]+'">'+t[1]+'</button>').join('');
     let want=null;try{want=new URLSearchParams(location.hash.slice(1)).get('hrtab');}catch(e){}
     show(vis.some(t=>t[0]===want)?want:vis[0][0]);
   }
@@ -632,7 +637,7 @@
   async function loadMe(from){
     const d=await api('GET','/api/hr/me'+(from?'?from='+from+'&to='+addDays(from,6):''));S.me=d;
     const box=$('meBox');
-    if(!d.employee){box.innerHTML='<div class="card"><h2>내 인사</h2><div class="hint">내 ERP 계정이 직원 정보에 연결되어 있지 않습니다. 인사 담당(Mauricio)에게 연결을 요청하세요.</div></div>';return;}
+    if(!d.employee){box.innerHTML='<div class="card"><h2>내 '+RHH+'</h2><div class="hint">내 ERP 계정이 직원 정보에 연결되어 있지 않습니다. 담당자('+RHH+' · Mauricio)에게 연결을 요청하세요.</div></div>';return;}
     const e=d.employee,v=d.vacation,a=d.attendance;
     box.innerHTML='<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">'+esc(e.name)+'</h2><span class="muted">'+esc([e.dept,e.position].filter(Boolean).join(' · '))+' · 입사 '+e.hire_date+(d.contract?' · '+esc(d.contract.type_label)+(d.contract.end_date?' (~'+d.contract.end_date+')':''):'')+'</span></div>'+
       '<div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">휴가 잔여</div><b>'+v.balance+'일</b></div><div class="kpi"><div class="l">신청 가능</div><b>'+v.available+'일</b></div><div class="kpi"><div class="l">근속</div><b>'+v.years+'년</b></div><div class="kpi"><div class="l">다음 부여</div><b>'+(v.next_grant?v.next_grant.date+' · '+v.next_grant.days+'일':'—')+'</b></div></div></div>'+
@@ -640,7 +645,7 @@
       '<div class="hint">전자결재 「휴가신청」으로 올라갑니다(검토 → 디렉터). 승인되면 휴가 잔여에서 빠집니다.</div><h3>내 신청</h3>'+leaveTable(d.leaves,false)+'</div>'+
       '<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">내 출퇴근</h2><button type="button" class="btn ghost sm" id="meP">◀</button><b>'+a.from+' ~ '+a.to+'</b><button type="button" class="btn ghost sm" id="meN">▶</button></div>'+
       '<div class="tblwrap" style="margin-top:10px"><table class="att"><thead><tr>'+a.days.map(x=>'<th style="text-align:center">'+DOW[isoDow(x.date)]+' '+x.date.slice(5)+'</th>').join('')+'</tr></thead><tbody><tr>'+a.days.map(x=>cellHtml({employee_id:0},x).replace(/ data-cell="[^"]*"/,'')).join('')+'</tr></tbody></table></div>'+
-      '<div class="hint">기록이 틀리면 인사 담당에게 말하세요(보정은 인사 담당이 사유와 함께 합니다).</div></div>'+
+      '<div class="hint">기록이 틀리면 담당자('+RHH+')에게 말하세요(보정은 담당자가 사유와 함께 합니다).</div></div>'+
       '<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">내 급여</h2><span class="sp"></span><button type="button" class="btn ghost sm hidden" id="meLock">🔒 잠그기</button></div><div id="mePay"></div></div>';
     $('meLv').addEventListener('click',async()=>{$('meLv').disabled=true;try{await submitLeave({leave_type:$('meLv_Type').value,start_date:$('meLv_S').value,end_date:$('meLv_E').value,reason:$('meLv_R').value});await loadMe(a.from);}catch(x){say(false,errText(x));}finally{const b=$('meLv');if(b)b.disabled=false;}});
     $('meP').addEventListener('click',()=>loadMe(addDays(a.from,-7)).catch(x=>say(false,errText(x))));
@@ -670,6 +675,6 @@
   if(portalSession())login();
 })();
 </script>
-<script src="refatrix-nav.js?v=20261130hr"></script>
+<script src="refatrix-nav.js?v=20261130rh"></script>
 </body>
 </html>

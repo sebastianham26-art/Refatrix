@@ -37,7 +37,7 @@
 - 대기 중인 27j(pf_vehicles · 0346 · products/quote 화면)와 **파일이 겹치지 않아** 순서 상관없이 올려도 됩니다.
 
 ## ③ 테스트방법
-1. 탭 제목: 인사 `build hr20261130a` · 전자결재 `b20261130hr` · 사용자·권한 `build u18hr` · 커미션 `b1127hr`. 콘솔 `[refatrix-nav] v20261130hr`.
+1. 탭 제목: 인사 `build hr20261130b` · 전자결재 `b20261130hr` · 사용자·권한 `build u18hr` · 커미션 `b1127hr`. 콘솔 `[refatrix-nav] v20261130rh`.
 2. 사용자·권한: Mauricio 행 역할 = 「인사·총무·재무」, 가격 마스터·금고·불공제 🔒.
 3. Mauricio 로그인 → 메뉴 「인사」 → ① 직원 등록(ERP 계정 연결 · 지문기 번호 · 첫 급여) → 계약 추가(PDF) → 📄 열기.
 4. ② 출퇴근 → 지문기 파일(없으면 엑셀: 번호·날짜·시각 3열) 올리기 → 근태표 → 결근 칸 눌러 보정(사유).
@@ -59,7 +59,7 @@
 | `refatrix-api/src/routes/userRoutes.js` `commissionRoutes.js` `commissionBonus.js` `commissionAgreementRoutes.js` `commissionReferralRoutes.js` `financeRoutes.js` `marketingSpendRoutes.js` `settlementVarianceRoutes.js` | (27g) 재무 역할에 hr_admin 포함 · 사용자 수정 |
 | `refatrix-api/test/hr_logic.test.mjs` | **신규** 단위 테스트 11개 |
 | `refatrix-hr.html` (루트) | **신규** 인사 화면 (공통 IKEA 테마) |
-| `refatrix-nav.js` (루트) | 메뉴 「인사」 그룹 · 재무/창고 역할도 인사 보임 · 모바일 탭 · (27g) hr_admin · v20261130hr |
+| `refatrix-nav.js` (루트) | 메뉴 「인사」 그룹 · 재무/창고 역할도 인사 보임 · 모바일 탭 · (27g) hr_admin · v20261130rh · 「인사」 번역 시 RH |
 | `refatrix-approval.html` (루트) | (27g) 검토 단계 + 금액 없는 카테고리 상신 허용 |
 | `refatrix-users.html` `refatrix-commission.html` (루트) | (27g) |
 
