@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261130b</title>
+<title>Refatrix ERP · RH · build hr20261130c</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -219,7 +219,7 @@
     no_workdays:'고른 기간에 근무일이 없습니다.',bad_dates:'기간을 확인하세요.',in_approval:'결재 진행 중·승인된 신청은 전자결재에서 회수하세요.',run_exists:'이 주의 급여가 이미 있습니다.',not_week_start:'주 시작일이 아닙니다.',confirmed:'확정된 급여는 고칠 수 없습니다(확정 풀기 먼저).',
     deductions_missing:'ISR·IMSS 를 모두 입력해야 확정됩니다(없으면 0).',negative_net:'실수령이 음수인 직원이 있습니다.',approval_active:'지급승인 문서가 진행 중입니다.',not_confirmed:'먼저 급여를 확정하세요.',nothing_payable:'지급할 금액이 없습니다.',
     rfc_mismatch:'RFC 가 맞지 않습니다.',locked:'잠겼습니다. RFC 를 다시 입력하세요.',no_rfc:'직원 정보에 RFC 가 없습니다. 담당자(RH)에게 문의하세요.',migration_required:'서버 업데이트(npm run migrate 0348)가 필요합니다.',director_only:'디렉터만 할 수 있습니다.',
-    director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요.',range_too_long:'기간이 너무 깁니다.'};
+    director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요(퇴근이 출근보다 늦어야 합니다).',bad_grace:'지각 허용(분)은 0~180 정수입니다.',bad_week_start:'급여 주 시작 요일을 고르세요.',bad_pay_offset:'지급일 N일은 -6~14 정수입니다.',bad_prima:'Prima vacacional 은 25~100% 입니다.',bad_hours:'하루 근무시간은 0~12시간입니다.',bad_ot_min:'「연장 인정: 퇴근 후 최소(분)」은 1~600 정수입니다. 하루 근무시간(8.6)은 그 위 칸에 넣으세요.',range_too_long:'기간이 너무 깁니다.'};
   const errText=(e)=>{const d=e.data||{};return (d.note?d.note:(ERR[e.message]||('오류: '+e.message)))+(d.names&&!d.note?' — '+d.names.join(', '):'');};
   let session=null,B=null,S={tab:null,emps:[],empSel:null,attFrom:null,att:null,runs:[],runSel:null,run:null,me:null,unlock:null,unlockExp:0,showLeft:false};
 
@@ -620,15 +620,29 @@
       '<div><label>급여 주 시작 요일</label><select id="sWsd">'+[1,2,3,4,5,6,7].map(k=>'<option value="'+k+'"'+(k===s.week_start_dow?' selected':'')+'>'+DOW[k]+'요일</option>').join('')+'</select></div>'+
       '<div><label>지급일 = 주 마지막 날 + N일</label><input type="number" id="sOff" min="-6" max="14" value="'+s.pay_offset_days+'"></div>'+
       '<div><label>Prima vacacional(%)</label><input type="number" id="sPct" min="25" max="100" step="1" value="'+s.prima_vac_pct+'"></div>'+
-      '<div><label>하루 근무시간(시급 계산)</label><input type="number" id="sHpd" min="1" max="12" step="0.5" value="'+s.hours_per_day+'"></div>'+
-      '<div><label>연장 인정 최소(분)</label><input type="number" id="sOtm" min="1" max="600" value="'+s.ot_min_minutes+'"></div>';
+      '<div><label>하루 근무시간 (시간 · 예 8.6)</label><input type="number" id="sHpd" min="1" max="12" step="0.1" value="'+s.hours_per_day+'"><div class="hint">시급 = 일급 ÷ 이 값 (연장수당 계산에만 사용)</div></div>'+
+      '<div><label>연장 인정: 퇴근 후 최소 (분 · 정수)</label><input type="number" id="sOtm" min="1" max="600" step="1" value="'+s.ot_min_minutes+'"><div class="hint">예 60 = 퇴근 후 1시간 이상 남아야 연장 1시간</div></div>';
+    S.set=s;
     $('setHint').textContent='마지막 변경 '+(s.updated_at||'—')+'. 바꾸면 계산 중인 주는 「근태 다시 반영」 때 적용, 확정된 주는 그대로입니다.';
     $('holTbl').innerHTML='<thead><tr><th>날짜</th><th>요일</th><th>이름</th><th></th></tr></thead><tbody>'+d.holidays.map(h=>'<tr><td>'+h.d+'</td><td>'+DOW[isoDow(h.d)]+'</td><td>'+esc(h.name)+'</td><td><button type="button" class="btn ghost sm" data-hdel="'+h.d+'">삭제</button></td></tr>').join('')+'</tbody>';
     $('holTbl').querySelectorAll('[data-hdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm(b.dataset.hdel+' 공휴일을 지울까요?'))return;try{await api('DELETE','/api/hr/holidays/'+b.dataset.hdel);await loadSet();}catch(e){say(false,errText(e));}}));
   }
   $('setSave').addEventListener('click',async()=>{
     const sch={};[1,2,3,4,5,6,7].forEach(k=>{if(document.querySelector('[data-sd="'+k+'"]').checked)sch[k]=[document.querySelector('[data-ss="'+k+'"]').value,document.querySelector('[data-se="'+k+'"]').value];});
-    try{await api('PUT','/api/hr/settings',{schedule:sch,late_grace_min:Number($('sGrace').value),week_start_dow:Number($('sWsd').value),pay_offset_days:Number($('sOff').value),prima_vac_pct:Number($('sPct').value),hours_per_day:Number($('sHpd').value),ot_min_minutes:Number($('sOtm').value)});
+    // 2026-11-30b 빈 칸은 지금 값 유지 · 정수 칸은 반올림 · 칸별로 어떤 값이 틀렸는지 알려줌
+    const cur=S.set||{};
+    const num=(id,k)=>{const v=String($(id).value||'').trim().replace(',','.');return v===''?Number(cur[k]):Number(v);};
+    const body={schedule:sch,late_grace_min:num('sGrace','late_grace_min'),week_start_dow:Number($('sWsd').value),pay_offset_days:num('sOff','pay_offset_days'),
+      prima_vac_pct:num('sPct','prima_vac_pct'),hours_per_day:Math.round(num('sHpd','hours_per_day')*100)/100,ot_min_minutes:num('sOtm','ot_min_minutes')};
+    const I=Number.isInteger;
+    const chk=[['sGrace',I(body.late_grace_min)&&body.late_grace_min>=0&&body.late_grace_min<=180,'지각 허용(분)은 0~180 사이 정수로 입력하세요.'],
+      ['sOff',I(body.pay_offset_days)&&body.pay_offset_days>=-6&&body.pay_offset_days<=14,'지급일 N일은 -6~14 사이 정수로 입력하세요(예: 화요일 마감 → 금요일 지급 = 3).'],
+      ['sPct',body.prima_vac_pct>=25&&body.prima_vac_pct<=100,'Prima vacacional 은 25~100(%)로 입력하세요.'],
+      ['sHpd',body.hours_per_day>0&&body.hours_per_day<=12,'하루 근무시간은 0~12 사이 시간으로 입력하세요(예: 8.6).'],
+      ['sOtm',I(body.ot_min_minutes)&&body.ot_min_minutes>=1&&body.ot_min_minutes<=600,'「연장 인정: 퇴근 후 최소(분)」은 1~600 사이 정수입니다(예: 60). 8.6 은 「하루 근무시간」 칸에 넣으세요.']].find(x=>!x[1]);
+    if(chk){say(false,chk[2]);try{$(chk[0]).focus();}catch(e){}return;}
+    if(!Object.keys(sch).length){say(false,'근무 요일을 하나 이상 체크하세요.');return;}
+    try{await api('PUT','/api/hr/settings',body);
       B=await api('GET','/api/hr/bootstrap');say(true,'저장했습니다.');await loadSet();}catch(e){say(false,errText(e));}
   });
   $('holAdd').addEventListener('click',async()=>{try{await api('POST','/api/hr/holidays',{date:$('holD').value,name:$('holN').value});$('holN').value='';await loadSet();}catch(e){say(false,errText(e));}});
