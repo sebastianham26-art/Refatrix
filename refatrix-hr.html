@@ -181,11 +181,12 @@
         <div class="grid2" id="otForm"></div>
         <div class="row" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn" id="otSubmit">결재 올리기</button></div>
         <div class="hint">전자결재 「외출신청」(금액 없음)으로 올라갑니다. 승인되면 그 시각대(±30분)의 지문 외출 기록에 자동 연결되고, 신청서의 <b>공제 희망 / 불공제 희망</b>대로 근태·주급에 반영됩니다.</div>
-        <h3>외출 신청 목록</h3><div id="otTbl"></div>
       </div>
       <div class="card"><h2>휴가 잔여 (LFT 2023)</h2><div class="tblwrap"><table id="vacTbl"></table></div>
         <div class="hint" style="margin-top:6px">근속 1년 12일 → 매년 +2일(5년 20일) → 이후 5년마다 +2일. 입사 기념일마다 부여. 이전 기록이 있으면 직원 정보의 「휴가 기준일 · 기준일 잔여」로 시작 잔여를 넣으세요.</div></div>
-      <div class="card"><h2>신청 목록</h2><div id="lvTbl"></div></div>
+      <div class="card"><h2>휴가 · 외출 결재 기록</h2>
+        <div class="row" style="margin-bottom:8px" id="recFlt"><button type="button" class="btn sm" data-rf="all">전체</button><button type="button" class="btn ghost sm" data-rf="leave">휴가</button><button type="button" class="btn ghost sm" data-rf="outing">외출</button><span class="sp"></span><span class="muted" style="font-size:12px">인사 화면·전자결재 어디서 올려도 여기에 모입니다</span></div>
+        <div id="lvTbl"></div></div>
     </section>
 
     <!-- ④ 급여 -->
@@ -650,21 +651,14 @@
   // ═════ ③ 휴가 ═════
   function leaveFormHtml(p,emps){
     return (emps?'<div><label>직원</label><select id="'+p+'Emp">'+emps.filter(e=>e.active).map(e=>'<option value="'+e.id+'">'+(e.staff_no?esc(e.staff_no)+' · ':'')+esc(e.name)+'</option>').join('')+'</select></div>':'')+
-      '<div><label>종류</label><select id="'+p+'Type" data-lvtype="'+p+'"><option value="vacaciones">휴가 (Vacaciones) — 휴가 잔여에서 차감</option><option value="permiso">허가 (Permiso) — 개인 사정·병원 등</option></select></div>'+
-      '<div><label>시작일</label><input type="date" id="'+p+'S"></div><div><label>종료일</label><input type="date" id="'+p+'E"></div><div style="grid-column:1/-1"><label>사유</label><input id="'+p+'R" style="width:100%"></div>'+
-      '<div style="grid-column:1/-1" id="'+p+'PrefBox" class="hidden"><label>급여 처리 (본인 희망) *</label>'+
-        '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0"><input type="radio" name="'+p+'P" style="width:auto;margin:0" value="deduct"> <span><b>공제 희망</b> — 그날 일급을 급여에서 뺍니다.</span></label>'+
-        '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:4px 0"><input type="radio" name="'+p+'P" style="width:auto;margin:0" value="no_deduct"> <span><b>불공제 희망</b> — 급여를 그대로 받기를 요청합니다. 아래에 대체 방안을 쓰세요.</span></label>'+
-        '<label style="margin-top:6px">공제 대신 대체 방안 <span class="muted">(불공제 희망일 때 — 예: 토요일 2시간 보충 근무, 업무 인수인계 완료)</span></label><textarea id="'+p+'A" rows="2" style="width:100%"></textarea>'+
-        '<div class="hint" style="margin:4px 0 0">최종 급여 공제 여부는 <b>승인자</b>가 결재 화면에서 결정합니다.</div></div>';
+      '<div><label>종류</label><input value="연차 휴가 · 잔여 차감" title="연차 휴가 (Vacaciones) — 휴가 잔여에서 차감, 급여 공제 없음" disabled style="width:100%"></div>'+
+      '<div><label>시작일</label><input type="date" id="'+p+'S"></div><div><label>종료일</label><input type="date" id="'+p+'E"></div><div style="grid-column:1/-1"><label>사유</label><input id="'+p+'R" style="width:100%"></div>';
   }
   function leaveBody(p,withEmp){
-    const pr=document.querySelector('input[name="'+p+'P"]:checked');
-    const b={leave_type:$(p+'Type').value,start_date:$(p+'S').value,end_date:$(p+'E').value,reason:$(p+'R').value,deduct_pref:pr?pr.value:null,alt_plan:$(p+'A').value||null};
+    const b={leave_type:'vacaciones',start_date:$(p+'S').value,end_date:$(p+'E').value,reason:$(p+'R').value};
     if(withEmp)b.employee_id=Number($(p+'Emp').value);
     return b;
   }
-  document.addEventListener('change',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.lvtype){const box=$(t.dataset.lvtype+'PrefBox');if(box)box.classList.toggle('hidden',t.value==='vacaciones');}});
   async function submitLeave(body,msgEl){
     const r=await api('POST','/api/hr/leaves',body);
     try{await api('POST','/api/approvals/'+r.document_id+'/submit');say(true,'휴가 신청을 결재에 올렸습니다 ('+r.days+'일).');}
@@ -707,13 +701,32 @@
     $('lvForm').innerHTML=leaveFormHtml('lv',S.emps);
     $('vacTbl').innerHTML='<thead><tr><th>직원</th><th>입사일</th><th class="n">근속</th><th class="n">잔여</th><th class="n">신청 가능</th><th>다음 부여</th></tr></thead><tbody>'+
       S.emps.filter(e=>e.active).map(e=>'<tr><td>'+esc(e.name)+'</td><td>'+e.hire_date+'</td><td class="n">'+e.vacation.years+'년</td><td class="n"><b>'+e.vacation.balance+'</b></td><td class="n">'+e.vacation.available+'</td><td>'+(e.vacation.next_grant?e.vacation.next_grant.date+' · '+e.vacation.next_grant.days+'일':'')+'</td></tr>').join('')+'</tbody>';
-    const d=await api('GET','/api/hr/leaves');
-    $('lvTbl').innerHTML=leaveTable(d.rows,true);
-    bindLeaveCancel($('lvTbl'));
     $('otForm').innerHTML=outingFormHtml('ot',S.emps);
-    try{const od=await api('GET','/api/hr/outings');$('otTbl').innerHTML=outingTable(od.rows,true);bindOutingCancel($('otTbl'),()=>loadLeave());}
-    catch(x){$('otTbl').innerHTML='<div class="hint">'+esc(errText(x))+'</div>';}
+    const [d,od,ud]=await Promise.all([api('GET','/api/hr/leaves'),api('GET','/api/hr/outings').catch(()=>({rows:[]})),api('GET','/api/hr/approval-docs').catch(()=>({rows:[]}))]);
+    S.rec={leaves:d.rows,outings:od.rows||[],docs:ud.rows||[]};
+    renderRec();
   }
+  // 휴가·외출 결재 기록(통합) — 휴가 신청 + 외출 신청 + 연결 안 된 휴가/외출 결재 문서
+  function recTable(R,f){
+    const can=(x)=>x.phase!=='void'&&['draft','none','rejected','deleted'].includes(x.doc_phase);
+    const rows=[];
+    if(f!=='outing'){R.leaves.forEach(l=>rows.push({k:l.start_date,h:'<td>'+badge(l.leave_type==='vacaciones'?'휴가':'허가','b-info')+'</td><td>'+esc(l.employee_name)+'</td><td>'+l.start_date+(l.end_date!==l.start_date?' ~ '+l.end_date:'')+'</td><td class="n">'+l.days+'일</td><td>'+esc(l.reason||'')+'</td>'+
+      '<td>'+(l.leave_type==='vacaciones'?'<span class="muted">휴가 잔여 차감</span>':(l.decided_deduct!=null?(l.decided_deduct?badge('무급','b-bad'):badge('유급','b-ok')):badge('미정','b-warn')))+'</td><td>'+docLink(l.document_id,l.doc_no)+' '+phB(l.doc_phase)+'</td><td>'+badge(LPH[l.phase][0],LPH[l.phase][1])+'</td><td>'+(can(l)?'<button type="button" class="btn ghost sm" data-lvcancel="'+l.id+'">취소</button>':'')+'</td>'}));
+      R.docs.filter(x=>x.kind==='leave').forEach(x=>rows.push({k:x.doc_date,h:'<td>'+badge('휴가','b-info')+'</td><td>'+esc(x.drafter_name||'')+'</td><td colspan="3">'+esc(x.title)+' <span class="muted" style="font-size:11px">(일반 양식 · 인사 미연결)</span></td><td>—</td><td>'+docLink(x.id,x.doc_no)+' '+phB(x.doc_phase)+'</td><td></td><td></td>'}));}
+    if(f!=='leave'){R.outings.forEach(o=>rows.push({k:o.work_date,h:'<td>'+badge('외출','b-warn')+'</td><td>'+esc(o.employee_name)+'</td><td>'+o.work_date+' '+o.time_from+(o.time_to?'~'+o.time_to:'~')+'</td><td class="n">'+(o.time_to?(()=>{const a=o.time_from.split(':'),b=o.time_to.split(':');const m=(b[0]*60+ +b[1])-(a[0]*60+ +a[1]);return m>0?m+'분':'';})():'')+'</td><td>'+esc(o.reason||'')+(o.alt_plan?'<div class="muted" style="font-size:11px">대체: '+esc(o.alt_plan)+'</div>':'')+'</td>'+
+      '<td>'+(o.deduct_pref==='deduct'?'희망 공제':'희망 불공제')+'<br>'+(o.decided_deduct!=null?'→ '+(o.decided_deduct?badge('공제','b-bad'):badge('불공제','b-ok')):badge('승인자 미정','b-warn'))+'</td><td>'+docLink(o.document_id,o.doc_no)+' '+phB(o.doc_phase)+'</td><td>'+badge(LPH[o.phase][0],LPH[o.phase][1])+'</td><td>'+(can(o)?'<button type="button" class="btn ghost sm" data-otcancel="'+o.id+'">취소</button>':'')+'</td>'}));
+      R.docs.filter(x=>x.kind==='outing').forEach(x=>rows.push({k:x.doc_date,h:'<td>'+badge('외출','b-warn')+'</td><td>'+esc(x.drafter_name||'')+'</td><td colspan="3">'+esc(x.title)+' <span class="muted" style="font-size:11px">(일반 양식 · 인사 미연결)</span></td><td>—</td><td>'+docLink(x.id,x.doc_no)+' '+phB(x.doc_phase)+'</td><td></td><td></td>'}));}
+    rows.sort((a,b)=>(b.k||'').localeCompare(a.k||''));
+    return '<div class="tblwrap"><table><thead><tr><th>구분</th><th>직원</th><th>일정</th><th class="n">일수·시간</th><th>사유</th><th>급여 처리</th><th>결재 문서</th><th>효력</th><th></th></tr></thead><tbody>'+
+      (rows.length?rows.map(r=>'<tr>'+r.h+'</tr>').join(''):'<tr><td colspan="9" class="muted">기록이 없습니다.</td></tr>')+'</tbody></table></div>';
+  }
+  function renderRec(){
+    const f=S.recF||'all';
+    document.querySelectorAll('#recFlt [data-rf]').forEach(b=>b.classList.toggle('ghost',b.dataset.rf!==f));
+    $('lvTbl').innerHTML=recTable(S.rec||{leaves:[],outings:[],docs:[]},f);
+    bindLeaveCancel($('lvTbl'));bindOutingCancel($('lvTbl'),()=>loadLeave());
+  }
+  document.querySelectorAll('#recFlt [data-rf]').forEach(b=>b.addEventListener('click',()=>{S.recF=b.dataset.rf;renderRec();}));
   $('lvSubmit').addEventListener('click',async()=>{
     $('lvSubmit').disabled=true;
     try{await submitLeave(Object.assign(leaveBody('lv',true),{force:$('lvForce').checked}));S.emps=[];await loadLeave();}
