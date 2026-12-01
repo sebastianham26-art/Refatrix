@@ -161,10 +161,13 @@ async function loadPunches(q, from, to) {
 // 외출(2)·복귀(3) 짝짓기 → [{ out, in, min }] · 복귀 없으면 in=null
 export function pairBreaks(list) {
   const hm = (t) => String(t).slice(0, 5);
-  const mins = (t) => { const [h, m] = hm(t).split(':').map(Number); return h * 60 + m; };
-  // 사유는 외출(나가기) 기록에 붙는다 — 나가기가 없으면 복귀 기록에
-  const mk = (o, i) => ({ out: o ? hm(o.t) : null, in: i ? hm(i.t) : null, min: o && i ? Math.max(0, mins(i.t) - mins(o.t)) : 0,
-    id: (o || i).id ?? null, note: (o && o.note) || (i && i.note) || null });
+  const secs = (t) => { const [h, m, x] = String(t).split(':').map(Number); return h * 3600 + m * 60 + (x || 0); };
+  // 사유는 외출(나가기) 기록에 붙는다 — 나가기가 없으면 복귀 기록에. 시간은 초 단위로 계산(짧은 외출도 표시)
+  const mk = (o, i) => {
+    const sec = o && i ? Math.max(0, secs(i.t) - secs(o.t)) : 0;
+    return { out: o ? hm(o.t) : null, in: i ? hm(i.t) : null, sec, min: Math.floor(sec / 60),
+      id: (o || i).id ?? null, note: (o && o.note) || (i && i.note) || null };
+  };
   const out = [];
   let open = null;
   for (const p of list) {
@@ -240,7 +243,8 @@ export async function attendance(q, from, to, employees, settings = null) {
         ev.punch_states = all.map((x) => x.s);
         ev.punch_ids = all.map((x) => x.id);
         ev.breaks = pairBreaks(all);
-        ev.break_min = ev.breaks.reduce((t, b) => t + b.min, 0);
+        ev.break_sec = ev.breaks.reduce((t, b) => t + b.sec, 0);
+        ev.break_min = Math.floor(ev.break_sec / 60);
         ev.override = o;
         return ev;
       }),
