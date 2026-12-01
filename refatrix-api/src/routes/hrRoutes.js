@@ -869,13 +869,9 @@ export default async function hrRoutes(app) {
     if (b.employee_id && hr) emp = await loadEmployee(query, Number(b.employee_id));
     else emp = await employeeOfUser(query, uid);
     if (!emp) stop(404, 'no_employee', { note: hr ? '직원을 고르세요.' : '인사 담당에게 ERP 계정을 직원 정보에 연결해 달라고 요청하세요.' });
-    // 'permiso' = 허가(유급·무급은 승인자가 결정) — 본인 희망대로 임시 종류를 정해 두고 승인 때 바뀐다
-    let pref = ['deduct', 'no_deduct'].includes(b.deduct_pref) ? b.deduct_pref : null;
-    if (b.leave_type === 'permiso') {
-      if (!pref) stop(400, 'bad_pref', { note: '급여 처리 — 공제 희망 / 불공제 희망 중 하나를 고르세요.' });
-      b.leave_type = pref === 'deduct' ? 'permiso_sin_goce' : 'permiso_con_goce';
-    } else if (b.leave_type !== 'vacaciones' && !pref) pref = b.leave_type === 'permiso_sin_goce' ? 'deduct' : 'no_deduct';
-    if (!LEAVE_LABEL[b.leave_type]) stop(400, 'bad_type');
+    // 휴가 신청 = 연차 휴가(휴가 잔여에서 차감)만. 개인 사정 등 시간 단위는 외출신청으로.
+    b.leave_type = 'vacaciones';
+    const pref = null;
     const altPlan = clean(b.alt_plan, 1000);
     if (!isYmd(b.start_date) || !isYmd(b.end_date) || b.end_date < b.start_date) stop(400, 'bad_dates');
     if (dateRange(b.start_date, b.end_date).length > 60) stop(400, 'too_long');
@@ -944,6 +940,23 @@ export default async function hrRoutes(app) {
   // ── 외출 신청(전자결재 「외출신청」) ─────────────────────────────────────
   //   body: { employee_id?(인사담당만), work_date, time_from, time_to?, reason, deduct_pref: 'deduct'|'no_deduct' }
   //   승인되면 그 시각대의 외출이 「전자결재」로 연결되고, 신청서의 공제 선택대로 근태·급여에 반영된다.
+  // 휴가·외출 카테고리 결재 문서 중 인사 신청에 연결되지 않은 것(예전 일반 양식 등) — 휴가 탭 기록에 함께 보인다
+  app.get('/api/hr/approval-docs', hg, async () => {
+    const rows = (await query(
+      `SELECT d.id, d.doc_no, d.title, d.status, d.deleted_at, ac.name AS category, u.name AS drafter_name,
+              to_char(COALESCE(d.submitted_at, d.created_at) AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD') AS doc_date
+         FROM approval_documents d JOIN approval_categories ac ON ac.id = d.category_id LEFT JOIN users u ON u.id = d.drafter_id
+        WHERE ac.name IN ($1,$2) AND d.deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM approval_documents c WHERE c.parent_id = d.id)
+        ORDER BY d.id DESC LIMIT 300`, [LEAVE_CATEGORY, OUTING_CATEGORY])).rows;
+    const out = [];
+    for (const r of rows) {
+      if (await hrLinkForDoc(query, r.id)) continue;
+      out.push({ id: Number(r.id), doc_no: r.doc_no, title: r.title, kind: r.category === OUTING_CATEGORY ? 'outing' : 'leave',
+        drafter_name: r.drafter_name || null, doc_date: r.doc_date, doc_phase: docPhase(r) });
+    }
+    return { rows: out };
+  });
   app.get('/api/hr/outings', hg, async (req) => ({ rows: await loadOutings(query, { employeeId: req.query.employee_id ? Number(req.query.employee_id) : null }) }));
   app.post('/api/hr/outings', g, async (req, reply) => run(reply, async () => {
     const b = req.body || {}, uid = uidOf(req), hr = isHr(req.ctx.perm);
