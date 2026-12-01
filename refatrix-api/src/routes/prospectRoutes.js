@@ -21,7 +21,7 @@ import {
   STAGES, STAGE_KEYS, DISCARD_REASONS, SEGMENTS, METRICS, METRIC_NAMES, allocateTarget, POINT_WEIGHTS, pointsTarget, fieldPoints, planStatus, estimateRoute, stateFromCp, nameScore, nameTokens, normTxt, ROUTE_SETTINGS_DEFAULT, checkStageMove, autoAdvance, normalizeImportRow,
   territoryFor, territoriesFor, teamOf, orderStops, suggestCustomers, prefillFromProspect, mergeForReview, validateAltaValues, parseMxAddress, prefillFromCustomer, customerFillFromValues,
   missingRequired, pct, paceStatus, periodBounds, CHECKIN_WARN_M, ALTA_FORM, potentialOf, POTENTIAL_TIERS,
-  STAGE_RANK_SQL, CLOSED_SQL, MARK_SQL, MARK_STAGES, isClosedStage, SCORE_RULES, SECTION_WEIGHTS, SCORE_BANDS, stageRank, nameSimilarity,
+  STAGE_RANK_SQL, hasQmark, qmarkFix, CLOSED_SQL, MARK_SQL, MARK_STAGES, isClosedStage, SCORE_RULES, SECTION_WEIGHTS, SCORE_BANDS, stageRank, nameSimilarity,
   inPolygon, distanceM, rankForRoute, optimizeRoute, routeMinutes, weekBounds, planDays, nextWorkDates, convexHull, pickDayRoute,
 } from '../prospectCore.js';
 import { pageAllowed } from '../permissions.js';
@@ -196,6 +196,35 @@ const sameIds = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b
 //   팀이 2명 이상(같은 지역을 여러 담당이): 「공동 지역」 — 담당을 미리 정하지 않는다. 팀 누구나 루트에 넣고 방문할 수 있고,
 //     먼저 루트에 넣은 사람이 계획(다른 팀원 루트에서 빠짐), 먼저 방문한 사람이 담당이 된다.
 //     팀이 새로 공동이 되면, 팀원 한 명이 「배정」만 받아 두고 아직 방문·루트 계획이 없는 후보는 공동으로 풀어 준다.
+// 12-01 · 「?」로 깨진 값 되살리기 — municipio: 같은 주의 정상 municipio(DB·파일) · colonia/localidad: 같은 municipio 의 정상 값
+async function fixQmarks(rows) {
+  const need = rows.filter((g) => hasQmark(g.municipio) || hasQmark(g.colonia) || hasQmark(g.localidad));
+  if (!need.length) return 0;
+  const ents = [...new Set(need.map((g) => g.cve_ent).filter(Boolean))];
+  const munBy = {}; const colBy = {}; const locBy = {};
+  const add = (m, k, v) => { if (v && !hasQmark(v)) (m[k] = m[k] || new Set()).add(v); };
+  for (const g of rows) { add(munBy, g.cve_ent, g.municipio); add(colBy, g.cve_ent + '|' + normTxt(g.municipio), g.colonia); add(locBy, g.cve_ent, g.localidad); }
+  if (ents.length) {
+    try {
+      (await query(`SELECT DISTINCT cve_ent, municipio FROM prospects WHERE cve_ent = ANY($1) AND municipio IS NOT NULL AND deleted_at IS NULL`, [ents])).rows.forEach((r) => add(munBy, r.cve_ent, r.municipio));
+      (await query(`SELECT DISTINCT cve_ent, localidad FROM prospects WHERE cve_ent = ANY($1) AND localidad IS NOT NULL AND deleted_at IS NULL`, [ents])).rows.forEach((r) => add(locBy, r.cve_ent, r.localidad));
+    } catch (_) { /* 후보 없이 파일 안 값만 */ }
+  }
+  let n = 0;
+  for (const g of need) {
+    const m0 = g.municipio; g.municipio = qmarkFix(g.municipio, [...(munBy[g.cve_ent] || [])]); if (g.municipio !== m0) n++;
+    const l0 = g.localidad; g.localidad = qmarkFix(g.localidad, [...(locBy[g.cve_ent] || [])]); if (g.localidad !== l0) n++;
+  }
+  // colonia 는 municipio 를 고친 뒤 같은 municipio 기준으로(DB 는 municipio 별로 한 번)
+  const munKeys = [...new Set(need.filter((g) => hasQmark(g.colonia)).map((g) => g.cve_ent + '|' + g.municipio))];
+  for (const k of munKeys) {
+    const [e, m] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
+    try { (await query(`SELECT DISTINCT colonia FROM prospects WHERE cve_ent=$1 AND municipio=$2 AND colonia IS NOT NULL AND deleted_at IS NULL`, [e, m])).rows.forEach((r) => add(colBy, e + '|' + normTxt(m), r.colonia)); } catch (_) { /* */ }
+  }
+  for (const g of need) { const c0 = g.colonia; g.colonia = qmarkFix(g.colonia, [...(colBy[g.cve_ent + '|' + normTxt(g.municipio)] || [])]); if (g.colonia !== c0) n++; }
+  return n;
+}
+
 async function applyTerritories(client, { onlyIds = null, cveEnt = null, byUser = null } = {}) {
   const q = client ? client.query.bind(client) : query;
   if (!(await hasTeamCols(q))) return applyTerritoriesOld(q, { onlyIds, cveEnt, byUser });
@@ -892,6 +921,67 @@ export default async function prospectRoutes(app) {
     return { rows: await nearDuplicates(lat, lng, txt(req.query?.name, 200)) };
   });
 
+  // ── 12-01 · 이름 없이 등록된 업체(현장에서 「(Sin nombre — completar)」 로 만든 곳 · DENUE 이름 없이 들어간 곳)를
+  //    같은 자리의 이름 있는 업체(DENUE)로 합치기 — 방문·녹음·루트·양식 값·견적이 옮겨 가고, 이름 없는 쪽은 지운다(복구 가능: deleted_at)
+  app.get('/api/prospects/:id/merge-cands', view, async (req, reply) => {
+    const p = await loadProspect(req, req.params.id);
+    if (!p) return reply.code(404).send({ error: 'not_found' });
+    const q = txt(req.query?.q, 80);
+    const rows = [];
+    if (p.lat != null && p.lng != null) {
+      const lat = Number(p.lat), lng = Number(p.lng), d = 0.0015;
+      (await query(`SELECT p.id, p.nom_estab, p.colonia, p.municipio, p.denue_id, p.lat, p.lng, p.stage, u.name AS owner_name
+                      FROM prospects p LEFT JOIN users u ON u.id=p.owner_user_id
+                     WHERE p.deleted_at IS NULL AND p.id<>$5 AND p.lat BETWEEN $1 AND $2 AND p.lng BETWEEN $3 AND $4 AND p.nom_estab !~* '^[(]Sin nombre'`,
+        [lat - d, lat + d, lng - d, lng + d, p.id])).rows
+        .forEach((r) => rows.push({ ...r, id: Number(r.id), dist_m: distanceM(lat, lng, Number(r.lat), Number(r.lng)) }));
+    }
+    if (q && q.length >= 2) {
+      const hit = await prospectSearch(req, q, 8).catch(() => []);
+      for (const r of hit) if (Number(r.id) !== Number(p.id) && !rows.some((x) => x.id === Number(r.id)))
+        rows.push({ id: Number(r.id), nom_estab: r.nom_estab, colonia: r.colonia, municipio: r.municipio, denue_id: r.denue_id || null, stage: r.stage, owner_name: r.owner_name || null,
+          dist_m: p.lat != null && r.lat != null ? distanceM(Number(p.lat), Number(p.lng), Number(r.lat), Number(r.lng)) : null });
+    }
+    rows.sort((a, b) => (a.dist_m == null) - (b.dist_m == null) || (a.dist_m || 0) - (b.dist_m || 0));
+    return { rows: rows.filter((r) => r.dist_m == null || r.dist_m <= 150 || q).slice(0, 12) };
+  });
+  app.post('/api/prospects/:id/merge', edit, async (req, reply) => {
+    const src = await loadProspect(req, req.params.id);
+    if (!src) return reply.code(404).send({ error: 'not_found' });
+    const into = int((req.body || {}).into);
+    if (!into || into === Number(src.id)) return reply.code(400).send({ error: 'bad_target' });
+    const out = await withTx(async (client) => {
+      const q = client.query.bind(client);
+      const t = (await q(`SELECT * FROM prospects WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, [into])).rows[0];
+      if (!t) return { code: 404, error: 'target_not_found' };
+      if (!isDir(req) && t.owner_user_id != null && Number(t.owner_user_id) !== me(req)) return { code: 403, error: 'target_other_owner' };
+      const sid = Number(src.id), tid = Number(t.id);
+      const moved = (await q(`UPDATE sales_consults SET prospect_id=$2,
+                                     company_name = CASE WHEN company_name IS NULL OR company_name ~* '^[(]Sin nombre' OR company_name=$3 THEN $4 ELSE company_name END
+                               WHERE prospect_id=$1`, [sid, tid, src.nom_estab, t.nom_estab])).rowCount;
+      await q(`UPDATE prospect_route_stops s SET prospect_id=$2 WHERE s.prospect_id=$1
+                 AND NOT EXISTS (SELECT 1 FROM prospect_route_stops x WHERE x.route_id=s.route_id AND x.prospect_id=$2)`, [sid, tid]);
+      await q(`DELETE FROM prospect_route_stops WHERE prospect_id=$1`, [sid]);
+      await q(`INSERT INTO prospect_crm_values (prospect_id, field_key, value, form_version, consult_id, source, updated_by)
+               SELECT $2, field_key, value, form_version, consult_id, source, updated_by FROM prospect_crm_values WHERE prospect_id=$1
+               ON CONFLICT (prospect_id, field_key) DO NOTHING`, [sid, tid]);
+      await q(`UPDATE quotes SET prospect_id=$2 WHERE prospect_id=$1`, [sid, tid]).catch(() => {});
+      // 담당 · 연락처 · ERP 고객 · 위치(DENUE 쪽에 없을 때만)
+      await q(`UPDATE prospects SET owner_user_id=COALESCE(owner_user_id,$2), assigned_at=COALESCE(assigned_at, CASE WHEN $2::bigint IS NULL THEN NULL ELSE now() END),
+                      phone=COALESCE(phone,$3), email=COALESCE(email,$4), customer_id=COALESCE(customer_id,$5), lat=COALESCE(lat,$6), lng=COALESCE(lng,$7),
+                      last_activity_at=GREATEST(COALESCE(last_activity_at,'epoch'), COALESCE($8::timestamptz,'epoch')), updated_at=now()
+                WHERE id=$1`, [tid, src.owner_user_id, src.phone, src.email, src.customer_id, src.lat, src.lng, src.last_activity_at]);
+      await q(`UPDATE prospects SET deleted_at=now(), updated_at=now(), customer_id=NULL WHERE id=$1`, [sid]);
+      await q(`INSERT INTO prospect_stage_history (prospect_id, from_stage, to_stage, user_id, reason, auto) VALUES ($1,$2,$2,$3,$4,TRUE)`,
+        [tid, t.stage, me(req), 'fusionado: ' + String(src.nom_estab || '#' + sid).slice(0, 120)]);
+      const sc = await recomputeProspect(q, tid, { userId: me(req), reason: 'fusión' });
+      return { ok: true, into: tid, name: t.nom_estab, moved_visits: moved, score: sc && sc.score };
+    });
+    if (out.error) return reply.code(out.code).send({ error: out.error });
+    await logEvent({ userId: me(req), action: 'update', target: `prospect:${out.into}`, detail: { merged_from: Number(src.id), visits: out.moved_visits } });
+    return out;
+  });
+
   // 새 업체 직접 등록(현장 위치 · 지도에서 찍은 곳). check_dup=true 면 근처 중복이 있을 때 409(force=true 로 그래도 등록)
   app.post('/api/prospects', edit, async (req, reply) => {
     const b = req.body || {};
@@ -963,16 +1053,25 @@ export default async function prospectRoutes(app) {
     const raw = (Array.isArray(b.rows) ? b.rows : []).slice(0, 3000);
     const good = []; const bad = {};
     for (const r of raw) { const n = normalizeImportRow(r); if (n.error) bad[n.error] = (bad[n.error] || 0) + 1; else good.push(n); }
+    // 12-01 · 「?」로 깨진 municipio·colonia·localidad(Garc? · PARA?O)를 같은 주·municipio 의 정상 이름으로 되살린다(DB + 이 파일)
+    const qfixed = await fixQmarks(good);
     const ids = good.map((g) => g.denue_id);
-    const exist = new Set((await query(`SELECT denue_id FROM prospects WHERE denue_id = ANY($1)`, [ids])).rows.map((r) => r.denue_id));
+    const existRows = (await query(`SELECT denue_id, nom_estab FROM prospects WHERE denue_id = ANY($1)`, [ids])).rows;
+    const exist = new Set(existRows.map((r) => r.denue_id));
+    // 12-01 · 이름 없이 들어간(「(Sin nombre) …」) 기존 후보 중 이번 파일에 이름이 있는 곳 — 갱신하면 이름이 채워진다
+    const unnamed = new Set(existRows.filter((r) => /^\(Sin nombre/i.test(String(r.nom_estab || ''))).map((r) => r.denue_id));
     const byState = {}; const bySeg = {};
     for (const g of good) {
       const k = `${g.cve_ent || '?'} ${g.entidad || ''}`.trim(); byState[k] = (byState[k] || 0) + 1;
       bySeg[g.segment] = (bySeg[g.segment] || 0) + 1;
     }
     const broken = good.filter((g) => [g.nom_estab, g.municipio, g.colonia, g.address].some((x) => x && /\uFFFD/.test(x))).length;
+    // 엑셀에서 「CSV」(UTF-8 아님)로 저장하면 ñ·á 가 「?」로 바뀐다(PARA?O, Garc?) — 되살릴 수 없으니 알려 준다
+    const qmark = good.filter((g) => [g.nom_estab, g.municipio, g.colonia, g.address].some((x) => hasQmark(x))).length;
+    const named = good.filter((g) => g.named).length;
     const summary = { received: raw.length, valid: good.length, new: good.filter((g) => !exist.has(g.denue_id)).length,
-      update: good.filter((g) => exist.has(g.denue_id)).length, invalid: bad, by_state: byState, by_segment: bySeg, edition, broken,
+      update: good.filter((g) => exist.has(g.denue_id)).length, invalid: bad, by_state: byState, by_segment: bySeg, edition, broken, qmark, qfixed,
+      named, unnamed: good.length - named, name_fill: good.filter((g) => g.named && unnamed.has(g.denue_id)).length,
       no_state: good.filter((g) => !g.cve_ent).length };
     if (!b.commit) return summary;
     // 업로드 파일 기록 — 첫 묶음에서 만들고, 나머지 묶음은 같은 batch_id 로 들어온다
@@ -986,19 +1085,23 @@ export default async function prospectRoutes(app) {
         if (exist.has(g.denue_id)) {
           // 기존: DENUE 항목만 갱신(담당·단계·활동·수동 수정값은 유지) — 사람이 고친 연락처는 덮지 않는다
           await q(`UPDATE prospects SET clee=$2, raz_social=COALESCE(raz_social,$3), scian_code=$4, per_ocu=$5,
-                          address=COALESCE(address,$6), colonia=COALESCE(colonia,$7), cp=COALESCE(cp,$8), lat=COALESCE(lat,$9), lng=COALESCE(lng,$10),
+                          cp=COALESCE(cp,$8), lat=COALESCE(lat,$9), lng=COALESCE(lng,$10),
                           phone=COALESCE(phone,$11), email=COALESCE(email,$12), denue_edition=$13, denue_missing=FALSE, updated_at=now(),
                           -- 예전 업로드에서 스페인어 글자가 깨져 들어간 값(�, Ã…)은 새 파일 값으로 고친다
-                          nom_estab = CASE WHEN nom_estab ~ '(\uFFFD|Ã|Â)' AND $14::text IS NOT NULL THEN $14 ELSE nom_estab END,
-                          municipio = CASE WHEN (municipio IS NULL OR municipio ~ '(\uFFFD|Ã|Â)') AND $15::text IS NOT NULL THEN $15 ELSE municipio END,
-                          colonia   = CASE WHEN colonia ~ '(\uFFFD|Ã|Â)' AND $7::text IS NOT NULL THEN $7 ELSE colonia END,
-                          address   = CASE WHEN address ~ '(\uFFFD|Ã|Â)' AND $6::text IS NOT NULL THEN $6 ELSE address END,
+                          nom_estab = CASE WHEN nom_estab ~ '(\uFFFD|Ã|Â)' AND $14::text IS NOT NULL THEN $14
+                                           WHEN nom_estab ~* '^[(]Sin nombre' AND $19::text IS NOT NULL THEN $19 ELSE nom_estab END,
+                          municipio = CASE WHEN (municipio IS NULL OR municipio ~ '(\uFFFD|Ã|Â|[A-Za-z]\?)') AND $15::text IS NOT NULL AND $15 !~ '[A-Za-z]\?' THEN $15 ELSE municipio END,
+                          -- 12-01 · 같은 칸을 두 번 SET 하면 PostgreSQL 이 갱신 전체를 거부한다(재업로드 500) → 한 식으로
+                          colonia   = CASE WHEN colonia IS NULL OR colonia = '' THEN $7
+                                           WHEN colonia ~ '(\uFFFD|Ã|Â|[A-Za-z]\?)' AND $7::text IS NOT NULL AND $7 !~ '[A-Za-z]\?' THEN $7 ELSE colonia END,
+                          address   = CASE WHEN address IS NULL OR address = '' THEN $6
+                                           WHEN address ~ '(\uFFFD|Ã|Â)' AND $6::text IS NOT NULL THEN $6 ELSE address END,
                           entidad   = CASE WHEN (entidad IS NULL OR entidad ~ '(\uFFFD|Ã|Â)') AND $16::text IS NOT NULL THEN $16 ELSE entidad END,
                           cve_ent   = COALESCE(cve_ent, $18),
                           localidad = CASE WHEN localidad ~ '(\uFFFD|Ã|Â)' AND $17::text IS NOT NULL THEN $17 ELSE localidad END
                     WHERE denue_id=$1`,
           [g.denue_id, g.clee, g.raz_social, g.scian_code, g.per_ocu, g.address, g.colonia, g.cp, g.lat, g.lng, g.phone, g.email, edition,
-            g.nom_estab, g.municipio, g.entidad, g.localidad, g.cve_ent]);
+            g.nom_estab, g.municipio, g.entidad, g.localidad, g.cve_ent, g.named ? g.nom_estab : null]);
         } else {
           const r = (await q(
             `INSERT INTO prospects (denue_id, clee, nom_estab, raz_social, scian_code, segment, priority, per_ocu, address, colonia, cp,
@@ -1013,6 +1116,10 @@ export default async function prospectRoutes(app) {
         }
       }
       if (created.length) await applyTerritories(client, { onlyIds: created, byUser: me(req) });
+      // 이름이 채워진 후보의 방문(고객상담) 기록 상호도 같이 — 체크인 때 「(Sin nombre) …」 로 들어간 것
+      await q(`UPDATE sales_consults c SET company_name=p.nom_estab FROM prospects p
+                WHERE c.prospect_id=p.id AND p.denue_id = ANY($1) AND c.company_name ~* '^[(]Sin nombre' AND p.nom_estab !~* '^[(]Sin nombre'`,
+        [good.filter((g) => g.named && unnamed.has(g.denue_id)).map((g) => g.denue_id)]).catch(() => {});
       const ents = [...new Set(good.map((g) => g.cve_ent).filter(Boolean))];
       await q(`UPDATE prospect_import_batches SET rows_total=rows_total+$2, created=created+$3, updated=updated+$4,
                  cve_ents=(SELECT ARRAY(SELECT DISTINCT unnest(cve_ents || $5::text[]) ORDER BY 1)) WHERE id=$1`,

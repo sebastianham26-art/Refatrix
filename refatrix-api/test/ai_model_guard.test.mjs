@@ -26,3 +26,17 @@ test('fetch 가로채기: 옛 모델 교체 · 404 모델 없음이면 한 번 �
   await fetch('https://api.openai.com/v1/audio', { ...H, body: JSON.stringify({ model: 'claude-sonnet-4-5' }) });
   assert.equal(seen.at(-1)[1], 'claude-sonnet-4-5');   // 다른 주소는 손대지 않음
 });
+
+test('max_tokens 에서 잘린 답은 상한을 늘려 다시', async () => {
+  const seen = [];
+  globalThis.__refatrixAiGuard = undefined;
+  globalThis.fetch = async (url, init) => {
+    const b = JSON.parse(init.body); seen.push(b.max_tokens);
+    if (b.max_tokens < 4000) return new Response(JSON.stringify({ stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"resumen":"cut' }] }), { status: 200 });
+    return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"resumen":"ok"}' }] }), { status: 200 });
+  };
+  installAiModelGuard({ warn() {} });
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 1800, messages: [] }) });
+  assert.equal((await r.json()).stop_reason, 'end_turn');
+  assert.deepEqual(seen, [1800, 5400]);
+});

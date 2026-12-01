@@ -84,6 +84,20 @@ DENUE 후보를 ERP에 넣고, 지역별 담당 배정 → 오늘 루트 → 체
   - 검증: 9,492곳 중 작업 기록 없는 9,489곳 삭제 → CSV 다시 올림 → 9,489곳 새로, 3곳 갱신, 지역 자동 배정 142곳 복원.
 - **오늘 루트**: 위에 「예정 루트(30일)」 칩 — 디렉터·관리자는 담당자별로, 날짜별 곳 수·방문 완료 수. 누르면 그 담당자·날짜 루트가 열림(`GET /api/prospect-routes/upcoming`). 지도에서 여러 날 루트를 저장하면 오늘 루트의 담당자·날짜가 그 루트로 맞춰짐.
 
+## 41차 (2026-12-01) — 가공 엑셀의 업체 이름 인식 · 이름 없는 업체 합치기 · 후보 목록 provincia
+**원인**: 가공 엑셀(denue_NL_autopartes_talleres_depurado.csv)은 이름 열 머리글이 `Nombre Comercial` — 가져오기가 `nom_estab`/`nombre` 만 읽어서
+5,450곳이 모두 「(Sin nombre) 업종 · colonia」로 들어감 → 후보 목록·찾기(luemi)·방문 목록에 이름이 안 보임. 현장에서 못 찾은 담당은 「(Sin nombre — completar)」로 새로 등록하고 체크인.
+또 기존 행이 있는 파일을 다시 올리면 UPDATE 에 colonia·address 를 두 번 SET 해서 **재업로드가 500 으로 실패**하던 버그(11-26 부터).
+
+**고친 점**
+- `normalizeImportRow`: 머리글을 대소문자·강세·띄어쓰기 무시로 읽음(`normHeader`) + 이름 열 후보 `NAME_KEYS`(nom_estab · Nombre Comercial · Nombre · Nombre del establecimiento …). `named` 표시.
+- 재업로드: 「(Sin nombre」로 들어가 있던 후보는 파일의 이름으로 채움 + 그 후보에 연결된 방문(고객상담) 상호도 같이. UPDATE 중복 SET 제거(colonia·address 한 식).
+- 엑셀이 CSV(비 UTF-8)로 저장하며 ñ·á 를 「?」로 바꾼 값: municipio·colonia·localidad 는 같은 주·municipio 의 정상 이름(DB+파일)에서 「?」=1~2글자로 하나만 맞으면 되살림(`qmarkFix`, 예 Garc?→García, PARA?O→PARAÍSO). 상호의 「?」는 그대로. 미리보기에 이름 있음/없음 · 채워질 곳 · 「?」 행 수 표시.
+- 🔗 합치기: 이름 없는 후보(「(Sin nombre」) 상세 위에 「같은 자리 업체로 합치기」 — 150m 안 이름 있는 후보 + 이름 찾기. `GET /api/prospects/:id/merge-cands?q=` · `POST /api/prospects/:id/merge {into}`:
+  방문·루트 정류장·Alta 값(빈 칸만)·견적·담당·연락처·ERP 고객을 대상으로 옮기고 이름 없는 쪽은 `deleted_at`. 오늘 방문 표의 이름 없는 줄에 「🔗 이름 없음 — 눌러서 합치기」.
+- 후보 목록: 「provincia (주)」 먼저 고르면 그 주의 municipio 만(가나다순). municipio 를 안 고르면 주 전체로 검색.
+- 할 일(운영): DENUE 가져오기에서 같은 depurado 파일을 **다시 업로드** → 이름이 채워짐. 그다음 「(Sin nombre — completar)」 로 체크인한 곳은 합치기.
+
 ## 40차 (2026-12-01) — 루트 추정은 사무실 → 1번 방문지부터
 - 0360 `prospect_offices`(이름·주소·위도·경도). 목표 탭 「⏱ 추정 기준」 카드 아래 「🏢 출발 사무실」에서 디렉터·관리자가 입력(주소로 찾기 또는 좌표 붙여넣기) → 「기준 저장」(`PUT /api/prospect-settings {route, offices:[…]}` — 보내면 목록 통째로 교체).
 - `routeSettings()` 가 `offices` 를 함께 돌려줌. `roadRoute.estimateRoad`: 출발점을 따로 주지 않으면 1번 방문지에서 가장 가까운 사무실을 출발점으로 넣어 도로 거리·시간·연료·유류비 계산(`e.origin`). 여러 날 루트는 날마다 사무실 출발. 지도에서 「시작 위치」를 직접 찍은 경우는 그 위치 그대로. 돌아오는 길은 넣지 않음.

@@ -51,10 +51,22 @@ export function installAiModelGuard(log = console) {
         }
       }
     }
+    // ③ 답이 길이 상한(max_tokens)에서 잘렸으면 상한을 늘려 한 번 더 — 새 모델은 같은 요약을 더 길게 써서
+    //    1800 토큰에 JSON 이 잘리고 「ai_parse」 로 실패했다(12-01, 긴 녹음만).
+    if (resp.ok && Number(body.max_tokens) > 0 && Number(body.max_tokens) < MAX_TOKENS_CAP) {
+      const data = await resp.clone().json().catch(() => null);
+      if (data && data.stop_reason === 'max_tokens') {
+        const more = Math.min(MAX_TOKENS_CAP, Math.max(Number(body.max_tokens) * 3, 4000));
+        try { log.warn && log.warn(`[aiModelGuard] cut at max_tokens ${body.max_tokens} → ${more}`); } catch (_) { /* */ }
+        const again = await orig(input, { ...init, body: JSON.stringify({ ...body, max_tokens: more }) });
+        if (again.ok) return again;
+      }
+    }
     return resp;
   };
   return true;
 }
+const MAX_TOKENS_CAP = 12000;
 
 // 모델 은퇴로 실패한 녹음 되살리기(최근 14일) — 상담 녹음 · 고객 방문 녹음 · 고객개발 Alta 초안
 export async function requeueModelFailures(query, log = console) {
@@ -63,10 +75,11 @@ export async function requeueModelFailures(query, log = console) {
   const run = async (key, sql) => {
     try { out[key] = (await query(sql, [like])).rowCount; } catch (_) { out[key] = null; /* 표가 없으면 넘어감 */ }
   };
+  //    ai_parse(요약 JSON 이 길이 상한에 잘림)도 같이 — ③ 로 이제는 늘려서 다시 받는다
   await run('consult', `UPDATE sales_consult_recordings SET status='queued', error=NULL
-                         WHERE status='failed' AND error ILIKE $1 AND created_at > now() - INTERVAL '14 days'`);
+                         WHERE status='failed' AND (error ILIKE $1 OR error='ai_parse') AND created_at > now() - INTERVAL '14 days'`);
   await run('visit', `UPDATE sales_visit_recordings SET status='queued', error=NULL
-                       WHERE status='failed' AND error ILIKE $1 AND created_at > now() - INTERVAL '14 days'`);
+                       WHERE status='failed' AND (error ILIKE $1 OR error='ai_parse') AND created_at > now() - INTERVAL '14 days'`);
   // 요약은 됐는데 Alta 초안만 실패한 건 — 다음 처리 때 다시 만들도록 표시만 되돌림(요약이 다시 돌면 초안도 다시 만든다)
   await run('alta', `UPDATE sales_consult_recordings SET status='queued', alta_status=NULL, alta_error=NULL
                       WHERE status='done' AND alta_status='failed' AND alta_error ILIKE $1 AND created_at > now() - INTERVAL '14 days'`);

@@ -399,3 +399,15 @@ test('공동 지역: 같은 구역을 여러 담당이 (11-30)', () => {
   assert.equal(territoryFor({ cve_ent: '19', municipio: 'Apodaca', owner_user_id: 6 }, T).id, 3);   // 팀원
   assert.deepEqual(teamFor({ cve_ent: '05', municipio: 'Guadalupe' }, T), []);       // 다른 주
 });
+
+test('가공 엑셀 머리글(Nombre Comercial) · 「?」 깨진 이름 되살리기 (12-01)', async () => {
+  const { qmarkFix, hasQmark } = await import('../src/prospectCore.js');
+  const r = normalizeImportRow({ id: '11758278', 'Nombre Comercial': 'REFACCIONES LUEMI', raz_social: '', codigo_act: '468211', latitud: '25.67', longitud: '-100.26', municipio: 'Guadalupe', clee: '19026468211004862000000000U1' });
+  assert.equal(r.nom_estab, 'REFACCIONES LUEMI'); assert.equal(r.named, true);
+  const u = normalizeImportRow({ id: '1', 'Nombre Comercial': '', codigo_act: '468211', latitud: '25.6', longitud: '-100.2', nomb_asent: 'CENTRO' });
+  assert.ok(/^\(Sin nombre\)/.test(u.nom_estab)); assert.equal(u.named, false);
+  assert.equal(qmarkFix('Garc?', ['García', 'Guadalupe']), 'García');
+  assert.equal(qmarkFix('PARA?O', ['PARAÍSO', 'PARAJE']), 'PARAÍSO');
+  assert.equal(qmarkFix('Garc?', ['García', 'Garcés']), 'Garc?');      // 둘 이상이면 그대로
+  assert.ok(hasQmark('CU?DOS') && !hasQmark('Monterrey'));
+});

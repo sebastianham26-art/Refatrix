@@ -141,12 +141,30 @@ export function stateOf({ cve = null, clee = null, name = null, cp = null } = {}
   return { cve_ent: c, entidad: c ? ST_BY_CVE[c] : (nm && !/^\d+$/.test(nm) ? nm : null) };   // 주 이름은 표준 표기로 통일
 }
 
+export const NAME_KEYS = ['nom_estab', 'nombre_comercial', 'nombre', 'nombre_del_establecimiento', 'nombre_establecimiento',
+  'nombre_de_la_unidad_economica', 'nombre_unidad_economica', 'establecimiento', 'nombre_negocio', 'negocio', 'name', 'business_name'];
+export function normHeader(k) {
+  return fixSpanish(String(k)).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s.\-/]+/g, '_').replace(/^_+|_+$/g, '');
+}
+// 12-01 · 엑셀이 CSV(UTF-8 아님)로 저장하며 ñ·á·í 를 「?」로 바꾼 값(Garc? · PARA?O) — 같은 자리의 정상 이름 목록에서
+//   「?」 = 글자 1~2개로 맞춰 보고 딱 하나만 맞으면 그 이름으로 되살린다. 못 찾으면 그대로.
+export const hasQmark = (v) => /[A-Za-z0-9]\?|\?[A-Za-z0-9]/.test(String(v || ''));
+export function qmarkFix(v, candidates) {
+  if (!v || !hasQmark(v)) return v;
+  const base = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  const re = new RegExp('^' + base(v).split('?').map((x) => x.replace(/[.*+^${}()|[\]\\]/g, '\\$&')).join('.{1,2}') + '$');
+  const hits = [...new Set((candidates || []).filter((c) => c && !hasQmark(c) && re.test(base(c))))];
+  return hits.length === 1 ? hits[0] : v;
+}
+// DENUE 이름 칸이 비어 우리가 붙인 임시 이름인가
+export const isPlaceholderName = (s) => /^\(Sin nombre/i.test(String(s || '').trim());
 export function normalizeImportRow(r0) {
   if (!r0 || typeof r0 !== 'object') return { error: 'empty' };
-  const r = {}; for (const [k, v] of Object.entries(r0)) r[fixSpanish(String(k)).trim().toLowerCase()] = typeof v === 'string' ? fixSpanish(v) : v;
+  // 머리글: 대소문자·강세·띄어쓰기 무시('Nombre Comercial' = nombre_comercial) — 12-01 · 가공한 엑셀은 DENUE 원래 열 이름(nom_estab)이 아니다
+  const r = {}; for (const [k, v] of Object.entries(r0)) r[normHeader(k)] = typeof v === 'string' ? fixSpanish(v) : v;
   const g = (...keys) => { for (const k of keys) if (r[k] != null && String(r[k]).trim() !== '') return r[k]; return null; };
   const denueId = t(g('denue_id', 'id'), 40);
-  const name = t(g('nom_estab', 'nombre'), 200) || t(g('raz_social'), 200);
+  const name = t(g(...NAME_KEYS), 200) || t(g('raz_social', 'razon_social'), 200);
   const scian = t(g('scian_code', 'codigo_act'), 10);
   const lat = num(g('lat', 'latitud')); const lng = num(g('lng', 'longitud'));
   if (!denueId) return { error: 'no_denue_id' };
@@ -159,8 +177,8 @@ export function normalizeImportRow(r0) {
   }
   return {
     // DENUE 에 상호·법인명이 둘 다 비어 있는 곳도 실제 가게 → 「(Sin nombre)」 로 넣고 현장에서 채운다
-    denue_id: denueId, clee: t(g('clee'), 40),
-    nom_estab: name || `(Sin nombre) ${t(g('nombre_act'), 60) || scian || ''} · ${t(g('colonia', 'nomb_asent'), 60) || ''}`.trim(), raz_social: t(g('raz_social'), 200),
+    denue_id: denueId, clee: t(g('clee'), 40), named: !!name,
+    nom_estab: name || `(Sin nombre) ${t(g('nombre_act'), 60) || scian || ''} · ${t(g('colonia', 'nomb_asent'), 60) || ''}`.trim(), raz_social: t(g('raz_social', 'razon_social'), 200),
     scian_code: scian, segment: SEGMENTS.includes(g('segment')) ? g('segment') : segmentOf(scian),
     priority: ['A', 'B', 'C'].includes(g('priority')) ? g('priority') : priorityOf(scian, perOcu),
     per_ocu: perOcu, address, colonia: t(g('colonia', 'nomb_asent'), 150), cp: t(g('cp', 'cod_postal'), 10),
