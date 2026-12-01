@@ -46,7 +46,6 @@ export default async function admsRoutes(app) {
     const lines = String(req.body || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     let ins = 0, bad = 0;
     for (const line of lines) {
-<<<<<<< HEAD
       const [pin, dt, st] = line.split('\t');
       const p = normPunch(EMP_MAP.get(String(pin || '').trim()) || pin, dt, null);   // 기기 시각(멕시코 현지) 그대로
       if (!p) { bad++; continue; }
@@ -55,14 +54,6 @@ export default async function admsRoutes(app) {
         `INSERT INTO hr_punches (emp_no, punched_at, source, punch_state) VALUES ($1,$2,'device',$3)
          ON CONFLICT (emp_no, punched_at) DO UPDATE SET punch_state = COALESCE(EXCLUDED.punch_state, hr_punches.punch_state)`,
         [p.emp_no, p.ts, state]);
-=======
-      const [pin, dt] = line.split('\t');
-      const p = normPunch(EMP_MAP.get(String(pin || '').trim()) || pin, dt, null);   // 기기 시각(멕시코 현지) 그대로
-      if (!p) { bad++; continue; }
-      const r = await query(
-        `INSERT INTO hr_punches (emp_no, punched_at, source) VALUES ($1,$2,'device')
-         ON CONFLICT (emp_no, punched_at) DO NOTHING`, [p.emp_no, p.ts]);
->>>>>>> b2895a04c1833e9384890118837266b6cb4f56b6
       ins += r.rowCount || 0;
     }
     req.log.info({ sn, site: DEVICES.get(sn).site, lines: lines.length, inserted: ins, bad }, 'ADMS ATTLOG');
