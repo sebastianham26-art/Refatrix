@@ -17,8 +17,11 @@ export default async function admsRoutes(app) {
   app.addContentTypeParser('*', { parseAs: 'string' }, (req, body, done) => done(null, body));
 
   // 0350 안전장치: 배포 전 마이그레이션이 돌지 않았어도 상태 칸을 보장(이미 있으면 아무 일 없음)
-  try { await query(`ALTER TABLE hr_punches ADD COLUMN IF NOT EXISTS punch_state SMALLINT`); }
-  catch (e) { app.log.error(e, 'ADMS: punch_state column check failed'); }
+  try {
+    await query(`ALTER TABLE hr_punches ADD COLUMN IF NOT EXISTS punch_state SMALLINT`);
+    // 이 기기는 외출·복귀 키가 4·5로 들어온다 → 2·3으로 통일(연장근무 키는 쓰지 않음)
+    await query(`UPDATE hr_punches SET punch_state = punch_state - 2 WHERE source='device' AND punch_state IN (4,5)`);
+  } catch (e) { app.log.error(e, 'ADMS: punch_state column check failed'); }
 
   const guard = (req, reply) => {
     const sn = String(req.query.SN || '');
@@ -53,7 +56,9 @@ export default async function admsRoutes(app) {
       const [pin, dt, st] = line.split('\t');
       const p = normPunch(EMP_MAP.get(String(pin || '').trim()) || pin, dt, null);   // 기기 시각(멕시코 현지) 그대로
       if (!p) { bad++; continue; }
-      const state = /^[0-5]$/.test(String(st || '').trim()) ? Number(st) : null;   // 0출근 1퇴근 2외출 3복귀 4·5연장
+      let state = /^[0-5]$/.test(String(st || '').trim()) ? Number(st) : null;   // 0출근 1퇴근 2외출 3복귀
+      if (state === 4) state = 2;        // 기기 키 4 → 외출(2)
+      else if (state === 5) state = 3;   // 기기 키 5 → 복귀(3)
       const r = await query(
         `INSERT INTO hr_punches (emp_no, punched_at, source, punch_state) VALUES ($1,$2,'device',$3)
          ON CONFLICT (emp_no, punched_at) DO UPDATE SET punch_state = COALESCE(EXCLUDED.punch_state, hr_punches.punch_state)`,
