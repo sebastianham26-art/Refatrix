@@ -19,6 +19,10 @@ import {
 export const HR_ROLES = ['director', 'hr_admin'];
 export const isHr = (perm) => !!perm && HR_ROLES.includes(perm.role);
 const LEAVE_CATEGORY = '휴가신청';
+const OUTING_CATEGORY = '외출신청';
+// 외출 사유 구분 — comida·ventas·entrega 는 공제 없음, personal·aprobado 는 판단(전자결재 승인 시 신청서의 공제 선택을 따름)
+export const OUT_CATS = { comida: 'Comida · 점심', ventas: 'Visita de ventas · 영업 방문', entrega: 'Entrega · 배송', personal: 'Personal · 개인', aprobado: 'Permiso aprobado · 전자결재' };
+const OUT_NO_DED = new Set(['comida', 'ventas', 'entrega']);
 const PAYROLL_CATEGORY = '급여';
 const UNLOCK_TTL_MS = 10 * 60 * 1000;
 const UNLOCK_MAX_FAILS = 5;
@@ -32,7 +36,7 @@ const HR_LOG_ACTION = {
   hr_employee_create: 'create', hr_contract_add: 'create', hr_punch_upload: 'create', hr_leave_request: 'create', hr_payroll_create: 'create', hr_payroll_approval_doc: 'create',
   hr_employee_update: 'update', hr_salary_set: 'update', hr_contract_file: 'update', hr_settings: 'update', hr_attendance_override: 'update',
   hr_payroll_deductions: 'update', hr_payroll_confirm: 'update', hr_payroll_reopen: 'update',
-  hr_punch_note: 'update', hr_punch_delete: 'delete',
+  hr_punch_note: 'update', hr_punch_delete: 'delete', hr_outing_request: 'create', hr_outing_cancel: 'delete',
   hr_employee_delete: 'delete', hr_salary_delete: 'delete', hr_contract_delete: 'delete', hr_attendance_override_delete: 'delete', hr_leave_cancel: 'delete', hr_payroll_delete: 'delete',
   hr_contract_view: 'export', hr_payroll_view_self: 'page_view', hr_payroll_unlock: 'login',
 };
@@ -146,7 +150,7 @@ async function loadContracts(q, employeeId = null) {
 //   s: 0=출근 1=퇴근 2=외출 3=복귀 4·5=연장 · null=파일 업로드(상태 모름)
 async function loadPunches(q, from, to) {
   const rows = (await q(
-    `SELECT id, emp_no, to_char(punched_at,'YYYY-MM-DD') AS d, to_char(punched_at,'HH24:MI:SS') AS t, punch_state AS s, note
+    `SELECT id, emp_no, to_char(punched_at,'YYYY-MM-DD') AS d, to_char(punched_at,'HH24:MI:SS') AS t, punch_state AS s, note, out_cat, out_deduct
        FROM hr_punches WHERE punched_at >= $1 AND punched_at < $2 ORDER BY punched_at`,
     [from + ' 00:00:00', addDays(to, 1) + ' 00:00:00'])).rows;
   const by = new Map();
@@ -154,7 +158,8 @@ async function loadPunches(q, from, to) {
     if (!by.has(r.emp_no)) by.set(r.emp_no, new Map());
     const m = by.get(r.emp_no);
     if (!m.has(r.d)) m.set(r.d, []);
-    m.get(r.d).push({ id: Number(r.id), t: r.t, s: r.s == null ? null : Number(r.s), note: r.note || null });
+    m.get(r.d).push({ id: Number(r.id), t: r.t, s: r.s == null ? null : Number(r.s), note: r.note || null,
+      cat: r.out_cat || null, deduct: r.out_deduct == null ? null : r.out_deduct === true });
   }
   return by;
 }
@@ -162,17 +167,20 @@ async function loadPunches(q, from, to) {
 export function pairBreaks(list) {
   const hm = (t) => String(t).slice(0, 5);
   const secs = (t) => { const [h, m, x] = String(t).split(':').map(Number); return h * 3600 + m * 60 + (x || 0); };
-  // 사유는 외출(나가기) 기록에 붙는다 — 나가기가 없으면 복귀 기록에. 시간은 초 단위로 계산(짧은 외출도 표시)
-  const mk = (o, i) => {
+  // 사유·구분은 외출(나가기) 기록에 붙는다 — 나가기가 없으면 복귀 기록에. 시간은 초 단위.
+  // 복귀(3)를 안 찍고 다른 기록(퇴근 등)이 오면 그 시각에 외출을 자동 마감한다(auto) — 외근 후 바로 퇴근.
+  const mk = (o, i, auto = false) => {
     const sec = o && i ? Math.max(0, secs(i.t) - secs(o.t)) : 0;
-    return { out: o ? hm(o.t) : null, in: i ? hm(i.t) : null, sec, min: Math.floor(sec / 60),
-      id: (o || i).id ?? null, note: (o && o.note) || (i && i.note) || null };
+    const h = o || i;
+    return { out: o ? hm(o.t) : null, in: i ? hm(i.t) : null, auto, sec, min: Math.floor(sec / 60),
+      id: h.id ?? null, note: (o && o.note) || (i && i.note) || null, cat: h.cat || null, deduct: h.deduct ?? null };
   };
   const out = [];
   let open = null;
   for (const p of list) {
     if (p.s === 2) { if (open) out.push(mk(open, null)); open = p; }
     else if (p.s === 3) { out.push(mk(open, p)); open = null; }
+    else if (open) { out.push(mk(open, p, true)); open = null; }
   }
   if (open) out.push(mk(open, null));
   return out;
@@ -218,11 +226,67 @@ async function loadLeaves(q, { employeeId = null, from = null, to = null } = {})
   return out;
 }
 
+// 외출 신청 + 결재 상태(휴가와 같은 방식)
+async function loadOutings(q, { employeeId = null, from = null, to = null } = {}) {
+  const cond = [], args = [];
+  if (employeeId) { args.push(employeeId); cond.push(`o.employee_id=$${args.length}`); }
+  if (from) { args.push(from); cond.push(`o.work_date >= $${args.length}`); }
+  if (to) { args.push(to); cond.push(`o.work_date <= $${args.length}`); }
+  let rows = [];
+  try {
+    rows = (await q(
+      `SELECT o.id, o.employee_id, to_char(o.work_date,'YYYY-MM-DD') AS work_date, to_char(o.time_from,'HH24:MI') AS time_from,
+              to_char(o.time_to,'HH24:MI') AS time_to, o.reason, o.deduct_pref, o.document_id, o.cancelled_at,
+              to_char(o.created_at,'YYYY-MM-DD') AS created_at, e.name AS employee_name
+         FROM hr_outing_requests o JOIN hr_employees e ON e.id = o.employee_id
+        ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY o.work_date DESC, o.id DESC`, args)).rows;
+  } catch (e) { if (e && e.code === '42P01') return []; throw e; }   // 0352 전
+  const out = [];
+  for (const r of rows) {
+    let doc = null;
+    if (r.document_id) {
+      const cur = await resolveCurrentDoc(q, Number(r.document_id));
+      doc = (await q(`SELECT id, doc_no, status, exec_status, deleted_at FROM approval_documents WHERE id=$1`, [cur])).rows[0] || null;
+    }
+    const dph = docPhase(doc);
+    out.push({
+      id: Number(r.id), employee_id: Number(r.employee_id), employee_name: r.employee_name, work_date: r.work_date,
+      time_from: r.time_from, time_to: r.time_to || null, reason: r.reason || null, deduct_pref: r.deduct_pref, created_at: r.created_at,
+      cancelled: !!r.cancelled_at, document_id: doc ? Number(doc.id) : (r.document_id ? Number(r.document_id) : null), doc_no: doc ? doc.doc_no : null,
+      doc_phase: dph, phase: leavePhase(dph, !!r.cancelled_at),
+    });
+  }
+  return out;
+}
+// 외출 1건 판정: 전자결재 외출신청(시각 일치) → 사유 구분 → 미정
+//   ded: true=공제 · false=공제 없음 · null=미정(확인 필요)
+function resolveBreak(b, reqs) {
+  const mm = (hm) => { if (!hm) return null; const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+  const t = mm(b.out || b.in);
+  const req = t == null ? null : (reqs || []).find((r) => r.phase !== 'void' && t >= mm(r.time_from) - 30 && t <= (r.time_to ? mm(r.time_to) + 30 : 24 * 60));
+  if (req) {
+    b.cat = 'aprobado';
+    b.req = { id: req.id, document_id: req.document_id, doc_no: req.doc_no, phase: req.phase, doc_phase: req.doc_phase, deduct_pref: req.deduct_pref };
+    b.ded = req.phase === 'approved' ? req.deduct_pref === 'deduct' : null;
+    b.basis = req.phase === 'approved' ? 'request' : 'request_pending';
+  } else if (b.cat && OUT_NO_DED.has(b.cat)) { b.ded = false; b.basis = 'category'; }
+  else if (b.cat === 'personal' || b.cat === 'aprobado') { b.ded = b.deduct; b.basis = b.deduct == null ? 'undecided' : 'manual'; }
+  else { b.ded = null; b.basis = 'no_category'; }
+  return b;
+}
+
 // ── 근태 계산(직원 × 날짜) ────────────────────────────────────────────────
 export async function attendance(q, from, to, employees, settings = null) {
   settings = settings || await loadSettings(q);
   const hol = await loadHolidays(q, from, to);
   const punches = await loadPunches(q, from, to);
+  const outReqs = new Map();
+  for (const r of await loadOutings(q, { from, to })) {
+    if (r.phase === 'void') continue;
+    const k = `${r.employee_id}|${r.work_date}`;
+    if (!outReqs.has(k)) outReqs.set(k, []);
+    outReqs.get(k).push(r);
+  }
   const ovr = await loadOverrides(q, from, to);
   const leaves = (await loadLeaves(q, { from, to })).filter((l) => l.phase === 'approved');
   const leaveBy = new Map();
@@ -233,18 +297,44 @@ export async function attendance(q, from, to, employees, settings = null) {
     rows: employees.map((emp) => ({
       employee_id: emp.id, name: emp.name, emp_no: emp.emp_no, staff_no: emp.staff_no, attendance_exempt: emp.attendance_exempt,
       days: days.map((d) => {
-        const all = emp.emp_no && punches.get(emp.emp_no) ? (punches.get(emp.emp_no).get(d) || []) : [];
+        const all = (emp.emp_no && punches.get(emp.emp_no) ? (punches.get(emp.emp_no).get(d) || []) : []).slice();
+        // 외출(2)을 찍고 그 뒤로 아무 기록이 없으면(외근 후 바로 퇴근) — 근무시간표 끝 시각에 자동 퇴근으로 본다.
+        //   오늘은 그 시각이 지난 뒤에만. 원본 기록은 그대로이고 화면·계산에서만 쓰는 가상 기록이다.
+        let autoOut = false;
+        {
+          const schD = settings.schedule[String(isoDow(d))] || null;
+          const lastP = all[all.length - 1];
+          const nowMx = new Date(Date.now() - 6 * 3600 * 1000).toISOString();
+          const past = d < nowMx.slice(0, 10) || (d === nowMx.slice(0, 10) && schD && nowMx.slice(11, 16) >= schD[1]);
+          if (lastP && lastP.s === 2 && schD && past && lastP.t.slice(0, 5) < schD[1]) { all.push({ id: null, t: schD[1] + ':00', s: 1, synthetic: true }); autoOut = true; }
+        }
         // 출근·퇴근 판정에는 외출(2)·복귀(3) 기록을 빼고 쓴다(그것뿐이면 전부 사용)
         const main = all.filter((x) => x.s !== 2 && x.s !== 3);
         const p = (main.length ? main : all).map((x) => x.t);
         const o = ovr.get(`${emp.id}|${d}`) || null;
         const ev = evaluateDay({ date: d, emp, schedule: settings.schedule, settings, holidays: hol.set, punches: p, override: o, leave: leaveBy.get(`${emp.id}|${d}`) || null });
-        ev.punches = all.map((x) => x.t.slice(0, 5));
-        ev.punch_states = all.map((x) => x.s);
-        ev.punch_ids = all.map((x) => x.id);
-        ev.breaks = pairBreaks(all);
+        const real = all.filter((x) => !x.synthetic);
+        ev.punches = real.map((x) => x.t.slice(0, 5));
+        ev.punch_states = real.map((x) => x.s);
+        ev.punch_ids = real.map((x) => x.id);
+        ev.auto_out = autoOut;
+        ev.breaks = pairBreaks(all).map((b) => resolveBreak(b, outReqs.get(`${emp.id}|${d}`)));
         ev.break_sec = ev.breaks.reduce((t, b) => t + b.sec, 0);
         ev.break_min = Math.floor(ev.break_sec / 60);
+        ev.outing_ded_min = ev.breaks.filter((b) => b.ded === true).reduce((t, b) => t + b.min, 0);
+        ev.outing_pending = ev.breaks.filter((b) => b.ded == null).length;
+        // 확인 필요: 사유 미정 외출 · 조퇴(근무시간표 끝보다 일찍 퇴근) — 보정(override)·타각 제외 직원은 그대로
+        ev.check = [];
+        const sch = settings.schedule[String(isoDow(d))] || null;
+        if (!o && !emp.attendance_exempt && ev.source === 'punch' && ['present', 'incomplete'].includes(ev.status)) {
+          if (ev.outing_pending) ev.check.push(`외출 사유·공제 미정 ${ev.outing_pending}건`);
+          if (sch && ev.out) {
+            const [eh, em] = sch[1].split(':').map(Number), [oh, om] = ev.out.split(':').map(Number);
+            const early = (eh * 60 + em) - (oh * 60 + om);
+            if (early > n(settings.late_grace_min)) { ev.early_min = early; ev.check.push(`조퇴 ${early}분`); }
+          }
+          if (ev.check.length && ev.status === 'present') ev.status = 'incomplete';
+        }
         ev.override = o;
         return ev;
       }),
@@ -276,21 +366,22 @@ async function computeRun(q, runRow, uid) {
       other_earn: n(p.other_earn), isr: p.isr, imss: p.imss, other_ded: n(p.other_ded),
     } : {};
     const c = calcWeek(days, settings, W, manual);
-    const detail = JSON.stringify(days.map((d) => ({ d: d.date, s: d.status, i: d.in, o: d.out, l: d.late_min, x: d.ot_min, r: d.rate, w: d.worked_off || undefined })));
+    const detail = JSON.stringify(days.map((d) => ({ d: d.date, s: d.status, i: d.in, o: d.out, l: d.late_min, x: d.ot_min, r: d.rate, w: d.worked_off || undefined, om: d.outing_ded_min || undefined })));
     const vals = [c.daily_rate, c.days_employed, c.workdays, c.worked_days, c.absent_days, c.unpaid_days, c.vacation_days, c.paid_leave_days,
       c.holiday_days, c.late_count, c.late_minutes, c.incomplete_days, c.ot_auto_hours, c.ot_hours, c.base_pay, c.absence_ded, c.unpaid_ded,
-      c.ot_pay, c.prima_vac, c.other_earn, c.gross, c.isr, c.imss, c.other_ded, c.net, detail, uid];
+      c.ot_pay, c.prima_vac, c.other_earn, c.gross, c.isr, c.imss, c.other_ded, c.net, detail, uid, c.outing_minutes, c.outing_ded];
     if (p) {
       await q(`UPDATE hr_payroll_lines SET daily_rate=$1, days_employed=$2, workdays=$3, worked_days=$4, absent_days=$5, unpaid_days=$6,
                  vacation_days=$7, paid_leave_days=$8, holiday_days=$9, late_count=$10, late_minutes=$11, incomplete_days=$12,
                  ot_auto_hours=$13, ot_hours=$14, base_pay=$15, absence_ded=$16, unpaid_ded=$17, ot_pay=$18, prima_vac=$19,
-                 other_earn=$20, gross=$21, isr=$22, imss=$23, other_ded=$24, net=$25, detail=$26, updated_by=$27, updated_at=now()
-               WHERE id=$28`, [...vals, p.id]);
+                 other_earn=$20, gross=$21, isr=$22, imss=$23, other_ded=$24, net=$25, detail=$26, updated_by=$27,
+                 outing_minutes=$28, outing_ded=$29, updated_at=now()
+               WHERE id=$30`, [...vals, p.id]);
     } else {
       await q(`INSERT INTO hr_payroll_lines (daily_rate, days_employed, workdays, worked_days, absent_days, unpaid_days, vacation_days,
                  paid_leave_days, holiday_days, late_count, late_minutes, incomplete_days, ot_auto_hours, ot_hours, base_pay, absence_ded,
-                 unpaid_ded, ot_pay, prima_vac, other_earn, gross, isr, imss, other_ded, net, detail, updated_by, run_id, employee_id)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)`,
+                 unpaid_ded, ot_pay, prima_vac, other_earn, gross, isr, imss, other_ded, net, detail, updated_by, outing_minutes, outing_ded, run_id, employee_id)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)`,
         [...vals, runRow.id, row.employee_id]);
     }
     keep.add(row.employee_id);
@@ -301,7 +392,7 @@ async function computeRun(q, runRow, uid) {
 }
 // 수동 입력만 바뀐 줄 다시 합산(근태는 저장된 값 그대로)
 function recalcLineTotals(l) {
-  const gross = round2(n(l.base_pay) - n(l.absence_ded) - n(l.unpaid_ded) + n(l.ot_pay) + n(l.prima_vac) + n(l.other_earn));
+  const gross = round2(n(l.base_pay) - n(l.absence_ded) - n(l.unpaid_ded) - n(l.outing_ded) + n(l.ot_pay) + n(l.prima_vac) + n(l.other_earn));
   const net = round2(gross - n(l.isr) - n(l.imss) - n(l.other_ded));
   return { gross, net };
 }
@@ -309,8 +400,8 @@ function normLine(r) {
   let detail = [];
   try { detail = r.detail ? JSON.parse(r.detail) : []; } catch { detail = []; }
   const o = { id: Number(r.id), run_id: Number(r.run_id), employee_id: Number(r.employee_id), name: r.name || null, rfc: r.rfc || null, emp_no: r.emp_no || null, staff_no: r.staff_no || null, detail };
-  for (const k of ['daily_rate', 'ot_auto_hours', 'ot_hours', 'base_pay', 'absence_ded', 'unpaid_ded', 'ot_pay', 'prima_vac', 'other_earn', 'gross', 'other_ded', 'net']) o[k] = n(r[k]);
-  for (const k of ['days_employed', 'workdays', 'worked_days', 'absent_days', 'unpaid_days', 'vacation_days', 'paid_leave_days', 'holiday_days', 'late_count', 'late_minutes', 'incomplete_days']) o[k] = n(r[k]);
+  for (const k of ['daily_rate', 'ot_auto_hours', 'ot_hours', 'base_pay', 'absence_ded', 'unpaid_ded', 'outing_ded', 'ot_pay', 'prima_vac', 'other_earn', 'gross', 'other_ded', 'net']) o[k] = n(r[k]);
+  for (const k of ['outing_minutes', 'days_employed', 'workdays', 'worked_days', 'absent_days', 'unpaid_days', 'vacation_days', 'paid_leave_days', 'holiday_days', 'late_count', 'late_minutes', 'incomplete_days']) o[k] = n(r[k]);
   o.isr = r.isr == null ? null : n(r.isr);
   o.imss = r.imss == null ? null : n(r.imss);
   o.ot_manual = r.ot_manual === true;
@@ -359,6 +450,7 @@ export function payrollBody(run, lines, t) {
     '■ 직원별 내역 (총지급 / 공제 / 실수령)',
     ...lines.map((l) => `· ${l.name}: ${fm(l.gross)} / ${fm(n(l.isr) + n(l.imss) + l.other_ded)} / ${fm(l.net)}`
       + (l.absent_days ? ` · 결근 ${l.absent_days}일` : '') + (l.vacation_days ? ` · 휴가 ${l.vacation_days}일` : '')
+      + (l.outing_ded ? ` · 외출공제 ${l.outing_minutes}분 ${fm(l.outing_ded)}` : '')
       + (l.ot_hours ? ` · 연장 ${l.ot_hours}h` : '') + (l.other_earn ? ` · 기타지급 ${fm(l.other_earn)}${l.other_earn_memo ? `(${l.other_earn_memo})` : ''}` : '')),
     '※ 인사 › 급여에서 자동 생성. 계산 근거(일자별 근태)는 인사 화면에서 확인하세요.',
   ];
@@ -377,7 +469,7 @@ export default async function hrRoutes(app) {
     const me = await employeeOfUser(query, uidOf(req));
     const settings = await loadSettings(query);
     const out = { me: { user_id: uidOf(req), name: perm.name, role: perm.role, is_hr: hr, is_director: perm.role === 'director', employee: me ? { id: me.id, name: me.name } : null },
-      settings, today: mxToday(), week: weekOf(mxToday(), settings.week_start_dow), leave_types: LEAVE_LABEL, contract_types: CONTRACT_LABEL };
+      settings, today: mxToday(), week: weekOf(mxToday(), settings.week_start_dow), leave_types: LEAVE_LABEL, contract_types: CONTRACT_LABEL, out_cats: OUT_CATS };
     if (hr) out.users = (await query(`SELECT id, name, login_id, role FROM users WHERE deleted_at IS NULL ORDER BY name`)).rows.map((u) => ({ id: Number(u.id), name: u.name, login_id: u.login_id || null, role: u.role }));
     return out;
   });
@@ -664,15 +756,26 @@ export default async function hrRoutes(app) {
                           FROM hr_punch_batches b LEFT JOIN users u ON u.id=b.created_by ORDER BY b.id DESC LIMIT 50`)).rows
       .map((r) => ({ ...r, id: Number(r.id), total_rows: n(r.total_rows), inserted: n(r.inserted), duplicates: n(r.duplicates), unmatched: n(r.unmatched) })),
   }));
-  // 외출 사유 — 외출(나가기) 기록 한 건에 메모(최대 200자, 빈 값이면 지움)
+  // 외출 사유 — 외출(나가기) 기록 한 건: 메모(note) · 구분(cat) · 공제 판단(deduct: true/false/null). 보낸 항목만 바꾼다.
   app.put('/api/hr/punches/:id/note', hg, async (req, reply) => run(reply, async () => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) stop(400, 'bad_id');
-    const note = clean((req.body || {}).note, 200);
-    const r = await query(`UPDATE hr_punches SET note=$2 WHERE id=$1 RETURNING emp_no, to_char(punched_at,'YYYY-MM-DD HH24:MI:SS') AS at`, [id, note]);
+    const b = req.body || {}, sets = [], args = [id], det = {};
+    if ('note' in b) { args.push(clean(b.note, 200)); sets.push(`note=$${args.length}`); det.note = args[args.length - 1]; }
+    if ('cat' in b) {
+      const c = b.cat == null || b.cat === '' ? null : String(b.cat);
+      if (c && !OUT_CATS[c]) stop(400, 'bad_cat');
+      args.push(c); sets.push(`out_cat=$${args.length}`); det.cat = c;
+    }
+    if ('deduct' in b) {
+      const v = b.deduct === true ? true : b.deduct === false ? false : null;
+      args.push(v); sets.push(`out_deduct=$${args.length}`); det.deduct = v;
+    }
+    if (!sets.length) stop(400, 'nothing');
+    const r = await query(`UPDATE hr_punches SET ${sets.join(', ')} WHERE id=$1 RETURNING emp_no, to_char(punched_at,'YYYY-MM-DD HH24:MI:SS') AS at`, args);
     if (!r.rows.length) stop(404, 'not_found');
-    await hrLog({ userId: uidOf(req), kind: 'hr_punch_note', target: `hr_punch:${id}`, detail: { emp_no: r.rows[0].emp_no, at: r.rows[0].at, note } });
-    return { ok: true, note };
+    await hrLog({ userId: uidOf(req), kind: 'hr_punch_note', target: `hr_punch:${id}`, detail: { emp_no: r.rows[0].emp_no, at: r.rows[0].at, ...det } });
+    return { ok: true, ...det };
   }));
   // 지문 기록 삭제 — 디렉터 전용(테스트·오타 정리). 지운 기록 내용은 감사 로그에 남긴다.
   app.post('/api/hr/punches/delete', { preHandler: [authGuard, requireDirector] }, async (req, reply) => run(reply, async () => {
@@ -814,6 +917,66 @@ export default async function hrRoutes(app) {
       if (l.doc_phase === 'draft' && l.document_id) await q(`UPDATE approval_documents SET deleted_at=now(), updated_at=now() WHERE id=$1 AND status='draft' AND deleted_at IS NULL`, [l.document_id]);
       await q(`UPDATE hr_leave_requests SET cancelled_at=now(), cancelled_by=$2 WHERE id=$1`, [id, uid]);
       await hrLog({ userId: uid, kind: 'hr_leave_cancel', target: `hr_leave:${id}` });
+      return { ok: true };
+    });
+  }));
+
+  // ── 외출 신청(전자결재 「외출신청」) ─────────────────────────────────────
+  //   body: { employee_id?(인사담당만), work_date, time_from, time_to?, reason, deduct_pref: 'deduct'|'no_deduct' }
+  //   승인되면 그 시각대의 외출이 「전자결재」로 연결되고, 신청서의 공제 선택대로 근태·급여에 반영된다.
+  app.get('/api/hr/outings', hg, async (req) => ({ rows: await loadOutings(query, { employeeId: req.query.employee_id ? Number(req.query.employee_id) : null }) }));
+  app.post('/api/hr/outings', g, async (req, reply) => run(reply, async () => {
+    const b = req.body || {}, uid = uidOf(req), hr = isHr(req.ctx.perm);
+    let emp = null;
+    if (b.employee_id && hr) emp = await loadEmployee(query, Number(b.employee_id));
+    else emp = await employeeOfUser(query, uid);
+    if (!emp) stop(404, 'no_employee', { note: hr ? '직원을 고르세요.' : '인사 담당에게 ERP 계정을 직원 정보에 연결해 달라고 요청하세요.' });
+    if (!isYmd(b.work_date)) stop(400, 'bad_dates');
+    if (!isHm(b.time_from)) stop(400, 'bad_time', { note: '나가는 시각을 넣으세요.' });
+    const tto = b.time_to ? String(b.time_to) : null;
+    if (tto && (!isHm(tto) || tto <= b.time_from)) stop(400, 'bad_time', { note: '돌아오는 시각은 나가는 시각보다 늦어야 합니다.' });
+    if (!['deduct', 'no_deduct'].includes(b.deduct_pref)) stop(400, 'bad_pref', { note: '공제 희망 / 불공제 희망 중 하나를 고르세요.' });
+    const reason = clean(b.reason, 1000);
+    if (!reason) stop(400, 'no_reason', { note: '외출 사유를 적으세요.' });
+    const cat = (await query(`SELECT id FROM approval_categories WHERE name=$1 ORDER BY active DESC, id LIMIT 1`, [OUTING_CATEGORY])).rows[0];
+    if (!cat) stop(503, 'migration_required', { migration: '0352' });
+    const pref = b.deduct_pref === 'deduct' ? '공제 희망 — 외출 시간만큼 급여에서 뺍니다' : '불공제 희망 — 외출 시간도 급여를 그대로 받습니다(결재권자 판단)';
+    const lines = [
+      `■ 신청자: ${emp.name}${emp.position ? ` · ${emp.position}` : ''}${emp.dept ? ` · ${emp.dept}` : ''}`,
+      `■ 외출일: ${b.work_date} · ${b.time_from}${tto ? ` ~ ${tto}` : ' ~ (복귀 미정)'}`,
+      `■ 사유: ${reason}`,
+      `■ 급여 처리: ${pref}`,
+      '※ 인사 › 외출 신청에서 자동 생성 — 금액 없는 결재입니다. 승인되면 그 시각대의 지문 외출 기록에 연결되어 근태·급여에 자동 반영됩니다.',
+    ];
+    return withTx(async (c) => {
+      const q = c.query.bind(c);
+      const d = await createApprovalDraft(q, uid, {
+        title: `외출신청 · ${emp.name} · ${b.work_date} ${b.time_from}${tto ? '~' + tto : ''} (${b.deduct_pref === 'deduct' ? '공제' : '불공제'} 희망)`,
+        vendor: emp.name, category_id: Number(cat.id), body_rich: lines.map((v) => ({ t: 'p', v })),
+        pay_due: b.work_date, pay_method: '계좌이체', iva_applied: false, currency: 'MXN', payment_type: 'once', orig_sub: 0,
+        auto_note: `인사 › 외출 신청 · ${emp.name} · ${b.work_date}`,
+      });
+      await q(`UPDATE approval_documents SET exec_required=false WHERE id=$1`, [d.id]);
+      const oid = Number((await q(`INSERT INTO hr_outing_requests (employee_id, work_date, time_from, time_to, reason, deduct_pref, document_id, created_by)
+                                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        [emp.id, b.work_date, b.time_from, tto, reason, b.deduct_pref, d.id, uid])).rows[0].id);
+      await hrLog({ userId: uid, kind: 'hr_outing_request', target: `hr_outing:${oid}`, detail: { employee_id: emp.id, date: b.work_date, from: b.time_from, to: tto, pref: b.deduct_pref, document_id: d.id } });
+      return { ok: true, id: oid, document_id: d.id };
+    });
+  }));
+  app.post('/api/hr/outings/:id/cancel', g, async (req, reply) => run(reply, async () => {
+    const id = Number(req.params.id), uid = uidOf(req), hr = isHr(req.ctx.perm);
+    const o = (await loadOutings(query)).find((x) => x.id === id);
+    if (!o) stop(404, 'not_found');
+    const me = await employeeOfUser(query, uid);
+    if (!hr && !(me && me.id === o.employee_id)) stop(404, 'not_found');
+    if (o.cancelled) return { ok: true };
+    if (['progress', 'approved', 'paid'].includes(o.doc_phase)) stop(409, 'in_approval', { note: '결재가 진행 중이거나 승인된 신청입니다. 전자결재에서 회수(또는 반려)하세요.', document_id: o.document_id });
+    return withTx(async (c) => {
+      const q = c.query.bind(c);
+      if (o.doc_phase === 'draft' && o.document_id) await q(`UPDATE approval_documents SET deleted_at=now(), updated_at=now() WHERE id=$1 AND status='draft' AND deleted_at IS NULL`, [o.document_id]);
+      await q(`UPDATE hr_outing_requests SET cancelled_at=now(), cancelled_by=$2 WHERE id=$1`, [id, uid]);
+      await hrLog({ userId: uid, kind: 'hr_outing_cancel', target: `hr_outing:${id}` });
       return { ok: true };
     });
   }));
@@ -1019,7 +1182,8 @@ export default async function hrRoutes(app) {
     return {
       employee: { id: emp.id, name: emp.name, hire_date: emp.hire_date, dept: emp.dept, position: emp.position, emp_no: emp.emp_no, staff_no: emp.staff_no, has_rfc: !!emp.rfc },
       contract: cons[0] ? { type_label: cons[0].type_label, start_date: cons[0].start_date, end_date: cons[0].end_date } : null,
-      vacation: vacationBalance(emp, leaves, today), leaves, attendance: { from, to, days: att.rows[0] ? att.rows[0].days : [], holidays: att.holidays }, settings,
+      vacation: vacationBalance(emp, leaves, today), leaves, outings: await loadOutings(query, { employeeId: emp.id }),
+      attendance: { from, to, days: att.rows[0] ? att.rows[0].days : [], holidays: att.holidays }, settings,
     };
   }));
   app.post('/api/hr/me/unlock', g, async (req, reply) => run(reply, async () => {

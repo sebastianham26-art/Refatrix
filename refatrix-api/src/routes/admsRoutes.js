@@ -20,6 +20,8 @@ export default async function admsRoutes(app) {
   try {
     await query(`ALTER TABLE hr_punches ADD COLUMN IF NOT EXISTS punch_state SMALLINT`);
     await query(`ALTER TABLE hr_punches ADD COLUMN IF NOT EXISTS note TEXT`);   // 0351 외출 사유
+    // 0352 외출 구분·외출신청·급여 외출 공제 — 배포 마이그레이션이 안 돌아도 보장(모두 IF NOT EXISTS)
+    await query(readFileSync(new URL('../../migrations/0352_hr_outing.sql', import.meta.url), 'utf8'));
     // 이 기기는 외출·복귀 키가 4·5로 들어온다 → 2·3으로 통일(연장근무 키는 쓰지 않음)
     await query(`UPDATE hr_punches SET punch_state = punch_state - 2 WHERE source='device' AND punch_state IN (4,5)`);
   } catch (e) { app.log.error(e, 'ADMS: punch_state column check failed'); }
