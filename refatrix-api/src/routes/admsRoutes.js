@@ -16,6 +16,10 @@ export default async function admsRoutes(app) {
   // 기기는 text/plain 등 임의 Content-Type으로 보낸다 — 이 플러그인 안에서만 문자열로 받음
   app.addContentTypeParser('*', { parseAs: 'string' }, (req, body, done) => done(null, body));
 
+  // 0350 안전장치: 배포 전 마이그레이션이 돌지 않았어도 상태 칸을 보장(이미 있으면 아무 일 없음)
+  try { await query(`ALTER TABLE hr_punches ADD COLUMN IF NOT EXISTS punch_state SMALLINT`); }
+  catch (e) { app.log.error(e, 'ADMS: punch_state column check failed'); }
+
   const guard = (req, reply) => {
     const sn = String(req.query.SN || '');
     if (!DEVICES.has(sn)) {
