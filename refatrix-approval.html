@@ -420,7 +420,7 @@ const val=s=>{const el=$(s);return el?el.value.trim():'';};
 const same=(a,b)=>a!=null&&b!=null&&Number(a)===Number(b);
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('on'),2800);}
 
-const ERRMSG={bad_pin:'PIN이 올바르지 않습니다',pin_required:'PIN을 입력하세요',not_your_turn:'이미 처리되었거나 내 차례가 아닙니다',bad_state:'현재 상태에서는 할 수 없습니다',memo_required:'사유를 입력하세요',
+const ERRMSG={hr_decision_required:'급여 공제 여부를 먼저 결정하세요 (신청 카드의 「급여 공제 / 공제 없음」)',bad_pin:'PIN이 올바르지 않습니다',pin_required:'PIN을 입력하세요',not_your_turn:'이미 처리되었거나 내 차례가 아닙니다',bad_state:'현재 상태에서는 할 수 없습니다',memo_required:'사유를 입력하세요',
  exec_evidence_required:'Factura(XML/PDF) 또는 송금증이 1건 이상 필요합니다',director_unset:'설정에서 디렉터 결재자를 먼저 지정해야 합니다',
  ceo_unset:'설정에서 대표이사 계정을 먼저 지정해야 합니다',too_large:'파일 한도를 넘었습니다 (파일당 20MB · 동영상 50MB)',bad_type:'지원하지 않는 파일 형식입니다',
  director_only:'디렉터만 할 수 있습니다',forbidden:'권한이 없습니다',not_found:'문서를 찾을 수 없거나 열람 권한이 없습니다',
@@ -431,7 +431,7 @@ const ERRMSG={bad_pin:'PIN이 올바르지 않습니다',pin_required:'PIN을 �
  freight_link_required:'운반비(매출출고)는 매출 인보이스 또는 고객을 고르거나 「공통 운반비」를 체크해야 상신할 수 있습니다',
  bad_import_invoice:'고른 수입 인보이스 중 삭제된 것이 있습니다 — 다시 고르세요',bad_invoice:'고른 매출 인보이스 중 취소된 것이 있습니다 — 다시 고르세요',
  bad_customer:'고객을 확인하세요',too_many_import_invoices:'수입 인보이스는 30건까지 고를 수 있습니다',use_editor:'임시저장 문서는 편집 화면에서 고칩니다',category_missing:'카테고리를 찾을 수 없습니다'};
-const errText=d=>ERRMSG[d&&d.detail]||ERRMSG[d&&d.error]||(d&&(d.detail||d.error))||'오류';
+const errText=d=>(d&&d.note)||ERRMSG[d&&d.detail]||ERRMSG[d&&d.error]||(d&&(d.detail||d.error))||'오류';
 
 async function api(method,path,body){
  const opt={method,headers:{'Authorization':'Bearer '+session.token}};
@@ -480,7 +480,7 @@ function flagsOf(d){
 async function loadBoot(){B=await api('GET','/api/approvals/bootstrap');$('#bellCnt').textContent=B.unread||'';}
 async function loadList(){LIST=(await api('GET','/api/approvals')).items;}
 async function refreshBell(){try{NOTIFS=(await api('GET','/api/approvals/notifications')).items;$('#bellCnt').textContent=NOTIFS.filter(n=>!n.read_at).length||'';}catch(e){}}
-async function reload(){await loadList();if(ui.flt==='deleted'&&B.me.isDirector)await loadDels();if(ui.view==='detail'&&ui.docId){try{DET=await api('GET','/api/approvals/'+ui.docId);}catch(e){DET=null;ui.view='board';}}if(ui.view==='report')await loadReport();render();refreshBell();}
+async function reload(){await loadList();if(ui.flt==='deleted'&&B.me.isDirector)await loadDels();if(ui.view==='detail'&&ui.docId){try{DET=await api('GET','/api/approvals/'+ui.docId);if(HRCAT(DET.doc.category_id)){try{DET.hr=(await api('GET','/api/hr/approval-link/'+ui.docId)).link;}catch(e){DET.hr=null;}}}catch(e){DET=null;ui.view='board';}}if(ui.view==='report')await loadReport();render();refreshBell();}
 async function loadReport(){REP=await api('GET','/api/approvals/report'+(ui.mon?('?month='+encodeURIComponent(ui.mon)):''));ui.mon=REP.month;}
 
 /* ═════════ 탭 ═════════ */
@@ -796,6 +796,49 @@ function metaEdHtml(){
   <div class="row3" style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" data-act="metacancel">취소</button><button class="btn pri" data-act="metasave">저장</button></div>
  </div>`;
 }
+/* ═════════ 휴가·외출 신청 전용 양식 (인사 연동) ═════════ */
+const HR_CATS={'휴가신청':'leave','외출신청':'outing'};
+const HRCAT=id=>HR_CATS[catName(id)]||null;
+function hrPrefRadios(pfx,what){
+ return `<div class="fld full"><label>급여 처리 (본인 희망) <span class="req">*</span></label>
+  <label class="ck" style="display:flex;gap:8px;align-items:center"><input type="radio" name="${pfx}P" value="deduct"> <span><b>공제 희망</b> — ${what} 급여에서 뺍니다.</span></label>
+  <label class="ck" style="display:flex;gap:8px;align-items:center"><input type="radio" name="${pfx}P" value="no_deduct"> <span><b>불공제 희망</b> — 급여를 그대로 받기를 요청합니다. 아래에 대체 방안을 쓰세요.</span></label></div>
+  <div class="fld full"><label>공제 대신 대체 방안 <span class="sub">(불공제 희망일 때 — 예: 토요일 2시간 보충 근무, 업무 인수인계 완료)</span></label><textarea class="inp" id="${pfx}A" rows="2"></textarea></div>
+  <p class="sub" style="margin:0">최종 급여 공제 여부는 <b>승인자</b>가 결재 화면에서 결정합니다. 제목은 자동으로 만들어집니다.</p>`;
+}
+function hrComposeHtml(kind){
+ const today=new Date(Date.now()-6*3600e3).toISOString().slice(0,10);
+ const body=kind==='leave'?`
+  <div class="fld"><label>종류 <span class="req">*</span></label><select class="inp" id="hcType"><option value="vacaciones">휴가 (Vacaciones) — 휴가 잔여에서 차감</option><option value="permiso">허가 (Permiso) — 개인 사정·병원 등</option></select></div>
+  <div class="fld"><label>시작일 <span class="req">*</span></label><input class="inp" type="date" id="hcS" value="${today}"></div>
+  <div class="fld"><label>종료일 <span class="req">*</span></label><input class="inp" type="date" id="hcE" value="${today}"></div>
+  <div class="fld full"><label>사유</label><input class="inp" id="hcR" placeholder="예: 가족 행사 / 병원 진료"></div>
+  <div class="fld full hidden" id="hcPrefBox"><div class="form">${hrPrefRadios('hc','그날 일급을')}</div></div>`:`
+  <div class="fld"><label>외출일 <span class="req">*</span></label><input class="inp" type="date" id="hcD" value="${today}"></div>
+  <div class="fld"><label>나가는 시각 <span class="req">*</span></label><input class="inp" type="time" id="hcF"></div>
+  <div class="fld"><label>돌아오는 시각 <span class="sub">모르면 비움</span></label><input class="inp" type="time" id="hcT"></div>
+  <div class="fld full"><label>사유 <span class="req">*</span></label><input class="inp" id="hcR" placeholder="예: 병원 진료 / 은행 업무 / 관공서"></div>
+  ${hrPrefRadios('hc','외출 시간만큼')}`;
+ return `<div class="card sec"><h3>${kind==='leave'?'휴가 · 허가 신청':'외출 신청 (Permiso de salida)'} <span class="sub">금액·결제 방식 없이 일정과 급여 처리만 적습니다 · 신청자 = 나</span></h3>
+  <div class="form">${body}</div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-act="back">취소</button><button class="btn pri" data-act="hrsubmit" data-kind="${kind}">결재 올리기</button></div>
+  <p class="sub" style="margin:8px 0 0">결재선은 인사 신청과 같습니다(검토 → 디렉터). 승인되면 ${kind==='leave'?'휴가 잔여·근태·급여':'그 시각의 지문 외출 기록과 근태·급여'}에 자동 반영됩니다.</p></div>`;
+}
+function hrCardHtml(){
+ if(DET.hr===undefined){const id=DET.doc.id;DET.hr=null;api('GET','/api/hr/approval-link/'+id).then(r=>{if(DET&&same(DET.doc.id,id)){DET.hr=r.link;render();}}).catch(()=>{});return `<div class="card sec"><h3>신청 내용</h3><p class="sub" style="margin:0">불러오는 중…</p></div>`;}
+ const L=DET.hr,d=DET.doc;
+ if(!L)return `<div class="card sec"><h3>신청 내용</h3><p class="sub" style="margin:0">인사 신청 정보를 불러오지 못했습니다. 아래 「내용」을 확인하세요.</p></div>`;
+ const r=L.request,isOut=L.kind==='outing';
+ const pref=r.deduct_pref==='deduct'?'<span class="bdg b-red">공제 희망</span>':r.deduct_pref==='no_deduct'?'<span class="bdg b-teal">불공제 희망</span>':'<span class="sub">—</span>';
+ const dec=L.decided_deduct===true?'<span class="bdg b-red">급여 공제</span>':L.decided_deduct===false?'<span class="bdg b-teal">공제 없음</span>':'<span class="bdg b-gold">미결정</span>';
+ const kv=isOut?`<dt>신청자</dt><dd>${esc(r.employee_name)}</dd><dt>외출 일정</dt><dd class="big">${esc(r.work_date)} · ${esc(r.time_from)} ~ ${esc(r.time_to||'(복귀 미정)')}</dd><dt>사유</dt><dd>${esc(r.reason||'—')}</dd>`
+  :`<dt>신청자</dt><dd>${esc(r.employee_name)}</dd><dt>종류</dt><dd>${r.leave_type==='vacaciones'?'휴가 (Vacaciones)':'허가 (Permiso)'}</dd><dt>일정</dt><dd class="big">${esc(r.start_date)}${r.end_date!==r.start_date?' ~ '+esc(r.end_date):''} · 근무일 ${r.days}일</dd><dt>사유</dt><dd>${esc(r.reason||'—')}</dd>`;
+ const payKv=L.needs_decision?`<dt>본인 희망</dt><dd>${pref}</dd><dt>대체 방안</dt><dd>${esc(r.alt_plan||'—')}</dd><dt>승인자 결정</dt><dd>${dec}</dd>`:`<dt>급여 처리</dt><dd>휴가 잔여에서 차감 · 급여 공제 없음</dd>`;
+ const decide=L.can_decide?`<div class="warn info" style="margin-top:10px"><b>급여 공제 결정</b> — 승인하기 전에 고르세요(최종 승인 때 필수).
+   <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ${L.decided_deduct===true?'danger':''}" data-act="hrdecide" data-v="1">급여 공제</button><button class="btn ${L.decided_deduct===false?'pri':''}" data-act="hrdecide" data-v="0">공제 없음${r.alt_plan?' (대체 방안 인정)':''}</button></div></div>`:'';
+ return `<div class="card sec"><h3>${isOut?'외출 신청':'휴가 · 허가 신청'} <span class="sub">인사 연동 · 금액 없는 결재</span></h3>
+  <div class="grid2"><div><p class="kv-h">일정</p><dl class="kv">${kv}</dl></div><div><p class="kv-h">급여 처리</p><dl class="kv">${payKv}</dl></div></div>${decide}</div>`;
+}
 function renderDetail(){
  if(!DET)return '<div class="loading">불러오는 중…</div>';
  const d=DET.doc,v=d.variance_pct,tol=B.settings.variance_tolerance_pct,warns=[],usd=d.currency==='USD';
@@ -820,7 +863,7 @@ function renderDetail(){
  </div>
  ${metaEdHtml()}
  ${rej?`<div class="warn red" style="margin:0 0 12px"><b>${SL(rej.step_type)} ${esc(U(rej.user_id))} · ${rej.step_type==='agree'?'반대':'반려'}</b> ${tm(rej.acted_at)}<br>${esc(rej.comment)}</div>`:''}
- <div class="card sec"><h3>금액 · ${PT_L[d.payment_type]||'일시불'}${d.payment_type==='recurring'&&d.payment_plan?` <span class="sub">${FREQ_L[d.payment_plan.freq]||''} ${d.payment_plan.count}회 · ${esc(d.payment_plan.start)}부터</span>`:''}</h3><div class="grid2">
+ ${HRCAT(d.category_id)?hrCardHtml():` <div class="card sec"><h3>금액 · ${PT_L[d.payment_type]||'일시불'}${d.payment_type==='recurring'&&d.payment_plan?` <span class="sub">${FREQ_L[d.payment_plan.freq]||''} ${d.payment_plan.count}회 · ${esc(d.payment_plan.start)}부터</span>`:''}</h3><div class="grid2">
   <div><p class="kv-h">집행 예정</p><dl class="kv">
    ${usd?`<dt>합계 (USD)</dt><dd class="big">${cm(d.orig_total,'USD')}</dd><dt>환율</dt><dd>USD 1 = ${d.fx_rate} <span class="sub">${d.fx_locked_at?`${esc(d.fx_date||'')} 환율 · 상신 때 고정`:'미리보기 · 상신 때 고정'}</span></dd>`:''}
    <dt>소계</dt><dd>${money(d.planned_sub)}</dd><dt>IVA 16%</dt><dd>${money(d.planned_iva)}</dd><dt>합계 (MXN)</dt><dd class="big">${money(d.planned_total)}</dd>
@@ -839,7 +882,7 @@ function renderDetail(){
   <td>${finCell(p)}</td>
   <td>${canExec&&p.status==='planned'&&DET.commission?`<a class="btn sm gold" href="${CM_URL(DET.commission)}" target="_blank" title="재무 › 커미션에서 수령증을 인쇄해 현금 지급 → 서명본 업로드로 지급 전표와 이 문서를 함께 마감합니다">커미션 화면에서 수령증으로 지급</a>`:canExec&&p.status==='planned'?`${B.fin_link?`<a class="btn sm gold" href="${finExecUrl(p.id)}" target="_blank" rel="noopener" title="재무 › 거래등록에서 실제 지급을 등록 — 이 결재 문서가 영수증 대용 증빙이 되고 회차가 집행완료로 처리됩니다">거래등록에서 집행</a> `:''}<button class="btn sm ${B.fin_link?'ghost':'gold'}" data-act="exec" data-pid="${p.id}" ${B.fin_link?'title="전자결재에 집행 기록 — 자금계획 예정은 거래등록 실적이 연결될 때까지 남음"':''}>${B.fin_link?'여기서 집행':'집행'}</button> <button class="btn sm ghost" data-act="pskip" data-pid="${p.id}">중단</button>`:''}</td></tr>`;}).join('')}
  </tbody></table></div>
- ${warns.join('')}<div class="warn info">${B.fin_link?'결재가 끝나면 회차가 <b>재무 › 미래자금계획(예정)</b>에 들어가고, 거래등록 실적이 연결될 때까지 남습니다. 재무가 거래등록에서 실제 지급을 등록하면 이 문서가 영수증 대용 증빙이 되고 회차가 집행완료로 처리됩니다.':'예정·실적 금액은 결재 모듈 안에서만 관리되며 재무상태·cashflow에는 반영되지 않습니다.'}</div></div>
+ ${warns.join('')}<div class="warn info">${B.fin_link?'결재가 끝나면 회차가 <b>재무 › 미래자금계획(예정)</b>에 들어가고, 거래등록 실적이 연결될 때까지 남습니다. 재무가 거래등록에서 실제 지급을 등록하면 이 문서가 영수증 대용 증빙이 되고 회차가 집행완료로 처리됩니다.':'예정·실적 금액은 결재 모듈 안에서만 관리되며 재무상태·cashflow에는 반영되지 않습니다.'}</div></div>`}
  ${(DET.replaces||[]).length?`<div class="warn info" style="margin:10px 0">🔁 <b>고정비 대체</b> — ${DET.replaces.map(x=>`${esc(x.rule_name||'고정비')} ${esc(x.date)} ${cm(x.amount,x.currency||'MXN')}${x.active?'':' <span class="sub">(승인되면 대체)</span>'}`).join(' · ')}<br><span class="sub">이 결재가 그 고정비 회차를 대신합니다 — 고정비 예정은 자금계획에서 빠지고 이 결재로 한 번만 잡힙니다. 반려·삭제되면 고정비 예정이 되살아납니다.</span></div>`:''}
  ${costLinkHtml()}
  ${DET.commission?commissionCardHtml(DET.commission):''}
@@ -863,7 +906,8 @@ function renderDetail(){
 }
 async function openDoc(id){
  ui.view='detail';ui.docId=Number(id);ui.cmtFiles=[];DET=null;ui.meta=null;render();window.scrollTo(0,0);
- try{DET=await api('GET','/api/approvals/'+id);const it=LIST.find(x=>same(x.id,id));if(it)it.unread=false;}
+ try{DET=await api('GET','/api/approvals/'+id);const it=LIST.find(x=>same(x.id,id));if(it)it.unread=false;
+  if(HRCAT(DET.doc.category_id)){try{DET.hr=(await api('GET','/api/hr/approval-link/'+id)).link;}catch(e){DET.hr=null;}}}
  catch(e){toast(errText(e));ui.view='board';}
  render();refreshBell();
 }
@@ -1217,10 +1261,10 @@ function renderCompose(){
  <p class="sub" style="margin:2px 0 12px">기안자 ${esc(B.me.name)} (${esc(UT(B.me.id))})</p>
  <div class="card sec"><div class="form">
   <div class="fld"><label>카테고리 <span class="req">*</span></label><select class="inp" data-f="category_id"><option value="">선택</option>${cats.map(c=>`<option value="${c.id}" ${same(c.id,cd.category_id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
-  <div class="fld"><label>거래처</label><input class="inp" data-f="vendor" value="${esc(cd.vendor)}" placeholder="예: Empaques Regios"></div>
-  <div class="fld full"><label>제목 <span class="req">*</span></label><input class="inp" data-f="title" value="${esc(cd.title)}" placeholder="예: 창고 소모품 10월분"></div>
+${HRCAT(cd.category_id)&&!cd.id&&!cd.revise?'':`  <div class="fld"><label>거래처</label><input class="inp" data-f="vendor" value="${esc(cd.vendor)}" placeholder="예: Empaques Regios"></div>
+  <div class="fld full"><label>제목 <span class="req">*</span></label><input class="inp" data-f="title" value="${esc(cd.title)}" placeholder="예: 창고 소모품 10월분"></div>`}
  </div></div>
- <div class="card sec hidden" id="clCard-cd"><h3 id="clTtl-cd"></h3><div id="cl-cd"></div></div>
+ ${HRCAT(cd.category_id)&&!cd.id&&!cd.revise?hrComposeHtml(HRCAT(cd.category_id)):` <div class="card sec hidden" id="clCard-cd"><h3 id="clTtl-cd"></h3><div id="cl-cd"></div></div>
  <div class="card sec"><h3>금액 · 결제 방식</h3>
   <div class="form">
    <div class="fld"><label>통화</label><div class="seg">${cd.revise&&cd.fx_locked?`<span class="chip on">${cur}</span><span class="sub">상신 때 환율이 고정되어 통화는 바꿀 수 없습니다</span>`:['MXN','USD'].map(c=>`<button class="chip ${cur===c?'on':''}" data-act="ccur" data-v="${c}">${c==='MXN'?'MXN (페소)':'USD (달러)'}</button>`).join('')}</div></div>
@@ -1246,7 +1290,7 @@ ${cd.revise?` <div class="card sec"><h3>수정 사유 <span class="sub">선택</
   <div class="lineprev" id="lprev"></div><div id="ceoNote"></div>
   <div class="form" style="margin-top:12px">${peopleFld('refs','참조 (진행 중 열람)')}${peopleFld('shares','공람 (승인 후 공유)')}</div>
  </div>
- <div class="abar">${cd.id?'<button class="btn danger" data-act="deldraft">🗑 삭제</button>':''}<button class="btn" data-act="csave">임시저장</button><button class="btn pri" data-act="csubmit">상신</button></div>`}`;
+ <div class="abar">${cd.id?'<button class="btn danger" data-act="deldraft">🗑 삭제</button>':''}<button class="btn" data-act="csave">임시저장</button><button class="btn pri" data-act="csubmit">상신</button></div>`}`}`;
 }
 function updateCompose(){
  clPaint('cd');   // 0332 카테고리에 따라 수입 인보이스 / 운반비 귀속 카드
@@ -1674,6 +1718,23 @@ const H={
    if(S.invs.length>=50){toast('인보이스는 50건까지 고를 수 있습니다');return;}
    S.invs.push({...src,customer_id:cid,customer_name:((ui.clCust||[]).find(c=>same(c.id,cid))||{}).name||''});}
   clPaint(p);},
+ async hrsubmit(a){
+  const kind=a.dataset.kind,v=id=>{const e=$('#'+id);return e?e.value:'';};
+  const pr=document.querySelector('input[name="hcP"]:checked');
+  let path,body;
+  if(kind==='leave'){path='/api/hr/leaves';body={leave_type:v('hcType'),start_date:v('hcS'),end_date:v('hcE'),reason:v('hcR'),deduct_pref:pr?pr.value:null,alt_plan:v('hcA')||null};}
+  else{path='/api/hr/outings';body={work_date:v('hcD'),time_from:v('hcF'),time_to:v('hcT')||null,reason:v('hcR'),deduct_pref:pr?pr.value:null,alt_plan:v('hcA')||null};}
+  if(ui.busy)return;ui.busy=true;
+  try{const r=await api('POST',path,body);
+   try{await api('POST','/api/approvals/'+r.document_id+'/submit');toast('결재를 올렸습니다');}catch(e){toast('임시저장은 됐지만 상신하지 못했습니다: '+errText(e));}
+   ui.cd=null;await loadList();await openDoc(r.document_id);}
+  catch(e){toast(errText(e));}finally{ui.busy=false;}
+ },
+ async hrdecide(a){
+  if(!DET||!DET.hr)return;
+  try{await api('PUT','/api/hr/approval-link/'+DET.doc.id+'/decision',{deduct:a.dataset.v==='1'});DET.hr=(await api('GET','/api/hr/approval-link/'+DET.doc.id)).link;toast('급여 처리를 정했습니다');render();}
+  catch(e){toast(errText(e));}
+ },
  metaedit(){const d=DET.doc;ui.meta={category_id:d.category_id,title:d.title,reason:'',cl:clFromDet(DET.cost_link)};render();const el=$('.metaed');if(el&&el.scrollIntoView)el.scrollIntoView({block:'start'});},
  metacancel(){ui.meta=null;render();},
  async metasave(){
@@ -1828,6 +1889,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const t=e.target;
+ if(t.id==='hcType'){const b=$('#hcPrefBox');if(b)b.classList.toggle('hidden',t.value==='vacaciones');return;}
+ if(t.dataset.f==='category_id'&&ui.cd&&!ui.cd.id&&!ui.cd.revise){const nw=HRCAT(t.value);ui.cd.category_id=t.value;if(nw||ui.cd._hr){ui.cd._hr=nw;render();return;}}
  if(t.dataset.fincat){const cid=Number(t.dataset.fincat);run(async()=>{await api('PUT',`/api/approvals/categories/${cid}`,{fin_category_code:t.value||null});await loadBoot();toast('재무 과목을 바꿨습니다 · 남은 자금계획 예정에도 반영');render();});return;}
  if(t.id==='ivaOn'&&ui.cd){ui.cd.iva_applied=t.checked;updateCompose();}
  else if(t.dataset.rep&&ui.cd){ui.cd.replace_choice='manual';const id=Number(t.dataset.rep),s2=new Set((ui.cd.replaces||[]).map(Number));if(t.checked)s2.add(id);else s2.delete(id);ui.cd.replaces=[...s2];repPaint();}
