@@ -66,8 +66,11 @@
   .attd td,.attd th{white-space:nowrap}.attd td.tm{font-variant-numeric:tabular-nums;font-weight:600;text-align:center}
   .attd th.tm{text-align:center}.attd tr[data-cell]{cursor:pointer}.attd tr[data-cell]:hover td{background:var(--brand-bg,rgba(0,0,0,.04))}
   .attd .nobk{color:var(--bad);font-weight:700}
-  .attd td.why{width:190px}.attd .why input{display:block;width:180px;font-size:12px;line-height:16px;padding:1px 6px;margin:0;box-sizing:border-box}
-  .attd td.tm{line-height:20px}
+  .attd td.why{width:190px}.attd .why input{display:block;width:180px;font-size:12px;line-height:16px;padding:2px 6px;margin:0;box-sizing:border-box}
+  .attd td,.attd th{border-right:1px solid var(--line,#e3e3e3)}.attd td:last-child,.attd th:last-child{border-right:0}
+  .attd td{border-bottom:1px solid var(--line,#e3e3e3);vertical-align:middle;padding-top:5px;padding-bottom:5px}
+  .attd tr.sub td.bk,.attd tr.emp1:not(.emplast) td.bk{border-bottom:1px dashed var(--line,#e3e3e3)}
+  .attd td.bk{background:rgba(0,0,0,.015)}
   .attd .why input.saved{outline:2px solid var(--ok);outline-offset:-1px}.attd .why input.err{outline:2px solid var(--bad);outline-offset:-1px}.attd .dsep td{border-top:2px solid var(--line,#ccc)}
   .ovr::after{content:' ✎';color:var(--brand)}
   .flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:500}
@@ -458,17 +461,36 @@
       if(!rows.length)return;
       rows.forEach((o,i)=>{
         const {r,x}=o,bk=x.breaks||[];
-        const outs=bk.map(b=>b.out||'<span class="muted">—</span>').join('<br>');
-        const ins=bk.map(b=>b.in||'<span class="nobk" translate="no">Sin regreso</span>').join('<br>');
-        const whys=bk.map(b=>b.id?'<input type="text" maxlength="200" data-pnote="'+b.id+'" value="'+esc(b.note||'')+'" placeholder="Motivo…" title="외출 사유 — 입력 후 Enter 또는 칸 밖을 누르면 저장">':'').join('');
+        // 외출 1건 = 한 줄. 출근·퇴근·직원·판정 칸은 rowspan 으로 묶어 줄을 맞춘다.
+        const paired=bk.filter(b=>b.out&&b.in);
+        const lines=bk.length?bk.map(b=>({b})):[{b:null}];
+        if(paired.length>1)lines.push({sum:true});
+        const n=lines.length,rs=n>1?' rowspan="'+n+'"':'';
+        const dash='<span class="muted">—</span>';
         const st=x.status==='absent'?'<span class="badge b-bad">결근</span>':x.status==='incomplete'?'<span class="badge b-warn">확인 필요</span>':x.worked_off?'<span class="badge b-info">'+esc(ST[x.status])+' 근무</span>':'<span class="badge b-ok">정상</span>';
-        body+='<tr data-cell="'+r.employee_id+'|'+dt+'"'+(i===0&&di>0?' class="dsep"':'')+'><td>'+(i===0?'<b>'+DOW[isoDow(dt)]+' '+dt.slice(5)+'</b>'+(holi.has(dt)?' <span class="badge b-yel">'+esc(holi.get(dt))+'</span>':''):'')+'</td>'+
-          '<td><b>'+esc(r.name)+'</b> <span class="muted" style="font-size:11px">#'+esc(r.emp_no||'—')+'</span></td>'+
-          '<td class="tm">'+(x.in||'<span class="muted">—</span>')+(x.late_min>0?' <span class="late">+'+x.late_min+'′</span>':'')+'</td>'+
-          '<td class="tm">'+(outs||'<span class="muted">—</span>')+'</td><td class="tm">'+(ins||'<span class="muted">—</span>')+'</td>'+
-          '<td class="why">'+(whys||'<span class="muted">—</span>')+'</td>'+
-          '<td class="tm">'+(bk.length?bk.map(b=>b.out&&b.in?fmtSec(b.sec!=null?b.sec:b.min*60):'<span class="muted">—</span>').join('<br>')+(bk.filter(b=>b.out&&b.in).length>1?'<br><b>Σ '+fmtSec(x.break_sec!=null?x.break_sec:x.break_min*60)+'</b>':''):'<span class="muted">—</span>')+'</td>'+
-          '<td class="tm">'+(x.out||'<span class="muted">—</span>')+'</td><td>'+st+(x.override?' ✎':'')+'</td></tr>';
+        const cell=r.employee_id+'|'+dt;
+        lines.forEach((ln,k)=>{
+          const first=k===0,last=k===n-1;
+          let tr='<tr data-cell="'+cell+'" class="'+[(first&&i===0&&di>0)?'dsep':'',first?'emp1':'sub',last?'emplast':''].filter(Boolean).join(' ')+'">';
+          if(first){
+            tr+='<td'+rs+' class="dcol">'+(i===0?'<b>'+DOW[isoDow(dt)]+' '+dt.slice(5)+'</b>'+(holi.has(dt)?' <span class="badge b-yel">'+esc(holi.get(dt))+'</span>':''):'')+'</td>'+
+              '<td'+rs+'><b>'+esc(r.name)+'</b> <span class="muted" style="font-size:11px">#'+esc(r.emp_no||'—')+'</span></td>'+
+              '<td'+rs+' class="tm">'+(x.in||dash)+(x.late_min>0?' <span class="late">+'+x.late_min+'′</span>':'')+'</td>';
+          }
+          if(ln.sum){
+            tr+='<td class="tm bk" colspan="3" style="text-align:right"><span class="muted">합계 · Total</span></td><td class="tm bk"><b>Σ '+fmtSec(x.break_sec!=null?x.break_sec:x.break_min*60)+'</b></td>';
+          }else{
+            const bb=ln.b;
+            tr+='<td class="tm bk">'+(bb?(bb.out||dash):dash)+'</td>'+
+              '<td class="tm bk">'+(bb?(bb.in||'<span class="nobk" translate="no">Sin regreso</span>'):dash)+'</td>'+
+              '<td class="why bk">'+(bb&&bb.id?'<input type="text" maxlength="200" data-pnote="'+bb.id+'" value="'+esc(bb.note||'')+'" placeholder="Motivo…" title="외출 사유 — 입력 후 Enter 또는 칸 밖을 누르면 저장">':dash)+'</td>'+
+              '<td class="tm bk">'+(bb&&bb.out&&bb.in?fmtSec(bb.sec!=null?bb.sec:bb.min*60):dash)+'</td>';
+          }
+          if(first){
+            tr+='<td'+rs+' class="tm">'+(x.out||dash)+'</td><td'+rs+'>'+st+(x.override?' ✎':'')+'</td>';
+          }
+          body+=tr+'</tr>';
+        });
       });
     });
     $('attDay').innerHTML='<thead><tr><th translate="no">Fecha<br><small class="muted">날짜</small></th><th translate="no">Empleado<br><small class="muted">직원</small></th><th class="tm" translate="no">Entrada<br><small class="muted">출근</small></th><th class="tm" translate="no">Salida temp.<br><small class="muted">외출 나가기</small></th><th class="tm" translate="no">Regreso temp.<br><small class="muted">외출 복귀</small></th><th translate="no">Motivo<br><small class="muted">외출 사유</small></th><th class="tm" translate="no">Tiempo fuera<br><small class="muted">외출 시간</small></th><th class="tm" translate="no">Salida<br><small class="muted">퇴근</small></th><th translate="no">Estatus<br><small class="muted">판정</small></th></tr></thead><tbody>'+
