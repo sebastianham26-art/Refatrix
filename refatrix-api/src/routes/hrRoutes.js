@@ -141,10 +141,11 @@ async function loadContracts(q, employeeId = null) {
     file_name: r.file_name || null, mime_type: r.mime_type || null, file_size: r.file_size == null ? null : Number(r.file_size), created_at: r.created_at,
   }));
 }
-// 출퇴근 원본: Map emp_no → Map date → ['HH:MM:SS']
+// 출퇴근 원본: Map emp_no → Map date → [{ t:'HH:MM:SS', s: 상태|null }]
+//   s: 0=출근 1=퇴근 2=외출 3=복귀 4·5=연장 · null=파일 업로드(상태 모름)
 async function loadPunches(q, from, to) {
   const rows = (await q(
-    `SELECT emp_no, to_char(punched_at,'YYYY-MM-DD') AS d, to_char(punched_at,'HH24:MI:SS') AS t
+    `SELECT emp_no, to_char(punched_at,'YYYY-MM-DD') AS d, to_char(punched_at,'HH24:MI:SS') AS t, punch_state AS s
        FROM hr_punches WHERE punched_at >= $1 AND punched_at < $2 ORDER BY punched_at`,
     [from + ' 00:00:00', addDays(to, 1) + ' 00:00:00'])).rows;
   const by = new Map();
@@ -152,10 +153,27 @@ async function loadPunches(q, from, to) {
     if (!by.has(r.emp_no)) by.set(r.emp_no, new Map());
     const m = by.get(r.emp_no);
     if (!m.has(r.d)) m.set(r.d, []);
-    m.get(r.d).push(r.t);
+    m.get(r.d).push({ t: r.t, s: r.s == null ? null : Number(r.s) });
   }
   return by;
 }
+// 외출(2)·복귀(3) 짝짓기 → [{ out, in, min }] · 복귀 없으면 in=null
+export function pairBreaks(list) {
+  const hm = (t) => String(t).slice(0, 5);
+  const mins = (t) => { const [h, m] = hm(t).split(':').map(Number); return h * 60 + m; };
+  const out = [];
+  let open = null;
+  for (const p of list) {
+    if (p.s === 2) { if (open) out.push({ out: hm(open), in: null, min: 0 }); open = p.t; }
+    else if (p.s === 3) {
+      if (open) { out.push({ out: hm(open), in: hm(p.t), min: Math.max(0, mins(p.t) - mins(open)) }); open = null; }
+      else out.push({ out: null, in: hm(p.t), min: 0 });
+    }
+  }
+  if (open) out.push({ out: hm(open), in: null, min: 0 });
+  return out;
+}
+
 async function loadOverrides(q, from, to) {
   const rows = (await q(
     `SELECT o.id, o.employee_id, to_char(o.work_date,'YYYY-MM-DD') AS d, o.kind, o.in_time, o.out_time, o.note,
@@ -211,10 +229,16 @@ export async function attendance(q, from, to, employees, settings = null) {
     rows: employees.map((emp) => ({
       employee_id: emp.id, name: emp.name, emp_no: emp.emp_no, staff_no: emp.staff_no, attendance_exempt: emp.attendance_exempt,
       days: days.map((d) => {
-        const p = emp.emp_no && punches.get(emp.emp_no) ? (punches.get(emp.emp_no).get(d) || []) : [];
+        const all = emp.emp_no && punches.get(emp.emp_no) ? (punches.get(emp.emp_no).get(d) || []) : [];
+        // 출근·퇴근 판정에는 외출(2)·복귀(3) 기록을 빼고 쓴다(그것뿐이면 전부 사용)
+        const main = all.filter((x) => x.s !== 2 && x.s !== 3);
+        const p = (main.length ? main : all).map((x) => x.t);
         const o = ovr.get(`${emp.id}|${d}`) || null;
         const ev = evaluateDay({ date: d, emp, schedule: settings.schedule, settings, holidays: hol.set, punches: p, override: o, leave: leaveBy.get(`${emp.id}|${d}`) || null });
-        ev.punches = p.map((t) => t.slice(0, 5));
+        ev.punches = all.map((x) => x.t.slice(0, 5));
+        ev.punch_states = all.map((x) => x.s);
+        ev.breaks = pairBreaks(all);
+        ev.break_min = ev.breaks.reduce((t, b) => t + b.min, 0);
         ev.override = o;
         return ev;
       }),

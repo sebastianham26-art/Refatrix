@@ -63,6 +63,9 @@
   .s-permiso_sin_goce,.s-incapacidad{background:#EFE8F7;color:#5B3B8C;font-weight:700}
   .s-rest,.s-holiday,.s-na{color:#929292;background:#FAFAFA}
   .late{color:var(--warn);font-weight:700}
+  .attd td,.attd th{white-space:nowrap}.attd td.tm{font-variant-numeric:tabular-nums;font-weight:600;text-align:center}
+  .attd th.tm{text-align:center}.attd tr[data-cell]{cursor:pointer}.attd tr[data-cell]:hover td{background:var(--brand-bg,rgba(0,0,0,.04))}
+  .attd .nobk{color:var(--bad);font-weight:700}.attd .dsep td{border-top:2px solid var(--line,#ccc)}
   .ovr::after{content:' ✎';color:var(--brand)}
   .flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:500}
   .flow span{padding:5px 12px;border-radius:64px;background:var(--surf)}
@@ -134,12 +137,15 @@
         <div class="row" style="align-items:center">
           <button type="button" class="btn ghost sm" id="attPrev">◀</button><b id="attLabel"></b><button type="button" class="btn ghost sm" id="attNext">▶</button>
           <button type="button" class="btn ghost sm" id="attThis">이번 주</button>
+          <span class="seg" style="margin-left:8px"><button type="button" class="btn sm" id="attVDay">일별 상세</button><button type="button" class="btn ghost sm" id="attVWeek">주간 요약</button></span>
           <span class="sp"></span>
           <input type="file" id="punchFile" accept=".csv,.xlsx,.xls,.txt,.dat" class="hidden">
           <button type="button" class="btn" id="punchUp">⬆ 지문기 기록 올리기</button>
         </div>
         <div class="kpis" id="attKpi" style="margin-top:12px"></div>
-        <div class="tblwrap"><table class="att" id="attTbl"></table></div>
+        <div id="attDayWrap"><div class="row" id="attDayPick" style="margin-top:10px;gap:6px;flex-wrap:wrap"></div>
+        <div class="tblwrap"><table class="attd" id="attDay"></table></div></div>
+        <div class="tblwrap hidden" id="attWeekWrap"><table class="att" id="attTbl"></table></div>
         <div class="hint" style="margin-top:8px" id="attLegend"></div>
       </div>
       <div class="card">
@@ -423,6 +429,7 @@
         const ot=r.days.reduce((s,x)=>s+(['present','incomplete'].includes(x.status)?x.ot_min:0),0);tl+=late;ta+=abs;ti+=inc;
         return '<tr><td><b>'+esc(r.name)+'</b><div class="muted" style="font-size:11px">#'+esc(r.emp_no||'—')+(r.attendance_exempt?' · 타각 제외':'')+'</div></td>'+r.days.map(x=>cellHtml(r,x)).join('')+
           '<td class="n">'+(late||'')+'</td><td class="n">'+(abs||'')+'</td><td class="n">'+(inc||'')+'</td><td class="n">'+(ot>=60?(Math.floor(ot/60))+'h':'')+'</td></tr>';}).join(''):'<tr><td colspan="12" class="muted">이 주에 재직한 직원이 없습니다.</td></tr>')+'</tbody>';
+    renderAttDay(d,days,holi);
     $('attKpi').innerHTML='<div class="kpi"><div class="l">지각</div><b style="color:var(--warn)">'+tl+'건</b></div><div class="kpi"><div class="l">결근</div><b style="color:var(--bad)">'+ta+'건</b></div><div class="kpi"><div class="l">확인 필요(타각 1번)</div><b>'+ti+'건</b></div>';
     const sc=d.settings.schedule;
     $('attLegend').innerHTML='근무시간표: '+Object.keys(sc).sort().map(k=>DOW[k]+' '+sc[k][0]+'~'+sc[k][1]).join(' · ')+' · 지각 허용 '+d.settings.late_grace_min+'분. 칸을 누르면 사유와 함께 보정합니다(지문기 원본은 그대로). '+
@@ -431,12 +438,47 @@
       (bt.rows.length?bt.rows.map(b=>'<tr><td>'+b.created_at+'</td><td>'+esc(b.file_name||'')+'</td><td>'+(b.date_from||'')+' ~ '+(b.date_to||'')+'</td><td class="n">'+b.total_rows+'</td><td class="n">'+b.inserted+'</td><td class="n">'+b.duplicates+'</td><td class="n">'+(b.unmatched?'<b style="color:var(--bad)">'+b.unmatched+'</b>':0)+'</td><td>'+esc(b.by_name||'')+'</td></tr>').join(''):'<tr><td colspan="8" class="muted">아직 올린 파일이 없습니다.</td></tr>')+'</tbody>';
     $('unmatched').innerHTML=um.rows.length?'<div class="hint"><b style="color:var(--bad)">직원 마스터에 없는 지문기 번호(최근 60일)</b> — 직원 정보의 「지문기 번호」에 넣으면 그 기록이 그 직원에게 붙습니다.</div><div class="daydet">'+um.rows.map(u=>'<span>#'+esc(u.emp_no)+' · '+u.count+'건 · 마지막 '+u.last+'</span>').join('')+'</div>':'';
   }
+  // 일별 상세: 직원 × 날짜 한 줄 — 출근 · 외출 · 복귀 · 외출 시간 · 퇴근
+  const fmtMin=(m)=>m>=60?Math.floor(m/60)+'시간 '+(m%60?m%60+'분':''):m+'분';
+  function renderAttDay(d,days,holi){
+    if(!S.attDay||!days.includes(S.attDay))S.attDay=days.includes(B.today)?B.today:'';
+    $('attDayPick').innerHTML='<button type="button" class="btn sm '+(S.attDay?'ghost':'')+'" data-dpick="">주 전체</button>'+days.map(x=>'<button type="button" class="btn sm '+(S.attDay===x?'':'ghost')+'" data-dpick="'+x+'">'+DOW[isoDow(x)]+' '+x.slice(5)+(x===B.today?' · 오늘':'')+'</button>').join('');
+    const pick=S.attDay?[S.attDay]:days;
+    const SHOW=['present','incomplete','absent'];
+    let body='';
+    pick.forEach((dt,di)=>{
+      const rows=d.rows.map(r=>({r,x:r.days.find(y=>y.date===dt)})).filter(o=>o.x&&(SHOW.includes(o.x.status)||o.x.worked_off||(o.x.breaks&&o.x.breaks.length)||o.x.override));
+      if(!rows.length)return;
+      rows.forEach((o,i)=>{
+        const {r,x}=o,bk=x.breaks||[];
+        const outs=bk.map(b=>b.out||'<span class="muted">—</span>').join('<br>');
+        const ins=bk.map(b=>b.in||'<span class="nobk">미복귀</span>').join('<br>');
+        const st=x.status==='absent'?'<span class="badge b-bad">결근</span>':x.status==='incomplete'?'<span class="badge b-warn">확인 필요</span>':x.worked_off?'<span class="badge b-info">'+esc(ST[x.status])+' 근무</span>':'<span class="badge b-ok">정상</span>';
+        body+='<tr data-cell="'+r.employee_id+'|'+dt+'"'+(i===0&&di>0?' class="dsep"':'')+'><td>'+(i===0?'<b>'+DOW[isoDow(dt)]+' '+dt.slice(5)+'</b>'+(holi.has(dt)?' <span class="badge b-yel">'+esc(holi.get(dt))+'</span>':''):'')+'</td>'+
+          '<td><b>'+esc(r.name)+'</b> <span class="muted" style="font-size:11px">#'+esc(r.emp_no||'—')+'</span></td>'+
+          '<td class="tm">'+(x.in||'<span class="muted">—</span>')+(x.late_min>0?' <span class="late">+'+x.late_min+'′</span>':'')+'</td>'+
+          '<td class="tm">'+(outs||'<span class="muted">—</span>')+'</td><td class="tm">'+(ins||'<span class="muted">—</span>')+'</td>'+
+          '<td class="tm">'+(x.break_min?fmtMin(x.break_min):'<span class="muted">—</span>')+'</td>'+
+          '<td class="tm">'+(x.out||'<span class="muted">—</span>')+'</td><td>'+st+(x.override?' ✎':'')+'</td></tr>';
+      });
+    });
+    $('attDay').innerHTML='<thead><tr><th>날짜</th><th>직원</th><th class="tm">출근</th><th class="tm">외출 나가기</th><th class="tm">외출 복귀</th><th class="tm">외출 시간</th><th class="tm">퇴근</th><th>판정</th></tr></thead><tbody>'+
+      (body||'<tr><td colspan="8" class="muted">이 날짜에 기록이 없습니다.</td></tr>')+'</tbody>';
+  }
+  $('attDayPick').addEventListener('click',e=>{const b=e.target.closest('[data-dpick]');if(!b)return;S.attDay=b.dataset.dpick;renderAttDay(S.att,Array.from({length:7},(_,i)=>addDays(S.attFrom,i)),new Map((S.att.holidays||[]).map(h=>[h.d,h.name])));});
+  $('attDay').addEventListener('click',e=>{const tr=e.target.closest('[data-cell]');if(!tr)return;const [eid,date]=tr.dataset.cell.split('|');ovrModal(Number(eid),date);});
+  function attView(v){S.attView=v;try{localStorage.setItem('hrAttView',v);}catch(_){}
+    $('attDayWrap').classList.toggle('hidden',v!=='day');$('attWeekWrap').classList.toggle('hidden',v!=='week');
+    $('attVDay').className='btn sm'+(v==='day'?'':' ghost');$('attVWeek').className='btn sm'+(v==='week'?'':' ghost');}
+  $('attVDay').addEventListener('click',()=>attView('day'));$('attVWeek').addEventListener('click',()=>attView('week'));
+  try{attView(localStorage.getItem('hrAttView')==='week'?'week':'day');}catch(_){attView('day');}
   function cellHtml(r,x){
     let t='';
     if(['present','incomplete'].includes(x.status)||(x.worked_off&&(x.in||x.out)))t=(x.in||'?')+'–'+(x.out||'?');
     else t=ST[x.status]||x.status;
     if(x.status==='incomplete')t+='<br><small>확인 필요</small>';
     if(x.worked_off)t+='<br><small>'+ST[x.status]+' 근무</small>';
+    if(x.breaks&&x.breaks.length)t+='<br><small>외출 '+x.breaks.length+'회'+(x.break_min?' · '+fmtMin(x.break_min):'')+(x.breaks.some(b=>!b.in)?' · 미복귀':'')+'</small>';
     const late=x.late_min>0?' <span class="late">+'+x.late_min+'′</span>':'';
     return '<td class="c s-'+x.status+(x.override?' ovr':'')+'" data-cell="'+r.employee_id+'|'+x.date+'">'+t+late+'</td>';
   }
@@ -446,7 +488,7 @@
     if(x.status==='na'){say(false,'재직 기간이 아닌 날입니다.');return;}
     const o=x.override||{};
     modal('<h2>'+esc(r.name)+' · '+date+' ('+DOW[isoDow(date)]+')</h2>'+
-      '<div class="hint">판정: <b>'+esc(ST[x.status])+'</b>'+(x.late_min?' · 지각 '+x.late_min+'분':'')+(x.ot_min?' · 퇴근 후 '+x.ot_min+'분':'')+'<br>지문기 원본: '+(x.punches&&x.punches.length?x.punches.join(', '):'없음')+
+      '<div class="hint">판정: <b>'+esc(ST[x.status])+'</b>'+(x.late_min?' · 지각 '+x.late_min+'분':'')+(x.ot_min?' · 퇴근 후 '+x.ot_min+'분':'')+'<br>지문기 원본: '+(x.punches&&x.punches.length?x.punches.map((t,i)=>t+(x.punch_states&&x.punch_states[i]!=null?'('+(['출근','퇴근','외출','복귀','연장 시작','연장 끝'][x.punch_states[i]]||'')+')':'')).join(', '):'없음')+(x.break_min?'<br>외출 합계: '+fmtMin(x.break_min):'')+
       (x.override?'<br>현재 보정: <b>'+esc(OVR[o.kind])+'</b>'+(o.in_time||o.out_time?' '+esc((o.in_time||'')+'–'+(o.out_time||'')):'')+' · '+esc(o.note)+' ('+esc(o.by||'')+' '+esc(o.at||'')+')':'')+'</div>'+
       '<div class="grid2" style="margin-top:12px"><div><label>보정</label><select id="oKind">'+Object.entries(OVR).map(([k,v])=>'<option value="'+k+'"'+(o.kind===k?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></div>'+
       '<div><label>출근</label><input type="time" id="oIn" value="'+esc(o.in_time||x.in||'')+'"></div><div><label>퇴근</label><input type="time" id="oOut" value="'+esc(o.out_time||x.out||'')+'"></div></div>'+
