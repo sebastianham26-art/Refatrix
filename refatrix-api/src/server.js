@@ -98,6 +98,7 @@ import vehicleMapRoutes from './routes/vehicleMapRoutes.js';   // 2026-11-27 · 
 import vioPromoRoutes from './routes/vioPromoRoutes.js';   // 0293 · VIO 프로모션(키트) K0001…
 import promoImgRoutes from './routes/promoImgRoutes.js';       // 2026-10-19 · VIO 제품찾기·프로모션 — 홍보 이미지용 사진 중계(캔버스 CORS)
 import salesTrendRoutes from './routes/salesTrendRoutes.js';     // 2026-10-16 · 구매 › 판매 이력·주기(디렉터·소시오)
+import uiI18nRoutes from './routes/uiI18nRoutes.js';       // 0361 · 2026-12-01 관리 › 화면 번역(한국어→스페인어 사전)
 import { startMetaAssignWorker } from './metaAssign.js';
 import { startReplyWorker } from './metaReply.js';   // 0331 · 답장 필요 표시(1분)   // 0329 · 광고 문의 영업사원 배분(5분)
 import { startMetaLeadsWorker } from './metaLeads.js';       // 0270 · 30분마다 새 대화               // 0260 · 예약 발송·동의 요청 대기열(60초)
@@ -195,6 +196,7 @@ export function buildApp() {
   app.register(crmLeadRoutes);      // CRM → ERP 수신(웹 가입 신청 알림) + 팝업·이력
   app.register(crmQuoteRoutes);     // CRM → ERP 수신(견적요청) + 팝업·담당자 지정
   app.register(secretRoutes);       // 관리 → 외부 서비스 키 (Anthropic·OpenAI·WhatsApp)
+  app.register(uiI18nRoutes);       // 0361 · /api/i18n/* — 화면 번역 사전(dict 공개 · collect 로그인 · 관리 디렉터)
   app.register(exclusivityRoutes);  // 0235 · 고객 독점(RFC 30일 · 판매 1년 · 6개월 연장) + 판매 영업사원
   registerExclusivityHooks(app);     // 0235 · 매출 삭제·수정·NC 뒤 독점·커미션 귀속 재계산
   app.register(surveyRoutes);       // 고객 설문 분석 — 양식·응답 판독 큐·AI 주제 요약·원본 zip

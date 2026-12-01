@@ -2,7 +2,7 @@
    사용법: 각 화면 <body> 안에 <script src="refatrix-nav.js"></script> 추가 */
 (function(){
   if(window.__refatrixNavLoaded) return; window.__refatrixNavLoaded=true;
-  try{ console.log('[refatrix-nav] v20261130rh loaded (1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
+  try{ console.log('[refatrix-nav] v20261201i loaded (1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
 
   /* ===== ① QA 테스트베드 식별 → 헤더 CTR 레드 (2026-08-24) =====
      판별 기준(둘 중 하나라도 걸리면 QA):
@@ -178,6 +178,7 @@
     integrations:{file:'refatrix-integrations.html',name:'연동 관리',desc:'CRM 전송 주소·계약서·전송이력'},
     catalogApi:{file:'refatrix-catalog-api.html',name:'카탈로그 조회 API',desc:'고객사가 우리 카탈로그를 가져가는 창구 — 키 발급·접속창·가격 확인'},
     apikeys:{file:'refatrix-apikeys.html',name:'외부 서비스 키',desc:'Anthropic·OpenAI·WhatsApp 키·모델 설정'},
+    i18nAdmin:{file:'refatrix-i18n-admin.html',name:'화면 번역',desc:'한국어 문구 → 스페인어 사전 · 저장하면 Español 화면에 바로 반영'},   // 2026-12-01 · 0361
     waSched:{file:'refatrix-wasched.html',name:'WhatsApp 발송 시각',desc:'자동 발송 시각·대상일(멕시코 시각)'},   // 2026-10-08 · 0262
     company:{file:'refatrix-company.html',name:'회사정보',desc:'로고·계좌'},
     processKpi:{file:'refatrix-process-kpi.html',name:'업무 프로세스 KPI',desc:'단계별 KPI·소요 분석'},
@@ -210,7 +211,7 @@
     products:'products', vehicleparts:'products', viofinder:'products', prodFind:'products', prodUpload:'__director__', prodHistory:'products', priceMaster:'pricemaster',   // 2026-09-24 — 관리 › 사용자·권한에서 부여(디렉터는 항상)
     marketing:'marketing', mktspend:'marketing', survey:'marketing', wapromo:'__socio_or__wapromo', metaleads:['products','marketing','pricemaster','devrequest','quote','sales','leadassign'], leadassign:'__socio_or__leadassign',   // 1126 — 할당·실적 = 디렉터·소시오 항상 + 사용자별 leadassign 권한(Emmanuel · marketing)
       // 2026-10-16 — WhatsApp 마케팅 = 디렉터·소시오 항상 + 사용자별 wapromo 권한(관리자 화면) · 2026-10-13 디렉터·소시오 전용이던 것 · Meta 광고 문의 = 제품·마케팅 메뉴에 들어가는 사람 모두(서버 PM_KEYS 와 같은 목록)   // 2026-09-29 복구 — 09-24 편집 때 위 주석 안으로 들어가 권한 없이 모두에게 보이던 것
-    users:'__director__', company:'__director__', processKpi:'__director__', integrations:'__director__', catalogApi:'__director__', apikeys:'__director__', waSched:'__director__',
+    users:'__director__', company:'__director__', processKpi:'__director__', integrations:'__director__', catalogApi:'__director__', apikeys:'__director__', i18nAdmin:'__director__', waSched:'__director__',
     whHome:'warehouse', stockcount:'warehouse', inbound:'warehouse', zones:'warehouse', relocate:'warehouse', whmap:['warehouse','products','whmap']
   };
   // 그룹(트리 최상위) — 공통/영업지원/영업/재무/제품·마케팅/일정/관리
@@ -224,7 +225,7 @@
     {key:'cal', title:'일정', color:'#7FC4A3', screens:['board','boardNotice','boardTodo','wbr','daily']},
     {key:'warehouse', title:'창고', color:'#8C9EAF', screens:['whHome','approval','stockcount','inbound','relocate','whmap','zones']},
     {key:'hr', title:RH_HTML, color:'#7FA7C9', screens:['hr']},   // 2026-11-30 · 0348
-    {key:'admin', title:'관리', color:'#A89A84', screens:['users','company','custTeam','custApprove','custReg','custClaim','custLeads','integrations','catalogApi','apikeys','waSched','processKpi']}
+    {key:'admin', title:'관리', color:'#A89A84', screens:['users','company','custTeam','custApprove','custReg','custClaim','custLeads','integrations','catalogApi','apikeys','i18nAdmin','waSched','processKpi']}
   ];
 
   // 역할별 그룹 제한: 지정된 (비디렉터) 역할은 명시한 그룹만 노출. 재무담당(treasury)=재무 그룹만.
@@ -378,7 +379,7 @@
   // 📍 고객개발 방문 (2026-11-26) — 하단 🎙 옆 버튼. 지금 위치 250m 안 고객개발 후보(★ 오늘 루트)를 띄우고,
   //   고르면 그 업체로 체크인 + 녹음 시작(고객상담 빠른 녹음 #quick=1&prospect=…). 리스트에 없는 가게는 업종 한 번 탭으로 새 후보.
   //   🎙 는 예전처럼 일반 녹음만 한다(디렉터 결정).
-  function devEs(){ try{ var L=localStorage.getItem('rfx_lang_quick'); if(L) return L==='es'; }catch(e){}
+  function devEs(){ try{ var U=localStorage.getItem('rfx_ui_lang'); if(U==='es'||U==='ko') return U==='es'; var L=localStorage.getItem('rfx_lang_quick'); if(L) return L==='es'; }catch(e){}
     var u=(sess&&sess.user)||{}; if(u.lang==='es'||u.lang==='ko') return u.lang==='es';
     return ['director','treasury','socio'].indexOf(u.role)<0 && !!u.role; }
   function goQuickRec(extra){
@@ -450,6 +451,43 @@
   }
   window.__rnavLogout=rnavLogout;
 
+
+  /* 2026-12-01 · 🌐 화면 언어 단추 + 📱 간편 모드 */
+  var RFX_SIMPLE_CSS=''+
+    '#rnav .rlang,#rnav .rsimplex{flex:0 0 auto;margin-left:10px;padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.16);color:#fff;font-size:11px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap}'+
+    '#rnav .rlang:hover,#rnav .rsimplex:hover{background:rgba(255,255,255,.3)}'+
+    '#rnav .rsimplex{display:none}'+
+    'html.rfxs #rnav .rg,html.rfxs #rnav .rsub,html.rfxs #rnav .rmtgl,html.rfxs #rnav .rpres,html.rfxs #rnav .rwho{display:none!important}'+
+    'html.rfxs #rnav .rsimplex{display:inline-flex;align-items:center}'+
+    'html.rfxs #rmtab .mt.sx{flex:1 1 0;height:64px;gap:4px;font-size:12.5px;font-weight:800;color:#fff}'+
+    'html.rfxs #rmtab .mt.sx .i{font-size:24px}'+
+    'html.rfxs #rmtab .mt.sx.on{color:#FFDB00}'+
+    'html.rfxs #rqdev .df{display:none}'+
+    '#rshome{display:none}'+
+    'html.rfxs #rshome.show{display:flex;flex-direction:column;gap:12px;position:fixed;left:0;right:0;top:46px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:8990;background:#fff;padding:18px 14px;overflow:auto;font-family:inherit}'+
+    '#rshome .hi{font-size:22px;font-weight:800;color:#111;margin:2px 2px 4px}'+
+    '#rshome .tile{display:flex;align-items:center;gap:16px;width:100%;min-height:96px;border:1px solid #DFDFDF;border-radius:4px;background:#fff;padding:14px 16px;text-align:left;font-family:inherit;cursor:pointer;color:#111}'+
+    '#rshome .tile:active{background:#F5F5F5}'+
+    '#rshome .tile .ti{flex:none;width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:30px;background:#F5F5F5}'+
+    '#rshome .tile.rec .ti{background:#E2231A}#rshome .tile.q .ti{background:#0058A3}#rshome .tile.p .ti{background:#FFDB00}'+
+    '#rshome .tile .tx{min-width:0}#rshome .tile b{display:block;font-size:19px;font-weight:800}#rshome .tile .tx span{display:block;font-size:13px;color:#484848;margin-top:3px;line-height:1.4}'+
+    '#rshome .foot{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;padding-top:8px}'+
+    '#rshome .foot button{flex:1 1 30%;min-height:44px;border-radius:999px;border:1px solid #111;background:#fff;color:#111;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}'+
+    '#rshome .foot .out{border-color:#E2231A;color:#B01810}'+
+    '#rschoose{display:none}'+
+    '#rschoose.show{display:flex;position:fixed;inset:0;z-index:10010;background:rgba(17,17,17,.55);align-items:flex-end;justify-content:center}'+
+    '#rschoose .box{width:100%;max-width:520px;background:#fff;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));font-family:inherit;color:#111}'+
+    '#rschoose .h{font-size:18px;font-weight:800;margin:2px 2px 12px}'+
+    '#rschoose .opt{display:block;width:100%;text-align:left;border:1px solid #DFDFDF;border-radius:4px;background:#fff;padding:14px 16px;margin:0 0 10px;font-family:inherit;cursor:pointer;color:#111}'+
+    '#rschoose .opt.main{border:2px solid #0058A3;background:#E6F0F8}'+
+    '#rschoose .opt b{display:block;font-size:17px}#rschoose .opt span{display:block;font-size:13px;color:#484848;margin-top:3px}'+
+    '#rschoose .n{font-size:12px;color:#767676;text-align:center;margin-top:4px}'+
+    /* 간편 모드 — 견적 화면: 엑셀·붙여넣기·키트·경쟁사 열·안내문·목록/엑셀/비우기 단추 숨김 (저장 · 인쇄는 남김) */
+    'html.rfxs #qCodeWrap div:has(> div > button[onclick="downloadTemplate()"]),html.rfxs .pastebox,html.rfxs label:has(> #inAlu),html.rfxs .kitseg-wrap,html.rfxs #xrefColPick,html.rfxs #custHint,'+
+    'html.rfxs button[onclick="exportExcel()"],html.rfxs button[onclick="goQuoteList()"],html.rfxs button[onclick="clearLines()"]{display:none!important}'+
+    /* 간편 모드 — 제품검색: 엑셀 다운로드·판매상태 관리·세부 필터·긴 안내문 숨김 */
+    'html.rfxs #dlXrefLatest,html.rfxs #dlMaster,html.rfxs #stBar,html.rfxs #cnBrands,html.rfxs #searchCard>.hint,'+
+    'html.rfxs #searchCard .row>div:has(#qCn),html.rfxs #searchCard .row>div:has(#qAlu),html.rfxs #searchCard .row>div:has(#qPro),html.rfxs #searchCard .row>div:has(#qActive){display:none!important}';
   function styles(){
     var css=''+
     '.topbar{display:none!important}'+
@@ -550,6 +588,7 @@
     'html.rfxm table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}'+
     /* QA 배지 — 기본은 숨김, QA 환경에서만 노출 */
     '#rnav .rqa{display:none}'+
+    RFX_SIMPLE_CSS+
     CTR_NAV_CSS+
     QA_CSS;
     var st=document.createElement('style'); st.textContent=css; document.head.appendChild(st);
@@ -596,7 +635,7 @@
   // ── 화면이 스페인어로 표시 중이면(html data-ui-lang="es") 메뉴도 스페인어 (2026-10-29) ──
   //   html lang 속성은 보지 않는다 — 한국어 화면 중에도 lang="es" 로 선언된 파일이 있어서.
   //   data-ui-lang 은 커미션·합의 화면이 사용자 언어를 정한 뒤 붙이고 __rnavRefresh() 로 다시 그린다.
-  var ES_SCREENS={"salesperf": "Tablero de ventas", "commission": "Comisión", "dashboard": "Tablero", "board": "Agenda", "boardNotice": "Avisos", "boardTodo": "Pendientes", "wbr": "WBR", "daily": "Resumen del día", "quote": "Nueva cotización", "quotelist": "Cotizaciones y ventas", "reservations": "Reservas de inventario", "fieldsurvey": "Inventario en cliente", "fsanalysis": "Análisis de desplazamiento", "orderfunnel": "Flujo de pedidos", "funnel": "Solicitudes de cotización", "funnelImm": "Ventas por confirmar", "funnelShort": "Faltantes y pedidos", "funnelDev": "Por desarrollar", "sales": "Registrar venta", "saleslist": "Ventas", "salesshort": "Faltantes / pedidos", "salesapprove": "Aprobación de ventas", "stock": "Movimientos de inventario", "shortage": "Faltantes", "devrequest": "Solicitud de desarrollo", "pipeline": "Actividad comercial", "consult": "Atención a clientes", "prospects": "Desarrollo de clientes", "customers": "Clientes", "custTeam": "Equipos de clientes", "custApprove": "Aprobar cambios de cliente", "custReg": "Aprobar altas de cliente", "custClaim": "Transferencia de RFC", "custLeads": "Registros web", "targets": "Metas de venta", "finance": "Finanzas · cuentas", "finNew": "Nuevo movimiento", "finTxn": "Movimientos", "finPay": "Aplicación de pagos", "finFixed": "Gastos fijos", "finCash": "Flujo de efectivo", "finDaily": "Resumen diario", "finFx": "Tipo de cambio", "finReport": "Reporte mensual", "finApprove": "Aprobaciones de finanzas", "settlement": "Cobranza", "grossprofit": "Utilidad bruta", "recost": "Corrección de costo", "budget": "Presupuesto", "importcost": "Costo de importación", "import": "Importaciones", "purchase": "Compras", "purchasereview": "Revisión de compras", "salestrend": "Historial de ventas", "products": "Productos", "vehicleparts": "Piezas por vehículo", "viofinder": "Buscador VIO", "prodFind": "Buscar producto", "prodUpload": "Carga de productos", "prodHistory": "Historial de productos", "priceMaster": "Lista de precios", "marketing": "Marketing", "mktspend": "Gasto de marketing", "survey": "Encuestas", "wapromo": "Marketing por WhatsApp", "metaleads": "Mensajes de Meta", "leadassign": "Asignación y resultados", "rnr": "Procesos", "coverage": "Coverage", "devmap": "Development Map", "users": "Usuarios", "integrations": "Integraciones", "catalogApi": "API de catálogo", "apikeys": "Claves externas", "waSched": "Horario de WhatsApp", "company": "Empresa", "processKpi": "KPI de procesos", "portal": "Inicio", "approval": "Aprobaciones", "hr": "RH", "guiaCom": "Guía del Comisionista", "whHome": "Almacén", "stockcount": "Conteo de inventario", "inbound": "Recepción", "zones": "Zonas", "relocate": "Reubicación", "whmap": "Plano del almacén"};
+  var ES_SCREENS={"i18nAdmin": "Traducción de pantallas", "salesperf": "Tablero de ventas", "commission": "Comisión", "dashboard": "Tablero", "board": "Agenda", "boardNotice": "Avisos", "boardTodo": "Pendientes", "wbr": "WBR", "daily": "Resumen del día", "quote": "Nueva cotización", "quotelist": "Cotizaciones y ventas", "reservations": "Reservas de inventario", "fieldsurvey": "Inventario en cliente", "fsanalysis": "Análisis de desplazamiento", "orderfunnel": "Flujo de pedidos", "funnel": "Solicitudes de cotización", "funnelImm": "Ventas por confirmar", "funnelShort": "Faltantes y pedidos", "funnelDev": "Por desarrollar", "sales": "Registrar venta", "saleslist": "Ventas", "salesshort": "Faltantes / pedidos", "salesapprove": "Aprobación de ventas", "stock": "Movimientos de inventario", "shortage": "Faltantes", "devrequest": "Solicitud de desarrollo", "pipeline": "Actividad comercial", "consult": "Atención a clientes", "prospects": "Desarrollo de clientes", "customers": "Clientes", "custTeam": "Equipos de clientes", "custApprove": "Aprobar cambios de cliente", "custReg": "Aprobar altas de cliente", "custClaim": "Transferencia de RFC", "custLeads": "Registros web", "targets": "Metas de venta", "finance": "Finanzas · cuentas", "finNew": "Nuevo movimiento", "finTxn": "Movimientos", "finPay": "Aplicación de pagos", "finFixed": "Gastos fijos", "finCash": "Flujo de efectivo", "finDaily": "Resumen diario", "finFx": "Tipo de cambio", "finReport": "Reporte mensual", "finApprove": "Aprobaciones de finanzas", "settlement": "Cobranza", "grossprofit": "Utilidad bruta", "recost": "Corrección de costo", "budget": "Presupuesto", "importcost": "Costo de importación", "import": "Importaciones", "purchase": "Compras", "purchasereview": "Revisión de compras", "salestrend": "Historial de ventas", "products": "Productos", "vehicleparts": "Piezas por vehículo", "viofinder": "Buscador VIO", "prodFind": "Buscar producto", "prodUpload": "Carga de productos", "prodHistory": "Historial de productos", "priceMaster": "Lista de precios", "marketing": "Marketing", "mktspend": "Gasto de marketing", "survey": "Encuestas", "wapromo": "Marketing por WhatsApp", "metaleads": "Mensajes de Meta", "leadassign": "Asignación y resultados", "rnr": "Procesos", "coverage": "Coverage", "devmap": "Development Map", "users": "Usuarios", "integrations": "Integraciones", "catalogApi": "API de catálogo", "apikeys": "Claves externas", "waSched": "Horario de WhatsApp", "company": "Empresa", "processKpi": "KPI de procesos", "portal": "Inicio", "approval": "Aprobaciones", "hr": "RH", "guiaCom": "Guía del Comisionista", "whHome": "Almacén", "stockcount": "Conteo de inventario", "inbound": "Recepción", "zones": "Zonas", "relocate": "Reubicación", "whmap": "Plano del almacén"};
   var ES_GROUPS={"common": "General", "sales": "Ventas", "support": "Soporte", "purchase": "Compras", "finance": "Finanzas", "pm": "Producto y marketing", "cal": "Agenda", "warehouse": "Almacén", "hr": "RH", "admin": "Administración"};
   function isEs(){ try{ return document.documentElement.getAttribute('data-ui-lang')==='es'; }catch(e){ return false; } }
   function sName(k){ return (isEs()&&ES_SCREENS[k])||SCREENS[k].name; }
@@ -624,6 +663,8 @@
     bar+='</div><div class="rbarright"><span class="rwho">'+(who?'<b>'+who+'</b> · ':'')+(sum?(sum.role||''):'')+'</span>';
     bar+='<span class="rpres" id="rPresBadge" title="'+(es?'Usuarios conectados':'접속 현황 보기')+'" onclick="__rnavPresence()">\uD83D\uDFE2 <span id="rPresN">0</span>'+(es?' en línea':'명 접속')+'</span>';
     bar+='<button type="button" class="rmtgl" id="rmTgl" title="'+(es?'Vista móvil / completa':'모바일/전체보기 전환')+'" onclick="__rnavMobile(!__rnavMobileOn())">\uD83D\uDCF1</button>';
+    bar+='<button type="button" class="rlang notranslate" translate="no" title="'+(es?'Cambiar idioma de la pantalla':'화면 언어 바꾸기')+'" onclick="__rnavLang()">🌐 '+(uiLang()==='es'?'ES':'한')+'</button>';
+    bar+='<button type="button" class="rsimplex" onclick="__rnavSimple(0)">⤢ '+(es?'Vista completa':'전체 보기')+'</button>';
     bar+='<button type="button" class="rlogout" title="'+(es?'Salir':'로그아웃')+'" onclick="__rnavLogout()">'+(es?'Salir':'로그아웃')+'</button></div></div>';
     // 하위 화면
     var g=vis.find(function(x){return x.key===openGroup;});
@@ -705,7 +746,13 @@
     var el=document.getElementById('rmtab');
     if(!on || !sess || !sess.token || !sum){ if(el&&el.parentNode) el.parentNode.removeChild(el); document.body.style.paddingBottom=window.__rnavBasePB||''; return; }
     if(!el){ el=document.createElement('nav'); el.id='rmtab'; document.body.appendChild(el); }
-    var cur=curScreen(), keys=mTabKeys();
+    var cur=curScreen();
+    if(sOn()){
+      el.innerHTML=sTiles().map(function(x){ return '<button type="button" class="mt sx '+x.cls+((x.k===cur)?' on':'')+'" onclick="__rnavSimpleGo(\''+x.k+'\')"><span class="i">'+x.i+'</span><span class="l">'+x.b+'</span></button>'; }).join('');
+      document.body.style.paddingBottom='calc(68px + env(safe-area-inset-bottom))';
+      return;
+    }
+    var keys=mTabKeys();
     var btns=keys.map(function(k){
       return '<button type="button" class="mt'+(k===cur?' on':'')+'" onclick="__rnav(\''+k+'\')">'
            + '<span class="i">'+(MTAB_ICON[k]||'•')+'</span><span class="l">'+mShort(k)+'</span></button>';
@@ -735,6 +782,8 @@
       scr.forEach(function(k){ h+='<button type="button" class="di'+(k===cur?' cur':'')+'" onclick="__rnavDrawer(0);__rnav(\''+k+'\',\''+g.key+'\')">'+SCREENS[k].name+'</button>'; });
       h+='</div>';
     });
+    h+='<div class="dfoot"><button type="button" onclick="__rnavSimple(1)">📱 '+(uiLang()==='es'?'Modo simple':'간편 모드')+'</button>'
+     + '<button type="button" onclick="__rnavLang()">🌐 '+(uiLang()==='es'?'한국어':'Español')+'</button></div>';
     h+='<div class="dfoot"><button type="button" onclick="__rnavMobile(0)">⤢ 전체보기(PC 화면)</button>'
      + '<button type="button" class="out" onclick="__rnavLogout()">로그아웃</button></div></div>';
     d.innerHTML=h;
@@ -753,10 +802,12 @@
     var de=document.documentElement;
     de.classList.toggle('rfxnarrow', mNarrow());
     de.classList.toggle('rfxm', mOn());
+    de.classList.toggle('rfxs', sOn());
     renderMTab();
     var t=document.getElementById('rmTgl');
     if(t) t.textContent = de.classList.contains('rfxm') ? '⤢' : '📱';
     syncOffset();
+    try{ sHome(); }catch(e){}
   }
   window.__rnavMobileOn=mOn;
   var mRT=null;
@@ -786,10 +837,94 @@
       (document.head||document.body).appendChild(l);
     }catch(e){}
   }
+
+  /* ===== 🌐 화면 언어 + 화면 번역 사전 (2026-12-01 · 0361) =====
+     화면 언어 = localStorage 'rfx_ui_lang'(🌐 단추로 바꿈) → 없으면 사용자 언어(users.lang).
+     Español 이면 html[data-ui-lang="es"](메뉴 스페인어) + refatrix-dict.js 가 사전에 있는 문구를 스페인어로 바꾼다.
+     사전은 관리 › 화면 번역(refatrix-i18n-admin.html)에서 디렉터가 적는다. 한국어 화면에서도 문구 모으기는 한다. */
+  var LANG_KEY='rfx_ui_lang';
+  function uiLang(){
+    try{ var L=localStorage.getItem(LANG_KEY); if(L==='es'||L==='ko') return L; }catch(e){}
+    var s=getSession(); var u=(s&&s.user)||{}; return u.lang==='es'?'es':'ko';
+  }
+  function applyUiLang(){ try{ if(uiLang()==='es') document.documentElement.setAttribute('data-ui-lang','es'); }catch(e){} }
+  window.__rnavLang=function(){
+    try{ localStorage.setItem(LANG_KEY, uiLang()==='es'?'ko':'es'); localStorage.removeItem('rfx_lang_quick'); }catch(e){}
+    location.reload();
+  };
+  function loadDict(){
+    if(window.__rfxDictLoaded || document.getElementById('rfx-dict-js')) return;
+    try{
+      var cur=document.querySelector('script[src*="refatrix-nav.js"]');
+      var src=(cur&&cur.getAttribute('src'))||'refatrix-nav.js';
+      var base=src.split('?')[0].replace(/refatrix-nav\.js$/,'');
+      var s=document.createElement('script'); s.id='rfx-dict-js'; s.src=base+'refatrix-dict.js?v=20261201a';
+      (document.head||document.body).appendChild(s);
+    }catch(e){}
+  }
+
+  /* ===== 📱 간편 모드 (2026-12-01, Sebastian 요청) =====
+     휴대폰에서 영업사원(SIMPLE_ROLES)이 로그인하면 「간편 모드 / 전체 보기」를 한 번 고른다(기기·사용자별로 기억).
+     간편 모드 = 📍 고객개발 녹음 · 🧾 견적 · 🔎 제품검색 세 가지만. 상단 메뉴·다른 화면 단추는 숨기고,
+     견적·제품검색 화면 안의 엑셀·관리용 단추도 숨긴다. 다른 화면으로 오면 세 단추 홈이 덮는다.
+     전체 메뉴(☰) → 「📱 간편 모드」로 누구나(디렉터 포함) 켜고, 위 「전체 보기」로 끈다. 화면·권한·API 는 그대로. */
+  var SIMPLE_ROLES=['sales'];
+  var SIMPLE_SCREENS={quote:1, prodFind:1, products:1, consult:1};   // products = 제품 화면 기본 탭(🔎 제품검색)
+  function sKey(){ var u=(sess&&sess.user)||{}; return 'rfx_simple:'+(u.id||u.login_id||u.name||'u'); }
+  function sPref(){ try{ return localStorage.getItem(sKey()); }catch(e){ return null; } }
+  function sOn(){ return !!(sess && sess.token && sum && mOn() && sPref()==='1'); }
+  function sEligible(){ return !!(sum && !sum.isDirector && SIMPLE_ROLES.indexOf(sum.role)>=0); }
+  function sT(ko,es){ return uiLang()==='es'?es:ko; }
+  function sTiles(){
+    var t=[];
+    if(SCREENS.prospects && SCREENS.consult && canSee('consult')) t.push({k:'dev',cls:'rec',i:'📍',b:sT('고객개발 녹음','Grabar visita'),d:sT('가게를 고르면 체크인하고 바로 녹음','Elija el negocio: check-in y grabación')});
+    if(SCREENS.quote && canSee('quote')) t.push({k:'quote',cls:'q',i:'🧾',b:sT('견적','Cotizar'),d:sT('고객을 고르고 코드·수량으로 견적','Cliente + código y cantidad')});
+    if(SCREENS.prodFind && canSee('prodFind')) t.push({k:'prodFind',cls:'p',i:'🔎',b:sT('제품검색','Buscar producto'),d:sT('코드 · 경쟁사 코드 · 차종으로 찾기','Por código, competidor o vehículo')});
+    return t;
+  }
+  window.__rnavSimpleGo=function(k){
+    if(k==='dev'){ if(window.__rnavQuickDev) window.__rnavQuickDev(); return; }
+    nav(k,'sales');
+  };
+  window.__rnavSimple=function(on){
+    try{ localStorage.setItem(sKey(), on?'1':'0'); if(on) localStorage.setItem(MKEY,'on'); }catch(e){}
+    var c=document.getElementById('rschoose'); if(c) c.classList.remove('show');
+    try{ window.__rnavDrawer(0); }catch(e){}
+    if(sess&&sum) render(); else mApply();
+  };
+  window.__rfxSimple=1;
+  function sHome(){
+    var on=sOn(), cur=curScreen();
+    var el=document.getElementById('rshome');
+    if(!on || SIMPLE_SCREENS[cur]){ if(el) el.classList.remove('show'); return; }
+    if(!el){ el=document.createElement('div'); el.id='rshome'; el.className='notranslate'; el.setAttribute('translate','no'); document.body.appendChild(el); }
+    var nm=(sum&&sum.name)||((sess&&sess.user&&sess.user.name)||'');
+    el.innerHTML='<div class="hi">'+sT('안녕하세요','Hola')+(nm?' '+String(nm).replace(/[<>&"]/g,''):'')+'</div>'
+      +sTiles().map(function(x){ return '<button type="button" class="tile '+x.cls+'" onclick="__rnavSimpleGo(\''+x.k+'\')"><span class="ti">'+x.i+'</span><span class="tx"><b>'+x.b+'</b><span>'+x.d+'</span></span></button>'; }).join('')
+      +'<div class="foot"><button type="button" onclick="__rnavSimple(0)">⤢ '+sT('전체 보기','Vista completa')+'</button>'
+      +'<button type="button" onclick="__rnavLang()">🌐 '+(uiLang()==='es'?'한국어':'Español')+'</button>'
+      +'<button type="button" class="out" onclick="__rnavLogout()">'+sT('로그아웃','Salir')+'</button></div>';
+    var nv=document.getElementById('rnav'); el.style.top=((nv&&nv.offsetHeight)||46)+'px';
+    el.classList.add('show');
+  }
+  function sChooser(){
+    if(!sess || !sum || !mOn() || !sEligible() || sPref()!==null) return;
+    if(!sTiles().length) return;
+    var c=document.getElementById('rschoose');
+    if(!c){ c=document.createElement('div'); c.id='rschoose'; c.className='notranslate'; c.setAttribute('translate','no'); document.body.appendChild(c); }
+    c.innerHTML='<div class="box"><div class="h">'+sT('휴대폰 화면을 고르세요','Elija cómo ver el ERP en el celular')+'</div>'
+      +'<button type="button" class="opt main" onclick="__rnavSimple(1)"><b>📱 '+sT('간편 모드','Modo simple')+'</b><span>'+sT('고객개발 녹음 · 견적 · 제품검색만 크게','Solo grabar visita · cotizar · buscar producto')+'</span></button>'
+      +'<button type="button" class="opt" onclick="__rnavSimple(0)"><b>🖥 '+sT('전체 보기','Vista completa')+'</b><span>'+sT('모든 메뉴(지금과 같이)','Todos los menús, como hasta ahora')+'</span></button>'
+      +'<div class="n">'+sT('나중에 ☰ 전체 메뉴 / 위 「전체 보기」에서 바꿀 수 있습니다','Puede cambiarlo después en ☰ Menú o «Vista completa»')+'</div></div>';
+    c.classList.add('show');
+  }
+  function simpleAfterBoot(){ try{ sChooser(); sHome(); }catch(e){} }
   function mount(){
+    applyUiLang();
     loadTheme();
     styles();
     loadMobileLayer();
+    loadDict();
     // 헤더 삽입 전, 화면 고유의 본문 상단 여백을 저장(가림 방지 + 원래 여백 유지)
     try{ window.__rnavBaseTop=parseInt(getComputedStyle(document.body).paddingTop,10)||0; }catch(e){ window.__rnavBaseTop=0; }
     try{ window.__rnavBasePB=getComputedStyle(document.body).paddingBottom||''; }catch(e){ window.__rnavBasePB=''; }
@@ -1316,6 +1451,7 @@
       sum=d||{pages:[],isDirector:false};
       if(enforceRoleAccess()) return;   // 차단·리다이렉트 시 렌더 생략
       render();
+      simpleAfterBoot();
       updatePresenceBadge();
       if(!window.__rnavPresTimer) window.__rnavPresTimer=setInterval(updatePresenceBadge, 30000);
       startCustRegAlert();   // 🔒 신규 고객 등록 승인 대기 전역 팝업(디렉터·60초)
