@@ -23,7 +23,7 @@ export const STAGES = [
     rule: 'ERP 고객과 연결(신규 등록 또는 기존 고객 연결 승인)', goal: '견적 제출' },
   { key: 'cotizado', ko: '견적 제출', es: 'Cotizado', how: 'auto',
     rule: 'ERP에 견적서가 저장됨(연결 고객의 견적, 또는 이 후보에 연결된 게스트 견적) · 등록 전 게스트 견적도 인정', goal: '첫 주문·인보이스' },
-  { key: 'cliente_activo', ko: '첫 매출', es: 'Cliente activo', how: 'auto',
+  { key: 'cliente_activo', ko: '매출', es: 'Cliente activo', how: 'auto',
     rule: '연결 고객의 첫 게시 인보이스 — 신규개발 완료(100점)', goal: '재구매·매출 확대' },
   { key: 'descartado', ko: '중단', es: 'Descartado', how: 'manual',
     rule: '담당이 사유와 함께 중단(AI가 「관심 없음」을 들으면 제안)', goal: '—' },
@@ -579,11 +579,11 @@ export function missingRequired(allValues) {
 export const METRICS = ['contactados', 'perfilados', 'cotizaciones', 'nuevos_clientes', 'venta_nuevos', 'puntos'];
 export const METRIC_NAMES = {
   contactados: '첫 방문', perfilados: '정보 확보', cotizaciones: '견적 제출',
-  nuevos_clientes: '첫 매출', venta_nuevos: '첫 매출 금액(IVA 제외)', puntos: '개발 점수',
+  nuevos_clientes: '매출', venta_nuevos: '매출 금액(IVA 제외)', puntos: '개발 점수',
 };
 // 개발 점수 목표는 입력하지 않고 단계 목표에서 자동 계산(디렉터 결정 2026-11-25).
 // 한 업체가 끝까지 가면 12 + 18 + 30 + 40 = 100점 — 단계별로 대략 오르는 점수.
-//   첫 방문 12(정보 20% × 60) · 정보 확보 +18(→ 50%, 30점) · 견적 제출 +30(관심 5 + 등록 10 + 견적 15) · 첫 매출 +40(→ 100점)
+//   첫 방문 12(정보 20% × 60) · 정보 확보 +18(→ 50%, 30점) · 견적 제출 +30(관심 5 + 등록 10 + 견적 15) · 매출 +40(→ 100점)
 export const POINT_WEIGHTS = { contactados: 12, perfilados: 18, cotizaciones: 30, nuevos_clientes: 40 };
 export function pointsTarget(totals = {}) {
   return Object.entries(POINT_WEIGHTS).reduce((s, [m, w]) => s + (Number(totals[m]) > 0 ? Number(totals[m]) * w : 0), 0);
@@ -640,7 +640,7 @@ export function potentialOf(values = {}) {
 // ── 정보 충족도 · 개발 점수 · 근거 기반 단계 ───────────────────────────
 //   정보 충족도(0~100) = 섹션 가중치 × 그 섹션에서 채운 비율 (저장된 Alta 값 기준, 청구 섹션 제외)
 export const SECTION_WEIGHTS = { datos_generales: 20, tamano_cliente: 20, potencial: 25, informacion_empresa: 10, tipo_servicios: 10, competencia: 15 };
-//   개발 점수 = 정보(최대 60) + 관심 확인 5 + 견적 제출 15 + 고객 등록 10 = 최대 90 · 첫 매출 = 100
+//   개발 점수 = 정보(최대 60) + 관심 확인 5 + 견적 제출 15 + 고객 등록 10 = 최대 90 · 매출 = 100
 export const SCORE_RULES = { info_max: 60, interest: 5, quote: 15, registro: 10, sale: 100 };
 const filled = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
 // 질문 한 개당 정보 점수(최대 60점을 섹션 가중치 → 섹션 안 항목 수로 나눔).

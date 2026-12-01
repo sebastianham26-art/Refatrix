@@ -817,6 +817,14 @@ export default async function prospectRoutes(app) {
       } catch (err) { app.log.warn({ err: String(err && err.message) }, 'prospect team refresh failed'); }
     };
     globalThis.__refatrixTeamRefreshRun = run;   // 마이그레이션이 서버보다 늦게 돌면, 칸이 생긴 걸 처음 알아챌 때 한 번 실행
+    // 12-01 · ERP 고객 하나에 후보가 여럿(업로드한 DENUE 후보 + 루트에서 ERP 고객으로 만든 후보)이면 서버 시작 때 한 번 정리
+    setTimeout(async () => {
+      try {
+        const cs = (await query(`SELECT customer_id FROM prospects WHERE customer_id IS NOT NULL AND deleted_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1`)).rows;
+        let n = 0; for (const c of cs) n += await withTx((client) => dedupeCustomerProspects(client.query.bind(client), Number(c.customer_id)));
+        if (n) { await refreshCustomerStages().catch(() => {}); app.log.info({ merged: n }, 'prospect customer dedupe'); }
+      } catch (err) { app.log.warn({ err: String(err && err.message) }, 'prospect customer dedupe failed'); }
+    }, 25000).unref?.();
     setTimeout(run, 15000).unref?.();
   }
 
@@ -952,35 +960,71 @@ export default async function prospectRoutes(app) {
     if (!into || into === Number(src.id)) return reply.code(400).send({ error: 'bad_target' });
     const out = await withTx(async (client) => {
       const q = client.query.bind(client);
-      const t = (await q(`SELECT * FROM prospects WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, [into])).rows[0];
+      const t = (await q(`SELECT id, owner_user_id FROM prospects WHERE id=$1 AND deleted_at IS NULL`, [into])).rows[0];
       if (!t) return { code: 404, error: 'target_not_found' };
       if (!isDir(req) && t.owner_user_id != null && Number(t.owner_user_id) !== me(req)) return { code: 403, error: 'target_other_owner' };
-      const sid = Number(src.id), tid = Number(t.id);
-      const moved = (await q(`UPDATE sales_consults SET prospect_id=$2,
-                                     company_name = CASE WHEN company_name IS NULL OR company_name ~* '^[(]Sin nombre' OR company_name=$3 THEN $4 ELSE company_name END
-                               WHERE prospect_id=$1`, [sid, tid, src.nom_estab, t.nom_estab])).rowCount;
-      await q(`UPDATE prospect_route_stops s SET prospect_id=$2 WHERE s.prospect_id=$1
-                 AND NOT EXISTS (SELECT 1 FROM prospect_route_stops x WHERE x.route_id=s.route_id AND x.prospect_id=$2)`, [sid, tid]);
-      await q(`DELETE FROM prospect_route_stops WHERE prospect_id=$1`, [sid]);
-      await q(`INSERT INTO prospect_crm_values (prospect_id, field_key, value, form_version, consult_id, source, updated_by)
-               SELECT $2, field_key, value, form_version, consult_id, source, updated_by FROM prospect_crm_values WHERE prospect_id=$1
-               ON CONFLICT (prospect_id, field_key) DO NOTHING`, [sid, tid]);
-      await q(`UPDATE quotes SET prospect_id=$2 WHERE prospect_id=$1`, [sid, tid]).catch(() => {});
-      // 담당 · 연락처 · ERP 고객 · 위치(DENUE 쪽에 없을 때만)
-      await q(`UPDATE prospects SET owner_user_id=COALESCE(owner_user_id,$2), assigned_at=COALESCE(assigned_at, CASE WHEN $2::bigint IS NULL THEN NULL ELSE now() END),
-                      phone=COALESCE(phone,$3), email=COALESCE(email,$4), customer_id=COALESCE(customer_id,$5), lat=COALESCE(lat,$6), lng=COALESCE(lng,$7),
-                      last_activity_at=GREATEST(COALESCE(last_activity_at,'epoch'), COALESCE($8::timestamptz,'epoch')), updated_at=now()
-                WHERE id=$1`, [tid, src.owner_user_id, src.phone, src.email, src.customer_id, src.lat, src.lng, src.last_activity_at]);
-      await q(`UPDATE prospects SET deleted_at=now(), updated_at=now(), customer_id=NULL WHERE id=$1`, [sid]);
-      await q(`INSERT INTO prospect_stage_history (prospect_id, from_stage, to_stage, user_id, reason, auto) VALUES ($1,$2,$2,$3,$4,TRUE)`,
-        [tid, t.stage, me(req), 'fusionado: ' + String(src.nom_estab || '#' + sid).slice(0, 120)]);
-      const sc = await recomputeProspect(q, tid, { userId: me(req), reason: 'fusión' });
-      return { ok: true, into: tid, name: t.nom_estab, moved_visits: moved, score: sc && sc.score };
+      return mergeProspects(q, Number(src.id), into, me(req));
     });
     if (out.error) return reply.code(out.code).send({ error: out.error });
-    await logEvent({ userId: me(req), action: 'update', target: `prospect:${out.into}`, detail: { merged_from: Number(src.id), visits: out.moved_visits } });
+    await refreshCustomerStages().catch(() => {});
+    await logEvent({ userId: me(req), action: 'update', target: `prospect:${out.into}`, detail: { merged_from: out.from, visits: out.moved_visits } });
     return out;
   });
+  // 두 후보를 하나로 — 남길 쪽: DENUE(번호·위치 있음) > 위치 있음 > 먼저 만든 것. 방문·루트·양식 값·견적·고객 연결 이력이 남는 쪽으로 옮겨 가고 다른 쪽은 지운다(deleted_at).
+  //   ERP 고객과 연결돼 있으면 이름은 ERP 고객 이름으로(ERP 가 기준 — 고객 하나에 후보 하나). 서로 다른 ERP 고객이면 합치지 않는다.
+  async function mergeProspects(q, aId, bId, userId) {
+    const rows = (await q(`SELECT * FROM prospects WHERE id = ANY($1) AND deleted_at IS NULL FOR UPDATE`, [[aId, bId]])).rows;
+    if (rows.length !== 2) return { code: 404, error: 'not_found' };
+    let src = rows.find((r) => Number(r.id) === aId), t = rows.find((r) => Number(r.id) === bId);
+    if (src.customer_id && t.customer_id && Number(src.customer_id) !== Number(t.customer_id)) return { code: 409, error: 'different_customers' };
+    const rank = (r) => (r.denue_id ? 4 : 0) + (r.lat != null ? 2 : 0) + (r.nom_estab && !/^\(Sin nombre/i.test(r.nom_estab) ? 1 : 0);
+    if (rank(src) > rank(t)) [src, t] = [t, src];
+    const sid = Number(src.id), tid = Number(t.id);
+    const moved = (await q(`UPDATE sales_consults SET prospect_id=$2,
+                                   company_name = CASE WHEN company_name IS NULL OR company_name ~* '^[(]Sin nombre' OR company_name=$3 THEN $4 ELSE company_name END
+                             WHERE prospect_id=$1`, [sid, tid, src.nom_estab, t.nom_estab])).rowCount;
+    await q(`UPDATE prospect_route_stops s SET prospect_id=$2 WHERE s.prospect_id=$1
+               AND NOT EXISTS (SELECT 1 FROM prospect_route_stops x WHERE x.route_id=s.route_id AND x.prospect_id=$2)`, [sid, tid]);
+    await q(`DELETE FROM prospect_route_stops WHERE prospect_id=$1`, [sid]);
+    await q(`INSERT INTO prospect_crm_values (prospect_id, field_key, value, form_version, consult_id, source, updated_by)
+             SELECT $2, field_key, value, form_version, consult_id, source, updated_by FROM prospect_crm_values WHERE prospect_id=$1
+             ON CONFLICT (prospect_id, field_key) DO NOTHING`, [sid, tid]);
+    await q(`UPDATE quotes SET prospect_id=$2 WHERE prospect_id=$1`, [sid, tid]);
+    await q(`UPDATE prospect_customer_links SET prospect_id=$2 WHERE prospect_id=$1`, [sid, tid]);
+    const cust = src.customer_id || t.customer_id;
+    await q(`UPDATE prospects SET deleted_at=now(), updated_at=now(), customer_id=NULL WHERE id=$1`, [sid]);
+    // 담당 · 연락처 · ERP 고객 · 위치(남는 쪽에 없을 때만)
+    await q(`UPDATE prospects SET owner_user_id=COALESCE(owner_user_id,$2), assigned_at=COALESCE(assigned_at, CASE WHEN $2::bigint IS NULL THEN NULL ELSE now() END),
+                    phone=COALESCE(phone,$3), email=COALESCE(email,$4), customer_id=COALESCE(customer_id,$5), lat=COALESCE(lat,$6), lng=COALESCE(lng,$7),
+                    address=COALESCE(address,$9), colonia=COALESCE(colonia,$10), cp=COALESCE(cp,$11), municipio=COALESCE(municipio,$12),
+                    last_activity_at=GREATEST(COALESCE(last_activity_at,'epoch'), COALESCE($8::timestamptz,'epoch')), updated_at=now()
+              WHERE id=$1`, [tid, src.owner_user_id, src.phone, src.email, src.customer_id, src.lat, src.lng, src.last_activity_at,
+      src.address, src.colonia, src.cp, src.municipio]);
+    let name = t.nom_estab;
+    if (cust) {
+      const c = (await q(`SELECT name FROM customers WHERE id=$1`, [cust])).rows[0];
+      if (c && c.name && c.name !== t.nom_estab) {
+        name = c.name;
+        await q(`UPDATE prospects SET nom_estab=$2, raz_social=COALESCE(raz_social, $3) WHERE id=$1`, [tid, c.name, /^\(Sin nombre/i.test(t.nom_estab || '') ? null : t.nom_estab]);
+      }
+      await syncProspectFromCustomer(q, tid);
+    }
+    await q(`INSERT INTO prospect_stage_history (prospect_id, from_stage, to_stage, user_id, reason, auto) VALUES ($1,$2,$2,$3,$4,TRUE)`,
+      [tid, t.stage, userId, ('fusionado: ' + String(src.nom_estab || '#' + sid) + (name !== t.nom_estab ? ' · antes «' + t.nom_estab + '»' : '')).slice(0, 300)]);
+    const sc = await recomputeProspect(q, tid, { userId, reason: 'fusión' });
+    return { ok: true, into: tid, from: sid, name, moved_visits: moved, score: sc && sc.score };
+  }
+  // ERP 고객 하나에 후보가 여럿이면 하나로(연결·루트 추가·서버 시작 때)
+  async function dedupeCustomerProspects(q, customerId, userId = null) {
+    let n = 0;
+    for (;;) {
+      const ids = (await q(`SELECT id FROM prospects WHERE customer_id=$1 AND deleted_at IS NULL ORDER BY (denue_id IS NOT NULL) DESC, (lat IS NOT NULL) DESC, id LIMIT 2`, [customerId])).rows.map((r) => Number(r.id));
+      if (ids.length < 2) return n;
+      const r = await mergeProspects(q, ids[1], ids[0], userId);
+      if (!r.ok) return n;
+      n++;
+    }
+  }
 
   // 새 업체 직접 등록(현장 위치 · 지도에서 찍은 곳). check_dup=true 면 근처 중복이 있을 때 409(force=true 로 그래도 등록)
   app.post('/api/prospects', edit, async (req, reply) => {
@@ -1385,7 +1429,7 @@ export default async function prospectRoutes(app) {
       await q(`DELETE FROM prospect_targets WHERE period=$1`, [b.period]);
       for (const [m, v] of Object.entries(totals)) await q(`INSERT INTO prospect_target_totals (period, metric, total_value, updated_by) VALUES ($1,$2,$3,$4)`, [b.period, m, v, me(req)]);
       for (const [u, p] of Object.entries(shares)) await q(`INSERT INTO prospect_target_shares (period, user_id, share_pct, updated_by) VALUES ($1,$2,$3,$4)`, [b.period, u, p, me(req)]);
-      // 첫 매출 금액은 할당률이 아니라 할당받은 담당자끼리 똑같이(동률) 나눈다(디렉터 2026-11-26)
+      // 매출 금액은 할당률이 아니라 할당받은 담당자끼리 똑같이(동률) 나눈다(디렉터 2026-11-26)
       const equal = Object.fromEntries(Object.keys(shares).map((u) => [u, 100 / Object.keys(shares).length]));
       for (const [m, v] of Object.entries(totals)) {
         const alloc = allocateTarget(v, m === 'venta_nuevos' ? equal : shares, { integer: m !== 'venta_nuevos' });
@@ -1649,7 +1693,7 @@ export default async function prospectRoutes(app) {
   // 🎯 목표 대비 방문 계획 — 담당자별(디렉터·관리자: 전원, 담당자: 본인)
   //   목표 = 그 달 「첫 방문」 목표 · 완료 = 그 달 첫 방문(그 사람이 처음 체크인)한 곳 중 중단(문 닫음·업종 아님 등)이 아닌 곳
   //   지워짐 = 그 달 첫 방문했지만 중단된 곳 → 목표 채우기에서 빠지므로 다시 계획해야 함
-  //   계획 = 앞으로 갈 루트(오늘 이후 날짜) + 날짜 미정 방문 목록의 아직 안 간 곳(중단·첫 매출 제외)
+  //   계획 = 앞으로 갈 루트(오늘 이후 날짜) + 날짜 미정 방문 목록의 아직 안 간 곳(중단·매출 제외)
   //   놓친 계획 = 지난 날짜 루트에 있었는데 아직 안 간 곳
   app.get('/api/prospect-routes/plan-status', view, async (req) => {
     const period = PERIOD.test(String(req.query?.period)) ? req.query.period : mxToday().slice(0, 7);
@@ -1769,7 +1813,7 @@ export default async function prospectRoutes(app) {
   });
 
   // 지역(담당 후보)으로 하루 루트 자동 만들기 — 「오늘 루트」가 비어 있을 때. 이미 루트가 있으면 건드리지 않는다(force 제외).
-  //   대상: 이 담당의 후보 중 첫 매출·중단 제외, 최근 7일 방문 제외, 다른 날 루트에 이미 들어간 곳 제외
+  //   대상: 이 담당의 후보 중 매출·중단 제외, 최근 7일 방문 제외, 다른 날 루트에 이미 들어간 곳 제외
   app.post('/api/prospect-routes/auto', edit, async (req, reply) => {
     const b = req.body || {};
     const date = YMD.test(String(b.date)) ? b.date : mxToday();
@@ -1804,7 +1848,7 @@ export default async function prospectRoutes(app) {
 
   // 지도에서 드래그한 구역 → 방문 루트 제안(저장 안 함). 화면에서 확인·빼기 후 PUT /api/prospect-routes(optimize:false)
   // 구역(네모·자유형) → 방문 코스 제안(저장 안 함). 날짜는 정하지 않는다 — 저장하면 「방문 목록」이 되고 날짜는 본인이 고른다.
-  //   빼는 곳: 다른 담당이 맡은 후보 · 다른 담당의 지역 안 후보 · 이미 누군가의 루트/방문 목록에 들어간 곳 · 최근 방문 · 첫 매출·중단
+  //   빼는 곳: 다른 담당이 맡은 후보 · 다른 담당의 지역 안 후보 · 이미 누군가의 루트/방문 목록에 들어간 곳 · 최근 방문 · 매출·중단
   app.post('/api/prospect-routes/suggest', edit, async (req, reply) => {
     const b = req.body || {};
     const poly = (Array.isArray(b.polygon) ? b.polygon : []).map((p) => [Number(p[0]), Number(p[1])]).filter((p) => p.every(Number.isFinite)).slice(0, 2000);
@@ -1849,7 +1893,7 @@ export default async function prospectRoutes(app) {
       [mxToday(), Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)])).rows
       .filter((r) => inPolygon(Number(r.lat), Number(r.lng), polygon));
   }
-  // 방문 대상 가르기 — 빼는 이유(why): closed 첫 매출·중단 · others 다른 담당 · others_terr 다른 담당 지역 · others_planned 다른 사람 목록
+  // 방문 대상 가르기 — 빼는 이유(why): closed 매출·중단 · others 다른 담당 · others_terr 다른 담당 지역 · others_planned 다른 사람 목록
   //   · unassigned_skipped 미배정 제외 · visited 최근 방문 · planned 내 목록·루트에 이미 있음
   function whyOut(r, uid, { skipDays = 7, includeUnassigned = true } = {}) {
     const owner = r.owner_user_id == null ? null : Number(r.owner_user_id);
@@ -2177,6 +2221,8 @@ export default async function prospectRoutes(app) {
     await q(`UPDATE sales_consults SET customer_id=$2 WHERE prospect_id=$1 AND customer_id IS NULL`, [p.id, customerId]);
     await syncProspectFromCustomer(q, Number(p.id));   // 1127 · ERP 고객 주소·연락처로 빈 칸 채움
     await recomputeProspect(q, Number(p.id), { userId, reason: 'vinculado a cliente' });
+    // 12-01 · 같은 ERP 고객에 이미 다른 후보(루트에서 ERP 고객으로 넣은 것 등)가 있으면 하나로 — ERP 고객 이름 기준
+    await dedupeCustomerProspects(q, customerId, userId);
   }
   app.get('/api/prospect-links', view, async (req, reply) => {
     if (!directorOnly(req, reply)) return;

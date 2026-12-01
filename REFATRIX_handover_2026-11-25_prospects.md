@@ -84,6 +84,14 @@ DENUE 후보를 ERP에 넣고, 지역별 담당 배정 → 오늘 루트 → 체
   - 검증: 9,492곳 중 작업 기록 없는 9,489곳 삭제 → CSV 다시 올림 → 9,489곳 새로, 3곳 갱신, 지역 자동 배정 142곳 복원.
 - **오늘 루트**: 위에 「예정 루트(30일)」 칩 — 디렉터·관리자는 담당자별로, 날짜별 곳 수·방문 완료 수. 누르면 그 담당자·날짜 루트가 열림(`GET /api/prospect-routes/upcoming`). 지도에서 여러 날 루트를 저장하면 오늘 루트의 담당자·날짜가 그 루트로 맞춰짐.
 
+## 42차 (2026-12-01) — ERP 고객 하나에 후보 하나 · 단계 이름 「첫 매출」→「매출」
+- 문제: 루트에 ERP 고객을 넣으면 그 고객용 후보(이름 = ERP 고객명, DENUE 번호 없음)가 따로 생기고, 업로드한 DENUE 후보를 같은 고객에 연결하면 같은 가게가 두 줄(예: 「REFACCIONES LUEMI」·「LUEMI」).
+- `mergeProspects(q, a, b)`: 남는 쪽 = DENUE 번호 있음 > 위치 있음 > 이름 있음. 방문·루트·Alta 값(빈 칸)·견적·연결 이력·담당·연락처·주소를 옮기고 다른 쪽 `deleted_at`.
+  ERP 고객과 연결돼 있으면 **이름은 ERP 고객 이름**(DENUE 이름은 raz_social 이 비어 있으면 거기 보관) + ERP 고객 정보로 빈 칸 채움(`syncProspectFromCustomer`). 서로 다른 ERP 고객이면 합치지 않음(409).
+- `dedupeCustomerProspects(customer)`: 연결 승인(`applyLink`) 때마다, 그리고 서버 시작 25초 뒤 한 번(기존 중복 정리) — 같은 customer_id 후보가 둘 이상이면 하나로.
+- 상세 화면 「🔗 같은 업체 합치기」: 이름 없는 후보 + DENUE 번호 없는 후보(현장·ERP 고객으로 만든 것)에 표시. 이름 있는 후보는 자기 이름으로 먼저 찾아 보여 주고, 아무것도 없으면 칸을 숨김.
+- 단계 `cliente_activo` 표시 이름 「첫 매출」→「매출」(목표 지표 이름도 「매출」·「매출 금액」).
+
 ## 41차 (2026-12-01) — 가공 엑셀의 업체 이름 인식 · 이름 없는 업체 합치기 · 후보 목록 provincia
 **원인**: 가공 엑셀(denue_NL_autopartes_talleres_depurado.csv)은 이름 열 머리글이 `Nombre Comercial` — 가져오기가 `nom_estab`/`nombre` 만 읽어서
 5,450곳이 모두 「(Sin nombre) 업종 · colonia」로 들어감 → 후보 목록·찾기(luemi)·방문 목록에 이름이 안 보임. 현장에서 못 찾은 담당은 「(Sin nombre — completar)」로 새로 등록하고 체크인.

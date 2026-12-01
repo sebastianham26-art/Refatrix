@@ -223,7 +223,7 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
 
   <!-- 진척 보드 (모든 사용자) -->
   <section id="p-board" class="tabp hide">
-    <p class="note" style="margin-top:12px">개발 점수(0~100)는 방문 기록·저장한 고객정보·견적·고객 연결·첫 매출로 자동 계산됩니다. 첫 매출이 나오면 100점 = 신규개발 완료. 이 보드는 모든 직원이 봅니다(금액 제외).</p>
+    <p class="note" style="margin-top:12px">개발 점수(0~100)는 방문 기록·저장한 고객정보·견적·고객 연결·매출로 자동 계산됩니다. 매출이 나오면 100점 = 신규개발 완료. 이 보드는 모든 직원이 봅니다(금액 제외).</p>
     <div class="grid cards row1" id="b-sum"></div>
     <div class="card hide" id="b-unl" style="margin-top:16px;border:1px solid #F5A300;background:#fffbf0"></div>
     <div class="split" style="margin-top:16px">
@@ -503,10 +503,10 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
       </div>
       <div class="scroll" style="margin-top:12px"><table class="tb" id="g-table"></table></div>
       <p class="note">① 맨 위 줄에 지표별 <b>총 합의 목표</b>를 넣고 ② 담당자별 <b>할당률(%)</b>을 넣으면 담당자 목표가 자동으로 나뉩니다. 할당률이 없는 담당자는 목표가 없고, 총 목표를 비운 지표도 목표가 없습니다.<br>
-      <b>첫 매출 금액</b>은 할당률과 상관없이 할당률이 있는 담당자끼리 <b>똑같이(동률)</b> 나눕니다.<br>
-      <b>개발 점수</b>는 입력하지 않고 자동 계산됩니다: 첫 방문×12 + 정보 확보×18 + 견적 제출×30 + 첫 매출×40 (한 업체가 첫 방문부터 첫 매출까지 가면 100점). 첫 매출 금액은 점수 계산에 넣지 않습니다.<br>
-      목표는 중요한 단계에만 둡니다 — 첫 방문·정보 확보·견적 제출·첫 매출과 첫 매출 금액·개발 점수. 관심 확인·고객 등록은 목표 없이 진척 보드에서만 봅니다.<br>
-      첫 매출 = 이번 달 첫 인보이스가 나간 연결 고객 · 첫 매출 금액 = 첫 인보이스 후 90일 이내 매출(IVA 제외)</p>
+      <b>매출 금액</b>은 할당률과 상관없이 할당률이 있는 담당자끼리 <b>똑같이(동률)</b> 나눕니다.<br>
+      <b>개발 점수</b>는 입력하지 않고 자동 계산됩니다: 첫 방문×12 + 정보 확보×18 + 견적 제출×30 + 매출×40 (한 업체가 첫 방문부터 매출까지 가면 100점). 매출 금액은 점수 계산에 넣지 않습니다.<br>
+      목표는 중요한 단계에만 둡니다 — 첫 방문·정보 확보·견적 제출·매출과 매출 금액·개발 점수. 관심 확인·고객 등록은 목표 없이 진척 보드에서만 봅니다.<br>
+      매출 = 이번 달 첫 인보이스가 나간 연결 고객 · 매출 금액 = 첫 인보이스 후 90일 이내 매출(IVA 제외)</p>
     </div>
   </section>
 
@@ -579,7 +579,7 @@ const post=(p,b,m)=>api(p,{method:m||'POST',body:JSON.stringify(b||{})});
 let META=null, STAGE={}, USERS={}, isDir=false;
 const STAGE_COLOR={sin_asignar:'#1F6FEB',asignado:'#F5A300',contactado:'#F6BDB9',perfilado:'#EE8A82',interesado:'#E8635C',registro:'#E2231A',cotizado:'#8E120C',cliente_activo:'#1E7A46',descartado:'#2B2B2B',no_relacionado:'#8A8A8A',no_existe:'#C4C4C4'};
 const SEG_LBL={mayorista:'부품 도매',refaccionaria:'Refaccionaria',refaccionaria_usada:'Refaccionaria(중고)',taller_suspension:'서스펜션·얼라인먼트',taller_general:'일반정비',otro:'기타'};
-const METRIC_LBL={contactados:'첫 방문',perfilados:'정보 확보',cotizaciones:'견적 제출',nuevos_clientes:'첫 매출',venta_nuevos:'첫 매출 금액(IVA 제외)',puntos:'개발 점수'};
+const METRIC_LBL={contactados:'첫 방문',perfilados:'정보 확보',cotizaciones:'견적 제출',nuevos_clientes:'매출',venta_nuevos:'매출 금액(IVA 제외)',puntos:'개발 점수'};
 const stageDot=k=>'<span class="chip"><span class="dot" style="background:'+(STAGE_COLOR[k]||'#999')+'"></span>'+esc((STAGE[k]||{}).ko||k)+'</span>';
 const ent=()=>'';
 // 1127 · 서버 시각(UTC) → 몬테레이(멕시코시티) 시각 'YYYY-MM-DD HH:MM' — 문자열을 잘라 쓰면 6시간 미래로 보임
@@ -703,7 +703,7 @@ async function loadBoard(){
   const totalVisits=d.visits.total[cut]||0, totalPts=d.points.total[cut]||0;
   const PL=d.range==='week'?'이번 주':'이번 달'; $('b-movers-title').textContent=PL+' 점수가 오른 업체';
   $('b-sum').innerHTML=[['개발 중 업체',fmt(S.worked),'점수 0 초과 · 전체 '+fmt(S.total)],['평균 개발 점수',S.avg_worked+'점','개발 중 업체 평균'],
-    [PL+' 방문',fmt(totalVisits),'체크인 횟수'],[PL+' 획득 점수',fmt(totalPts),'점수 상승 합'],['50점 이상',fmt(S.ge50),'정보 확보·견적 단계'],['신규개발 완료(100점)',fmt(S.developed),'첫 매출']]
+    [PL+' 방문',fmt(totalVisits),'체크인 횟수'],[PL+' 획득 점수',fmt(totalPts),'점수 상승 합'],['50점 이상',fmt(S.ge50),'정보 확보·견적 단계'],['신규개발 완료(100점)',fmt(S.developed),'매출']]
     .map(([l,v,n])=>'<div class="card kpi"><div class="lbl">'+l+'</div><div class="val">'+v+'</div><div class="note">'+n+'</div></div>').join('');
   const lbl=d.days.map(x=>d.range==='week'?['월','화','수','목','금','토','일'][(new Date(x+'T00:00:00Z').getUTCDay()+6)%7]:String(Number(x.slice(8))));
   const vt=d.reps.reduce((a,r)=>a+(r.target.contactados||0),0);
@@ -759,8 +759,8 @@ function renderRules(R){
     '<h3 style="margin-top:20px">개발 점수 (0~100)</h3><table class="tb" style="margin-top:8px"><thead><tr><th>항목</th><th class="num">점수</th><th>어떻게 얻나</th></tr></thead><tbody>'+
     '<tr><td>정보 충족도</td><td class="num">최대 '+R.info_max+'</td><td>저장한 고객정보 비율 × '+R.info_max+'. 섹션 가중치: 기본정보 '+sw.datos_generales+' · 고객 규모 '+sw.tamano_cliente+' · 잠재성 '+sw.potencial+' · 영업 정보 '+sw.informacion_empresa+' · 업종·서비스 '+sw.tipo_servicios+' · 경쟁사 '+sw.competencia+' (%)</td></tr>'+
     '<tr><td>관심 확인</td><td class="num">+'+R.interest+'</td><td>관심 단계 확인(또는 고객 연결·견적)</td></tr><tr><td>고객 등록</td><td class="num">+'+R.registro+'</td><td>ERP 고객과 연결</td></tr>'+
-    '<tr><td>견적 제출</td><td class="num">+'+R.quote+'</td><td>ERP에 견적서 저장(연결 고객 견적은 자동, 등록 전 게스트 견적은 상호로 자동 연결 또는 직접 연결)</td></tr><tr><td><b>첫 매출</b></td><td class="num"><b>100</b></td><td>연결 고객의 첫 게시 인보이스 = 신규개발 완료</td></tr></tbody></table>'+
-    '<p class="note">예) 첫 방문에서 정보 20% 확보 → 12점 · 다음 방문에서 70%까지 → 42점 · 관심 확인 → 47점 · 고객 등록 → 57점 · 견적 제출 → 72점 · 첫 매출 → 100점</p>';
+    '<tr><td>견적 제출</td><td class="num">+'+R.quote+'</td><td>ERP에 견적서 저장(연결 고객 견적은 자동, 등록 전 게스트 견적은 상호로 자동 연결 또는 직접 연결)</td></tr><tr><td><b>매출</b></td><td class="num"><b>100</b></td><td>연결 고객의 첫 게시 인보이스 = 신규개발 완료</td></tr></tbody></table>'+
+    '<p class="note">예) 첫 방문에서 정보 20% 확보 → 12점 · 다음 방문에서 70%까지 → 42점 · 관심 확인 → 47점 · 고객 등록 → 57점 · 견적 제출 → 72점 · 매출 → 100점</p>';
 }
 
 // ── 현황판 ──
@@ -1152,7 +1152,7 @@ function drawTr(fit){
   sel.forEach(t=>{ if(t.outline){ L.polygon(t.outline,{color:'#E2231A',weight:2,dashArray:'6 4',fillOpacity:.04,interactive:false}).addTo(TR.lyr); bb.push(...t.outline); } });
   const todo=TR.cands.filter(c=>!c.why);
   TR.cands.filter(c=>c.why).forEach(c=>L.circleMarker([c.lat,c.lng],{radius:4,weight:1,color:'#fff',fillColor:c.why==='planned'?'#1F6FEB':'#9a9a9a',fillOpacity:.8})
-    .bindTooltip(esc(c.nom_estab)+' · '+({planned:'내 목록·루트에 있음',visited:'최근 방문',closed:'첫 매출·중단',others:'다른 담당',others_terr:'다른 담당 지역',others_planned:'다른 사람 목록',unassigned_skipped:'미배정'}[c.why]||'')).addTo(TR.lyr));
+    .bindTooltip(esc(c.nom_estab)+' · '+({planned:'내 목록·루트에 있음',visited:'최근 방문',closed:'매출·중단',others:'다른 담당',others_terr:'다른 담당 지역',others_planned:'다른 사람 목록',unassigned_skipped:'미배정'}[c.why]||'')).addTo(TR.lyr));
   todo.forEach(c=>{ const st=TR.start&&TR.start.prospect_id===c.id;
     L.circleMarker([c.lat,c.lng],{radius:st?10:(TR.start?5:7),weight:st?3:(TR.start?1:2),color:'#fff',fillColor:st?'#111':(TR.start?'#f0a39d':'#E2231A'),fillOpacity:.95})
       .bindTooltip((st?'★ 시작 · ':'')+esc(c.nom_estab)+' — 눌러서 여기서 시작').on('click',ev=>{ L.DomEvent.stopPropagation(ev); pickStart({prospect_id:c.id,name:c.nom_estab,lat:c.lat,lng:c.lng}); }).addTo(TR.lyr); });
@@ -1185,7 +1185,7 @@ function drawSuggestion(){
   if(!AR.territory_ids) (r.excluded||[]).forEach(x=>L.marker(x,{interactive:false,icon:L.divIcon({className:'',iconSize:[12,12],iconAnchor:[6,6],html:'<div style="width:12px;height:12px;color:#8a8a8a;font:800 12px/12px sans-serif;text-align:center">×</div>'})}).addTo(arRoute));
   const oth=(C.others||0)+(C.others_terr||0)+(C.others_planned||0);
   const excl=[oth?'다른 사람이 지정 '+fmt(oth)+(C.others_terr||C.others_planned?' (담당 '+fmt(C.others||0)+' · 지역 '+fmt(C.others_terr||0)+' · 목록 '+fmt(C.others_planned||0)+')':''):'',
-    C.planned?'내 목록·루트에 이미 있음 '+fmt(C.planned):'',C.visited?'최근 방문 '+fmt(C.visited):'',C.closed?'첫 매출·중단 '+fmt(C.closed):'',C.unassigned_skipped?'미배정 '+fmt(C.unassigned_skipped):''].filter(Boolean);
+    C.planned?'내 목록·루트에 이미 있음 '+fmt(C.planned):'',C.visited?'최근 방문 '+fmt(C.visited):'',C.closed?'매출·중단 '+fmt(C.closed):'',C.unassigned_skipped?'미배정 '+fmt(C.unassigned_skipped):''].filter(Boolean);
   const head='<div class="banner info">'+(AR.territory_ids?'고른 지역':'구역')+' 안 후보 <b>'+fmt(C.in_area)+'곳</b> · 방문 대상 <b>'+fmt(C.eligible)+'곳</b>'+(excl.length?'<br><span class="note">뺀 곳: '+excl.join(' · ')+'</span>':'')+'</div>';
   if(!r.days.length){ $('ar-out').innerHTML=head+'<div class="banner warn" style="margin-top:8px">구역 안에 방문할 후보가 없습니다. 회색 ×(다른 사람이 지정)와 검은 테두리(다녀간 곳)를 피해 다시 그려 보세요.</div>'; return; }
   const nm=$('ar-user').options[$('ar-user').selectedIndex].text;
@@ -1289,7 +1289,7 @@ function mnRows(){
 }
 function renderMine(){
   const D=MN.d; if(!D) return; const C=D.counts;
-  $('mn-chips').innerHTML=[['all','전체',C.total],['planned','방문 계획됨',C.planned],['dated','날짜 정한 계획',C.planned_dated],['unplanned','아직 계획 안 함',C.unplanned],['team','👥 공동 지역',C.team],['visited','방문함',C.visited],['closed','종료(첫 매출·중단·관련 없음·업체 없음)',C.closed]]
+  $('mn-chips').innerHTML=[['all','전체',C.total],['planned','방문 계획됨',C.planned],['dated','날짜 정한 계획',C.planned_dated],['unplanned','아직 계획 안 함',C.unplanned],['team','👥 공동 지역',C.team],['visited','방문함',C.visited],['closed','종료(매출·중단·관련 없음·업체 없음)',C.closed]]
     .map(([k,l,n])=>'<button class="chip" data-mnf="'+k+'" style="padding:8px 12px;cursor:pointer;'+(MN.f===k?'background:#111;color:#fff;border-color:#111':'')+'">'+l+' <b>'+fmt(n)+'</b></button>').join('');
   $('mn-chips').querySelectorAll('[data-mnf]').forEach(b=>b.onclick=()=>{ MN.f=b.dataset.mnf; MN.n=300; renderMine(); });
   const rows=mnRows(), show=rows.slice(0,MN.n), today=D.today;
@@ -1386,7 +1386,7 @@ async function autoRoute(manual){
   let r; try{ r=await post('/api/prospect-routes/auto',{date,user_id:Number(uid)||META.me,max_stops:12,...start}); }catch(e){ RT_AUTO_MSG='자동으로 만들지 못했습니다: '+e.message; return loadRoute(); }
   if(r.created){ RT_AUTO_MSG=''; toast('루트를 자동으로 만들었습니다 · '+r.stops+'곳 · 약 '+(r.distance_m/1000).toFixed(1)+'km'+(start.start_lat?' (지금 위치 기준)':'')); }
   else RT_AUTO_MSG=r.reason==='no_assigned'?'맡은 후보가 없습니다 — 「지역·담당」에서 지역을 정하면 그 안의 후보가 배정됩니다.'
-    :r.reason==='nothing_left'?'맡은 후보 '+fmt(r.assigned)+'곳 중 지금 갈 곳이 없습니다(최근 7일 방문·다른 날 루트·첫 매출·중단 제외).':'';
+    :r.reason==='nothing_left'?'맡은 후보 '+fmt(r.assigned)+'곳 중 지금 갈 곳이 없습니다(최근 7일 방문·다른 날 루트·매출·중단 제외).':'';
   return loadRoute();
 }
 // 예정 루트(오늘부터 30일): 담당자 × 날짜 칩 — 누르면 그 루트를 연다
@@ -1683,14 +1683,16 @@ let MUN_ROWS=null;
 async function loadMergeCands(p,q){
   const box=$('dp-merge'); if(!box) return;
   let r; try{ r=await api('/api/prospects/'+p.id+'/merge-cands'+(q?'?q='+encodeURIComponent(q):'')); }catch(e){ box.querySelector('.note').textContent='불러오지 못했습니다: '+e.message; return; }
-  box.innerHTML='<h3>🔗 이름 없는 업체 — 같은 자리 업체로 합치기</h3><p class="note">현장에서 이름 없이 등록했거나 DENUE 이름이 비어 들어온 곳입니다. 같은 가게가 목록에 이름과 함께 있으면 합치세요 — 방문·녹음·루트·양식 값이 그쪽으로 옮겨 가고 이 줄은 없어집니다.</p>'+
+  const ph=/^\(Sin nombre/i.test(p.nom_estab||'');
+  if(!ph&&!r.rows.length&&!q){ box.remove(); return; }   // 이름 있는 수동·ERP 후보: 같은 자리 후보가 없으면 칸을 안 보임
+  box.innerHTML='<h3>🔗 '+(ph?'이름 없는 업체 — 같은 자리 업체로 합치기':'같은 업체가 목록에 또 있나요?')+'</h3><p class="note">'+(ph?'현장에서 이름 없이 등록했거나 DENUE 이름이 비어 들어온 곳입니다. ':'현장·ERP 고객으로 따로 만든 후보입니다. ')+'같은 가게가 목록(DENUE 업로드)에 있으면 합치세요 — 방문·녹음·루트·양식 값·ERP 고객 연결이 한 줄로 모이고, ERP 고객과 연결돼 있으면 ERP 고객 이름·정보로 남습니다.</p>'+
     (r.rows.length?'<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">'+r.rows.map(x=>'<div class="stop" style="padding:8px 0"><div style="flex:1;min-width:0"><b>'+esc(x.nom_estab)+'</b><div class="note">'+esc([x.colonia,x.municipio].filter(Boolean).join(', '))+(x.dist_m!=null?' · <b>'+fmt(x.dist_m)+'m</b>':'')+(x.denue_id?' · DENUE':'')+(x.owner_name?' · '+esc(x.owner_name):'')+'</div></div><button class="btn sm" data-mergeto="'+x.id+'">이 업체로 합치기</button></div>').join('')+'</div>'
       :'<p class="note" style="margin-top:6px">150m 안에 이름 있는 업체가 없습니다. 아래에서 이름으로 찾아 보세요.</p>')+
     '<div style="display:flex;gap:6px;margin-top:8px"><input type="search" id="dp-mq" placeholder="상호로 찾기 (예: luemi)" value="'+esc(q||'')+'" style="flex:1;min-height:36px"><button class="btn ghost sm" id="dp-mfind">찾기</button></div>';
   const go=()=>loadMergeCands(p,$('dp-mq').value.trim());
   $('dp-mfind').onclick=go; $('dp-mq').onkeydown=e=>{ if(e.key==='Enter') go(); };
   box.querySelectorAll('[data-mergeto]').forEach(b=>b.onclick=async()=>{ const x=r.rows.find(y=>y.id===Number(b.dataset.mergeto));
-    if(!confirm('「'+(p.nom_estab||'')+'」을(를) 「'+x.nom_estab+'」(으)로 합칠까요?\n방문·녹음·루트·양식 값이 옮겨 가고 이름 없는 줄은 지워집니다.')) return;
+    if(!confirm('「'+(p.nom_estab||'')+'」와(과) 「'+x.nom_estab+'」을(를) 한 줄로 합칠까요?\n방문·녹음·루트·양식 값이 한 곳으로 모이고 다른 한 줄은 지워집니다.')) return;
     try{ const m=await post('/api/prospects/'+p.id+'/merge',{into:x.id}); toast('합쳤습니다 → '+m.name+(m.moved_visits?' · 방문 '+m.moved_visits+'건':'')); openProspect(m.into); if(cur==='today') loadToday(); if(cur==='route') loadRoute(); }
     catch(e){ toast({target_other_owner:'다른 담당의 업체라 합칠 수 없습니다 — 디렉터에게 요청하세요'}[e.message]||('실패: '+e.message)); } });
 }
@@ -1801,7 +1803,7 @@ async function openProspect(id){
       '<button class="btn ghost" id="dp-route">오늘 루트에 추가</button>'+
       (p.phone?'<a class="btn ghost" href="tel:'+esc(p.phone)+'">전화</a>':'<span></span>')+
       (p.lat!=null?'<a class="btn ghost" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination='+p.lat+','+p.lng+'">길찾기</a>':'')+'</div>'+
-    (/^\(Sin nombre/i.test(p.nom_estab||'')?'<div class="sec" id="dp-merge" style="background:#FFF8E6;border-radius:8px;padding:12px"><h3>🔗 이름 없는 업체 — 같은 자리 업체로 합치기</h3><p class="note">불러오는 중…</p></div>':'')+
+    (/^\(Sin nombre/i.test(p.nom_estab||'')||!p.denue_id?'<div class="sec" id="dp-merge" style="background:#FFF8E6;border-radius:8px;padding:12px"><h3>🔗 같은 업체 합치기</h3><p class="note">불러오는 중…</p></div>':'')+
     '<div class="sec"><h3>정보</h3><dl class="kv">'+
       [['상호법인',p.raz_social],['주소',[p.address,p.colonia,p.cp].filter(Boolean).join(', ')],['municipio',p.municipio+(p.entidad?', '+p.entidad:'')],['전화',p.phone],['이메일',p.email],['직원',p.per_ocu],['담당',p.owner_name],['DENUE',p.denue_id?p.denue_id+' · '+(p.scian_code||''):'수동 등록'],['업로드',p.upload?((p.upload.file_name||'파일 이름 기록 전')+' · '+(p.upload.at||'')+(p.upload.edition?' · 판 '+p.upload.edition:'')):null]].filter(([k,v])=>k!=='업로드'||v)
         .map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v||'—')+'</dd>').join('')+'</dl></div>'+
@@ -1829,7 +1831,7 @@ async function openProspect(id){
     '<div class="sec"><h3>이력</h3>'+d.history.slice(0,12).map(h=>'<div class="note">'+esc(mxTime(h.created_at))+' · '+esc((STAGE[h.from_stage]||{}).ko||'—')+' → <b>'+esc((STAGE[h.to_stage]||{}).ko||h.to_stage)+'</b>'+(h.reason?' · '+esc(h.reason):'')+(h.user_name?' · '+esc(h.user_name):'')+(h.has_geo?' · 📍 표시 위치'+(h.dist_m!=null?' (업체와 '+fmt(h.dist_m)+'m)':''):'')+'</div>').join('')+'</div>';
   openDrawer((p.municipio||'')+' · '+(p.colonia||''),p.nom_estab,html);
   loadQuestions(p.id,'dq-box',false);
-  if($('dp-merge')) loadMergeCands(p,'');
+  if($('dp-merge')) loadMergeCands(p,/^\(Sin nombre/i.test(p.nom_estab||'')?'':String(p.nom_estab||'').slice(0,40));
   $('dp-route').onclick=async()=>{ try{ const ids=[...new Set([...(ROUTE&&ROUTE.date===META.today?ROUTE.stops.map(s=>s.id):[]),...routePick,p.id])]; routePick=ids;
       await post('/api/prospect-routes',{date:META.today,prospect_ids:ids},'PUT'); toast('오늘 루트에 추가 ('+ids.length+'곳)'); ROUTE=null; if(cur==='map'){ $('m-addroute').classList.add('hide'); loadMapPins(); } }catch(e){ toast('실패: '+e.message); } };
   $('dr-body').querySelectorAll('[data-stage]').forEach(b=>b.onclick=async()=>{
@@ -1874,7 +1876,7 @@ function scoreBlock(d){
       '<div style="margin-top:8px;display:flex;gap:8px"><button class="btn sm" data-sug="1">적용</button><button class="btn ghost sm" data-sug="0">무시</button></div></div>':'')+
     '<div class="sec"><h3>개발 점수</h3><div class="card flat"><div class="score"><div class="big" style="color:'+scoreColor(p.score)+'">'+p.score+'<small> / 100</small></div>'+
       '<div style="flex:1"><div class="meter"><i style="width:'+(P.sale?100:P.info||0)+'%;background:'+(P.sale?'#1E7A46':'#EE8A82')+'"></i><i style="width:'+(P.sale?0:P.interest||0)+'%;background:#E8635C"></i><i style="width:'+(P.sale?0:P.registro||0)+'%;background:#E2231A"></i><i style="width:'+(P.sale?0:P.quote||0)+'%;background:#8E120C"></i></div>'+
-      '<div class="note" style="margin-top:6px">'+(P.sale?'첫 매출 — 신규개발 완료':'정보 '+(P.info||0)+' + 관심 '+(P.interest||0)+' + 등록 '+(P.registro||0)+' + 견적 '+(P.quote||0))+'</div></div></div>'+
+      '<div class="note" style="margin-top:6px">'+(P.sale?'매출 — 신규개발 완료':'정보 '+(P.info||0)+' + 관심 '+(P.interest||0)+' + 등록 '+(P.registro||0)+' + 견적 '+(P.quote||0))+'</div></div></div>'+
       '<div class="parts">'+Object.entries(SECL).map(([k,l])=>'<div>'+l+'<b>'+((sec[k]||{}).filled_pct||0)+'%</b><span class="note">가중 '+((sec[k]||{}).weight||'')+'</span></div>').join('')+'</div>'+
       '<div class="note" style="margin-top:8px">정보 충족도 '+(p.info_pct||0)+'% → '+(P.info||0)+'점 (최대 '+R.info_max+')</div>'+
       (tl?'<div class="chart" style="margin-top:10px">'+tl+'</div>':'')+'</div></div>';
@@ -2241,7 +2243,7 @@ function renderTargets(){
   const M=META.metrics, money_=m=>m==='venta_nuevos';
   $('g-banner').innerHTML=TG.legacy?'<div class="banner warn" style="margin-top:10px">이 달 목표는 이전 방식(담당자별 직접 입력)으로 저장돼 있습니다. 총 목표와 할당률을 넣고 저장하면 새 방식으로 바뀝니다.</div>':'';
   $('g-table').innerHTML='<thead><tr><th>담당자</th><th class="num">할당률(%)</th>'+M.map(m=>'<th class="num">'+esc(METRIC_LBL[m])+'</th>').join('')+'</tr></thead><tbody>'+
-    '<tr style="background:var(--bg-soft,#F5F5F5)"><td><b>총 합의 목표</b></td><td class="note" style="font-size:11px">첫 매출 금액은<br>동률 배분</td>'+M.map(m=>m==='puntos'?'<td class="num" title="자동 계산: '+esc(ptsRule())+'"><b id="g-pts" style="font-size:16px"></b><div class="note">자동 계산</div></td>':
+    '<tr style="background:var(--bg-soft,#F5F5F5)"><td><b>총 합의 목표</b></td><td class="note" style="font-size:11px">매출 금액은<br>동률 배분</td>'+M.map(m=>m==='puntos'?'<td class="num" title="자동 계산: '+esc(ptsRule())+'"><b id="g-pts" style="font-size:16px"></b><div class="note">자동 계산</div></td>':
       '<td><input type="number" min="0" step="'+(money_(m)?'1000':'1')+'" data-tot="'+m+'" value="'+(TG.totals[m]??'')+'" placeholder="목표 없음" style="text-align:right;min-width:100px;font-weight:700"></td>').join('')+'</tr>'+
     META.staff.map(u=>'<tr><td><b>'+esc(u.name)+'</b></td><td><input type="number" min="0" max="100" step="0.5" data-sh="'+u.id+'" value="'+(TG.shares[u.id]??'')+'" placeholder="—" style="text-align:right;width:80px"></td>'+
       M.map(m=>'<td class="num" data-cell="'+u.id+':'+m+'"></td>').join('')+'</tr>').join('')+
@@ -2249,7 +2251,7 @@ function renderTargets(){
   $('g-table').querySelectorAll('input').forEach(i=>i.oninput=()=>{ readTargets(); calcTargets(); });
   calcTargets();
 }
-// 개발 점수 목표 = 첫 방문×12 + 정보 확보×18 + 견적 제출×30 + 첫 매출×40 (한 업체 완주 = 100점)
+// 개발 점수 목표 = 첫 방문×12 + 정보 확보×18 + 견적 제출×30 + 매출×40 (한 업체 완주 = 100점)
 function ptsW(){ return META.point_weights||{contactados:12,perfilados:18,cotizaciones:30,nuevos_clientes:40}; }
 function ptsTotal(){ return Object.entries(ptsW()).reduce((s,[m,w])=>s+(Number(TG.totals[m])>0?Number(TG.totals[m])*w:0),0); }
 function ptsRule(){ return Object.entries(ptsW()).map(([m,w])=>METRIC_LBL[m]+'×'+w).join(' + '); }
@@ -2258,7 +2260,7 @@ function calcTargets(){
   $('g-pts').innerHTML=pts>0?fmt(pts):'<span class="note" style="font-weight:400">—</span>'; const sum=Object.values(TG.shares).reduce((a,c)=>a+Number(c),0);
   const sh=$('g-shsum'); sh.innerHTML='<b>'+(Math.round(sum*10)/10)+'%</b>'; sh.className='num '+(Math.abs(sum-100)<0.01?'st-ok':sum>100?'st-bad':'st-warn');
   sh.title=Math.abs(sum-100)<0.01?'':sum>100?'100%를 넘을 수 없습니다':'100%가 안 되면 일부 목표가 배분되지 않습니다';
-  const eq=Object.fromEntries(Object.keys(TG.shares).filter(u=>Number(TG.shares[u])>0).map((u,_,arr)=>[u,100/arr.length]));   // 첫 매출 금액 = 할당받은 사람끼리 동률
+  const eq=Object.fromEntries(Object.keys(TG.shares).filter(u=>Number(TG.shares[u])>0).map((u,_,arr)=>[u,100/arr.length]));   // 매출 금액 = 할당받은 사람끼리 동률
   M.forEach(m=>{ const a=allocate(TG.totals[m],m==='venta_nuevos'?eq:TG.shares,m!=='venta_nuevos'); let tot=0;
     META.staff.forEach(u=>{ const v=a[u.id]; const c=$('g-table').querySelector('[data-cell="'+u.id+':'+m+'"]'); if(v>0) tot+=v;
       c.innerHTML=v>0?(m==='venta_nuevos'?money(v):fmt(v)):'<span class="note">—</span>'; });
