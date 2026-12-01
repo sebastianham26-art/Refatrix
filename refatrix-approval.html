@@ -1972,7 +1972,12 @@ async function start(){
  $('#tabs').classList.remove('hidden');$('#bellBtn').classList.remove('hidden');
  if(!ui.mon)ui.mon=todayMX().slice(0,7);
  const m=location.hash.match(/(?:^#|&)doc=(\d+)/);
- if(m)openDoc(m[1]);else render();
+ // 인사 화면의 「＋ 휴가신청/외출신청 작성」 → #new=카테고리명
+ const nw=location.hash.match(/(?:^#|&)new=([^&]+)/);
+ const nc=nw&&!m?B.categories.find(c=>c.name===decodeURIComponent(nw[1])&&c.active!==false):null;
+ if(m)openDoc(m[1]);
+ else if(nc){ui.view='compose';ui.cd=newCd();ui.cd.category_id=String(nc.id);ui.cd._hr=HRCAT(nc.id);render();}
+ else render();
  refreshBell();
 }
 (function boot(){

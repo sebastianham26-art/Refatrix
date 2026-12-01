@@ -171,23 +171,14 @@
 
     <!-- ③ 휴가 -->
     <section class="hidden" id="t-leave">
-      <div class="card">
-        <h2>휴가 신청 (직원 대신 작성)</h2>
-        <div class="grid2" id="lvForm"></div>
-        <div class="row" style="margin-top:10px"><label class="chk"><input type="checkbox" id="lvForce"> 잔여 초과도 신청(담당자 <span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span> 확인)</label><span class="sp"></span><button type="button" class="btn" id="lvSubmit">결재 올리기</button></div>
-        <div class="hint">휴가 신청은 전자결재 「휴가신청」(금액 없음)으로 올라갑니다 → 검토(Mauricio) → 디렉터 결재. 승인되면 근태·휴가 잔여·급여에 자동 반영됩니다. 대신 작성하면 기안자는 작성한 사람입니다.</div>
-      </div>
-      <div class="card">
-        <h2>외출 신청 <span class="muted" translate="no">(Permiso de salida)</span> — 직원 대신 작성</h2>
-        <div class="grid2" id="otForm"></div>
-        <div class="row" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn" id="otSubmit">결재 올리기</button></div>
-        <div class="hint">전자결재 「외출신청」(금액 없음)으로 올라갑니다. 승인되면 그 시각대(±30분)의 지문 외출 기록에 자동 연결되고, 신청서의 <b>공제 희망 / 불공제 희망</b>대로 근태·주급에 반영됩니다.</div>
-      </div>
-      <div class="card"><h2>휴가 잔여 (LFT 2023)</h2><div class="tblwrap"><table id="vacTbl"></table></div>
-        <div class="hint" style="margin-top:6px">근속 1년 12일 → 매년 +2일(5년 20일) → 이후 5년마다 +2일. 입사 기념일마다 부여. 이전 기록이 있으면 직원 정보의 「휴가 기준일 · 기준일 잔여」로 시작 잔여를 넣으세요.</div></div>
+      <div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">휴가 · 외출 신청</h2><span class="sp"></span>
+        <a class="btn" href="refatrix-approval.html#new=휴가신청" target="_blank">＋ 휴가신청 작성</a><a class="btn" href="refatrix-approval.html#new=외출신청" target="_blank">＋ 외출신청 작성</a></div>
+        <div class="hint">신청은 <b>전자결재</b>에서 본인 계정으로 작성·상신합니다(인사 담당은 전자결재에서 신청 직원을 골라 대신 올릴 수 있음). 결재가 끝나면 근태·휴가 잔여·급여에 자동 반영되고, 아래 기록에 모입니다.</div></div>
       <div class="card"><h2>휴가 · 외출 결재 기록</h2>
         <div class="row" style="margin-bottom:8px" id="recFlt"><button type="button" class="btn sm" data-rf="all">전체</button><button type="button" class="btn ghost sm" data-rf="leave">휴가</button><button type="button" class="btn ghost sm" data-rf="outing">외출</button><span class="sp"></span><span class="muted" style="font-size:12px">인사 화면·전자결재 어디서 올려도 여기에 모입니다</span></div>
         <div id="lvTbl"></div></div>
+      <div class="card"><h2>휴가 잔여 (LFT 2023)</h2><div class="tblwrap"><table id="vacTbl"></table></div>
+        <div class="hint" style="margin-top:6px">근속 1년 12일 → 매년 +2일(5년 20일) → 이후 5년마다 +2일. 입사 기념일마다 부여. 이전 기록이 있으면 직원 정보의 「휴가 기준일 · 기준일 잔여」로 시작 잔여를 넣으세요.</div></div>
     </section>
 
     <!-- ④ 급여 -->
@@ -734,10 +725,8 @@
   function bindOutingCancel(root,after){root.querySelectorAll('[data-otcancel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 외출 신청을 취소할까요?'))return;try{await api('POST','/api/hr/outings/'+b.dataset.otcancel+'/cancel');say(true,'취소했습니다.');after();}catch(x){say(false,errText(x));}}));}
   async function loadLeave(){
     if(!S.emps.length){const d=await api('GET','/api/hr/employees');S.emps=d.rows;S.today=d.today;}
-    $('lvForm').innerHTML=leaveFormHtml('lv',S.emps);
     $('vacTbl').innerHTML='<thead><tr><th>직원</th><th>입사일</th><th class="n">근속</th><th class="n">잔여</th><th class="n">신청 가능</th><th>다음 부여</th></tr></thead><tbody>'+
       S.emps.filter(e=>e.active).map(e=>'<tr><td>'+esc(e.name)+'</td><td>'+e.hire_date+'</td><td class="n">'+e.vacation.years+'년</td><td class="n"><b>'+e.vacation.balance+'</b></td><td class="n">'+e.vacation.available+'</td><td>'+(e.vacation.next_grant?e.vacation.next_grant.date+' · '+e.vacation.next_grant.days+'일':'')+'</td></tr>').join('')+'</tbody>';
-    $('otForm').innerHTML=outingFormHtml('ot',S.emps);
     const [d,od,ud]=await Promise.all([api('GET','/api/hr/leaves'),api('GET','/api/hr/outings').catch(()=>({rows:[]})),api('GET','/api/hr/approval-docs').catch(()=>({rows:[]}))]);
     S.rec={leaves:d.rows,outings:od.rows||[],docs:ud.rows||[]};
     renderRec();
@@ -763,16 +752,7 @@
     bindLeaveCancel($('lvTbl'));bindOutingCancel($('lvTbl'),()=>loadLeave());
   }
   document.querySelectorAll('#recFlt [data-rf]').forEach(b=>b.addEventListener('click',()=>{S.recF=b.dataset.rf;renderRec();}));
-  $('lvSubmit').addEventListener('click',async()=>{
-    $('lvSubmit').disabled=true;
-    try{await submitLeave(Object.assign(leaveBody('lv',true),{force:$('lvForce').checked}));S.emps=[];await loadLeave();}
-    catch(e){say(false,errText(e));}finally{$('lvSubmit').disabled=false;}
-  });
 
-  $('otSubmit').addEventListener('click',async()=>{
-    $('otSubmit').disabled=true;
-    try{await submitOuting(outingBody('ot',true));await loadLeave();}catch(e){say(false,errText(e));}finally{$('otSubmit').disabled=false;}
-  });
 
   // ═════ ④ 급여 ═════
   async function loadRuns(){
@@ -907,16 +887,13 @@
     const e=d.employee,v=d.vacation,a=d.attendance;
     box.innerHTML='<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">'+(e.staff_no?'<span class="muted">#'+esc(e.staff_no)+'</span> ':'')+esc(e.name)+'</h2><span class="muted">'+esc([e.dept,e.position].filter(Boolean).join(' · '))+' · 입사 '+e.hire_date+(d.contract?' · '+esc(d.contract.type_label)+(d.contract.end_date?' (~'+d.contract.end_date+')':''):'')+'</span></div>'+
       '<div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">휴가 잔여</div><b>'+v.balance+'일</b></div><div class="kpi"><div class="l">신청 가능</div><b>'+v.available+'일</b></div><div class="kpi"><div class="l">근속</div><b>'+v.years+'년</b></div><div class="kpi"><div class="l">다음 부여</div><b>'+(v.next_grant?v.next_grant.date+' · '+v.next_grant.days+'일':'—')+'</b></div></div></div>'+
-      '<div class="card"><h2>휴가 신청</h2><div class="grid2">'+leaveFormHtml('meLv_',null)+'</div><div class="row" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn" id="meLv">결재 올리기</button></div>'+
-      '<div class="hint">전자결재 「휴가신청」으로 올라갑니다(검토 → 디렉터). 승인되면 휴가 잔여에서 빠집니다.</div><h3>내 신청</h3>'+leaveTable(d.leaves,false)+'</div>'+
-      '<div class="card"><h2>외출 신청 <span class="muted" translate="no">(Permiso de salida)</span></h2><div class="grid2">'+outingFormHtml('meOt_',null)+'</div><div class="row" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn" id="meOt">결재 올리기</button></div>'+
-      '<div class="hint">승인되면 그 시각의 지문 외출 기록에 연결됩니다. 지문기에서는 나갈 때 ◀ Salida temporal, 돌아올 때 ▶ Regreso temporal 을 누르세요.</div><h3>내 외출 신청</h3><div id="meOtTbl">'+outingTable(d.outings||[],false)+'</div></div>'+
+      '<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">내 휴가 · 외출 신청</h2><span class="sp"></span><a class="btn" href="refatrix-approval.html#new=휴가신청" target="_blank">＋ 휴가신청 작성</a><a class="btn" href="refatrix-approval.html#new=외출신청" target="_blank">＋ 외출신청 작성</a></div>'+
+      '<div class="hint">신청은 전자결재에서 작성·상신합니다. 승인되면 휴가는 잔여에서 빠지고, 외출은 그 시각의 지문 외출 기록에 연결됩니다(지문기: 나갈 때 ◀ Salida temporal, 돌아올 때 ▶ Regreso temporal).</div>'+
+      '<h3>휴가</h3>'+leaveTable(d.leaves,false)+'<h3>외출</h3><div id="meOtTbl">'+outingTable(d.outings||[],false)+'</div></div>'+
       '<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">내 출퇴근</h2><button type="button" class="btn ghost sm" id="meP">◀</button><b>'+a.from+' ~ '+a.to+'</b><button type="button" class="btn ghost sm" id="meN">▶</button></div>'+
       '<div class="tblwrap" style="margin-top:10px"><table class="att"><thead><tr>'+a.days.map(x=>'<th style="text-align:center">'+DOW[isoDow(x.date)]+' '+x.date.slice(5)+'</th>').join('')+'</tr></thead><tbody><tr>'+a.days.map(x=>cellHtml({employee_id:0},x).replace(/ data-cell="[^"]*"/,'')).join('')+'</tr></tbody></table></div>'+
       '<div class="hint">기록이 틀리면 담당자('+RHH+')에게 말하세요(보정은 담당자가 사유와 함께 합니다).</div></div>'+
       '<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">내 급여</h2><span class="sp"></span><button type="button" class="btn ghost sm hidden" id="meLock">🔒 잠그기</button></div><div id="mePay"></div></div>';
-    $('meLv').addEventListener('click',async()=>{$('meLv').disabled=true;try{await submitLeave(leaveBody('meLv_',false));await loadMe(a.from);}catch(x){say(false,errText(x));}finally{const b=$('meLv');if(b)b.disabled=false;}});
-    $('meOt').addEventListener('click',async()=>{$('meOt').disabled=true;try{await submitOuting(outingBody('meOt_',false));await loadMe(a.from);}catch(x){say(false,errText(x));}finally{const b=$('meOt');if(b)b.disabled=false;}});
     bindOutingCancel($('meOtTbl'),()=>loadMe(a.from));
     $('meP').addEventListener('click',()=>loadMe(addDays(a.from,-7)).catch(x=>say(false,errText(x))));
     $('meN').addEventListener('click',()=>loadMe(addDays(a.from,7)).catch(x=>say(false,errText(x))));
