@@ -806,6 +806,25 @@ function hrPrefRadios(pfx,what){
   <div class="fld full"><label>공제 대신 대체 방안 <span class="sub">(불공제 희망일 때 — 예: 토요일 2시간 보충 근무, 업무 인수인계 완료)</span></label><textarea class="inp" id="${pfx}A" rows="2"></textarea></div>
   <p class="sub" style="margin:0">최종 급여 공제 여부는 <b>승인자</b>가 결재 화면에서 결정합니다. 제목은 자동으로 만들어집니다.</p>`;
 }
+// 신청 직원 — 인사 담당은 직원을 고르고, 일반 직원은 내 계정에 연결된 직원으로 올라간다
+let HRWHO;
+function hrWhoLoad(){
+ HRWHO=null;
+ api('GET','/api/hr/bootstrap').then(async b=>{const me=(b&&b.me)||{};let emps=[];
+  if(me.is_hr){try{emps=((await api('GET','/api/hr/employees')).rows||[]).filter(e=>e.active);}catch(e){}}
+  HRWHO={is_hr:!!me.is_hr,employee:me.employee||null,emps};render();}).catch(()=>{HRWHO={is_hr:false,employee:null,emps:[],err:true};render();});
+}
+function hrWhoHtml(){
+ if(HRWHO===undefined)hrWhoLoad();
+ if(!HRWHO)return `<div class="fld full"><label>신청 직원</label><p class="sub" style="margin:0">불러오는 중…</p></div>`;
+ const W=HRWHO;
+ if(W.is_hr&&W.emps.length){
+  const cur=ui.cd&&ui.cd._hrEmp!=null?String(ui.cd._hrEmp):(W.employee?String(W.employee.id):'');
+  return `<div class="fld full"><label>신청 직원 <span class="req">*</span> <span class="sub">인사 담당 — 다른 직원 대신 올릴 수 있습니다</span></label><select class="inp" id="hcEmp"><option value="">— 직원을 고르세요 —</option>${W.emps.map(e=>`<option value="${e.id}"${String(e.id)===cur?' selected':''}>${e.staff_no?esc(e.staff_no)+' · ':''}${esc(e.name)}${W.employee&&same(W.employee.id,e.id)?' (나)':''}</option>`).join('')}</select></div>`;
+ }
+ if(W.employee)return `<div class="fld full"><label>신청 직원</label><div class="inp" style="background:var(--bg2,#f5f6f8)">${esc(W.employee.name)} (나)</div></div>`;
+ return `<div class="fld full"><label>신청 직원</label><p class="sub" style="margin:0;color:#b42318">이 ERP 계정이 인사 「직원 정보」에 연결되어 있지 않습니다. 인사 담당에게 계정 연결을 요청하세요.</p></div>`;
+}
 function hrComposeHtml(kind){
  const today=new Date(Date.now()-6*3600e3).toISOString().slice(0,10);
  const body=kind==='leave'?`
@@ -819,8 +838,8 @@ function hrComposeHtml(kind){
   <div class="fld"><label>돌아오는 시각 <span class="sub">모르면 비움</span></label><input class="inp" type="time" id="hcT"></div>
   <div class="fld full"><label>사유 <span class="req">*</span></label><input class="inp" id="hcR" placeholder="예: 병원 진료 / 은행 업무 / 관공서"></div>
   ${hrPrefRadios('hc','외출 시간만큼')}`;
- return `<div class="card sec"><h3>${kind==='leave'?'휴가 신청 (Vacaciones)':'외출 신청 (Permiso de salida)'} <span class="sub">금액·결제 방식 없이 일정${kind==='leave'?'':'과 급여 처리'}만 적습니다 · 신청자 = 나</span></h3>
-  <div class="form">${body}</div>
+ return `<div class="card sec"><h3>${kind==='leave'?'휴가 신청 (Vacaciones)':'외출 신청 (Permiso de salida)'} <span class="sub">금액·결제 방식 없이 일정${kind==='leave'?'':'과 급여 처리'}만 적습니다</span></h3>
+  <div class="form">${hrWhoHtml()}${body}</div>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-act="back">취소</button><button class="btn pri" data-act="hrsubmit" data-kind="${kind}">결재 올리기</button></div>
   <p class="sub" style="margin:8px 0 0">결재선은 인사 신청과 같습니다(검토 → 디렉터). 승인되면 ${kind==='leave'?'휴가 잔여·근태·급여':'그 시각의 지문 외출 기록과 근태·급여'}에 자동 반영됩니다.</p></div>`;
 }
@@ -1724,6 +1743,9 @@ const H={
   let path,body;
   if(kind==='leave'){path='/api/hr/leaves';body={leave_type:'vacaciones',start_date:v('hcS'),end_date:v('hcE'),reason:v('hcR')};}
   else{path='/api/hr/outings';body={work_date:v('hcD'),time_from:v('hcF'),time_to:v('hcT')||null,reason:v('hcR'),deduct_pref:pr?pr.value:null,alt_plan:v('hcA')||null};}
+  const emp=v('hcEmp');
+  if($('#hcEmp')&&!emp){toast('신청 직원을 고르세요');return;}
+  if(emp)body.employee_id=Number(emp);
   if(ui.busy)return;ui.busy=true;
   try{const r=await api('POST',path,body);
    try{await api('POST','/api/approvals/'+r.document_id+'/submit');toast('결재를 올렸습니다');}catch(e){toast('임시저장은 됐지만 상신하지 못했습니다: '+errText(e));}
@@ -1889,6 +1911,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const t=e.target;
+ if(t.id==='hcEmp'&&ui.cd){ui.cd._hrEmp=t.value;return;}
  if(t.dataset.f==='category_id'&&ui.cd&&!ui.cd.id&&!ui.cd.revise){const nw=HRCAT(t.value);ui.cd.category_id=t.value;if(nw||ui.cd._hr){ui.cd._hr=nw;render();return;}}
  if(t.dataset.fincat){const cid=Number(t.dataset.fincat);run(async()=>{await api('PUT',`/api/approvals/categories/${cid}`,{fin_category_code:t.value||null});await loadBoot();toast('재무 과목을 바꿨습니다 · 남은 자금계획 예정에도 반영');render();});return;}
  if(t.id==='ivaOn'&&ui.cd){ui.cd.iva_applied=t.checked;updateCompose();}
