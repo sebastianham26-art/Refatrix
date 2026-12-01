@@ -1,5 +1,7 @@
 // redeploy 0710
 import Fastify from 'fastify';
+import { installAiModelGuard, requeueModelFailures } from './aiModelGuard.js';   // 2026-12-01 · 은퇴한 Claude 모델 자동 교체
+installAiModelGuard();
 import fastifyJwt from '@fastify/jwt';
 import fastifyCors from '@fastify/cors';
 import { config } from './config.js';
@@ -250,6 +252,10 @@ export function buildApp() {
 if (process.argv[1] && process.argv[1].endsWith('server.js')) {
   const app = buildApp();
   app.listen({ port: config.port, host: '0.0.0.0' })
-    .then((addr) => app.log.info(`Refatrix API on ${addr}`))
+    .then((addr) => {
+      app.log.info(`Refatrix API on ${addr}`);
+      // 모델 은퇴로 실패한 녹음을 다시 대기열에(요약만 다시 — 전사문은 남아 있음)
+      setTimeout(() => import('./db.js').then(({ query }) => requeueModelFailures(query, app.log)).catch(() => {}), 20000).unref?.();
+    })
     .catch((err) => { app.log.error(err); process.exit(1); });
 }
