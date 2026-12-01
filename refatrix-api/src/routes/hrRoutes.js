@@ -581,6 +581,43 @@ export default async function hrRoutes(app) {
       return { ok: true };
     });
   }));
+  // ERP 계정 ↔ 직원 한꺼번에 연결 — body: { links: [{ employee_id, user_id|null }] } (보낸 직원만 바뀐다)
+  app.put('/api/hr/user-links', hg, async (req, reply) => run(reply, async () => {
+    const links = Array.isArray(req.body && req.body.links) ? req.body.links : [];
+    if (!links.length || links.length > 500) stop(400, 'bad_links');
+    const want = new Map();
+    for (const l of links) {
+      const eid = Number(l.employee_id), uid = l.user_id == null || l.user_id === '' ? null : Number(l.user_id);
+      if (!(eid > 0) || (uid !== null && !(uid > 0))) stop(400, 'bad_links');
+      want.set(eid, uid);
+    }
+    return withTx(async (c) => {
+      const q = c.query.bind(c);
+      const emps = (await q(`SELECT id, name, user_id FROM hr_employees WHERE deleted_at IS NULL`)).rows;
+      const byId = new Map(emps.map((e) => [Number(e.id), e]));
+      for (const eid of want.keys()) if (!byId.has(eid)) stop(404, 'not_found');
+      // 바꾼 뒤 상태로 중복 확인(한 계정 = 한 직원)
+      const final = new Map(emps.map((e) => [Number(e.id), e.user_id == null ? null : Number(e.user_id)]));
+      for (const [eid, uid] of want) final.set(eid, uid);
+      const seen = new Map();
+      for (const [eid, uid] of final) {
+        if (uid == null) continue;
+        if (seen.has(uid)) stop(409, 'user_linked', { other: byId.get(seen.get(uid)).name, note: `같은 ERP 계정을 ${byId.get(seen.get(uid)).name} · ${byId.get(eid).name} 두 직원에 연결할 수 없습니다.` });
+        seen.set(uid, eid);
+      }
+      const uids = [...new Set([...want.values()].filter((u) => u != null))];
+      if (uids.length) {
+        const ok = (await q(`SELECT id FROM users WHERE deleted_at IS NULL AND id = ANY($1::bigint[])`, [uids])).rows.length;
+        if (ok !== uids.length) stop(400, 'bad_user');
+      }
+      const changed = [...want].filter(([eid, uid]) => (byId.get(eid).user_id == null ? null : Number(byId.get(eid).user_id)) !== uid);
+      // 먼저 풀고 다시 건다(계정을 다른 직원으로 옮길 때 유일 제약 충돌 방지)
+      for (const [eid] of changed) await q(`UPDATE hr_employees SET user_id=NULL WHERE id=$1`, [eid]);
+      for (const [eid, uid] of changed) if (uid != null) await q(`UPDATE hr_employees SET user_id=$2, updated_by=$3, updated_at=now() WHERE id=$1`, [eid, uid, uidOf(req)]);
+      for (const [eid, uid] of changed) await hrLog({ userId: uidOf(req), kind: 'hr_employee_update', target: `hr_employee:${eid}`, detail: { changed: ['user_id'], user_id: uid } });
+      return { ok: true, changed: changed.length };
+    });
+  }));
   // 잘못 만든 직원만 삭제(급여 이력이 있으면 퇴사일로 처리)
   app.delete('/api/hr/employees/:id', hg, async (req, reply) => run(reply, async () => {
     const id = Number(req.params.id);
