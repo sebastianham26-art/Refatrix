@@ -140,6 +140,7 @@
         <div class="row" style="align-items:center">
           <button type="button" class="btn ghost sm" id="attPrev">◀</button><b id="attLabel"></b><button type="button" class="btn ghost sm" id="attNext">▶</button>
           <button type="button" class="btn ghost sm" id="attThis">이번 주</button>
+          <button type="button" class="btn ghost sm" id="attRefresh" title="지문기에서 새로 들어온 기록 불러오기">⟳ 새로고침</button><span class="muted" id="attStamp" style="font-size:11px"></span>
           <span class="seg" style="margin-left:8px"><button type="button" class="btn sm" id="attVDay">일별 상세</button><button type="button" class="btn ghost sm" id="attVWeek">주간 요약</button></span>
           <span class="sp"></span>
           <input type="file" id="punchFile" accept=".csv,.xlsx,.xls,.txt,.dat" class="hidden">
@@ -433,6 +434,7 @@
         return '<tr><td><b>'+esc(r.name)+'</b><div class="muted" style="font-size:11px">#'+esc(r.emp_no||'—')+(r.attendance_exempt?' · 타각 제외':'')+'</div></td>'+r.days.map(x=>cellHtml(r,x)).join('')+
           '<td class="n">'+(late||'')+'</td><td class="n">'+(abs||'')+'</td><td class="n">'+(inc||'')+'</td><td class="n">'+(ot>=60?(Math.floor(ot/60))+'h':'')+'</td></tr>';}).join(''):'<tr><td colspan="12" class="muted">이 주에 재직한 직원이 없습니다.</td></tr>')+'</tbody>';
     renderAttDay(d,days,holi);
+    {const n=new Date();$('attStamp').textContent='업데이트 '+String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')+':'+String(n.getSeconds()).padStart(2,'0');}
     $('attKpi').innerHTML='<div class="kpi"><div class="l">지각</div><b style="color:var(--warn)">'+tl+'건</b></div><div class="kpi"><div class="l">결근</div><b style="color:var(--bad)">'+ta+'건</b></div><div class="kpi"><div class="l">확인 필요(타각 1번)</div><b>'+ti+'건</b></div>';
     const sc=d.settings.schedule;
     $('attLegend').innerHTML='근무시간표: '+Object.keys(sc).sort().map(k=>DOW[k]+' '+sc[k][0]+'~'+sc[k][1]).join(' · ')+' · 지각 허용 '+d.settings.late_grace_min+'분. 칸을 누르면 사유와 함께 보정합니다(지문기 원본은 그대로). '+
@@ -526,6 +528,8 @@
   }
   $('attPrev').addEventListener('click',()=>{S.attFrom=addDays(S.attFrom,-7);loadAtt().catch(e=>say(false,errText(e)));});
   $('attNext').addEventListener('click',()=>{S.attFrom=addDays(S.attFrom,7);loadAtt().catch(e=>say(false,errText(e)));});
+  $('attRefresh').addEventListener('click',async()=>{const b=$('attRefresh');b.disabled=true;b.textContent='⟳ 불러오는 중…';
+    try{await loadAtt();}catch(e){say(false,errText(e));}finally{b.disabled=false;b.textContent='⟳ 새로고침';}});
   $('attThis').addEventListener('click',()=>{S.attFrom=weekStartOf(B.today);loadAtt().catch(e=>say(false,errText(e)));});
   $('punchUp').addEventListener('click',()=>$('punchFile').click());
   // 지문기 파일 → 행 배열(문자열). ZKTeco attlog(.dat/.txt)는 바로, 엑셀·CSV 는 열을 고른다.
