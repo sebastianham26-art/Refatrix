@@ -3,7 +3,7 @@
 //   /api/hr/me/* — 로그인한 직원 본인(ERP 계정이 직원 마스터에 연결된 경우). 급여는 RFC 재입력 후 10분.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { query, withTx } from '../db.js';
-import { authGuard } from '../middleware/authGuard.js';
+import { authGuard, requireDirector } from '../middleware/authGuard.js';
 import { logEvent } from '../audit.js';
 import { config } from '../config.js';
 import { decodeApprovalFile, sha256Hex, APPROVAL_FILE_BODY_LIMIT, APPROVAL_FILE_MAX_BYTES } from '../approval.js';
@@ -32,6 +32,7 @@ const HR_LOG_ACTION = {
   hr_employee_create: 'create', hr_contract_add: 'create', hr_punch_upload: 'create', hr_leave_request: 'create', hr_payroll_create: 'create', hr_payroll_approval_doc: 'create',
   hr_employee_update: 'update', hr_salary_set: 'update', hr_contract_file: 'update', hr_settings: 'update', hr_attendance_override: 'update',
   hr_payroll_deductions: 'update', hr_payroll_confirm: 'update', hr_payroll_reopen: 'update',
+  hr_punch_note: 'update', hr_punch_delete: 'delete',
   hr_employee_delete: 'delete', hr_salary_delete: 'delete', hr_contract_delete: 'delete', hr_attendance_override_delete: 'delete', hr_leave_cancel: 'delete', hr_payroll_delete: 'delete',
   hr_contract_view: 'export', hr_payroll_view_self: 'page_view', hr_payroll_unlock: 'login',
 };
@@ -141,11 +142,11 @@ async function loadContracts(q, employeeId = null) {
     file_name: r.file_name || null, mime_type: r.mime_type || null, file_size: r.file_size == null ? null : Number(r.file_size), created_at: r.created_at,
   }));
 }
-// 출퇴근 원본: Map emp_no → Map date → [{ t:'HH:MM:SS', s: 상태|null }]
+// 출퇴근 원본: Map emp_no → Map date → [{ id, t:'HH:MM:SS', s: 상태|null, note }]
 //   s: 0=출근 1=퇴근 2=외출 3=복귀 4·5=연장 · null=파일 업로드(상태 모름)
 async function loadPunches(q, from, to) {
   const rows = (await q(
-    `SELECT emp_no, to_char(punched_at,'YYYY-MM-DD') AS d, to_char(punched_at,'HH24:MI:SS') AS t, punch_state AS s
+    `SELECT id, emp_no, to_char(punched_at,'YYYY-MM-DD') AS d, to_char(punched_at,'HH24:MI:SS') AS t, punch_state AS s, note
        FROM hr_punches WHERE punched_at >= $1 AND punched_at < $2 ORDER BY punched_at`,
     [from + ' 00:00:00', addDays(to, 1) + ' 00:00:00'])).rows;
   const by = new Map();
@@ -153,7 +154,7 @@ async function loadPunches(q, from, to) {
     if (!by.has(r.emp_no)) by.set(r.emp_no, new Map());
     const m = by.get(r.emp_no);
     if (!m.has(r.d)) m.set(r.d, []);
-    m.get(r.d).push({ t: r.t, s: r.s == null ? null : Number(r.s) });
+    m.get(r.d).push({ id: Number(r.id), t: r.t, s: r.s == null ? null : Number(r.s), note: r.note || null });
   }
   return by;
 }
@@ -161,16 +162,16 @@ async function loadPunches(q, from, to) {
 export function pairBreaks(list) {
   const hm = (t) => String(t).slice(0, 5);
   const mins = (t) => { const [h, m] = hm(t).split(':').map(Number); return h * 60 + m; };
+  // 사유는 외출(나가기) 기록에 붙는다 — 나가기가 없으면 복귀 기록에
+  const mk = (o, i) => ({ out: o ? hm(o.t) : null, in: i ? hm(i.t) : null, min: o && i ? Math.max(0, mins(i.t) - mins(o.t)) : 0,
+    id: (o || i).id ?? null, note: (o && o.note) || (i && i.note) || null });
   const out = [];
   let open = null;
   for (const p of list) {
-    if (p.s === 2) { if (open) out.push({ out: hm(open), in: null, min: 0 }); open = p.t; }
-    else if (p.s === 3) {
-      if (open) { out.push({ out: hm(open), in: hm(p.t), min: Math.max(0, mins(p.t) - mins(open)) }); open = null; }
-      else out.push({ out: null, in: hm(p.t), min: 0 });
-    }
+    if (p.s === 2) { if (open) out.push(mk(open, null)); open = p; }
+    else if (p.s === 3) { out.push(mk(open, p)); open = null; }
   }
-  if (open) out.push({ out: hm(open), in: null, min: 0 });
+  if (open) out.push(mk(open, null));
   return out;
 }
 
@@ -237,6 +238,7 @@ export async function attendance(q, from, to, employees, settings = null) {
         const ev = evaluateDay({ date: d, emp, schedule: settings.schedule, settings, holidays: hol.set, punches: p, override: o, leave: leaveBy.get(`${emp.id}|${d}`) || null });
         ev.punches = all.map((x) => x.t.slice(0, 5));
         ev.punch_states = all.map((x) => x.s);
+        ev.punch_ids = all.map((x) => x.id);
         ev.breaks = pairBreaks(all);
         ev.break_min = ev.breaks.reduce((t, b) => t + b.min, 0);
         ev.override = o;
@@ -657,6 +659,26 @@ export default async function hrRoutes(app) {
                                to_char(b.date_to,'YYYY-MM-DD') AS date_to, to_char(b.created_at,'YYYY-MM-DD HH24:MI') AS created_at, u.name AS by_name
                           FROM hr_punch_batches b LEFT JOIN users u ON u.id=b.created_by ORDER BY b.id DESC LIMIT 50`)).rows
       .map((r) => ({ ...r, id: Number(r.id), total_rows: n(r.total_rows), inserted: n(r.inserted), duplicates: n(r.duplicates), unmatched: n(r.unmatched) })),
+  }));
+  // 외출 사유 — 외출(나가기) 기록 한 건에 메모(최대 200자, 빈 값이면 지움)
+  app.put('/api/hr/punches/:id/note', hg, async (req, reply) => run(reply, async () => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) stop(400, 'bad_id');
+    const note = clean((req.body || {}).note, 200);
+    const r = await query(`UPDATE hr_punches SET note=$2 WHERE id=$1 RETURNING emp_no, to_char(punched_at,'YYYY-MM-DD HH24:MI:SS') AS at`, [id, note]);
+    if (!r.rows.length) stop(404, 'not_found');
+    await hrLog({ userId: uidOf(req), kind: 'hr_punch_note', target: `hr_punch:${id}`, detail: { emp_no: r.rows[0].emp_no, at: r.rows[0].at, note } });
+    return { ok: true, note };
+  }));
+  // 지문 기록 삭제 — 디렉터 전용(테스트·오타 정리). 지운 기록 내용은 감사 로그에 남긴다.
+  app.post('/api/hr/punches/delete', { preHandler: [authGuard, requireDirector] }, async (req, reply) => run(reply, async () => {
+    const ids = [...new Set(((req.body || {}).ids || []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
+    if (!ids.length) stop(400, 'no_ids');
+    if (ids.length > 500) stop(400, 'too_many');
+    const r = await query(`DELETE FROM hr_punches WHERE id = ANY($1::bigint[])
+                           RETURNING id, emp_no, to_char(punched_at,'YYYY-MM-DD HH24:MI:SS') AS at, source, punch_state, note`, [ids]);
+    await hrLog({ userId: uidOf(req), kind: 'hr_punch_delete', target: 'hr_punches', detail: { count: r.rows.length, rows: r.rows } });
+    return { ok: true, deleted: r.rows.length };
   }));
   // 직원 마스터에 없는 지문기 번호(최근 60일)
   app.get('/api/hr/punches/unmatched', hg, async () => {

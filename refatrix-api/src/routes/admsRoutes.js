@@ -19,6 +19,7 @@ export default async function admsRoutes(app) {
   // 0350 안전장치: 배포 전 마이그레이션이 돌지 않았어도 상태 칸을 보장(이미 있으면 아무 일 없음)
   try {
     await query(`ALTER TABLE hr_punches ADD COLUMN IF NOT EXISTS punch_state SMALLINT`);
+    await query(`ALTER TABLE hr_punches ADD COLUMN IF NOT EXISTS note TEXT`);   // 0351 외출 사유
     // 이 기기는 외출·복귀 키가 4·5로 들어온다 → 2·3으로 통일(연장근무 키는 쓰지 않음)
     await query(`UPDATE hr_punches SET punch_state = punch_state - 2 WHERE source='device' AND punch_state IN (4,5)`);
   } catch (e) { app.log.error(e, 'ADMS: punch_state column check failed'); }
