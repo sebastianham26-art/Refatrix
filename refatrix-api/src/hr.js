@@ -197,6 +197,7 @@ export function calcWeek(days, settings, wdpw, manual = {}) {
     days_employed: 0, workdays: 0, worked_days: 0, absent_days: 0, unpaid_days: 0, vacation_days: 0, paid_leave_days: 0,
     holiday_days: 0, late_count: 0, late_minutes: 0, incomplete_days: 0, ot_auto_hours: 0,
     base_pay: 0, absence_ded: 0, unpaid_ded: 0, ot_pay: 0, prima_vac: 0, daily_rate: 0,
+    outing_minutes: 0, outing_ded: 0,   // 공제 대상 외출(전자결재 「공제 희망」 승인 · 개인 사유 공제 판단)
   };
   const otRates = [];   // 시간 단위 시급 목록(날짜 순)
   for (const d of days) {
@@ -218,6 +219,8 @@ export function calcWeek(days, settings, wdpw, manual = {}) {
       default: break;
     }
     if (d.late_min > 0) { r.late_count++; r.late_minutes += d.late_min; }
+    const om = ['present', 'incomplete'].includes(d.status) ? Math.max(0, Math.floor(n(d.outing_ded_min))) : 0;
+    if (om > 0) { r.outing_minutes += om; r.outing_ded += (rate / hpd) * (om / 60); }   // 시급 = 일급 ÷ 하루 근무시간
     if (d.ot_min >= otMin && ['present', 'incomplete'].includes(d.status)) {
       const h = Math.floor(d.ot_min / 60) || 1;
       r.ot_auto_hours += h;
@@ -234,11 +237,11 @@ export function calcWeek(days, settings, wdpw, manual = {}) {
   if (frac > 0) ot += avgHr * frac * (Math.floor(otH) < 9 ? 2 : 3);
   r.ot_hours = round2(otH);
   r.ot_pay = ot;
-  for (const k of ['base_pay', 'absence_ded', 'unpaid_ded', 'ot_pay', 'prima_vac']) r[k] = round2(r[k]);
+  for (const k of ['base_pay', 'absence_ded', 'unpaid_ded', 'ot_pay', 'prima_vac', 'outing_ded']) r[k] = round2(r[k]);
   r.daily_rate = Math.round(r.daily_rate * 10000) / 10000;
   const otherEarn = round2(manual.other_earn);
   r.other_earn = otherEarn;
-  r.gross = round2(r.base_pay - r.absence_ded - r.unpaid_ded + r.ot_pay + r.prima_vac + otherEarn);
+  r.gross = round2(r.base_pay - r.absence_ded - r.unpaid_ded - r.outing_ded + r.ot_pay + r.prima_vac + otherEarn);
   const isr = manual.isr == null || manual.isr === '' ? null : round2(manual.isr);
   const imss = manual.imss == null || manual.imss === '' ? null : round2(manual.imss);
   r.isr = isr; r.imss = imss; r.other_ded = round2(manual.other_ded);
