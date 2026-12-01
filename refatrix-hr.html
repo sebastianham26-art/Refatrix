@@ -452,7 +452,7 @@
       rows.forEach((o,i)=>{
         const {r,x}=o,bk=x.breaks||[];
         const outs=bk.map(b=>b.out||'<span class="muted">—</span>').join('<br>');
-        const ins=bk.map(b=>b.in||'<span class="nobk">미복귀</span>').join('<br>');
+        const ins=bk.map(b=>b.in||'<span class="nobk" translate="no">Sin regreso</span>').join('<br>');
         const st=x.status==='absent'?'<span class="badge b-bad">결근</span>':x.status==='incomplete'?'<span class="badge b-warn">확인 필요</span>':x.worked_off?'<span class="badge b-info">'+esc(ST[x.status])+' 근무</span>':'<span class="badge b-ok">정상</span>';
         body+='<tr data-cell="'+r.employee_id+'|'+dt+'"'+(i===0&&di>0?' class="dsep"':'')+'><td>'+(i===0?'<b>'+DOW[isoDow(dt)]+' '+dt.slice(5)+'</b>'+(holi.has(dt)?' <span class="badge b-yel">'+esc(holi.get(dt))+'</span>':''):'')+'</td>'+
           '<td><b>'+esc(r.name)+'</b> <span class="muted" style="font-size:11px">#'+esc(r.emp_no||'—')+'</span></td>'+
@@ -462,7 +462,7 @@
           '<td class="tm">'+(x.out||'<span class="muted">—</span>')+'</td><td>'+st+(x.override?' ✎':'')+'</td></tr>';
       });
     });
-    $('attDay').innerHTML='<thead><tr><th>날짜</th><th>직원</th><th class="tm">출근</th><th class="tm">외출 나가기</th><th class="tm">외출 복귀</th><th class="tm">외출 시간</th><th class="tm">퇴근</th><th>판정</th></tr></thead><tbody>'+
+    $('attDay').innerHTML='<thead><tr><th translate="no">Fecha<br><small class="muted">날짜</small></th><th translate="no">Empleado<br><small class="muted">직원</small></th><th class="tm" translate="no">Entrada<br><small class="muted">출근</small></th><th class="tm" translate="no">Salida temp.<br><small class="muted">외출 나가기</small></th><th class="tm" translate="no">Regreso temp.<br><small class="muted">외출 복귀</small></th><th class="tm" translate="no">Tiempo fuera<br><small class="muted">외출 시간</small></th><th class="tm" translate="no">Salida<br><small class="muted">퇴근</small></th><th translate="no">Estatus<br><small class="muted">판정</small></th></tr></thead><tbody>'+
       (body||'<tr><td colspan="8" class="muted">이 날짜에 기록이 없습니다.</td></tr>')+'</tbody>';
   }
   $('attDayPick').addEventListener('click',e=>{const b=e.target.closest('[data-dpick]');if(!b)return;S.attDay=b.dataset.dpick;renderAttDay(S.att,Array.from({length:7},(_,i)=>addDays(S.attFrom,i)),new Map((S.att.holidays||[]).map(h=>[h.d,h.name])));});
