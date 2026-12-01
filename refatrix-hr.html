@@ -135,11 +135,12 @@
       <div class="card">
         <div class="row" style="align-items:center"><h2 style="margin:0">직원 마스터</h2><span class="sp"></span>
           <label class="chk"><input type="checkbox" id="empShowLeft"> 퇴사자 포함</label>
-          <button type="button" class="btn ghost sm" id="empXls">📥 엑셀</button><button type="button" class="btn" id="empNew">＋ 직원 등록</button></div>
+          <button type="button" class="btn ghost sm" id="empLink">🔗 ERP 계정 연결</button><button type="button" class="btn ghost sm" id="empXls">📥 엑셀</button><button type="button" class="btn" id="empNew">＋ 직원 등록</button></div>
         <div class="tblwrap" style="margin-top:10px"><table id="empTbl"></table></div>
         <div class="hint" style="margin-top:8px">• 일급(salario diario)이 급여 계산의 기준입니다. 주급·월급으로 입력하면 일급으로 바꿔 저장합니다(주급 ÷ 7 · 월급 ÷ 30).<br>
           • ERP 계정을 연결한 직원만 「내 <span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span>」에서 본인 근태·휴가·급여(ERP 로그인 + RFC 재입력)를 봅니다. • 지문기 번호 = 지문인식기에 등록한 사용자 번호.</div>
       </div>
+      <div class="card hidden" id="linkCard"></div>
       <div class="card hidden" id="empDet"></div>
     </section>
 
@@ -352,6 +353,41 @@
   $('empShowLeft').addEventListener('change',e=>{S.showLeft=e.target.checked;renderEmpTbl();});
   $('empTbl').addEventListener('click',e=>{const tr=e.target.closest('[data-emp]');if(tr)openEmp(Number(tr.dataset.emp));});
   $('empNew').addEventListener('click',()=>{S.empSel=null;renderEmpTbl();empForm(null);});
+  // ── ERP 계정 ↔ 직원 한꺼번에 연결 ──
+  const nmKey=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9가-힣\s]/g,' ').split(/\s+/).filter(Boolean);
+  function linkGuess(emp,users,used){
+    const et=nmKey(emp.name);if(!et.length)return null;
+    const hit=users.filter(u=>!used.has(u.id)).filter(u=>{const ut=nmKey(u.name).concat(nmKey(u.login_id));return ut.length&&(nmKey(u.name).every(x=>et.includes(x))||ut.includes(et[0]));});
+    return hit.length===1?hit[0].id:null;
+  }
+  function renderLink(){
+    const users=B.users||[],emps=S.emps.filter(e=>e.active),L=S.link;
+    const used=new Set(Object.values(L).filter(Boolean).map(Number));
+    const free=users.filter(u=>!used.has(u.id));
+    $('linkCard').innerHTML='<div class="row" style="align-items:center"><h2 style="margin:0">ERP 계정 ↔ 직원 연결</h2><span class="sp"></span>'+
+      '<button type="button" class="btn ghost sm" id="lkAuto">이름으로 자동 맞추기</button><button type="button" class="btn ghost sm" id="lkClose">닫기</button><button type="button" class="btn sm" id="lkSave">저장</button></div>'+
+      '<div class="hint">직원마다 본인이 로그인하는 ERP 계정을 고르세요. 연결된 직원은 전자결재에서 휴가·외출을 올리면 <b>본인 신청</b>으로 자동 연결되고, 「내 인사」에서 본인 근태·휴가·급여를 봅니다. 한 계정은 한 직원에만 연결됩니다.</div>'+
+      '<div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>직원번호</th><th>직원</th><th>부서·직책</th><th>ERP 계정</th><th></th></tr></thead><tbody>'+
+      emps.map(e=>{const cur=L[e.id]?Number(L[e.id]):null,orig=e.user_id||null;
+        return '<tr><td>'+esc(e.staff_no||'')+'</td><td>'+esc(e.name)+'</td><td>'+esc([e.dept,e.position].filter(Boolean).join(' · '))+'</td><td><select data-lk="'+e.id+'" style="min-width:220px"><option value="">— 연결 안 함 —</option>'+
+          users.filter(u=>u.id===cur||!used.has(u.id)).map(u=>'<option value="'+u.id+'"'+(u.id===cur?' selected':'')+'>'+esc(u.name)+(u.login_id?' ('+esc(u.login_id)+')':'')+'</option>').join('')+'</select></td><td>'+
+          (cur!==orig?badge(cur?(orig?'변경 예정':'연결 예정'):'해제 예정','b-warn'):(cur?badge('연결됨','b-ok'):badge('미연결','b-bad')))+'</td></tr>';}).join('')+'</tbody></table></div>'+
+      '<div class="hint" style="margin-top:6px">직원에 연결 안 된 ERP 계정 '+free.length+'개'+(free.length?': '+free.map(u=>esc(u.name)+(u.login_id?' ('+esc(u.login_id)+')':'')).join(', '):'')+'</div>';
+    $('linkCard').querySelectorAll('[data-lk]').forEach(sel=>sel.addEventListener('change',()=>{S.link[sel.dataset.lk]=sel.value?Number(sel.value):null;renderLink();}));
+    $('lkClose').addEventListener('click',()=>$('linkCard').classList.add('hidden'));
+    $('lkAuto').addEventListener('click',()=>{const us=new Set(Object.values(S.link).filter(Boolean).map(Number));let n=0;
+      S.emps.filter(e=>e.active&&!S.link[e.id]).forEach(e=>{const g=linkGuess(e,users,us);if(g){S.link[e.id]=g;us.add(g);n++;}});
+      say(true,n?n+'명을 이름으로 맞췄습니다 — 확인 후 저장하세요.':'이름으로 맞출 수 있는 계정이 없습니다.');renderLink();});
+    $('lkSave').addEventListener('click',async()=>{
+      const links=S.emps.filter(e=>e.active&&(S.link[e.id]||null)!==(e.user_id||null)).map(e=>({employee_id:e.id,user_id:S.link[e.id]||null}));
+      if(!links.length){say(true,'바뀐 것이 없습니다.');return;}
+      $('lkSave').disabled=true;
+      try{await api('PUT','/api/hr/user-links',{links});say(true,links.length+'명 연결을 저장했습니다.');await loadEmps();openLink();}
+      catch(x){say(false,errText(x));}finally{const b=$('lkSave');if(b)b.disabled=false;}
+    });
+  }
+  function openLink(){S.link={};S.emps.forEach(e=>{S.link[e.id]=e.user_id||null;});$('linkCard').classList.remove('hidden');renderLink();}
+  $('empLink').addEventListener('click',()=>{openLink();$('linkCard').scrollIntoView({behavior:'smooth',block:'start'});});
   $('empXls').addEventListener('click',()=>{
     const H=['직원번호','이름','부서','직책','RFC','CURP','NSS','입사일','퇴사일','계약','계약 만료','일급','휴가 잔여','ERP 계정','지문기 번호'];
     const R=S.emps.map(e=>[e.staff_no||'',e.name,e.dept||'',e.position||'',e.rfc||'',e.curp||'',e.nss||'',e.hire_date,e.leave_date||'',e.contract?e.contract.type_label:'',e.contract&&e.contract.end_date||'',e.salary?e.salary.daily_rate:'',e.vacation.balance,e.user_login||'',e.emp_no||'']);
