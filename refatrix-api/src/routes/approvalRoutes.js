@@ -4,6 +4,7 @@
 //   0258: 승인완료 문서의 미집행 회차는 미래자금계획(예정)에 반영 · 거래등록 실적으로 집행 — 연동 규칙은 src/approvalFinance.js(이 파일은 거래 테이블을 직접 다루지 않음).
 //   0237: USD 기입 → 재무 환율(fx_rates)로 MXN 환산(상신 시 고정) · 결제 방식(일시불/분할/정기) 회차별 집행 · 본문 그림.
 import { query, withTx } from '../db.js';
+import { hrDecisionMissing } from '../hrApprovalLink.js';   // 휴가·외출 신청 승인자 공제 결정
 import { getUsdMxnRate } from '../fx.js';
 import { authGuard } from '../middleware/authGuard.js';
 import { verifyPin } from '../auth.js';
@@ -204,6 +205,7 @@ async function applyAdvance(q, bundle, actorId, settings, { silent } = {}) {
 const ERR = {
   not_found: 404, forbidden: 403, not_your_turn: 409, bad_state: 409, memo_required: 400, bad_input: 400,
   director_unset: 409, ceo_unset: 409, exec_evidence_required: 400, director_only: 403, fx_unavailable: 409, bad_pin: 403, pin_required: 400,
+  hr_decision_required: 409,
 };
 function fail(reply, code, extra) {
   return reply.code(ERR[code] || 400).send({ error: code, ...(extra || {}) });
@@ -792,6 +794,8 @@ export default async function approvalRoutes(app) {
       }
       await event(q, id, ctx.uid, { agree: 'agree', pass: 'pass' }[mine.step_type] || 'approve', mine.step_type, comment);
       const r = await applyAdvance(q, b, ctx.uid, settings);
+      // 휴가·외출 신청: 승인 완료되는 순간에는 승인자의 급여 공제 결정이 있어야 한다(없으면 트랜잭션 되돌림)
+      if (r.approved && await hrDecisionMissing(q, id)) throw new Stop('hr_decision_required');
       await syncApprovalDoc(q, id, ctx.uid);   // 0258 승인완료 → 미래자금계획 반영
       return { ok: true, status: r.approved ? 'approved' : 'progress' };
     });

@@ -10,6 +10,7 @@ import { decodeApprovalFile, sha256Hex, APPROVAL_FILE_BODY_LIMIT, APPROVAL_FILE_
 import { createApprovalDraft, Stop as ApprovalStop } from './approvalRoutes.js';
 import { syncApprovalDoc } from '../approvalFinance.js';
 import { resolveCurrentDoc } from '../commissionApproval.js';
+import { hrLinkForDoc } from '../hrApprovalLink.js';
 import {
   n, round2, isYmd, isHm, addDays, dateRange, isoDow, weekOf, parseSchedule, workdaysPerWeek,
   vacationBalance, leaveWorkdays, evaluateDay, rateOn, dailyFromBasis, calcWeek, docPhase, leavePhase,
@@ -36,7 +37,7 @@ const HR_LOG_ACTION = {
   hr_employee_create: 'create', hr_contract_add: 'create', hr_punch_upload: 'create', hr_leave_request: 'create', hr_payroll_create: 'create', hr_payroll_approval_doc: 'create',
   hr_employee_update: 'update', hr_salary_set: 'update', hr_contract_file: 'update', hr_settings: 'update', hr_attendance_override: 'update',
   hr_payroll_deductions: 'update', hr_payroll_confirm: 'update', hr_payroll_reopen: 'update',
-  hr_punch_note: 'update', hr_punch_delete: 'delete', hr_outing_request: 'create', hr_outing_cancel: 'delete',
+  hr_punch_note: 'update', hr_punch_delete: 'delete', hr_outing_request: 'create', hr_outing_cancel: 'delete', hr_deduct_decision: 'update',
   hr_employee_delete: 'delete', hr_salary_delete: 'delete', hr_contract_delete: 'delete', hr_attendance_override_delete: 'delete', hr_leave_cancel: 'delete', hr_payroll_delete: 'delete',
   hr_contract_view: 'export', hr_payroll_view_self: 'page_view', hr_payroll_unlock: 'login',
 };
@@ -196,6 +197,9 @@ async function loadOverrides(q, from, to) {
   for (const r of rows) by.set(`${Number(r.employee_id)}|${r.d}`, { id: Number(r.id), kind: r.kind, in_time: r.in_time, out_time: r.out_time, note: r.note, by: r.by_name, at: r.at });
   return by;
 }
+// 0353 칸(본인 공제 희망·대체 방안·승인자 결정) — 마이그레이션 전이면 NULL 로 읽는다
+let LEAVE_X = `l.deduct_pref, l.alt_plan, l.decided_deduct`;
+let OUT_X = `o.alt_plan, o.decided_deduct`;
 // 휴가 신청 + 결재 상태(재기안은 최신 버전으로 따라감)
 async function loadLeaves(q, { employeeId = null, from = null, to = null } = {}) {
   const cond = [], args = [];
@@ -204,8 +208,8 @@ async function loadLeaves(q, { employeeId = null, from = null, to = null } = {})
   if (to) { args.push(to); cond.push(`l.start_date <= $${args.length}`); }
   const rows = (await q(
     `SELECT l.id, l.employee_id, l.leave_type, to_char(l.start_date,'YYYY-MM-DD') AS start_date, to_char(l.end_date,'YYYY-MM-DD') AS end_date,
-            l.days, l.reason, l.document_id, l.cancelled_at, to_char(l.created_at,'YYYY-MM-DD') AS created_at, e.name AS employee_name
-       FROM hr_leave_requests l JOIN hr_employees e ON e.id = l.employee_id
+            l.days, l.reason, l.document_id, l.cancelled_at, to_char(l.created_at,'YYYY-MM-DD') AS created_at, e.name AS employee_name,
+            ${LEAVE_X} FROM hr_leave_requests l JOIN hr_employees e ON e.id = l.employee_id
       ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY l.start_date DESC, l.id DESC`, args)).rows;
   const out = [];
   for (const r of rows) {
@@ -221,6 +225,9 @@ async function loadLeaves(q, { employeeId = null, from = null, to = null } = {})
       reason: r.reason || null, created_at: r.created_at, cancelled: !!r.cancelled_at,
       document_id: doc ? Number(doc.id) : (r.document_id ? Number(r.document_id) : null), doc_no: doc ? doc.doc_no : null,
       doc_phase: dph, phase: leavePhase(dph, !!r.cancelled_at),
+      deduct_pref: r.deduct_pref || null, alt_plan: r.alt_plan || null, decided_deduct: r.decided_deduct == null ? null : r.decided_deduct === true,
+      // 허가(permiso)는 승인자 결정이 유급/무급을 정한다(결정 전이면 신청 종류 그대로)
+      effective_type: r.leave_type !== 'vacaciones' && r.decided_deduct != null ? (r.decided_deduct === true ? 'permiso_sin_goce' : 'permiso_con_goce') : r.leave_type,
     });
   }
   return out;
@@ -237,7 +244,7 @@ async function loadOutings(q, { employeeId = null, from = null, to = null } = {}
     rows = (await q(
       `SELECT o.id, o.employee_id, to_char(o.work_date,'YYYY-MM-DD') AS work_date, to_char(o.time_from,'HH24:MI') AS time_from,
               to_char(o.time_to,'HH24:MI') AS time_to, o.reason, o.deduct_pref, o.document_id, o.cancelled_at,
-              to_char(o.created_at,'YYYY-MM-DD') AS created_at, e.name AS employee_name
+              to_char(o.created_at,'YYYY-MM-DD') AS created_at, e.name AS employee_name, ${OUT_X}
          FROM hr_outing_requests o JOIN hr_employees e ON e.id = o.employee_id
         ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY o.work_date DESC, o.id DESC`, args)).rows;
   } catch (e) { if (e && e.code === '42P01') return []; throw e; }   // 0352 전
@@ -252,6 +259,7 @@ async function loadOutings(q, { employeeId = null, from = null, to = null } = {}
     out.push({
       id: Number(r.id), employee_id: Number(r.employee_id), employee_name: r.employee_name, work_date: r.work_date,
       time_from: r.time_from, time_to: r.time_to || null, reason: r.reason || null, deduct_pref: r.deduct_pref, created_at: r.created_at,
+      alt_plan: r.alt_plan || null, decided_deduct: r.decided_deduct == null ? null : r.decided_deduct === true,
       cancelled: !!r.cancelled_at, document_id: doc ? Number(doc.id) : (r.document_id ? Number(r.document_id) : null), doc_no: doc ? doc.doc_no : null,
       doc_phase: dph, phase: leavePhase(dph, !!r.cancelled_at),
     });
@@ -266,8 +274,9 @@ function resolveBreak(b, reqs) {
   const req = t == null ? null : (reqs || []).find((r) => r.phase !== 'void' && t >= mm(r.time_from) - 30 && t <= (r.time_to ? mm(r.time_to) + 30 : 24 * 60));
   if (req) {
     b.cat = 'aprobado';
-    b.req = { id: req.id, document_id: req.document_id, doc_no: req.doc_no, phase: req.phase, doc_phase: req.doc_phase, deduct_pref: req.deduct_pref };
-    b.ded = req.phase === 'approved' ? req.deduct_pref === 'deduct' : null;
+    b.req = { id: req.id, document_id: req.document_id, doc_no: req.doc_no, phase: req.phase, doc_phase: req.doc_phase, deduct_pref: req.deduct_pref, decided_deduct: req.decided_deduct };
+    // 승인된 신청: 승인자 결정 → (결정 없는 옛 신청이면) 본인 희망
+    b.ded = req.phase === 'approved' ? (req.decided_deduct != null ? req.decided_deduct : req.deduct_pref === 'deduct') : null;
     b.basis = req.phase === 'approved' ? 'request' : 'request_pending';
   } else if (b.cat && OUT_NO_DED.has(b.cat)) { b.ded = false; b.basis = 'category'; }
   else if (b.cat === 'personal' || b.cat === 'aprobado') { b.ded = b.deduct; b.basis = b.deduct == null ? 'undecided' : 'manual'; }
@@ -290,7 +299,7 @@ export async function attendance(q, from, to, employees, settings = null) {
   const ovr = await loadOverrides(q, from, to);
   const leaves = (await loadLeaves(q, { from, to })).filter((l) => l.phase === 'approved');
   const leaveBy = new Map();
-  for (const l of leaves) for (const d of dateRange(l.start_date, l.end_date)) leaveBy.set(`${l.employee_id}|${d}`, l.leave_type);
+  for (const l of leaves) for (const d of dateRange(l.start_date, l.end_date)) leaveBy.set(`${l.employee_id}|${d}`, l.effective_type || l.leave_type);
   const days = dateRange(from, to);
   return {
     settings, holidays: hol.rows,
@@ -860,7 +869,14 @@ export default async function hrRoutes(app) {
     if (b.employee_id && hr) emp = await loadEmployee(query, Number(b.employee_id));
     else emp = await employeeOfUser(query, uid);
     if (!emp) stop(404, 'no_employee', { note: hr ? '직원을 고르세요.' : '인사 담당에게 ERP 계정을 직원 정보에 연결해 달라고 요청하세요.' });
+    // 'permiso' = 허가(유급·무급은 승인자가 결정) — 본인 희망대로 임시 종류를 정해 두고 승인 때 바뀐다
+    let pref = ['deduct', 'no_deduct'].includes(b.deduct_pref) ? b.deduct_pref : null;
+    if (b.leave_type === 'permiso') {
+      if (!pref) stop(400, 'bad_pref', { note: '급여 처리 — 공제 희망 / 불공제 희망 중 하나를 고르세요.' });
+      b.leave_type = pref === 'deduct' ? 'permiso_sin_goce' : 'permiso_con_goce';
+    } else if (b.leave_type !== 'vacaciones' && !pref) pref = b.leave_type === 'permiso_sin_goce' ? 'deduct' : 'no_deduct';
     if (!LEAVE_LABEL[b.leave_type]) stop(400, 'bad_type');
+    const altPlan = clean(b.alt_plan, 1000);
     if (!isYmd(b.start_date) || !isYmd(b.end_date) || b.end_date < b.start_date) stop(400, 'bad_dates');
     if (dateRange(b.start_date, b.end_date).length > 60) stop(400, 'too_long');
     if (b.start_date < emp.hire_date || (emp.leave_date && b.end_date > emp.leave_date)) stop(400, 'outside_employment');
@@ -885,12 +901,15 @@ export default async function hrRoutes(app) {
       `■ 기간: ${b.start_date} ~ ${b.end_date} · 근무일 ${days}일 (휴무일·공휴일 제외)`,
       b.leave_type === 'vacaciones' ? `■ 휴가 잔여: 신청 전 ${bal.available}일 → 승인 시 ${Math.round((bal.available - days) * 10) / 10}일${days > bal.available ? ' ⚠ 잔여 초과(인사담당 확인)' : ''}` : null,
       reason ? `■ 사유: ${reason}` : null,
+      b.leave_type !== 'vacaciones' ? `■ 급여 처리(본인 희망): ${pref === 'deduct' ? '공제 희망 — 그날 급여에서 뺍니다' : '불공제 희망 — 급여를 그대로 받기를 요청합니다'}` : '■ 급여 처리: 연차 휴가 — 휴가 잔여에서 차감, 급여 공제 없음',
+      b.leave_type !== 'vacaciones' && altPlan ? `■ 공제 대신 대체 방안: ${altPlan}` : null,
+      b.leave_type !== 'vacaciones' ? '■ 급여 공제 여부는 승인자가 결재 화면에서 결정합니다.' : null,
       '※ 인사 › 휴가에서 자동 생성 — 금액 없는 결재입니다. 승인되면 근태·휴가 잔여·급여에 자동 반영됩니다.',
     ].filter(Boolean);
     return withTx(async (c) => {
       const q = c.query.bind(c);
       const d = await createApprovalDraft(q, uid, {
-        title: `휴가신청 · ${emp.name} · ${b.start_date}${b.end_date !== b.start_date ? ' ~ ' + b.end_date : ''} (${days}일)`,
+        title: `${b.leave_type === 'vacaciones' ? '휴가신청' : '허가신청'} · ${emp.name} · ${b.start_date}${b.end_date !== b.start_date ? ' ~ ' + b.end_date : ''} (${days}일)`,
         vendor: emp.name, category_id: Number(cat.id), body_rich: lines.map((v) => ({ t: 'p', v })),
         pay_due: b.start_date, pay_method: '계좌이체', iva_applied: false, currency: 'MXN', payment_type: 'once', orig_sub: 0,
         auto_note: `인사 › 휴가 신청 · ${emp.name} · ${LEAVE_LABEL[b.leave_type]} ${days}일`,
@@ -899,6 +918,7 @@ export default async function hrRoutes(app) {
       const lid = Number((await q(`INSERT INTO hr_leave_requests (employee_id, leave_type, start_date, end_date, days, reason, document_id, created_by)
                                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
         [emp.id, b.leave_type, b.start_date, b.end_date, days, reason, d.id, uid])).rows[0].id);
+      if (b.leave_type !== 'vacaciones') await q(`UPDATE hr_leave_requests SET deduct_pref=$2, alt_plan=$3 WHERE id=$1`, [lid, pref, altPlan]);
       await hrLog({ userId: uid, kind: 'hr_leave_request', target: `hr_leave:${lid}`, detail: { employee_id: emp.id, type: b.leave_type, start: b.start_date, end: b.end_date, days, document_id: d.id } });
       return { ok: true, id: lid, document_id: d.id, days, url: `refatrix-approval.html#doc=${d.id}` };
     });
@@ -938,6 +958,7 @@ export default async function hrRoutes(app) {
     if (!['deduct', 'no_deduct'].includes(b.deduct_pref)) stop(400, 'bad_pref', { note: '공제 희망 / 불공제 희망 중 하나를 고르세요.' });
     const reason = clean(b.reason, 1000);
     if (!reason) stop(400, 'no_reason', { note: '외출 사유를 적으세요.' });
+    const altPlan = clean(b.alt_plan, 1000);
     const cat = (await query(`SELECT id FROM approval_categories WHERE name=$1 ORDER BY active DESC, id LIMIT 1`, [OUTING_CATEGORY])).rows[0];
     if (!cat) stop(503, 'migration_required', { migration: '0352' });
     const pref = b.deduct_pref === 'deduct' ? '공제 희망 — 외출 시간만큼 급여에서 뺍니다' : '불공제 희망 — 외출 시간도 급여를 그대로 받습니다(결재권자 판단)';
@@ -945,9 +966,11 @@ export default async function hrRoutes(app) {
       `■ 신청자: ${emp.name}${emp.position ? ` · ${emp.position}` : ''}${emp.dept ? ` · ${emp.dept}` : ''}`,
       `■ 외출일: ${b.work_date} · ${b.time_from}${tto ? ` ~ ${tto}` : ' ~ (복귀 미정)'}`,
       `■ 사유: ${reason}`,
-      `■ 급여 처리: ${pref}`,
+      `■ 급여 처리(본인 희망): ${pref}`,
+      altPlan ? `■ 공제 대신 대체 방안: ${altPlan}` : null,
+      '■ 급여 공제 여부는 승인자가 결재 화면에서 결정합니다.',
       '※ 인사 › 외출 신청에서 자동 생성 — 금액 없는 결재입니다. 승인되면 그 시각대의 지문 외출 기록에 연결되어 근태·급여에 자동 반영됩니다.',
-    ];
+    ].filter(Boolean);
     return withTx(async (c) => {
       const q = c.query.bind(c);
       const d = await createApprovalDraft(q, uid, {
@@ -960,6 +983,7 @@ export default async function hrRoutes(app) {
       const oid = Number((await q(`INSERT INTO hr_outing_requests (employee_id, work_date, time_from, time_to, reason, deduct_pref, document_id, created_by)
                                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
         [emp.id, b.work_date, b.time_from, tto, reason, b.deduct_pref, d.id, uid])).rows[0].id);
+      if (altPlan) await q(`UPDATE hr_outing_requests SET alt_plan=$2 WHERE id=$1`, [oid, altPlan]);
       await hrLog({ userId: uid, kind: 'hr_outing_request', target: `hr_outing:${oid}`, detail: { employee_id: emp.id, date: b.work_date, from: b.time_from, to: tto, pref: b.deduct_pref, document_id: d.id } });
       return { ok: true, id: oid, document_id: d.id };
     });
@@ -979,6 +1003,45 @@ export default async function hrRoutes(app) {
       await hrLog({ userId: uid, kind: 'hr_outing_cancel', target: `hr_outing:${id}` });
       return { ok: true };
     });
+  }));
+
+  // ── 전자결재 화면 전용: 이 문서에 연결된 휴가·외출 신청 + 승인자 급여 공제 결정 ──
+  async function linkState(docId, req) {
+    const l = await hrLinkForDoc(query, docId);
+    if (!l) return null;
+    const uid = uidOf(req), perm = req.ctx.perm;
+    const doc = (await query(`SELECT id, drafter_id, status FROM approval_documents WHERE id=$1`, [docId])).rows[0];
+    if (!doc) return null;
+    const lines = (await query(`SELECT user_id, status, step_type FROM approval_lines WHERE document_id=$1`, [docId])).rows;
+    const mine = lines.some((x) => Number(x.user_id) === uid);
+    const pendingMine = lines.some((x) => Number(x.user_id) === uid && x.status === 'pending');
+    const director = perm.role === 'director';
+    if (!(Number(doc.drafter_id) === uid || mine || director || isHr(perm))) return { hidden: true };
+    let r = null;
+    if (l.kind === 'outing') r = (await loadOutings(query)).find((x) => x.id === l.id);
+    else r = (await loadLeaves(query)).find((x) => x.id === l.id);
+    if (!r) return null;
+    const needs = l.kind === 'outing' || (r.leave_type !== 'vacaciones' && !!r.deduct_pref);
+    const open = ['progress', 'draft'].includes(doc.status);
+    return { kind: l.kind, request: r, needs_decision: needs, decided_deduct: r.decided_deduct ?? null,
+      can_decide: needs && ((pendingMine && doc.status === 'progress') || (director && open) || (director && doc.status === 'approved')), doc_status: doc.status };
+  }
+  app.get('/api/hr/approval-link/:docId', g, async (req, reply) => run(reply, async () => {
+    const st = await linkState(Number(req.params.docId), req);
+    if (!st || st.hidden) return { link: null };
+    return { link: st };
+  }));
+  app.put('/api/hr/approval-link/:docId/decision', g, async (req, reply) => run(reply, async () => {
+    const docId = Number(req.params.docId);
+    const st = await linkState(docId, req);
+    if (!st || st.hidden) stop(404, 'not_found');
+    if (!st.can_decide) stop(403, 'forbidden', { note: '결재 차례인 승인자(또는 디렉터)만 결정할 수 있습니다.' });
+    const v = (req.body || {}).deduct;
+    if (v !== true && v !== false) stop(400, 'bad_input');
+    const table = st.kind === 'outing' ? 'hr_outing_requests' : 'hr_leave_requests';
+    await query(`UPDATE ${table} SET decided_deduct=$2, decided_by=$3, decided_at=now() WHERE id=$1`, [st.request.id, v, uidOf(req)]);
+    await hrLog({ userId: uidOf(req), kind: 'hr_deduct_decision', target: `${st.kind === 'outing' ? 'hr_outing' : 'hr_leave'}:${st.request.id}`, detail: { document_id: docId, deduct: v } });
+    return { ok: true, decided_deduct: v };
   }));
 
   // ── ③ 급여(주급) ────────────────────────────────────────────────────────
