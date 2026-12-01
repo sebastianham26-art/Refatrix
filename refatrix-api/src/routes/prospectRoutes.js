@@ -94,6 +94,9 @@ async function routeSettings() {
   if (rsCache.v && Date.now() - rsCache.at < 30000) return rsCache.v;
   let v = { ...ROUTE_SETTINGS_DEFAULT };
   try { (await query(`SELECT key, value FROM prospect_settings`)).rows.forEach((r) => { if (r.key in v) v[r.key] = Number(r.value); }); } catch (_) { /* 0341 전 */ }
+  // 12-01 · 출발 사무실 — 루트 추정은 사무실 → 1번 방문지부터(roadRoute.estimateRoad)
+  try { v.offices = (await query(`SELECT id, name, address, lat, lng FROM prospect_offices WHERE active ORDER BY id`)).rows
+    .map((o) => ({ id: Number(o.id), name: o.name, address: o.address || null, lat: Number(o.lat), lng: Number(o.lng) })); } catch (_) { v.offices = []; /* 0360 전 */ }
   rsCache = { at: Date.now(), v }; return v;
 }
 let batchCols = false;
@@ -1518,8 +1521,21 @@ export default async function prospectRoutes(app) {
       const v = Number(b[k]); if (!Number.isFinite(v) || v < lo || v > hi) return reply.code(400).send({ error: 'bad_value', key: k, min: lo, max: hi });
       await query(`INSERT INTO prospect_settings (key, value, updated_by) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=now()`, [k, v, me(req)]);
     }
+    // 출발 사무실 목록(보낸 경우만 통째로 바꿈) — [{name, address, lat, lng}]
+    if (Array.isArray((req.body || {}).offices)) {
+      const offs = req.body.offices.slice(0, 10).map((o) => ({ name: txt(o && o.name, 80), address: txt(o && o.address, 200), lat: Number(o && o.lat), lng: Number(o && o.lng) }));
+      const bad = offs.find((o) => !o.name || !Number.isFinite(o.lat) || !Number.isFinite(o.lng) || Math.abs(o.lat) > 90 || Math.abs(o.lng) > 180);
+      if (bad) return reply.code(400).send({ error: 'bad_office', name: bad.name || null });
+      try {
+        await withTx(async (client) => {
+          const q = client.query.bind(client);
+          await q(`DELETE FROM prospect_offices`);
+          for (const o of offs) await q(`INSERT INTO prospect_offices (name, address, lat, lng, updated_by) VALUES ($1,$2,$3,$4,$5)`, [o.name, o.address, o.lat, o.lng, me(req)]);
+        });
+      } catch (e) { return reply.code(503).send({ error: 'migration_0360_required' }); }
+    }
     rsCache.at = 0;
-    await logEvent({ userId: me(req), action: 'update', target: 'prospect_settings', detail: b });
+    await logEvent({ userId: me(req), action: 'update', target: 'prospect_settings', detail: { ...b, offices: (req.body || {}).offices || undefined } });
     return { ok: true, route: await routeSettings() };
   });
 

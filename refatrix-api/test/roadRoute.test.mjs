@@ -31,3 +31,20 @@ test('도로 서버 실패 → 근사치(source=approx)로, 목록 화면은 캐
   const e2 = await estimateRoad(pts.slice(0, 3), {}, null, { cacheOnly: true });
   assert.equal(e2.source, 'approx');
 });
+
+test('사무실 출발: 출발점이 없으면 1번 방문지에서 가장 가까운 사무실부터 (12-01)', async () => {
+  const { nearestOffice, estimateRoad: est } = await import('../src/roadRoute.js');
+  const offices = [{ id: 1, name: 'MTY', lat: 25.6866, lng: -100.3161 }, { id: 2, name: 'MID', lat: 20.9674, lng: -89.5926 }];
+  assert.equal(nearestOffice(offices, { lat: 21.0, lng: -89.6 }).name, 'MID');
+  assert.equal(nearestOffice(offices, { lat: 25.7, lng: -100.2 }).name, 'MTY');
+  assert.equal(nearestOffice([], { lat: 1, lng: 1 }), null);
+  const stops = [{ lat: 25.70, lng: -100.25 }, { lat: 25.72, lng: -100.22 }];
+  const base = { visit_min: 20, km_per_liter: 10, speed_kmh: 22, road_factor: 1.3, fuel_price: 24 };
+  const a = await est(stops, { ...base, offices }, null, { cacheOnly: true });
+  const b = await est(stops, base, null, { cacheOnly: true });
+  assert.equal(a.origin.name, 'MTY'); assert.ok(!b.origin);
+  assert.ok(a.km > b.km, 'office leg adds distance');
+  assert.ok(!('offices' in a.settings));
+  const c = await est(stops, { ...base, offices }, null, { cacheOnly: true, fromOffice: false });
+  assert.ok(!c.origin);
+});

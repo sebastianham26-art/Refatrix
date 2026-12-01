@@ -69,10 +69,30 @@ export async function roadDistance(points, { timeoutMs = 6000, cacheOnly = false
 }
 
 // 루트 추정(도로 거리 우선). 도로 계산이 안 되면 근사치(직선 × 도로 보정)로, source='approx'
+//   12-01 · 출발점을 따로 주지 않으면 「사무실 → 1번 방문지 → …」로 계산한다(settings.offices 중 1번 방문지에서 가장 가까운 곳).
+//   opts.fromOffice === false 면 예전처럼 1번 방문지부터.
+export function nearestOffice(offices, p) {
+  if (!Array.isArray(offices) || !offices.length || !p) return null;
+  let best = null, bd = Infinity;
+  for (const o of offices) {
+    if (!Number.isFinite(Number(o.lat)) || !Number.isFinite(Number(o.lng))) continue;
+    const d = (Number(o.lat) - Number(p.lat)) ** 2 + ((Number(o.lng) - Number(p.lng)) * Math.cos(Number(p.lat) * Math.PI / 180)) ** 2;
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
 export async function estimateRoad(stops, settings, start = null, opts = {}) {
-  const pts = (start ? [start] : []).concat((stops || []).filter((x) => x && x.lat != null && x.lng != null));
+  const geo = (stops || []).filter((x) => x && x.lat != null && x.lng != null);
+  let origin = null;
+  if (!start && opts.fromOffice !== false && geo.length) {
+    const o = nearestOffice(settings && settings.offices, geo[0]);
+    if (o) { origin = o; start = { lat: Number(o.lat), lng: Number(o.lng) }; }
+  }
+  const pts = (start ? [start] : []).concat(geo);
   const road = await roadDistance(pts, opts);
-  const e = estimateRoute(stops, settings, start, road);
+  const { offices, ...plain } = settings || {};
+  const e = estimateRoute(stops, plain, start, road);
+  if (origin) e.origin = { id: origin.id || null, name: origin.name, lat: Number(origin.lat), lng: Number(origin.lng) };
   if (!road && !opts.cacheOnly) e.road_error = true;
   if (!road && opts.cacheOnly) roadDistance(pts).catch(() => {});   // 목록 화면: 다음에 열 때 도로 거리가 나오도록 뒤에서 계산
   return e;
