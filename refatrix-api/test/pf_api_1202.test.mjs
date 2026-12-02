@@ -223,4 +223,37 @@ test('B. 프로토콜 8번 시험 ①~⑥ + health', { skip: !PG && 'TEST_PG_URL
 
   // health 에 oe-add
   assert.ok((await call({}, 'GET', '/api/pf-catalog/health')).json().routes.includes('oe-add'));
+
+  // ── 12-02d · 차량 도면 — 적용차종 미연결이어도 플랫폼 견적 OE 와 같은 OE 제품을 보여 준다 ──
+  const { hashPin } = await import('../src/auth.js');
+  const dir = Number((await one(`INSERT INTO users (name, role, pin_hash, login_id) VALUES ($1,'director',$2,$3) RETURNING id`, [TAG + 'dir', hashPin('4321'), (TAG + 'dir').toLowerCase()])).id);
+  t.after(async () => { await query(`DELETE FROM audit_log WHERE user_id=$1`, [dir]).catch(() => {}); await query(`DELETE FROM users WHERE id=$1`, [dir]).catch(() => {}); });
+  const D = { authorization: 'Bearer ' + app.jwt.sign({ sub: dir }) };
+  // EX2 의 oe_ref: BALL JOINT Front Lower 4017020200 · CONTROL ARM Front Lower LH 4017031900 …
+  const pb = await one(`INSERT INTO products (code, name, oe, list_price, stock_qty) VALUES ($1,'ROTULA INFERIOR','40170-20200',100,4) RETURNING id`, [TAG + 'CB9']);
+  await query(`INSERT INTO product_oe_codes (product_id, oe_code, oe_norm, rel, source) VALUES ($1,'40170-20200','4017020200','oe','master')`, [pb.id]);
+  const pc = await one(`INSERT INTO products (code, name, oe, app, list_price, stock_qty, mount_pos) VALUES ($1,'BRAZO CONTROL','4017031900',$2,100,2,'앞 하 좌') RETURNING id`, [TAG + 'CA9', BR + ' EX2 2025-2026']);
+  await query(`INSERT INTO product_oe_codes (product_id, oe_code, oe_norm, rel, source) VALUES ($1,'4017031900','4017031900','oe','master')`, [pc.id]);
+  await query(`INSERT INTO product_applications (product_id, app_text, maker, model, year_from, year_to) VALUES ($1,$2,$3,'EX2',2025,2026)`, [pc.id, BR + ' EX2 2025-2026', BR]);
+  let vm = await call(D, 'GET', `/api/products/vehicle-map?maker=${encodeURIComponent(BR)}&model=EX2&year=2025`);
+  assert.equal(vm.statusCode, 200, vm.body);
+  let byCode = new Map(vm.json().items.map((x) => [x.code, x]));
+  const b9 = byCode.get(TAG + 'CB9'), a9 = byCode.get(TAG + 'CA9');
+  assert.ok(b9, 'OE 일치 제품이 보인다'); assert.equal(b9.via, 'oe');
+  assert.deepEqual(b9.oe_hit, [{ oe: '4017020200', cat: 'BALL JOINT', pos: 'Front Lower' }]);
+  assert.deepEqual([b9.pos.blocks, b9.pos.levels, b9.pos.src], [['front'], ['lower'], 'pf_oe'], '장착위치 없으면 견적서 위치');
+  assert.equal(b9.stock_qty, 4);
+  assert.ok(a9, '적용차종 연결 제품'); assert.equal(a9.via, 'app', '적용차종으로 나온 것은 그대로(중복 없음)');
+  assert.equal(vm.json().items.filter((x) => x.code === TAG + 'CA9').length, 1);
+  assert.equal(vm.json().counts.ctr_by_oe, 1);
+  // 12-02e · OE 만 있는 부품(ERP 제품 없음 · 애프터마켓 미개발) — SHOCK Rear 111 · TIE ROD Front 222
+  const op = vm.json().oe_parts;
+  assert.deepEqual(op.map((x) => [x.name, x.oe, x.cat, x.pos && x.pos.blocks]).sort(), [['SHOCK', ['111'], 'shock', ['rear']], ['TIE ROD', ['222'], 'tie', ['front']]].sort());
+  assert.equal(vm.json().counts.oe_only, 2);
+  assert.ok(!op.some((x) => x.oe.includes('4017020200') || x.oe.includes('4017031900')), 'ERP 제품과 맞은 OE 는 빠진다');
+  assert.ok(!('price' in op[0]), '가격 안 보냄');
+  // 신규 차종 연식 범위(2025~2030) 밖이면 OE 로 찾지 않는다
+  vm = await call(D, 'GET', `/api/products/vehicle-map?maker=${encodeURIComponent(BR)}&model=EX2&year=2019`);
+  assert.equal(vm.json().items.some((x) => x.via === 'oe'), false);
+  await query(`DELETE FROM product_applications WHERE product_id IN (${MINE})`);
 });

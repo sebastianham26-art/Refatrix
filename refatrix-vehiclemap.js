@@ -84,6 +84,7 @@
     // ── 담기(pick) ──
     function pickRefs(it){
       if(it.kind==='ctr') return [{code:it.code, product_id:it.id, brand:'', label:'CTR '+it.code}];
+      if(it.kind==='oe') return (it.oe||[]).map(function(c){ return {code:c, product_id:null, brand:'OE', label:'OE '+c}; });   // 12-02e · 견적에 미등록 OE 코드로 → 개발요청
       return (it.syd||[]).map(function(c){ return {code:c, product_id:null, brand:'SYD', label:'SYD '+c}; })
         .concat((it.baw||[]).map(function(c){ return {code:c, product_id:null, brand:'BAW', label:'BAW '+c}; }));
     }
@@ -91,6 +92,8 @@
       if(!O.inQuote) return 0;
       return pickRefs(it).reduce(function(t,r){ return t+(Number(O.inQuote(r))||0); },0);
     }
+    // 12-02d · 적용차종 미연결 · 플랫폼 견적 OE 일치로 찾은 제품
+    function oeBadge(it){ return it.via==='oe'?' <span class="vm-inq" style="background:#FFF4D6;color:#7A5200" title="'+escP('적용차종 미연결 — 플랫폼 견적 OE 일치: '+(it.oe_hit||[]).map(function(h){ return h.oe; }).join(', '))+'">OE 일치</span>':''; }
     function inQuoteBadge(it){ if(!PICK) return ''; var n=inQuoteN(it); return n?'<span class="vm-inq" translate="no" title="이 견적에 담긴 수량">견적 '+qty(n)+'</span>':''; }
     function readyState(){ if(!O.ready) return true; var r=O.ready(); return r===true?true:(r||'담을 수 없습니다.'); }
     var lastMsg={uid:'',text:'',err:false};
@@ -159,7 +162,7 @@
     function vmPosKo(p){ if(!p) return '위치 미지정';
       const part=(a)=>(a||[]).map(k=>VM_KO[k]).filter(Boolean).join('/');
       return [part(p.blocks),part(p.levels),part(p.sides)].filter(Boolean).join('·')||'위치 미지정'; }   // 제품검색 배지(koText)와 같은 표기
-    function vmPosSrc(p){ if(!p) return ''; return p.src==='erp'?'CTR 확인값':(p.src==='vehicle'?'이 차종 업로드':(p.src==='xref'?'경쟁사 마스터 UBICACIÓN':'다른 차종 업로드')); }
+    function vmPosSrc(p){ if(!p) return ''; return p.src==='erp'?'CTR 확인값':(p.src==='vehicle'?'이 차종 업로드':(p.src==='xref'?'경쟁사 마스터 UBICACIÓN':(p.src==='pf_oe'?'플랫폼 견적서 위치':'다른 차종 업로드'))); }
 
     // 한 부품 → 도면 자리 [{key, x, y}]
     function vmSlots(it){
@@ -186,7 +189,9 @@
       if(!vmData) return [];
       const a=vmData.items.map(function(x){ return Object.assign({kind:'ctr', uid:'c'+x.id}, x); });
       const b=vmShowComp?vmData.competitors.map(function(x){ return Object.assign({kind:'comp', uid:'x'+x.row_no, name:x.descripcion||'(품명 없음)'}, x); }):[];
-      return a.concat(b);
+      // 12-02e · OE 만 있는 부품(플랫폼 신규 차종 견적 OE · ERP 에 제품 없음 · 애프터마켓 미개발) — 경쟁사 표시와 상관없이 늘 보인다
+      const c=(vmData.oe_parts||[]).map(function(x){ return Object.assign({kind:'oe', uid:'o'+x.key}, x); });
+      return a.concat(b).concat(c);
     }
     function vmState(it){ return it.kind==='comp'?'comp':(Number(it.stock_qty)>0?'own':'zero'); }
 
@@ -223,6 +228,7 @@
         +'<span class="vm-pill yel"><b translate="no">'+qty(c.ctr||0)+'</b>CTR 적용 제품</span>'
         +'<span class="vm-pill"><b translate="no">'+qty(c.ctr_in_stock||0)+'</b>재고 있음</span>'
         +'<span class="vm-pill"><b translate="no">'+qty(c.competitors||0)+'</b>경쟁사만(SYD · BAW)</span>'
+        +(c.oe_only?'<span class="vm-pill"><b translate="no">'+qty(c.oe_only)+'</b>OE만 · 미개발</span>':'')
         +(c.truncated?'<span class="vm-pill">1,500개까지만 표시</span>':'')+'</div>';
       // 무리 칩
       const cnt={}; all.forEach(function(x){ cnt[x.cat]=(cnt[x.cat]||0)+1; });
@@ -239,7 +245,7 @@
           return '<button type="button" class="vm-mk '+st+(on?' on':'')+(dim?' dim':'')+'" data-slot="'+escP(g.key)+'" aria-label="'+escP(lab)+'" title="'+escP(lab)+'" style="left:'+(g.x/440*100)+'%;top:'+(g.y/700*100)+'%'
             +(st==='own'?';background:'+VM_CAT_COLOR[g.cat]:'')+'"><span translate="no">'+g.items.length+'</span></button>'; }).join('')
         +'</div>'
-        +'<div class="vm-legend"><span><i style="background:#0058A3"></i>보유 · 재고 있음 (색 = 부품 무리)</span><span><i style="background:#fff;border:3px solid #E07B18"></i>보유 · 창고 0</span><span><i style="background:#fff;border:2px dashed #767676"></i>CTR 없음 · 경쟁사만</span></div>'
+        +'<div class="vm-legend"><span><i style="background:#0058A3"></i>보유 · 재고 있음 (색 = 부품 무리)</span><span><i style="background:#fff;border:3px solid #E07B18"></i>보유 · 창고 0</span><span><i style="background:#fff;border:2px dashed #767676"></i>CTR 없음 · 경쟁사만 / OE만(미개발)</span></div>'
         +(unplaced.length?'<div class="vm-note" style="margin-top:10px;text-align:center">위치 미지정 <b translate="no">'+unplaced.length+'</b>개 — 장착위치가 아직 등록되지 않아 도면에 없습니다(오른쪽 목록 맨 아래).</div>':'')
         +'</section><div class="vm-side">'+vmDetailHtml(all)+vmListHtml(vis, slots, unplaced)+'</div></div>'
         +'<div class="vm-note" style="margin-top:14px">장착위치: CTR 확인값(Platform 카탈로그 점검) → 장착위치 업로드(이 차종 줄 우선) 순 · 경쟁사 부품은 크로스레퍼런스 마스터 APLICACIÓN · UBICACIÓN 글 기준(적용차종 글자 매칭이라 확인 필요). '
@@ -311,8 +317,25 @@
       return syd?'<button type="button" class="vm-code" translate="no" data-ctr="" data-syd="'+escP(syd)+'">'+escP(syd)+'</button>':'—';
     }
 
+    function vmOeDetailHtml(it){   // 12-02e · OE 만 있는 부품
+      let h='<div class="vm-card vm-det">'
+        +'<div class="t">'+escP(it.name||'')+'<small>'+VM_CAT_KO[it.cat]+' · OE만 있음 — 애프터마켓 제품 미개발(CTR · SYD 없음)</small></div>'
+        +'<div class="ps">장착위치: <b>'+escP(vmPosKo(it.pos))+'</b>'+(it.pos_text?' <span class="vm-note" translate="no">('+escP(it.pos_text)+')</span>':'')+'</div>'
+        +'<div class="vm-codes">'
+        +'<div class="ctr"><div class="k" translate="no">CTR</div><div class="v"><span style="color:#767676">없음</span></div></div>'
+        +'<div><div class="k" translate="no">SYD</div><div class="v">—</div></div>'
+        +'<div><div class="k" translate="no">BAW</div><div class="v">—</div></div>'
+        +'</div>'
+        +'<div class="vm-oe" translate="no"><b>OE</b> '+((it.oe||[]).length?escP(it.oe.join(' · ')):'—')+'</div>'
+        +(it.remark?'<div class="vm-note" style="margin-top:6px">견적서 메모: <b translate="no">'+escP(it.remark)+'</b> (OE 번호 아님)</div>':'')
+        +'<div class="vm-note" style="margin-top:8px">플랫폼 신규 차종 견적서'+(it.src?' · <span translate="no">'+escP(it.src)+'</span>':'')+'에서 받은 OE 입니다. 아직 아무도 애프터마켓용으로 개발하지 않은 부품 — CTR 개발 후보.</div>';
+      if(PICK&&(it.oe||[]).length) h+=pickBoxHtml(it);
+      return h+'</div>';
+    }
+
     function vmDetailHtml(all){
       const it=all.find(function(x){ return x.uid===vmSel; });
+      if(it&&it.kind==='oe') return vmOeDetailHtml(it);
       if(!it) return '<div class="vm-card vm-det"><div class="vm-note">도면의 번호나 오른쪽 목록을 누르면 부품 정보가 여기에 나옵니다.</div></div>';
       const isC=it.kind==='ctr';
       const sydTxt=(it.syd||[]).join(' // ');
@@ -324,7 +347,8 @@
         +'<div><div class="k" translate="no">SYD</div><div class="v">'+((it.syd||[]).length?(it.syd||[]).map(function(s){ return isC?'<span translate="no">'+escP(s)+'</span>':vmCodeBtn('', s); }).join(' · '):'—')+'</div></div>'
         +'<div><div class="k" translate="no">BAW</div><div class="v" translate="no">'+((it.baw||[]).length?escP(it.baw.join(' · ')):'—')+'</div></div>'
         +'</div>'
-        +(isC?'<div class="vm-oe" translate="no"><b>OE</b> '+((it.oe||[]).length?escP(it.oe.join(' · ')):'등록 없음')+'</div>':'');
+        +(isC?'<div class="vm-oe" translate="no"><b>OE</b> '+((it.oe||[]).length?escP(it.oe.join(' · ')):'등록 없음')+'</div>':'')
+        +(it.via==='oe'?'<div class="vm-note" style="margin-top:6px;color:#7A5200">적용차종 미연결 — 플랫폼 견적 OE <b translate="no">'+escP((it.oe_hit||[]).map(function(h){ return h.oe+(h.cat||h.pos?' ('+[h.cat,h.pos].filter(Boolean).join(' ')+')':''); }).join(' · '))+'</b> 와 같은 OE 라서 보여 줍니다. 제품 마스터 적용차종에 이 차종을 넣으면 정식 연결됩니다.</div>':'');
       if(isC){
         const boC=Number(it.backorder_qty)>0?' style="color:#CC0008"':'', stC=Number(it.stock_qty)>0?'':' style="color:#B34700"';
         h+='<div class="vm-qty" translate="no">'
@@ -350,8 +374,9 @@
       const dot=st==='comp'?'background:#fff;border:2px dashed #767676':('background:'+(st==='zero'?'#fff;border:3px solid #E07B18':VM_CAT_COLOR[it.cat]));
       let h='<div role="button" tabindex="0" class="vm-row'+(it.uid===vmSel?' on':'')+'" data-uid="'+escP(it.uid)+'">'
         +'<span class="dot" style="'+dot+'" aria-hidden="true"></span>'
-        +'<span class="mid"><span class="nm">'+escP(it.name||'')+' · '+escP(vmPosKo(it.pos))+inQuoteBadge(it)+'</span>'
+        +'<span class="mid"><span class="nm">'+escP(it.name||'')+' · '+escP(vmPosKo(it.pos))+inQuoteBadge(it)+oeBadge(it)+'</span>'
         +'<span class="cd" translate="no">'+(isC?vmCodeBtn(it.code,(it.syd||[]).join(' // '),it.oe):'<span style="color:#767676">CTR 없음</span>')
+        +(it.kind==='oe'?' · <span class="nw">'+((it.oe||[]).length?'OE '+escP(it.oe.join(' / ')):escP(it.remark||''))+'</span>':'')
         +((it.syd||[]).length?' · <span class="nw">SYD '+(isC?escP(it.syd.join(' / ')):it.syd.map(function(s){ return vmCodeBtn('',s); }).join(' / '))+'</span>':'')
         +((it.baw||[]).length?' · <span class="nw">BAW '+escP(it.baw.join(' / '))+'</span>':'')+'</span></span>';
       if(isC){
@@ -360,7 +385,7 @@
           +'<span class="vm-q" title="'+VM_TIP.tr+'">'+vmIco('tr')+qty(it.transit_qty)+'</span>'
           +'<span class="vm-q'+(Number(it.backorder_qty)>0?' bo':'')+'" title="'+VM_TIP.bo+'">'+vmIco('bo')+qty(it.backorder_qty)+'</span>'
           +'<span class="vm-q" title="'+VM_TIP.sd+'">'+vmIco('sd')+qty(it.sold_qty)+'</span></span>';
-      } else h+='<span class="cp">미보유 · 개발 대상</span>';
+      } else h+='<span class="cp">'+(it.kind==='oe'?'OE만 · 미개발':'미보유 · 개발 대상')+'</span>';
       if(PICK) h+=rowPickHtml(it);
       return h+'</div>';
     }
@@ -371,7 +396,7 @@
       const placed=rows.filter(function(x){ return vmSlots(x).length; });
       const un=vmSlot?[]:unplaced;
       const ord=function(a,b){ const ca=VM_CAT_ORDER.indexOf(a.cat), cb=VM_CAT_ORDER.indexOf(b.cat);
-        return (a.kind===b.kind?0:(a.kind==='ctr'?-1:1)) || ca-cb || String(a.code||a.descripcion||'').localeCompare(String(b.code||b.descripcion||'')); };
+        return (a.kind===b.kind?0:(a.kind==='ctr'?-1:1)) || ca-cb || String(a.code||a.descripcion||a.name||'').localeCompare(String(b.code||b.descripcion||b.name||'')); };
       let h='<div class="vm-card"><div class="vm-lh"><b>'+(vmSlot?'선택한 자리 부품':'이 차종의 부품')+' (<span translate="no">'+(placed.length+un.length)+'</span>)</b>'
         +(vmSlot?'<button type="button" class="vm-btn ghost sm" id="vmClear">전체 보기</button>':'')
         +'<span class="vm-ico" translate="no"><span class="vm-q" title="'+VM_TIP.st+'">'+vmIco('st')+'Alm.</span><span class="vm-q" title="'+VM_TIP.tr+'">'+vmIco('tr')+'Tráns.</span><span class="vm-q" title="'+VM_TIP.bo+'">'+vmIco('bo')+'BO</span><span class="vm-q" title="'+VM_TIP.sd+'">'+vmIco('sd')+'Acum.</span></span></div>'
@@ -388,6 +413,10 @@
             +'</div>';
         } else h+='<div class="vm-empty">이 차종에 맞는 부품이 없습니다.</div>';
       }
+      const nOe=placed.concat(un).filter(function(x){ return x.via==='oe'; }).length;
+      const nOnly=placed.concat(un).filter(function(x){ return x.kind==='oe'; }).length;
+      if(nOnly) h+='<div class="vm-note" style="margin:4px 0 8px">🆕 <b translate="no">'+nOnly+'</b>개는 OE 만 있는 부품입니다 — 견적서 OE 는 있지만 애프터마켓 제품(CTR · SYD)이 아직 없습니다(「OE만 · 미개발」 · 개발 후보).</div>';
+      if(nOe) h+='<div class="vm-note" style="margin:4px 0 8px;color:#7A5200">🆕 <b translate="no">'+nOe+'</b>개는 적용차종이 아직 연결되지 않았지만 플랫폼 견적 OE 와 같은 OE 를 가진 제품입니다(「OE 일치」).</div>';
       h+=placed.sort(ord).map(vmRowHtml).join('');
       if(un.length) h+='<div class="vm-sec">위치 미지정 — 장착위치 등록 필요</div>'+un.sort(ord).map(vmRowHtml).join('');
       return h+'</div></div>';
@@ -402,5 +431,5 @@
   }
   // 스타일은 불러오자마자 넣는다 — 토글 · 패널이 도면을 열기 전에도 같은 모양
   if(document.head) injectCss(); else document.addEventListener('DOMContentLoaded', injectCss);
-  window.RefatrixVehicleMap = { create: create, version: '20261202pf' };
+  window.RefatrixVehicleMap = { create: create, version: '20261202pe' };
 })();

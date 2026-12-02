@@ -53,7 +53,7 @@ test('C. 차종 찾기 화면 — 🆕 · 연결된 제품 없음', async (t) =>
   const here = path.dirname(fileURLToPath(import.meta.url));
   const js = fs.readFileSync(path.join(here, '..', '..', 'refatrix-vehiclemap.js'), 'utf8');
   for (const f of ['refatrix-products.html', 'refatrix-quote.html']) {
-    assert.match(fs.readFileSync(path.join(here, '..', '..', f), 'utf8'), /refatrix-vehiclemap\.js\?v=20261202pf/, f + ' 캐시 토큰');
+    assert.match(fs.readFileSync(path.join(here, '..', '..', f), 'utf8'), /refatrix-vehiclemap\.js\?v=20261202pe/, f + ' 캐시 토큰');
   }
   const dom = new JSDOM('<select id="mk"></select><select id="yr"></select><select id="md"></select><button id="go"></button><div id="res"></div>', { runScripts: 'outside-only', url: 'https://x.test/' });
   const w = dom.window;
@@ -90,6 +90,35 @@ test('C. 차종 찾기 화면 — 🆕 · 연결된 제품 없음', async (t) =>
   VM.pf_vehicle = null;
   await inst.search(); await new Promise((r) => setTimeout(r, 30));
   assert.match($('res').textContent, /이 차종에 맞는 부품이 없습니다/, '신규 차종이 아니면 예전 문구');
+
+  // 12-02d/e · OE 일치 제품 + OE 만 있는 부품(미개발) — 제품 화면 · 견적(담기) 화면
+  VM.pf_vehicle = { id: 1, brand: 'Geely', model: 'EX2', year_from: 2025, year_to: null, source: 'refatrix-market', oe_ref: [] };
+  VM.items = [{ id: 5, code: 'PL0430', name: 'HYBRID STABILIZER LINK', cat: 'link', via: 'oe', oe_hit: [{ oe: '6608116493', cat: 'STABILIZER LINK', pos: 'Front' }],
+    syd: [], baw: [], oe: ['6608116493'], pos: { blocks: ['front'], levels: [], sides: [], src: 'pf_oe' }, stock_qty: 3, transit_qty: 0, backorder_qty: 0, sold_qty: 1, racks: [] }];
+  VM.oe_parts = [{ key: 'oe1', cat: 'arm', name: 'CONTROL ARM', pos_text: 'Front Lower LH', pos: { blocks: ['front'], levels: ['lower'], sides: ['lh'], src: 'pf_oe' }, oe: ['6608366648'], src: '견적서 · Geely · EX2', remark: '' },
+    { key: 'oe0', cat: 'ball', name: 'BALL JOINT', pos_text: 'Front Lower', pos: { blocks: ['front'], levels: ['lower'], sides: [], src: 'pf_oe' }, oe: [], src: '', remark: 'VIENEENLAHORQUILLA' }];
+  VM.counts = { ctr: 1, ctr_by_oe: 1, oe_only: 2 };
+  await inst.search(); await new Promise((r) => setTimeout(r, 30));
+  let tx = $('res').textContent;
+  assert.match(tx, /OE 일치/); assert.match(tx, /PL0430/); assert.match(tx, /OE만 · 미개발/); assert.match(tx, /OE 6608366648/); assert.match(tx, /2개는 OE 만 있는 부품/);
+  assert.doesNotMatch(tx, /연결된 제품 없음/);
+  // 미개발 부품 상세
+  const row = [...$('res').querySelectorAll('.vm-row')].find((x) => x.textContent.includes('6608366648'));
+  row.click(); await new Promise((r) => setTimeout(r, 10));
+  tx = $('res').textContent;
+  assert.match(tx, /OE만 있음 — 애프터마켓 제품 미개발/); assert.match(tx, /CTR 개발 후보/);
+  // 견적 화면(담기) — OE 코드가 브랜드 OE 로 담긴다
+  const picked = [];
+  w.document.body.insertAdjacentHTML('beforeend', '<select id="mk2"></select><select id="yr2"></select><select id="md2"></select><button id="go2"></button><div id="res2"></div>');
+  const inst2 = w.RefatrixVehicleMap.create({ els: { maker: $('mk2'), model: $('md2'), year: $('yr2'), btn: $('go2'), result: $('res2') },
+    api: () => 'https://api.test', headers: () => ({}), mode: 'pick', ready: () => true, inQuote: () => 0, onPick: (p) => picked.push(p) });
+  await inst2.loadMakers(); $('mk2').value = 'GEELY'; $('md2').innerHTML = '<option value="EX2">EX2</option>'; $('md2').value = 'EX2';
+  await inst2.search(); await new Promise((r) => setTimeout(r, 30));
+  const add = [...$('res2').querySelectorAll('.vm-add')].find((b) => b.getAttribute('data-uid') === 'ooe1');
+  assert.ok(add, 'OE 부품 담기 버튼');
+  add.click();
+  assert.deepEqual(picked.map((p) => [p.code, p.brand, p.qty, p.product_id]), [['6608366648', 'OE', 1, null]]);
+  assert.equal([...$('res2').querySelectorAll('.vm-add')].some((b) => b.getAttribute('data-uid') === 'ooe0'), false, 'OE 없는 메모 줄은 담기 없음');
 });
 
 test('B. 실제 서버 + PostgreSQL — 신규 차종 · 제품찾기', { skip: !PG && 'TEST_PG_URL 없음' }, async (t) => {
@@ -186,7 +215,8 @@ test('B. 실제 서버 + PostgreSQL — 신규 차종 · 제품찾기', { skip: 
   md = (await call(D, 'GET', `/api/products/app-models?maker=${encodeURIComponent(BR)}&year=2024`)).json();
   assert.equal(md.items.includes('Emgrand'), false, '2024 는 범위 밖');
   let vm = (await call(D, 'GET', `/api/products/vehicle-map?maker=${encodeURIComponent(BR)}&model=Emgrand&year=2025`)).json();
-  assert.equal(vm.items.length, 0, '연결된 제품 없음'); assert.equal(vm.pf_vehicle.id, v1.id); assert.equal(vm.pf_vehicle.source, 'refatrix-market');
+  // 12-02d · 적용차종 연결 제품은 없고, 같은 OE 를 가진 CB1 만 「OE 일치」로 보인다
+  assert.deepEqual(vm.items.map((x) => [x.code, x.via]), [[TAG + 'CB1', 'oe']], '적용차종 연결 없음 · OE 일치만'); assert.equal(vm.pf_vehicle.id, v1.id); assert.equal(vm.pf_vehicle.source, 'refatrix-market');
   assert.equal(vm.pf_vehicle.oe_ref.length, 1);
   let ls = (await call(H, 'GET', url + '?q=' + encodeURIComponent(BR + ' emgrand'))).json().items;
   assert.equal(ls.length, 1); assert.equal(ls[0].products, 0); assert.equal(ls[0].app_year_from, null);
@@ -199,7 +229,7 @@ test('B. 실제 서버 + PostgreSQL — 신규 차종 · 제품찾기', { skip: 
   const pa = await one(`SELECT maker, model, year_from, year_to FROM product_applications WHERE product_id=$1 ORDER BY id LIMIT 1`, [p.id]);
   assert.deepEqual(pa, { maker: BR.toUpperCase(), model: 'Emgrand', year_from: 2025, year_to: 2026 });
   vm = (await call(D, 'GET', `/api/products/vehicle-map?maker=${encodeURIComponent(BR)}&model=Emgrand&year=2025`)).json();
-  assert.deepEqual(vm.items.map((x) => x.code), [TAG + 'CB2'], '저장 즉시 도면에');
+  assert.deepEqual(vm.items.filter((x) => x.via === 'app').map((x) => x.code), [TAG + 'CB2'], '저장 즉시 도면에(적용차종 연결)');
   m = (await call(D, 'GET', '/api/products/app-makers')).json();
   const g2 = m.groups.find((x) => x.key === BR.toUpperCase());
   assert.equal(g2.n, 1); assert.equal(g2.pf_only, undefined, '제품이 생기면 🆕 아님'); assert.equal(m.items.filter((x) => x.toUpperCase() === BR.toUpperCase()).length, 1, '한 줄로 묶임');

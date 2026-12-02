@@ -5,6 +5,8 @@
 //   11-27b · 메이커 · 모델은 이름 키(대소문자 · 하이픈 · 공백 · 악센트 무시)로 찾는다 — 카탈로그 원문은 그대로
 //
 //   응답 { vehicle, pf_vehicle, items:[…], competitors:[…], counts, defs }
+//     12-02e · oe_parts = 플랫폼 신규 차종 견적 OE 중 ERP 에 제품이 없는 것(OE 만 있음 · 애프터마켓 미개발 · 개발 후보)
+//     12-02d · items 에 via('app' 적용차종 | 'oe' 플랫폼 신규 차종 견적 OE 일치) · oe_hit · counts.ctr_by_oe
 //     pf_vehicle  = 0346 · 플랫폼 신규 차종 기록(pf_vehicles) 또는 null — 연결된 제품이 없을 때 「연결된 제품 없음」 안내에 쓴다
 //     items       = 이 차종에 적용되는 CTR 제품(product_applications) — 한 제품 1줄
 //       { id, code, name, cat, syd:[…], baw:[…], oe:[…], pos:{blocks,levels,sides,src}|null,
@@ -29,7 +31,8 @@ import { oeByProduct } from '../oeCodes.js';
 import { rackStockReady, rackMap } from '../rackStock.js';
 import { activeVersionId, normCode } from '../xrefMaster.js';
 import { partCat, posLoose, appMatch, posForVehicle, CAT_LABEL, nameKey, NK_SQL, MAKER_COND_SQL } from '../vehicleMap.js';
-import { vehicleRef } from '../pfVehicles.js';   // 0346 · 플랫폼 신규 차종(연결된 제품 없음 안내 · OE 참고)
+import { vehicleRef } from '../pfVehicles.js';
+import { parseOe } from '../oeParse.js';   // 12-02d · 플랫폼 OE → 정규화   // 0346 · 플랫폼 신규 차종(연결된 제품 없음 안내 · OE 참고)
 
 const MAX_PRODUCTS = 1500;
 const MAX_XREF_ROWS = 4000;
@@ -62,6 +65,33 @@ export default async function vehicleMapRoutes(app) {
         GROUP BY p.id, p.code, p.name, p.scode, p.stock_qty, p.is_active
         ORDER BY p.code
         LIMIT ${MAX_PRODUCTS}`, params)).rows;
+    // 12-02d · 플랫폼 신규 차종 OE 로 찾기 — 적용차종(app)이 아직 연결 안 됐어도, 플랫폼 견적서 OE(pf_vehicles.oe_ref)와
+    //   같은 OE(하이픈 · 공백 무시)를 가진 ERP 제품을 함께 보여 준다(via:'oe'). 적용차종으로 이미 나온 제품은 그대로(중복 없음).
+    //   연식을 골랐는데 신규 차종 연식 범위 밖이면 OE 로 찾지 않는다.
+    const pfVehicle = await safe(() => vehicleRef(veh), null);
+    const oeHit = new Map();   // product_id → [{oe, cat, pos}]
+    const oeMatched = new Set();   // ERP 제품과 맞은 OE(정규화)
+    const pfRefs = pfVehicle && Array.isArray(pfVehicle.oe_ref) ? pfVehicle.oe_ref.filter((o) => o && o.oe) : [];
+    const inRange = !pfVehicle || year == null || pfVehicle.year_from == null
+      || (year >= pfVehicle.year_from && (pfVehicle.year_to == null || year <= pfVehicle.year_to));
+    if (pfRefs.length && inRange) {
+      const byNorm = new Map();
+      for (const o of pfRefs) for (const t of parseOe(o.oe)) { if (!byNorm.has(t.oe_norm)) byNorm.set(t.oe_norm, []); byNorm.get(t.oe_norm).push(o); }
+      const have = new Set(prods.map((r) => Number(r.id)));
+      const extra = byNorm.size ? (await safe(() => query(
+        `SELECT p.id, p.code, p.name, p.scode, COALESCE(p.stock_qty,0) AS stock_qty, p.is_active, o.oe_norm
+           FROM product_oe_codes o JOIN products p ON p.id = o.product_id AND p.deleted_at IS NULL
+          WHERE o.oe_norm = ANY($1::text[]) ORDER BY p.code LIMIT ${MAX_PRODUCTS}`, [[...byNorm.keys()]]), { rows: [] })).rows : [];
+      for (const r of extra) {
+        oeMatched.add(r.oe_norm);
+        const id = Number(r.id);
+        if (!oeHit.has(id)) oeHit.set(id, []);
+        for (const o of byNorm.get(r.oe_norm) || []) if (!oeHit.get(id).some((x) => x.oe === o.oe && x.pos === (o.pos || ''))) oeHit.get(id).push({ oe: o.oe, cat: o.cat || '', pos: o.pos || '' });
+        if (have.has(id)) continue;
+        have.add(id);
+        prods.push({ id: r.id, code: r.code, name: r.name, scode: r.scode, stock_qty: r.stock_qty, is_active: r.is_active, app_hit: null, via_oe: true });
+      }
+    }
     const pids = prods.map((r) => Number(r.id));
     const codes = prods.map((r) => String(r.code || '').trim().toUpperCase());
 
@@ -137,11 +167,18 @@ export default async function vehicleMapRoutes(app) {
 
     const items = prods.map((r) => {
       const id = Number(r.id), code = String(r.code || '').trim();
-      const pos = posForVehicle(own.get(id), posRows.get(code.toUpperCase()), veh);
+      let pos = posForVehicle(own.get(id), posRows.get(code.toUpperCase()), veh);
+      const hits = oeHit.get(id) || [];
+      if (!pos && hits.length) {   // 12-02d · 장착위치가 없으면 플랫폼 견적서 위치(예: Front Lower LH)로
+        const p2 = posLoose(hits.map((h) => h.pos).filter(Boolean).join(' '));
+        if (p2) pos = { ...p2, src: 'pf_oe' };
+      }
       const t = transit.get(id);
       return {
         id, code, name: r.name || '', cat: partCat(r.name), app_hit: r.app_hit || null,
         is_active: r.is_active !== false,   // 11-27f · 견적 담기 때 비활성 안내
+        via: r.via_oe ? 'oe' : 'app',       // 12-02d · 'oe' = 적용차종 미연결 · 플랫폼 견적 OE 일치로 찾음
+        oe_hit: hits,                        // 12-02d · 맞은 플랫폼 OE [{oe, cat, pos}]
         syd: sydBy.get(id) || (r.scode ? String(r.scode).split(/\s*\/\/\s*/).filter(Boolean) : []),
         baw: bawBy.get(id) || [],
         oe: (oeMap.get(id) || []).map((o) => o.oe_code),
@@ -155,6 +192,24 @@ export default async function vehicleMapRoutes(app) {
         racks: (racks.get(id) || []).map((x) => ({ rack: x.rack, qty: x.qty })),
       };
     });
+
+    // 4b) 12-02e · OE 만 있는 부품 — 플랫폼 견적서 OE 중 ERP 제품(CTR)에도 없는 것. 애프터마켓 미개발(CTR · SYD 없음) = 개발 후보.
+    //   { key, cat, name(견적서 부품명), pos_text, pos|null, oe:[…], src, remark }
+    //   OE 칸에 숫자가 없는 값(예: 'VIENEENLAHORQUILLA' — 컨트롤암에 포함)은 OE 로 보지 않고 remark 로만 보여 준다.
+    //   가격은 보내지 않는다(견적서 단가는 플랫폼 참고값).
+    const oeParts = [];
+    if (pfRefs.length && inRange) {
+      pfRefs.forEach((o, i) => {
+        const toks = /[0-9]/.test(String(o.oe)) ? parseOe(o.oe) : [];
+        if (toks.some((t) => oeMatched.has(t.oe_norm))) return;
+        const pos = posLoose(o.pos || '');
+        oeParts.push({
+          key: 'oe' + i, cat: partCat(o.cat || ''), name: o.cat || 'OE', pos_text: o.pos || '',
+          pos: pos ? { ...pos, src: 'pf_oe' } : null,
+          oe: toks.map((t) => t.oe_code), src: o.src || '', remark: toks.length ? '' : String(o.oe || ''),
+        });
+      });
+    }
 
     // 5) 경쟁사만 있는 부품 — 마스터 APLICACIÓN 에 이 차종이 적힌 행, ERP CTR 로 이어지지 않는 것
     const competitors = [];
@@ -203,14 +258,14 @@ export default async function vehicleMapRoutes(app) {
     }
 
     const placed = items.filter((x) => x.pos && x.pos.blocks && x.pos.blocks.length).length;
-    const pfVehicle = await safe(() => vehicleRef(veh), null);
     return {
       vehicle: veh,
       pf_vehicle: pfVehicle,   // 0346 · 플랫폼에서 받은 신규 차종이면 그 기록(출처 · 연식 · OE 참고) — 아니면 null
       items, competitors,
+      oe_parts: oeParts,   // 12-02e · OE 만 있는 부품(애프터마켓 미개발)
       counts: {
-        ctr: items.length, ctr_in_stock: items.filter((x) => x.stock_qty > 0).length, ctr_placed: placed,
-        competitors: competitors.length, xref_rows_scanned: xrefScanned, xref_version: vid,
+        ctr: items.length, ctr_by_oe: items.filter((x) => x.via === 'oe').length, ctr_in_stock: items.filter((x) => x.stock_qty > 0).length, ctr_placed: placed,
+        competitors: competitors.length, oe_only: oeParts.length, xref_rows_scanned: xrefScanned, xref_version: vid,
         truncated: prods.length >= MAX_PRODUCTS,
       },
       cats: CAT_LABEL,
