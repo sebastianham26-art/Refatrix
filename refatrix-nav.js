@@ -2,7 +2,7 @@
    사용법: 각 화면 <body> 안에 <script src="refatrix-nav.js"></script> 추가 */
 (function(){
   if(window.__refatrixNavLoaded) return; window.__refatrixNavLoaded=true;
-  try{ console.log('[refatrix-nav] v20261201j loaded (1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
+  try{ console.log('[refatrix-nav] v20261201k loaded (1201k 고르기 창 4가지 표시 · 디렉터도 간편 모드 고르기 · 휴대폰 상단 📱 간편 단추 · 1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
 
   /* ===== ① QA 테스트베드 식별 → 헤더 CTR 레드 (2026-08-24) =====
      판별 기준(둘 중 하나라도 걸리면 QA):
@@ -467,13 +467,15 @@
     '#rnav .rlang,#rnav .rsimplex{flex:0 0 auto;margin-left:10px;padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.16);color:#fff;font-size:11px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap}'+
     '#rnav .rlang:hover,#rnav .rsimplex:hover{background:rgba(255,255,255,.3)}'+
     '#rnav .rsimplex{display:none}'+
+    '#rnav .rsimpleon{display:none;flex:0 0 auto;margin-left:6px;padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.16);color:#fff;font-size:11px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap}'+
+    'html.rfxm:not(.rfxs) #rnav .rsimpleon{display:inline-flex;align-items:center}'+
     'html.rfxs #rnav .rg,html.rfxs #rnav .rsub,html.rfxs #rnav .rmtgl,html.rfxs #rnav .rpres,html.rfxs #rnav .rwho{display:none!important}'+
     'html.rfxs #rnav .rsimplex{display:inline-flex;align-items:center}'+
     'html.rfxs #rmtab .mt.sx{flex:1 1 0;height:64px;gap:4px;font-size:12.5px;font-weight:800;color:#fff}'+
     'html.rfxs #rmtab .mt.sx .i{font-size:24px}'+
     'html.rfxs #rmtab .mt.sx.on{color:#FFDB00}'+
     'html.rfxs-pros #tabs .tab:not([data-tab="route"]),html.rfxs-pros #rt-bulk{display:none!important}'+
-    '#rshome .tile.rt .ti{background:#111}'+
+    '#rshome .tile.rt .ti{background:#E6F0F8;border:2px solid #0058A3}'+
     'html.rfxs #rmtab .mt.sx{font-size:11.5px}'+
     '#rshome{display:none}'+
     'html.rfxs #rshome.show{display:flex;flex-direction:column;gap:12px;position:fixed;left:0;right:0;top:46px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:8990;background:#fff;padding:18px 14px;overflow:auto;font-family:inherit}'+
@@ -676,6 +678,7 @@
     bar+='<span class="rpres" id="rPresBadge" title="'+(es?'Usuarios conectados':'접속 현황 보기')+'" onclick="__rnavPresence()">\uD83D\uDFE2 <span id="rPresN">0</span>'+(es?' en línea':'명 접속')+'</span>';
     bar+='<button type="button" class="rmtgl" id="rmTgl" title="'+(es?'Vista móvil / completa':'모바일/전체보기 전환')+'" onclick="__rnavMobile(!__rnavMobileOn())">\uD83D\uDCF1</button>';
     bar+='<button type="button" class="rlang notranslate" translate="no" title="'+(es?'Cambiar idioma de la pantalla':'화면 언어 바꾸기')+'" onclick="__rnavLang()">🌐 '+(uiLang()==='es'?'ES':'한')+'</button>';
+    bar+='<button type="button" class="rsimpleon" onclick="__rnavSimple(1)">📱 '+(es?'Simple':'간편')+'</button>';
     bar+='<button type="button" class="rsimplex" onclick="__rnavSimple(0)">⤢ '+(es?'Vista completa':'전체 보기')+'</button>';
     bar+='<button type="button" class="rlogout" title="'+(es?'Salir':'로그아웃')+'" onclick="__rnavLogout()">'+(es?'Salir':'로그아웃')+'</button></div></div>';
     // 하위 화면
@@ -885,7 +888,7 @@
   function sKey(){ var u=(sess&&sess.user)||{}; return 'rfx_simple:'+(u.id||u.login_id||u.name||'u'); }
   function sPref(){ try{ return localStorage.getItem(sKey()); }catch(e){ return null; } }
   function sOn(){ return !!(sess && sess.token && sum && mOn() && sPref()==='1'); }
-  function sEligible(){ return !!(sum && !sum.isDirector && SIMPLE_ROLES.indexOf(sum.role)>=0); }
+  function sEligible(){ return !!(sum && (sum.isDirector || SIMPLE_ROLES.indexOf(sum.role)>=0)); }   // 2026-12-01k · 디렉터도 고르기(Sebastian 요청)
   function sT(ko,es){ return uiLang()==='es'?es:ko; }
   function sTiles(){
     var t=[];
@@ -928,7 +931,7 @@
     var c=document.getElementById('rschoose');
     if(!c){ c=document.createElement('div'); c.id='rschoose'; c.className='notranslate'; c.setAttribute('translate','no'); document.body.appendChild(c); }
     c.innerHTML='<div class="box"><div class="h">'+sT('휴대폰 화면을 고르세요','Elija cómo ver el ERP en el celular')+'</div>'
-      +'<button type="button" class="opt main" onclick="__rnavSimple(1)"><b>📱 '+sT('간편 모드','Modo simple')+'</b><span>'+sT('고객개발 녹음 · 견적 · 제품검색만 크게','Solo grabar visita · cotizar · buscar producto')+'</span></button>'
+      +'<button type="button" class="opt main" onclick="__rnavSimple(1)"><b>📱 '+sT('간편 모드','Modo simple')+'</b><span>'+sT('오늘 루트 · 고객개발 녹음 · 견적 · 제품검색만 크게','Solo ruta de hoy · grabar visita · cotizar · buscar producto')+'</span></button>'
       +'<button type="button" class="opt" onclick="__rnavSimple(0)"><b>🖥 '+sT('전체 보기','Vista completa')+'</b><span>'+sT('모든 메뉴(지금과 같이)','Todos los menús, como hasta ahora')+'</span></button>'
       +'<div class="n">'+sT('나중에 ☰ 전체 메뉴 / 위 「전체 보기」에서 바꿀 수 있습니다','Puede cambiarlo después en ☰ Menú o «Vista completa»')+'</div></div>';
     c.classList.add('show');
