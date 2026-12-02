@@ -2,7 +2,7 @@
    사용법: 각 화면 <body> 안에 <script src="refatrix-nav.js"></script> 추가 */
 (function(){
   if(window.__refatrixNavLoaded) return; window.__refatrixNavLoaded=true;
-  try{ console.log('[refatrix-nav] v20261201i loaded (1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
+  try{ console.log('[refatrix-nav] v20261201j loaded (1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
 
   /* ===== ① QA 테스트베드 식별 → 헤더 CTR 레드 (2026-08-24) =====
      판별 기준(둘 중 하나라도 걸리면 QA):
@@ -388,6 +388,15 @@
     if(typeof window.__csQuickStart==='function' && /refatrix-consult\.html$/i.test(location.pathname)){ location.hash=hash.slice(1); location.reload(); return; }
     location.href=SCREENS.consult.file+hash;
   }
+  // 2026-12-01 j · 🗺 오늘 루트 보기·수정 — 고객개발 화면을 「오늘 루트」 탭으로 연다(간편 모드에서도 허용)
+  window.__rnavGoRoute=function(){
+    if(!sess||!sess.token){ if(!gotoLogin()) location.href='refatrix-portal.html'; return; }
+    try{ sessionStorage.setItem('refatrix_session', JSON.stringify({token:sess.token,api:sess.api,user:(sess.user||{}),ts:Date.now()})); }catch(e){}
+    try{ window.__rnavDrawer(0); }catch(e){}
+    var hash='#token='+encodeURIComponent(sess.token)+'&api='+encodeURIComponent(sess.api||'')+'&user='+encodeURIComponent(JSON.stringify(sess.user||{}))+'&g=sales&tab=route';
+    if(/refatrix-prospects\.html$/i.test(location.pathname)){ location.hash=hash.slice(1); location.reload(); return; }
+    location.href=SCREENS.prospects.file+hash;
+  };
   window.__rnavQuickDev=function(){
     if(!sess||!sess.token){ if(!gotoLogin()) location.href='refatrix-portal.html'; return; }
     var es=devEs(), T=function(ko,e){ return es?e:ko; };
@@ -402,6 +411,7 @@
     function draw(){
       var h='<div class="sheet"><div class="grab" onclick="document.getElementById(\'rqdev\').classList.remove(\'show\')"></div>'
         +'<div class="dh"><span>📍 '+T('고객개발 방문','Visita de desarrollo')+'</span><button type="button" class="dx" onclick="document.getElementById(\'rqdev\').classList.remove(\'show\')">✕</button></div>'
+        +'<div class="df" style="margin:0 0 10px"><button type="button" data-route="1">🗺 '+T('오늘 루트 보기 · 수정','Ver / editar ruta de hoy')+'</button></div>'
         +'<div class="dn">'+T('방문한 가게를 누르면 체크인하고 바로 녹음을 시작합니다. ★ = 오늘 루트','Toque el negocio: hace check-in y empieza a grabar. ★ = ruta de hoy')+'</div>';
       if(err) h+='<div class="de">'+esc(err)+'</div>';
       else if(!rows) h+='<div class="dl">'+(geo?T('근처 후보를 찾는 중…','Buscando negocios cercanos…'):T('📍 위치 확인 중… (허용을 눌러주세요)','📍 Obteniendo ubicación… (toque «Permitir»)'))+'</div>';
@@ -409,12 +419,12 @@
       if(rows&&rows.length) h+=rows.map(function(p){ return '<button type="button" class="pr'+(p.on_route?' rt':'')+'" data-p="'+p.id+'"><b>'+(p.on_route?'★ ':'')+esc(p.name)+'</b><span>'+p.dist+'m · '+(STG[p.stage]||'')+(p.colonia?' · '+esc(p.colonia):'')+'</span></button>'; }).join('');
       h+='<button type="button" class="pr nw" data-new="1"><b>＋ '+T('리스트에 없는 가게','Negocio que no está en la lista')+'</b><span>'+T('지금 위치로 새 후보를 만들고 녹음','Se crea aquí con su ubicación y se graba')+'</span></button>';
       if(newOpen) h+='<div class="sg">'+SEG.map(function(s){ return '<button type="button" data-seg="'+s[0]+'">'+esc(s[1])+'</button>'; }).join('')+'</div>';
-      h+='<div class="df"><button type="button" data-route="1">🗺 '+T('오늘 루트 · 지도','Ruta de hoy · mapa')+'</button></div></div>';
+      h+='</div>';
       d.innerHTML=h;
       Array.prototype.forEach.call(d.querySelectorAll('[data-p]'),function(b){ b.onclick=function(){ var p=rows.filter(function(x){return String(x.id)===b.getAttribute('data-p');})[0]; if(p) start(p.id,p.name); }; });
       d.querySelector('[data-new]').onclick=function(){ if(!geo){ return; } newOpen=!newOpen; draw(); };
       Array.prototype.forEach.call(d.querySelectorAll('[data-seg]'),function(b){ b.onclick=function(){ create(b.getAttribute('data-seg')); }; });
-      d.querySelector('[data-route]').onclick=function(){ d.classList.remove('show'); nav('prospects','sales'); };
+      d.querySelector('[data-route]').onclick=function(){ d.classList.remove('show'); window.__rnavGoRoute(); };
     }
     function start(id,name){ d.classList.remove('show'); goQuickRec('&prospect='+encodeURIComponent(id)+'&pname='+encodeURIComponent(name||'')); }
     function create(seg){
@@ -462,7 +472,9 @@
     'html.rfxs #rmtab .mt.sx{flex:1 1 0;height:64px;gap:4px;font-size:12.5px;font-weight:800;color:#fff}'+
     'html.rfxs #rmtab .mt.sx .i{font-size:24px}'+
     'html.rfxs #rmtab .mt.sx.on{color:#FFDB00}'+
-    'html.rfxs #rqdev .df{display:none}'+
+    'html.rfxs-pros #tabs .tab:not([data-tab="route"]),html.rfxs-pros #rt-bulk{display:none!important}'+
+    '#rshome .tile.rt .ti{background:#111}'+
+    'html.rfxs #rmtab .mt.sx{font-size:11.5px}'+
     '#rshome{display:none}'+
     'html.rfxs #rshome.show{display:flex;flex-direction:column;gap:12px;position:fixed;left:0;right:0;top:46px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:8990;background:#fff;padding:18px 14px;overflow:auto;font-family:inherit}'+
     '#rshome .hi{font-size:22px;font-weight:800;color:#111;margin:2px 2px 4px}'+
@@ -748,7 +760,7 @@
     if(!el){ el=document.createElement('nav'); el.id='rmtab'; document.body.appendChild(el); }
     var cur=curScreen();
     if(sOn()){
-      el.innerHTML=sTiles().map(function(x){ return '<button type="button" class="mt sx '+x.cls+((x.k===cur)?' on':'')+'" onclick="__rnavSimpleGo(\''+x.k+'\')"><span class="i">'+x.i+'</span><span class="l">'+x.b+'</span></button>'; }).join('');
+      el.innerHTML=sTiles().map(function(x){ return '<button type="button" class="mt sx '+x.cls+((x.k===cur||(x.k==='route'&&cur==='prospects'))?' on':'')+'" onclick="__rnavSimpleGo(\''+x.k+'\')"><span class="i">'+x.i+'</span><span class="l">'+x.b+'</span></button>'; }).join('');
       document.body.style.paddingBottom='calc(68px + env(safe-area-inset-bottom))';
       return;
     }
@@ -869,7 +881,7 @@
      견적·제품검색 화면 안의 엑셀·관리용 단추도 숨긴다. 다른 화면으로 오면 세 단추 홈이 덮는다.
      전체 메뉴(☰) → 「📱 간편 모드」로 누구나(디렉터 포함) 켜고, 위 「전체 보기」로 끈다. 화면·권한·API 는 그대로. */
   var SIMPLE_ROLES=['sales'];
-  var SIMPLE_SCREENS={quote:1, prodFind:1, products:1, consult:1};   // products = 제품 화면 기본 탭(🔎 제품검색)
+  var SIMPLE_SCREENS={quote:1, prodFind:1, products:1, consult:1, prospects:1};   // prospects = 오늘 루트(다른 탭 단추는 숨김)   // products = 제품 화면 기본 탭(🔎 제품검색)
   function sKey(){ var u=(sess&&sess.user)||{}; return 'rfx_simple:'+(u.id||u.login_id||u.name||'u'); }
   function sPref(){ try{ return localStorage.getItem(sKey()); }catch(e){ return null; } }
   function sOn(){ return !!(sess && sess.token && sum && mOn() && sPref()==='1'); }
@@ -877,6 +889,7 @@
   function sT(ko,es){ return uiLang()==='es'?es:ko; }
   function sTiles(){
     var t=[];
+    if(SCREENS.prospects && canSee('prospects')) t.push({k:'route',cls:'rt',i:'🗺',b:sT('오늘 루트','Ruta de hoy'),d:sT('녹음 전에 방문 순서 보기 · 방문지 추가/빼기','Antes de grabar: ver orden de visitas · agregar o quitar')});
     if(SCREENS.prospects && SCREENS.consult && canSee('consult')) t.push({k:'dev',cls:'rec',i:'📍',b:sT('고객개발 녹음','Grabar visita'),d:sT('가게를 고르면 체크인하고 바로 녹음','Elija el negocio: check-in y grabación')});
     if(SCREENS.quote && canSee('quote')) t.push({k:'quote',cls:'q',i:'🧾',b:sT('견적','Cotizar'),d:sT('고객을 고르고 코드·수량으로 견적','Cliente + código y cantidad')});
     if(SCREENS.prodFind && canSee('prodFind')) t.push({k:'prodFind',cls:'p',i:'🔎',b:sT('제품검색','Buscar producto'),d:sT('코드 · 경쟁사 코드 · 차종으로 찾기','Por código, competidor o vehículo')});
@@ -884,6 +897,7 @@
   }
   window.__rnavSimpleGo=function(k){
     if(k==='dev'){ if(window.__rnavQuickDev) window.__rnavQuickDev(); return; }
+    if(k==='route'){ window.__rnavGoRoute(); return; }
     nav(k,'sales');
   };
   window.__rnavSimple=function(on){
@@ -895,6 +909,7 @@
   window.__rfxSimple=1;
   function sHome(){
     var on=sOn(), cur=curScreen();
+    try{ document.documentElement.classList.toggle('rfxs-pros', on && cur==='prospects'); }catch(e){}
     var el=document.getElementById('rshome');
     if(!on || SIMPLE_SCREENS[cur]){ if(el) el.classList.remove('show'); return; }
     if(!el){ el=document.createElement('div'); el.id='rshome'; el.className='notranslate'; el.setAttribute('translate','no'); document.body.appendChild(el); }
