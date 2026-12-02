@@ -2,7 +2,7 @@
    사용법: 각 화면 <body> 안에 <script src="refatrix-nav.js"></script> 추가 */
 (function(){
   if(window.__refatrixNavLoaded) return; window.__refatrixNavLoaded=true;
-  try{ console.log('[refatrix-nav] v20261201k loaded (1201k 고르기 창 4가지 표시 · 디렉터도 간편 모드 고르기 · 휴대폰 상단 📱 간편 단추 · 1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
+  try{ console.log('[refatrix-nav] v20261201L loaded (1201L 휴대폰 간편 모드 모든 사용자 · 1201k 고르기 창 4가지 표시 · 디렉터도 간편 모드 고르기 · 휴대폰 상단 📱 간편 단추 · 1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
 
   /* ===== ① QA 테스트베드 식별 → 헤더 CTR 레드 (2026-08-24) =====
      판별 기준(둘 중 하나라도 걸리면 QA):
@@ -888,7 +888,7 @@
   function sKey(){ var u=(sess&&sess.user)||{}; return 'rfx_simple:'+(u.id||u.login_id||u.name||'u'); }
   function sPref(){ try{ return localStorage.getItem(sKey()); }catch(e){ return null; } }
   function sOn(){ return !!(sess && sess.token && sum && mOn() && sPref()==='1'); }
-  function sEligible(){ return !!(sum && (sum.isDirector || SIMPLE_ROLES.indexOf(sum.role)>=0)); }   // 2026-12-01k · 디렉터도 고르기(Sebastian 요청)
+  function sEligible(){ return !!sum; }   // 2026-12-01L · 휴대폰에서는 모든 사용자가 간편/전체를 고른다(Sebastian 요청) — SIMPLE_ROLES 는 더 이상 거르지 않음
   function sT(ko,es){ return uiLang()==='es'?es:ko; }
   function sTiles(){
     var t=[];
