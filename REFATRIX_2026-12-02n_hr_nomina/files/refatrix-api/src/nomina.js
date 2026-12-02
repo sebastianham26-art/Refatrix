@@ -1,0 +1,168 @@
+// Refatrix ERP · 주급 nómina 자동 계산 (0363 · 2026-12-02)
+//   CONTPAQi 「Lista de raya」 와 같은 결과를 일급(SD)만으로 계산한다 — DB 없이 단위 테스트할 수 있는 순수 함수.
+//   검증: LISTA_DE_RAYA_SEM_47_2026 (002·005·006·007 전 항목 1센트 단위 일치, 004 는 SBC 고정값 입력 시 일치)
+//
+//   SBC  = SD × 통합계수(1 + (아기날도일 + 휴가일 × prima%) ÷ 365)  · 상한 25 UMA · 하한 최저임금   (LSS art. 27·28)
+//   IMSS 근로자 = Invalidez y vida 0.625% + Cesantía y vejez 1.125%
+//              + Enf. y Mat.(3 UMA 초과분 0.40% + 현금급여 0.25% + 연금수급자 의료 0.375%)
+//   ISR  = 월 세율표(Anexo 8 RMF 2026) 를 주 단위로 환산(과세소득 × 30.4/7 → 월 ISR × 7/30.4)
+//          − 고용보조금(Subsidio para el empleo, 월 소득 ≤ 한도일 때 · ISR 을 넘지 못함)
+//   회사 부담 = Inv. y vida 1.75% · Cesantía y vejez(SBC 구간표) · Enf. y Mat.(20.40%×UMA + 1.10% 초과분 + 0.70% + 1.05%)
+//              · SAR 2% · 주세(ISN) 3% · 산재(riesgo de trabajo, 회사 고유 %) · Infonavit 5% · Guardería 1%
+//   실수령 = 총지급 − ISR − IMSS − Infonavit(주택보험·대출) − 기타 공제 − 반올림(Ajuste al neto)
+
+import { n, round2, serviceYears, vacationDaysForYear } from './hr.js';
+
+// ── 2026 기본값(설정 화면에서 바꿀 수 있음) ─────────────────────────────
+export const NOM_DEFAULTS = Object.freeze({
+  uma: 117.31,               // 2026-02-01 부터
+  uma_prev: 113.14,          // 그 전(2025 UMA)
+  uma_from: '2026-02-01',
+  min_wage: 315.04,          // 최저임금(일) — 일반 지역
+  aguinaldo_days: 15,
+  riesgo_pct: 1.13065,       // 산재 보험료율(회사 고유 · IMSS 연간 신고로 바뀜)
+  isn_pct: 3,                // Nuevo León 주세
+  infonavit_pct: 5,
+  guarderia_pct: 1,
+  sar_pct: 2,
+  subsidio_month: 535.64,    // 15.02% × UMA 월액
+  subsidio_month_prev: 536.21,
+  subsidio_limit: 11492.66,  // 월 소득 한도
+  net_round: 0.2,            // 실수령 반올림 단위(0 = 안 함)
+});
+
+// 월 ISR 세율표 2026 (límite inferior, cuota fija, % sobre excedente)
+export const ISR_MONTH_2026 = [
+  [0.01, 0, 1.92], [844.60, 16.22, 6.40], [7168.52, 420.95, 10.88], [12598.03, 1011.68, 16.00], [14644.65, 1339.14, 17.92],
+  [17533.65, 1856.84, 21.36], [35362.84, 5662.93, 23.52], [55736.69, 10454.88, 30.00], [106410.51, 25658.40, 32.00],
+  [141880.67, 37009.69, 34.00], [425642.00, 133488.54, 35.00],
+];
+// 회사 Cesantía y vejez 2026 (SBC ÷ UMA 상한, %) — LSS 2020 개정 경과 규정
+export const CEAV_PATRON_2026 = [[1.00, 3.150], [1.50, 3.676], [2.00, 4.851], [2.50, 5.556], [3.00, 6.026], [3.50, 6.361], [4.00, 6.613], [Infinity, 7.513]];
+export const TABLE_YEAR = 2026;
+const DAYS_MONTH = 30.4;
+
+export function normParams(p) {
+  const o = { ...NOM_DEFAULTS };
+  if (p && typeof p === 'object') for (const k of Object.keys(NOM_DEFAULTS)) {
+    if (k === 'uma_from') { if (typeof p[k] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p[k])) o[k] = p[k]; continue; }
+    if (p[k] != null && p[k] !== '' && Number.isFinite(Number(p[k]))) o[k] = Number(p[k]);
+  }
+  return o;
+}
+// 기간 시작일 기준 UMA·고용보조금
+export function umaOn(params, date) {
+  const P = normParams(params);
+  const cur = !date || date >= P.uma_from;
+  return { uma: cur ? P.uma : P.uma_prev, subsidio_month: cur ? P.subsidio_month : P.subsidio_month_prev };
+}
+
+export function isrMonthly(base) {
+  const x = n(base);
+  if (x <= 0) return 0;
+  let row = ISR_MONTH_2026[0];
+  for (const r of ISR_MONTH_2026) if (x >= r[0]) row = r;
+  return row[1] + (x - row[0]) * row[2] / 100;
+}
+// 기간(일) ISR — 월 표를 일수로 환산
+export function isrPeriod(taxable, days = 7) {
+  const d = Math.max(1, n(days));
+  return round2(isrMonthly(n(taxable) * DAYS_MONTH / d) * d / DAYS_MONTH);
+}
+export function ceavPatronPct(sbc, uma) {
+  const u = n(sbc) / (n(uma) || 1);
+  for (const [lim, p] of CEAV_PATRON_2026) if (u <= lim + 1e-9) return p;
+  return 7.513;
+}
+// 통합계수(근속 연수별 휴가일 반영)
+export function integrationFactor(hireDate, asOf, params) {
+  const P = normParams(params);
+  const vac = vacationDaysForYear(serviceYears(hireDate, asOf) + 1);
+  return 1 + (P.aguinaldo_days + vac * 0.25) / 365;
+}
+export function sbcFor(sd, hireDate, asOf, params, override = null) { return round2(sbcRaw(sd, hireDate, asOf, params, override)); }
+// 계산에는 반올림 전 SBC(CONTPAQi 와 같음) · 화면에는 2자리
+export function sbcRaw(sd, hireDate, asOf, params, override = null) {
+  const P = normParams(params);
+  const { uma } = umaOn(P, asOf);
+  let s = n(override) > 0 ? n(override) : n(sd) * integrationFactor(hireDate, asOf, P);
+  s = Math.min(s, 25 * uma);
+  s = Math.max(s, n(P.min_wage));
+  return s;
+}
+export function roundNet(raw, step) {
+  const s = n(step);
+  if (!(s > 0)) return { net: round2(raw), ajuste: 0 };
+  const net = round2(Math.round(round2(raw) / s) * s);
+  return { net, ajuste: round2(round2(raw) - net) };   // 공제 칸(+ 면 깎음, − 면 더해 줌)
+}
+
+// ── 한 직원 · 한 주 ──────────────────────────────────────────────────────
+//   in: { sd, hire_date, period_start, period_end, sbc_override, period_days(7), cot_days(IMSS 일수),
+//         sueldo, septimo, ot_pay, ot_hours, prima_vac, other_earn,
+//         infonavit_seguro, infonavit_credito, other_ded, isr_manual, imss_manual, params }
+export function calcNomina(inp) {
+  const P = normParams(inp.params);
+  const days = Math.max(1, n(inp.period_days) || 7);
+  const cot = Math.max(0, Math.min(days, n(inp.cot_days)));
+  const { uma, subsidio_month } = umaOn(P, inp.period_start);
+  const sd = n(inp.sd);
+  const sbcX = sbcRaw(sd, inp.hire_date, inp.period_end || inp.period_start, P, inp.sbc_override);
+  const sbc = round2(sbcX);
+  const factor = n(inp.sbc_override) > 0 ? null : integrationFactor(inp.hire_date, inp.period_end || inp.period_start, P);
+
+  // 지급(percepciones)
+  const sueldo = round2(inp.sueldo), septimo = round2(inp.septimo), ot = round2(inp.ot_pay), prima = round2(inp.prima_vac), otras = round2(inp.other_earn);
+  const total_perc = round2(sueldo + septimo + ot + prima + otras);
+  // 비과세(exento): 연장 — 최저임금이면 전액, 아니면 50% · 둘 다 주 5 UMA 한도 / prima vacacional 15 UMA(연 한도 — 주 단위로 단순 적용)
+  const otEx = Math.min(sd <= n(P.min_wage) + 0.005 ? ot : ot * 0.5, 5 * uma);
+  const primaEx = Math.min(prima, 15 * uma);
+  const exento = round2(otEx + primaEx);
+  const gravado = round2(Math.max(0, total_perc - exento));
+
+  // IMSS 근로자
+  const base = sbcX * cot;
+  const exc = Math.max(0, sbcX - 3 * uma) * cot;
+  const inv = round2(base * 0.00625);
+  const ces = round2(base * 0.01125);
+  const enf = round2(round2(exc * 0.004) + round2(base * 0.0025) + round2(base * 0.00375));
+  const imss_auto = round2(inv + ces + enf);
+
+  // ISR · 고용보조금
+  const isr_antes = isrPeriod(gravado, days);
+  const monthIncome = total_perc * DAYS_MONTH / days;
+  const subsidio = monthIncome <= n(P.subsidio_limit) + 0.005 ? round2(subsidio_month * days / DAYS_MONTH) : 0;
+  const subs_aplicado = Math.min(subsidio, isr_antes);
+  const isr_auto = round2(isr_antes - subs_aplicado);
+
+  const isr = inp.isr_manual == null ? isr_auto : round2(inp.isr_manual);
+  const imss = inp.imss_manual == null ? imss_auto : round2(inp.imss_manual);
+  const inf_seg = round2(inp.infonavit_seguro), inf_cred = round2(inp.infonavit_credito), otras_ded = round2(inp.other_ded);
+  const raw = total_perc - isr - imss - inf_seg - inf_cred - otras_ded;
+  const { net, ajuste } = roundNet(raw, P.net_round);
+  const total_ded = round2(isr + imss + inf_seg + inf_cred + otras_ded + ajuste);
+
+  // 회사 부담(obligaciones)
+  const p_inv = round2(base * 0.0175);
+  const p_ces = round2(base * ceavPatronPct(sbcX, uma) / 100);
+  const p_enf = round2(round2(uma * 0.204 * cot) + round2(exc * 0.011) + round2(base * 0.007) + round2(base * 0.0105));
+  const p_sar = round2(base * n(P.sar_pct) / 100);
+  const p_isn = round2(total_perc * n(P.isn_pct) / 100);
+  const p_riesgo = round2(base * n(P.riesgo_pct) / 100);
+  const p_imss = round2(p_inv + p_ces + p_enf);
+  const p_inf = round2(base * n(P.infonavit_pct) / 100);
+  const p_gua = round2(base * n(P.guarderia_pct) / 100);
+  const total_oblig = round2(p_inv + p_ces + p_enf + p_sar + p_isn + p_riesgo + p_inf + p_gua);
+
+  return {
+    sd: Math.round(sd * 10000) / 10000, sbc, factor: factor == null ? null : Math.round(factor * 1e6) / 1e6, uma, cot_days: cot, period_days: days,
+    perc: { sueldo, septimo, horas_extra: ot, prima_vac: prima, otras, total: total_perc, exento, gravado },
+    ded: {
+      imss_inv: inv, imss_ces: ces, imss_enf: enf, imss_auto, imss,
+      isr_antes, subsidio_causado: subsidio, subsidio_aplicado: round2(subs_aplicado), isr_auto, isr,
+      infonavit_seguro: inf_seg, infonavit_credito: inf_cred, otras: otras_ded, ajuste_neto: ajuste, total: total_ded,
+    },
+    net,
+    patron: { inv: p_inv, ces: p_ces, enf: p_enf, sar: p_sar, isn: p_isn, riesgo: p_riesgo, imss: p_imss, infonavit: p_inf, guarderia: p_gua, total: total_oblig },
+  };
+}

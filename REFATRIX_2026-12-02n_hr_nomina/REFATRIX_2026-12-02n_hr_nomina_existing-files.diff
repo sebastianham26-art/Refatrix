@@ -1,0 +1,534 @@
+diff --git a/refatrix-api/src/routes/hrRoutes.js b/refatrix-api/src/routes/hrRoutes.js
+index dfed477..5175ffa 100644
+--- a/refatrix-api/src/routes/hrRoutes.js
++++ b/refatrix-api/src/routes/hrRoutes.js
+@@ -11,6 +11,7 @@ import { createApprovalDraft, Stop as ApprovalStop } from './approvalRoutes.js';
+ import { syncApprovalDoc } from '../approvalFinance.js';
+ import { resolveCurrentDoc } from '../commissionApproval.js';
+ import { hrLinkForDoc } from '../hrApprovalLink.js';
++import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR } from '../nomina.js';
+ import {
+   forcedPresentApplies,
+   n, round2, isYmd, isHm, addDays, dateRange, isoDow, weekOf, parseSchedule, workdaysPerWeek,
+@@ -103,16 +104,25 @@ export async function loadSettings(q) {
+     auto_present_from: r.auto_present_from || null, auto_present_to: r.auto_present_to || null,
+     auto_present_in: r.auto_present_in || null, auto_present_out: r.auto_present_out || null,
+     pay_trial: r.pay_trial === true,
++    ...(await loadNominaSettings(q)),
+     updated_at: r.updated_at || null,
+   };
+ }
++// 0363 nómina 자동 계산 설정(컬럼 없으면 꺼짐)
++async function loadNominaSettings(q) {
++  const j = ((await q(`SELECT to_jsonb(s) AS j FROM hr_settings s WHERE id=1`)).rows[0] || {}).j || {};
++  const raw = j.nomina_params && typeof j.nomina_params === 'object' ? j.nomina_params : {};
++  return { nomina_auto: j.nomina_auto === true, nomina_ready: 'nomina_auto' in j, nomina_params: normParams(raw), nomina_params_raw: raw,
++    nomina_defaults: NOM_DEFAULTS, nomina_table_year: TABLE_YEAR };
++}
+ async function loadHolidays(q, from, to) {
+   const rows = (await q(`SELECT to_char(holiday_date,'YYYY-MM-DD') AS d, name FROM hr_holidays WHERE holiday_date BETWEEN $1 AND $2 ORDER BY holiday_date`, [from, to])).rows;
+   return { set: new Set(rows.map((r) => r.d)), rows };
+ }
+ const EMP_COLS = `e.id, e.user_id, e.emp_no, e.staff_no, e.name, e.rfc, e.curp, e.nss, to_char(e.hire_date,'YYYY-MM-DD') AS hire_date,
+   to_char(e.leave_date,'YYYY-MM-DD') AS leave_date, e.dept, e.position, e.attendance_exempt,
+-  to_char(e.vac_base_date,'YYYY-MM-DD') AS vac_base_date, e.vac_base_days, e.note, e.updated_at`;
++  to_char(e.vac_base_date,'YYYY-MM-DD') AS vac_base_date, e.vac_base_days, e.note, e.updated_at,
++  (to_jsonb(e)->>'sbc_override') AS sbc_override, (to_jsonb(e)->>'infonavit_seguro') AS infonavit_seguro, (to_jsonb(e)->>'infonavit_credito') AS infonavit_credito`;   // 0363(없으면 NULL)
+ function normEmp(r) {
+   if (!r) return null;
+   return {
+@@ -121,6 +131,8 @@ function normEmp(r) {
+     dept: r.dept || null, position: r.position || null, attendance_exempt: r.attendance_exempt === true,
+     vac_base_date: r.vac_base_date || null, vac_base_days: n(r.vac_base_days), note: r.note || null,
+     user_name: r.user_name || null, user_login: r.user_login || null,
++    sbc_override: r.sbc_override == null || !(n(r.sbc_override) > 0) ? null : n(r.sbc_override),
++    infonavit_seguro: n(r.infonavit_seguro), infonavit_credito: n(r.infonavit_credito),
+   };
+ }
+ async function loadEmployees(q, { ids = null } = {}) {
+@@ -394,10 +406,14 @@ async function computeRun(q, runRow, uid) {
+       other_earn: n(p.other_earn), isr: p.isr, imss: p.imss, other_ded: n(p.other_ded),
+     } : {};
+     const c = calcWeek(days, settings, W, manual);
++    const emp = emps.find((e) => e.id === row.employee_id) || {};
++    const nm = applyNomina({ ...c, ded_manual: !!(p && p.ded_manual === true) }, emp, settings, runRow);
++    c.isr = nm.isr; c.imss = nm.imss; c.net = nm.net; c.gross = nm.gross;
+     const detail = JSON.stringify(days.map((d) => ({ d: d.date, s: d.status, i: d.in, o: d.out, l: d.late_min, x: d.ot_min, r: d.rate, w: d.worked_off || undefined, om: d.outing_ded_min || undefined })));
+     const vals = [c.daily_rate, c.days_employed, c.workdays, c.worked_days, c.absent_days, c.unpaid_days, c.vacation_days, c.paid_leave_days,
+       c.holiday_days, c.late_count, c.late_minutes, c.incomplete_days, c.ot_auto_hours, c.ot_hours, c.base_pay, c.absence_ded, c.unpaid_ded,
+       c.ot_pay, c.prima_vac, c.other_earn, c.gross, c.isr, c.imss, c.other_ded, c.net, detail, uid, c.outing_minutes, c.outing_ded];
++    let lineId = p ? p.id : null;
+     if (p) {
+       await q(`UPDATE hr_payroll_lines SET daily_rate=$1, days_employed=$2, workdays=$3, worked_days=$4, absent_days=$5, unpaid_days=$6,
+                  vacation_days=$7, paid_leave_days=$8, holiday_days=$9, late_count=$10, late_minutes=$11, incomplete_days=$12,
+@@ -406,15 +422,17 @@ async function computeRun(q, runRow, uid) {
+                  outing_minutes=$28, outing_ded=$29, updated_at=now()
+                WHERE id=$30`, [...vals, p.id]);
+     } else {
+-      await q(`INSERT INTO hr_payroll_lines (daily_rate, days_employed, workdays, worked_days, absent_days, unpaid_days, vacation_days,
++      lineId = (await q(`INSERT INTO hr_payroll_lines (daily_rate, days_employed, workdays, worked_days, absent_days, unpaid_days, vacation_days,
+                  paid_leave_days, holiday_days, late_count, late_minutes, incomplete_days, ot_auto_hours, ot_hours, base_pay, absence_ded,
+                  unpaid_ded, ot_pay, prima_vac, other_earn, gross, isr, imss, other_ded, net, detail, updated_by, outing_minutes, outing_ded, run_id, employee_id)
+-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)`,
+-        [...vals, runRow.id, row.employee_id]);
++               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31) RETURNING id`,
++        [...vals, runRow.id, row.employee_id])).rows[0].id;
+     }
++    await saveNomina(q, lineId, nm);
+     keep.add(row.employee_id);
+   }
+   for (const [eid, p] of prev) if (!keep.has(eid)) await q(`DELETE FROM hr_payroll_lines WHERE id=$1`, [p.id]);
++  if (await hasNominaCols(q)) await q(`UPDATE hr_payroll_runs SET nomina_auto=$2 WHERE id=$1`, [runRow.id, settings.nomina_auto === true]);
+   try { await q(`UPDATE hr_payroll_runs SET updated_at=now(), pay_trial=$2 WHERE id=$1`, [runRow.id, settings.pay_trial === true]); }
+   catch (e) { if (!(e && e.code === '42703')) throw e; await q(`UPDATE hr_payroll_runs SET updated_at=now() WHERE id=$1`, [runRow.id]); }
+   return { skipped, pay_trial: settings.pay_trial === true };
+@@ -425,6 +443,51 @@ function recalcLineTotals(l) {
+   const net = round2(gross - n(l.isr) - n(l.imss) - n(l.other_ded));
+   return { gross, net };
+ }
++// 0363 nómina — 줄(근태 결과 + 수동 입력) → ISR·IMSS·Infonavit·반올림·회사 부담·실수령
++//   자동 계산이 꺼져 있으면 예전 방식(ISR·IMSS 는 입력값, Infonavit·반올림 없음)
++export function applyNomina(l, emp, settings, run) {
++  const t = recalcLineTotals(l);
++  const off = { gross: t.gross, net: t.net, isr: l.isr == null || l.isr === '' ? null : round2(l.isr), imss: l.imss == null || l.imss === '' ? null : round2(l.imss),
++    infonavit: 0, ajuste_neto: 0, sbc: null, employer_total: 0, nomina: null, ded_manual: false };
++  if (!settings || settings.nomina_auto !== true) return off;
++  const sd = n(l.daily_rate);
++  const W = Math.max(1, workdaysPerWeek(settings.schedule) || 1);
++  const emp7 = Math.max(0, n(l.days_employed));
++  const absDays = n(l.absence_ded) > 0 ? n(l.absent_days) : 0;        // 시험 운영이면 공제 0 → IMSS 일수도 그대로
++  const unpDays = n(l.unpaid_ded) > 0 ? n(l.unpaid_days) : 0;
++  const septimo = round2(Math.max(0, sd * emp7 / 7 - absDays * sd / W));
++  const salary = round2(n(l.base_pay) - n(l.absence_ded) - n(l.unpaid_ded) - n(l.outing_ded));
++  const prorate = emp7 >= 7 ? 1 : emp7 / 7;
++  const manual = l.ded_manual === true && l.isr != null && l.imss != null;
++  const r = calcNomina({
++    sd, hire_date: emp.hire_date, period_start: run.period_start, period_end: run.period_end, sbc_override: emp.sbc_override,
++    period_days: 7, cot_days: Math.max(0, emp7 - absDays - unpDays),
++    sueldo: round2(salary - septimo), septimo, ot_pay: l.ot_pay, ot_hours: l.ot_hours, prima_vac: l.prima_vac, other_earn: l.other_earn,
++    infonavit_seguro: round2(n(emp.infonavit_seguro) * prorate), infonavit_credito: round2(n(emp.infonavit_credito) * prorate), other_ded: l.other_ded,
++    isr_manual: manual ? l.isr : null, imss_manual: manual ? l.imss : null, params: settings.nomina_params,
++  });
++  return { gross: r.perc.total, net: r.net, isr: r.ded.isr, imss: r.ded.imss, infonavit: round2(r.ded.infonavit_seguro + r.ded.infonavit_credito),
++    ajuste_neto: r.ded.ajuste_neto, sbc: r.sbc, employer_total: r.patron.total, nomina: r, ded_manual: manual };
++}
++// 0363 컬럼이 있는지(트랜잭션 안에서 42703 으로 깨지지 않게 미리 확인 · 있으면 계속 기억)
++let nominaCols = false;
++async function hasNominaCols(q) {
++  if (nominaCols) return true;
++  const r = await q(`SELECT count(*)::int AS c FROM information_schema.columns
++                      WHERE table_schema = current_schema() AND ((table_name='hr_payroll_lines' AND column_name='nomina')
++                         OR (table_name='hr_employees' AND column_name='infonavit_credito') OR (table_name='hr_payroll_runs' AND column_name='nomina_auto'))`);
++  nominaCols = n(r.rows[0] && r.rows[0].c) === 3;
++  return nominaCols;
++}
++async function saveNomina(q, lineId, nm) {
++  if (!(await hasNominaCols(q))) return;
++  await q(`UPDATE hr_payroll_lines SET infonavit=$2, ajuste_neto=$3, sbc=$4, employer_total=$5, nomina=$6, ded_manual=$7 WHERE id=$1`,
++    [lineId, nm.infonavit, nm.ajuste_neto, nm.sbc, nm.employer_total, nm.nomina ? JSON.stringify(nm.nomina) : null, nm.ded_manual === true]);
++}
++async function saveEmpNomina(q, id, f) {
++  if (!(await hasNominaCols(q))) return;
++  await q(`UPDATE hr_employees SET sbc_override=$2, infonavit_seguro=$3, infonavit_credito=$4 WHERE id=$1`, [id, f.sbc_override, f.infonavit_seguro, f.infonavit_credito]);
++}
+ function normLine(r) {
+   let detail = [];
+   try { detail = r.detail ? JSON.parse(r.detail) : []; } catch { detail = []; }
+@@ -434,6 +497,11 @@ function normLine(r) {
+   o.isr = r.isr == null ? null : n(r.isr);
+   o.imss = r.imss == null ? null : n(r.imss);
+   o.ot_manual = r.ot_manual === true;
++  o.ded_manual = r.ded_manual === true;
++  o.dept = r.dept || null;
++  for (const k of ['infonavit', 'ajuste_neto', 'employer_total']) o[k] = n(r[k]);
++  o.sbc = r.sbc == null ? null : n(r.sbc);
++  try { o.nomina = r.nomina ? JSON.parse(r.nomina) : null; } catch { o.nomina = null; }
+   o.other_earn_memo = r.other_earn_memo || null;
+   o.other_ded_memo = r.other_ded_memo || null;
+   if (r.period_start) { o.period_start = r.period_start; o.period_end = r.period_end; o.pay_date = r.pay_date; }
+@@ -447,16 +515,16 @@ async function runDoc(q, run) {
+ }
+ const RUN_COLS = `r.id, to_char(r.period_start,'YYYY-MM-DD') AS period_start, to_char(r.period_end,'YYYY-MM-DD') AS period_end,
+   to_char(r.pay_date,'YYYY-MM-DD') AS pay_date, r.status, r.document_id, r.note, to_char(r.confirmed_at,'YYYY-MM-DD HH24:MI') AS confirmed_at,
+-  cu.name AS confirmed_by_name, (to_jsonb(r)->>'pay_trial') AS pay_trial`;   // 0362 (컬럼 없으면 NULL)
++  cu.name AS confirmed_by_name, (to_jsonb(r)->>'pay_trial') AS pay_trial, (to_jsonb(r)->>'nomina_auto') AS nomina_auto`;   // 0362 (컬럼 없으면 NULL)
+ async function loadRun(q, id, lock = false) {
+   const r = (await q(`SELECT ${RUN_COLS} FROM hr_payroll_runs r LEFT JOIN users cu ON cu.id=r.confirmed_by
+                        WHERE r.id=$1 AND r.deleted_at IS NULL`, [id])).rows[0];
+   if (!r) return null;
+   if (lock) await q(`SELECT id FROM hr_payroll_runs WHERE id=$1 FOR UPDATE`, [id]);
+-  return { ...r, pay_trial: r.pay_trial === 'true', id: Number(r.id), document_id: r.document_id == null ? null : Number(r.document_id) };
++  return { ...r, pay_trial: r.pay_trial === 'true', nomina_auto: r.nomina_auto === 'true', id: Number(r.id), document_id: r.document_id == null ? null : Number(r.document_id) };
+ }
+ async function runLines(q, runId) {
+-  return (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id
++  return (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no, e.dept FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id
+                     WHERE l.run_id=$1 ORDER BY e.staff_no NULLS LAST, e.name, l.id`, [runId])).rows.map(normLine);
+ }
+ const totals = (lines) => ({
+@@ -465,6 +533,9 @@ const totals = (lines) => ({
+   isr: round2(lines.reduce((s, l) => s + n(l.isr), 0)),
+   imss: round2(lines.reduce((s, l) => s + n(l.imss), 0)),
+   other_ded: round2(lines.reduce((s, l) => s + l.other_ded, 0)),
++  infonavit: round2(lines.reduce((s, l) => s + n(l.infonavit), 0)),
++  ajuste_neto: round2(lines.reduce((s, l) => s + n(l.ajuste_neto), 0)),
++  employer_total: round2(lines.reduce((s, l) => s + n(l.employer_total), 0)),
+   net: round2(lines.reduce((s, l) => s + l.net, 0)),
+   missing_ded: lines.filter((l) => l.isr == null || l.imss == null).length,
+ });
+@@ -474,10 +545,12 @@ export function payrollBody(run, lines, t) {
+   const out = [
+     `■ 지급 대상: 직원 ${t.count}명 · 주급(Nómina semanal)`,
+     `■ 기간: ${run.period_start} ~ ${run.period_end} · 지급일 ${run.pay_date}`,
+-    `■ 총지급 MXN ${fm(t.gross)} − ISR ${fm(t.isr)} − IMSS ${fm(t.imss)} − 기타공제 ${fm(t.other_ded)} = 실수령 합계 MXN ${fm(t.net)}`,
+-    `■ 이 문서 금액 = 직원 실수령 합계(계좌이체). ISR·IMSS 납부는 SAT·SUA 고정비로 따로 처리합니다.`,
++    `■ 총지급 MXN ${fm(t.gross)} − ISR ${fm(t.isr)} − IMSS ${fm(t.imss)}` + (n(t.infonavit) ? ` − Infonavit ${fm(t.infonavit)}` : '') + ` − 기타공제 ${fm(t.other_ded)}`
++      + (n(t.ajuste_neto) ? ` − 반올림 ${fm(t.ajuste_neto)}` : '') + ` = 실수령 합계 MXN ${fm(t.net)}`,
++    `■ 이 문서 금액 = 직원 실수령 합계(계좌이체). ISR·IMSS·Infonavit 납부는 SAT·SUA 고정비로 따로 처리합니다.`
++      + (n(t.employer_total) ? ` (참고: 회사 부담 IMSS·SAR·Infonavit·주세 등 MXN ${fm(t.employer_total)})` : ''),
+     '■ 직원별 내역 (총지급 / 공제 / 실수령)',
+-    ...lines.map((l) => `· ${l.name}: ${fm(l.gross)} / ${fm(n(l.isr) + n(l.imss) + l.other_ded)} / ${fm(l.net)}`
++    ...lines.map((l) => `· ${l.name}: ${fm(l.gross)} / ${fm(n(l.isr) + n(l.imss) + n(l.infonavit) + l.other_ded + n(l.ajuste_neto))} / ${fm(l.net)}`
+       + (l.absent_days ? ` · 결근 ${l.absent_days}일` : '') + (l.vacation_days ? ` · 휴가 ${l.vacation_days}일` : '')
+       + (l.outing_ded ? ` · 외출공제 ${l.outing_minutes}분 ${fm(l.outing_ded)}` : '')
+       + (l.ot_hours ? ` · 연장 ${l.ot_hours}h` : '') + (l.other_earn ? ` · 기타지급 ${fm(l.other_earn)}${l.other_earn_memo ? `(${l.other_earn_memo})` : ''}` : '')),
+@@ -538,7 +611,14 @@ export default async function hrRoutes(app) {
+       rfc: b.rfc ? normRfc(b.rfc) : null, curp: clean(b.curp, 18) ? String(b.curp).toUpperCase().trim() : null, nss: clean(b.nss, 20),
+       hire_date: b.hire_date, leave_date: b.leave_date || null, dept: clean(b.dept, 80), position: clean(b.position, 80),
+       attendance_exempt: b.attendance_exempt === true, vac_base_date: b.vac_base_date || null, vac_base_days: n(b.vac_base_days), note: clean(b.note, 2000),
++      sbc_override: b.sbc_override == null || b.sbc_override === '' ? null : Number(b.sbc_override),
++      infonavit_seguro: b.infonavit_seguro == null || b.infonavit_seguro === '' ? 0 : Number(b.infonavit_seguro),
++      infonavit_credito: b.infonavit_credito == null || b.infonavit_credito === '' ? 0 : Number(b.infonavit_credito),
+     };
++    if (f.sbc_override != null && !(f.sbc_override > 0 && f.sbc_override < 100000)) return { error: 'bad_sbc' };
++    if (!(f.infonavit_seguro >= 0 && f.infonavit_seguro < 100000) || !(f.infonavit_credito >= 0 && f.infonavit_credito < 100000)) return { error: 'bad_infonavit' };
++    f.sbc_override = f.sbc_override == null ? null : round2(f.sbc_override);
++    f.infonavit_seguro = round2(f.infonavit_seguro); f.infonavit_credito = round2(f.infonavit_credito);
+     if (!f.name) return { error: 'name_required' };
+     if (!isYmd(f.hire_date)) return { error: 'hire_date_required' };
+     if (f.leave_date && (!isYmd(f.leave_date) || f.leave_date < f.hire_date)) return { error: 'bad_leave_date' };
+@@ -572,6 +652,7 @@ export default async function hrRoutes(app) {
+            vac_base_date, vac_base_days, note, created_by, updated_by, staff_no) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16) RETURNING id`,
+         [f.user_id, f.emp_no, f.name, f.rfc, f.curp, f.nss, f.hire_date, f.leave_date, f.dept, f.position, f.attendance_exempt,
+           f.vac_base_date, f.vac_base_days, f.note, uidOf(req), f.staff_no])).rows[0].id);
++      await saveEmpNomina(q, id, f);
+       // 첫 급여를 같이 받으면 바로 등록
+       const s = req.body && req.body.salary;
+       if (s && n(s.amount) > 0) {
+@@ -596,6 +677,7 @@ export default async function hrRoutes(app) {
+                  position=$11, attendance_exempt=$12, vac_base_date=$13, vac_base_days=$14, note=$15, updated_by=$16, staff_no=$17, updated_at=now() WHERE id=$1`,
+         [id, f.user_id, f.emp_no, f.name, f.rfc, f.curp, f.nss, f.hire_date, f.leave_date, f.dept, f.position, f.attendance_exempt,
+           f.vac_base_date, f.vac_base_days, f.note, uidOf(req), f.staff_no]);
++      await saveEmpNomina(q, id, f);
+       const changed = Object.keys(f).filter((k) => String(before[k] ?? '') !== String(f[k] ?? ''));
+       await hrLog({ userId: uidOf(req), kind: 'hr_employee_update', target: `hr_employee:${id}`, detail: { changed } });
+       return { ok: true };
+@@ -777,6 +859,26 @@ export default async function hrRoutes(app) {
+     await hrLog({ userId: uidOf(req), kind: 'hr_settings', target: 'hr_settings:1', detail: { trial: { from, to, in: fin, out: fout, pay_trial: b.pay_trial === true } } });
+     return { ok: true };
+   }));
++  // 0363 nómina 자동 계산 설정 — params 는 바꾼 값만 저장(빈 값 = 2026 기본값)
++  app.put('/api/hr/settings/nomina', hg, async (req, reply) => run(reply, async () => {
++    const b = req.body || {};
++    const src = b.params && typeof b.params === 'object' ? b.params : {};
++    const out = {};
++    for (const k of Object.keys(NOM_DEFAULTS)) {
++      const v = src[k];
++      if (v == null || v === '') continue;
++      if (k === 'uma_from') { if (!isYmd(String(v))) stop(400, 'bad_param', { key: k }); out[k] = String(v); continue; }
++      const x = Number(v);
++      if (!Number.isFinite(x) || x < 0 || x > 1000000) stop(400, 'bad_param', { key: k });
++      if (k.endsWith('_pct') && x > 100) stop(400, 'bad_param', { key: k });
++      if (k === 'net_round' && x > 10) stop(400, 'bad_param', { key: k });
++      if (x !== NOM_DEFAULTS[k]) out[k] = x;
++    }
++    if (!(await hasNominaCols(query))) stop(503, 'migration_required', { migration: '0363' });
++    await query(`UPDATE hr_settings SET nomina_auto=$1, nomina_params=$2::jsonb, updated_by=$3, updated_at=now() WHERE id=1`, [b.nomina_auto === true, JSON.stringify(out), uidOf(req)]);
++    await hrLog({ userId: uidOf(req), kind: 'hr_settings', target: 'hr_settings:1', detail: { nomina: { auto: b.nomina_auto === true, params: out } } });
++    return { ok: true, params: out };
++  }));
+   app.post('/api/hr/holidays', hg, async (req, reply) => run(reply, async () => {
+     const b = req.body || {};
+     if (!isYmd(b.date) || !clean(b.name, 120)) stop(400, 'bad_input');
+@@ -1192,7 +1294,8 @@ export default async function hrRoutes(app) {
+   app.put('/api/hr/payroll/lines/:lid', hg, async (req, reply) => run(reply, async () => withTx(async (c) => {
+     const q = c.query.bind(c);
+     const lid = Number(req.params.lid), b = req.body || {};
+-    const l = (await q(`SELECT l.*, r.status AS run_status FROM hr_payroll_lines l JOIN hr_payroll_runs r ON r.id=l.run_id WHERE l.id=$1 FOR UPDATE`, [lid])).rows[0];
++    const l = (await q(`SELECT l.*, r.status AS run_status, to_char(r.period_start,'YYYY-MM-DD') AS period_start, to_char(r.period_end,'YYYY-MM-DD') AS period_end
++                          FROM hr_payroll_lines l JOIN hr_payroll_runs r ON r.id=l.run_id WHERE l.id=$1 FOR UPDATE`, [lid])).rows[0];
+     if (!l) stop(404, 'not_found');
+     if (l.run_status !== 'draft') stop(409, 'confirmed');
+     const isr = numOrNull(b.isr), imss = numOrNull(b.imss);
+@@ -1217,13 +1320,22 @@ export default async function hrRoutes(app) {
+       const cw = calcWeek(days, settings, workdaysPerWeek(settings.schedule), { ot_manual: otManual, ot_hours: otManual ? otHours : null });
+       otPay = cw.ot_pay; otHours = cw.ot_hours;
+     }
+-    cur.ot_pay = otPay;
+-    const t = recalcLineTotals(cur);
++    cur.ot_pay = otPay; cur.ot_hours = otHours;
++    // 0363 자동 계산: ISR·IMSS 를 바꿔 넣으면 그 줄만 수동 고정, ded_auto=true 면 자동으로 되돌림
++    const settingsN = await loadSettings(q);
++    if (settingsN.nomina_auto) {
++      if (b.ded_auto === true) cur.ded_manual = false;
++      else cur.ded_manual = l.ded_manual === true || (isr != null && isr !== round2(l.isr)) || (imss != null && imss !== round2(l.imss));
++      if (cur.ded_manual) { if (cur.isr == null) cur.isr = l.isr; if (cur.imss == null) cur.imss = l.imss; }
++    }
++    const emp = await loadEmployee(q, Number(l.employee_id)) || {};
++    const t = applyNomina(cur, emp, settingsN, { period_start: l.period_start, period_end: l.period_end });
+     await q(`UPDATE hr_payroll_lines SET other_earn=$2, other_earn_memo=$3, isr=$4, imss=$5, other_ded=$6, other_ded_memo=$7,
+                ot_manual=$8, ot_hours=$9, ot_pay=$10, gross=$11, net=$12, updated_by=$13, updated_at=now() WHERE id=$1`,
+-      [lid, cur.other_earn, clean(b.other_earn_memo, 200), cur.isr, cur.imss, cur.other_ded, clean(b.other_ded_memo, 200),
++      [lid, cur.other_earn, clean(b.other_earn_memo, 200), t.isr, t.imss, cur.other_ded, clean(b.other_ded_memo, 200),
+         otManual, otHours, otPay, t.gross, t.net, uidOf(req)]);
+-    return { ok: true, gross: t.gross, net: t.net, ot_pay: otPay, ot_hours: otHours };
++    await saveNomina(q, lid, t);
++    return { ok: true, gross: t.gross, net: t.net, ot_pay: otPay, ot_hours: otHours, isr: t.isr, imss: t.imss, ded_manual: t.ded_manual };
+   })));
+   // 공제 일괄 입력(엑셀) — rows:[{key(RFC 또는 직원번호 또는 지문기 번호 또는 이름), isr, imss, other_ded}]
+   app.post('/api/hr/payroll/runs/:id/deductions', hg, async (req, reply) => run(reply, async () => withTx(async (c) => {
+@@ -1233,6 +1345,8 @@ export default async function hrRoutes(app) {
+     if (r.status !== 'draft') stop(409, 'confirmed');
+     const rows = Array.isArray(req.body && req.body.rows) ? req.body.rows : [];
+     const lines = (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id WHERE l.run_id=$1`, [r.id])).rows;
++    const settingsN = await loadSettings(q);
++    const empMap = new Map((await loadEmployees(q)).map((e) => [e.id, e]));
+     const low = (s) => String(s || '').trim().toLowerCase();
+     let applied = 0; const unknown = [];
+     for (const x of rows) {
+@@ -1243,9 +1357,11 @@ export default async function hrRoutes(app) {
+       const isr = numOrNull(x.isr), imss = numOrNull(x.imss), od = numOrNull(x.other_ded);
+       if ([isr, imss, od].some((v) => Number.isNaN(v) || (v != null && v < 0))) { unknown.push(key + ' (금액 오류)'); continue; }
+       const cur = { ...L, isr: isr != null ? round2(isr) : L.isr, imss: imss != null ? round2(imss) : L.imss, other_ded: od != null ? round2(od) : n(L.other_ded) };
+-      const t = recalcLineTotals(cur);
++      cur.ded_manual = isr != null || imss != null || L.ded_manual === true;   // 엑셀 값 = 수동 고정
++      const t = applyNomina(cur, empMap.get(Number(L.employee_id)) || {}, settingsN, r);
+       await q(`UPDATE hr_payroll_lines SET isr=$2, imss=$3, other_ded=$4, gross=$5, net=$6, updated_by=$7, updated_at=now() WHERE id=$1`,
+-        [L.id, cur.isr, cur.imss, cur.other_ded, t.gross, t.net, uidOf(req)]);
++        [L.id, t.isr, t.imss, cur.other_ded, t.gross, t.net, uidOf(req)]);
++      await saveNomina(q, L.id, t);
+       applied++;
+     }
+     await hrLog({ userId: uidOf(req), kind: 'hr_payroll_deductions', target: `hr_payroll_run:${r.id}`, detail: { applied, unknown: unknown.length } });
+@@ -1372,6 +1488,7 @@ async function employeePayroll(q, eid, onlyConfirmed) {
+   const out = [];
+   for (const r of rows) {
+     const o = normLine(r);
++    if (onlyConfirmed) { if (o.nomina) delete o.nomina.patron; delete o.employer_total; }   // 본인 화면엔 회사 부담 안 보임
+     o.run_status = r.run_status;
+     o.pay_phase = r.run_status === 'confirmed' ? (await runDoc(q, { document_id: r.run_doc })).phase : 'draft';
+     out.push(o);
+diff --git a/refatrix-hr.html b/refatrix-hr.html
+index a212a5c..9bc4dda 100644
+--- a/refatrix-hr.html
++++ b/refatrix-hr.html
+@@ -8,7 +8,7 @@
+ <meta http-equiv="Pragma" content="no-cache">
+ <meta http-equiv="Expires" content="0">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-<title>Refatrix ERP · RH · build hr20261202t</title>
++<title>Refatrix ERP · RH · build hr20261202n</title>
+ <style>
+   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
+     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
+@@ -219,6 +219,14 @@
+         <div class="hint" style="margin-top:6px">시작일 <b>이후 입사자</b>는 적용하지 않습니다(실제 기록대로). 근무시간표의 근무일·공휴일 아닌 날, 오늘까지만 적용합니다. 담당자가 직접 보정한 날과 승인된 휴가는 그대로 우선합니다. 지문기 원본 기록은 지우지 않습니다.</div>
+         <div class="row" style="margin-top:12px"><span class="sp"></span><button type="button" class="btn" id="tSave">저장</button></div>
+       </div>
++      <div class="card" id="nomCard">
++        <h2>급여 자동 계산 · <span translate="no">Nómina</span> (CONTPAQi 방식)</h2>
++        <label class="chk" style="font-size:14px"><input type="checkbox" id="nAuto"> <b>ISR · IMSS · Infonavit 자동 계산</b> — 직원 일급(SD)만으로 <span translate="no">Lista de raya</span> 전 항목을 계산</label>
++        <div class="hint" style="margin:4px 0 12px 24px">SBC = 일급 × 통합계수(근속별 휴가일 반영) · IMSS 근로자 3항목 · ISR(2026 세율표, 고용보조금 차감) · Infonavit(직원 정보의 주당 금액) · 회사 부담(IMSS·SAR·Infonavit·주세·산재·보육)까지. 끄면 예전처럼 ISR·IMSS 를 직접 입력합니다.</div>
++        <div class="grid2" id="nForm"></div>
++        <div class="hint" id="nHint" style="margin-top:8px"></div>
++        <div class="row" style="margin-top:12px"><span class="sp"></span><button type="button" class="btn ghost sm" id="nReset">2026 기본값으로</button><button type="button" class="btn" id="nSave">저장</button></div>
++      </div>
+       <div class="card">
+         <h2>공휴일 (días de descanso obligatorio)</h2>
+         <div class="row"><div><label>날짜</label><input type="date" id="holD"></div><div style="flex:1"><label>이름</label><input id="holN" style="width:100%"></div><button type="button" class="btn ghost" id="holAdd">추가</button></div>
+@@ -260,7 +268,7 @@
+     no_workdays:'고른 기간에 근무일이 없습니다.',bad_dates:'기간을 확인하세요.',in_approval:'결재 진행 중·승인된 신청은 전자결재에서 회수하세요.',run_exists:'이 주의 급여가 이미 있습니다.',not_week_start:'주 시작일이 아닙니다.',confirmed:'확정된 급여는 고칠 수 없습니다(확정 풀기 먼저).',
+     deductions_missing:'ISR·IMSS 를 모두 입력해야 확정됩니다(없으면 0).',negative_net:'실수령이 음수인 직원이 있습니다.',approval_active:'지급승인 문서가 진행 중입니다.',not_confirmed:'먼저 급여를 확정하세요.',nothing_payable:'지급할 금액이 없습니다.',
+     rfc_mismatch:'RFC 가 맞지 않습니다.',locked:'잠겼습니다. RFC 를 다시 입력하세요.',no_rfc:'직원 정보에 RFC 가 없습니다. 담당자(RH)에게 문의하세요.',migration_required:'서버 업데이트(npm run migrate 0348)가 필요합니다.',director_only:'디렉터만 할 수 있습니다.',
+-    director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요(퇴근이 출근보다 늦어야 합니다).',bad_grace:'지각 허용(분)은 0~180 정수입니다.',bad_week_start:'급여 주 시작 요일을 고르세요.',bad_pay_offset:'지급일 N일은 -6~14 정수입니다.',bad_prima:'Prima vacacional 은 25~100% 입니다.',bad_hours:'하루 근무시간은 0~12시간입니다.',bad_ot_min:'「연장 인정: 퇴근 후 최소(분)」은 1~600 정수입니다. 하루 근무시간(8.6)은 그 위 칸에 넣으세요.',range_too_long:'기간이 너무 깁니다.'};
++    director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요(퇴근이 출근보다 늦어야 합니다).',bad_grace:'지각 허용(분)은 0~180 정수입니다.',bad_week_start:'급여 주 시작 요일을 고르세요.',bad_pay_offset:'지급일 N일은 -6~14 정수입니다.',bad_prima:'Prima vacacional 은 25~100% 입니다.',bad_hours:'하루 근무시간은 0~12시간입니다.',bad_sbc:'SBC 고정값은 0보다 큰 금액이어야 합니다(비우면 자동).',bad_infonavit:'Infonavit 금액을 확인하세요(주당, 0 이상).',bad_param:'세법 값 칸을 확인하세요(숫자, % 는 0~100).',bad_ot_min:'「연장 인정: 퇴근 후 최소(분)」은 1~600 정수입니다. 하루 근무시간(8.6)은 그 위 칸에 넣으세요.',range_too_long:'기간이 너무 깁니다.'};
+   const errText=(e)=>{const d=e.data||{};return (d.note?d.note:(ERR[e.message]||('오류: '+e.message)))+(d.names&&!d.note?' — '+d.names.join(', '):'');};
+   let session=null,B=null,S={tab:null,emps:[],empSel:null,attFrom:null,att:null,runs:[],runSel:null,run:null,me:null,unlock:null,unlockExp:0,showLeft:false};
+ 
+@@ -415,6 +423,10 @@
+       '<div><label>지문기 번호 (직원번호와 같으면 같은 값)</label><input id="f_empno" value="'+v('emp_no')+'"></div>'+
+       '<div><label>휴가 기준일(선택)</label><input type="date" id="f_vbd" value="'+v('vac_base_date')+'"></div>'+
+       '<div><label>기준일 현재 남은 휴가(일)</label><input type="number" step="0.5" min="0" id="f_vbn" value="'+v('vac_base_days','0')+'"></div>'+
++      '</div><h3><span translate="no">Nómina</span> · IMSS · Infonavit</h3><div class="grid2">'+
++      '<div><label>SBC 고정값 (비우면 자동 = 일급 × 통합계수)</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_sbc" value="'+v('sbc_override')+'"></div>'+
++      '<div><label>Infonavit 주택보험 <span translate="no">(Seguro de vivienda)</span> · 주당</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_ifs" value="'+(e&&e.infonavit_seguro?e.infonavit_seguro:'')+'" placeholder="예 15"></div>'+
++      '<div><label>Infonavit 대출 <span translate="no">(Préstamo CF)</span> · 주당</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_ifc" value="'+(e&&e.infonavit_credito?e.infonavit_credito:'')+'"></div>'+
+       '</div><label class="chk" style="margin-top:10px"><input type="checkbox" id="f_exempt"'+(e&&e.attendance_exempt?' checked':'')+'> 타각 제외(외근 영업 등 — 근무일은 출근으로 인정)</label>'+
+       '<div style="margin-top:10px"><label>메모</label><textarea id="f_note">'+v('note')+'</textarea></div>'+
+       (e?'':'<h3>첫 급여 기준</h3><div class="grid2"><div><label>기준</label><select id="f_sb"><option value="daily" translate="no">Diaria · 일급</option><option value="weekly" translate="no">Semanal · 주급 (÷7)</option><option value="monthly" translate="no">Mensual · 월급 (÷30)</option></select></div><div><label>금액(MXN)</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_sa"></div><div><label>적용 시작일(비우면 입사일)</label><input type="date" id="f_sf"></div></div>')+
+@@ -424,7 +436,8 @@
+     if(e)$('f_del').addEventListener('click',async()=>{if(!confirm(e.name+' 직원을 삭제할까요? (잘못 만든 경우만 — 급여 이력이 있으면 퇴사일을 쓰세요)'))return;try{await api('DELETE','/api/hr/employees/'+e.id);closeModal();S.empSel=null;$('empDet').classList.add('hidden');await loadEmps();say(true,'삭제했습니다.');}catch(x){$('f_msg').className='msg err';$('f_msg').textContent=errText(x);}});
+     $('f_save').addEventListener('click',async()=>{
+       const body={staff_no:$('f_staffno').value,name:$('f_name').value,hire_date:$('f_hire').value,leave_date:$('f_leave').value||null,dept:$('f_dept').value,position:$('f_pos').value,rfc:$('f_rfc').value,curp:$('f_curp').value,nss:$('f_nss').value,
+-        user_id:$('f_user').value?Number($('f_user').value):null,emp_no:$('f_empno').value,vac_base_date:$('f_vbd').value||null,vac_base_days:Number($('f_vbn').value||0),attendance_exempt:$('f_exempt').checked,note:$('f_note').value};
++        user_id:$('f_user').value?Number($('f_user').value):null,emp_no:$('f_empno').value,vac_base_date:$('f_vbd').value||null,vac_base_days:Number($('f_vbn').value||0),attendance_exempt:$('f_exempt').checked,note:$('f_note').value,
++        sbc_override:String($('f_sbc').value).replace(/[,\s$]/g,'')||null,infonavit_seguro:String($('f_ifs').value).replace(/[,\s$]/g,'')||0,infonavit_credito:String($('f_ifc').value).replace(/[,\s$]/g,'')||0};
+       if(!e&&$('f_sa').value)body.salary={basis:$('f_sb').value,amount:Number(String($('f_sa').value).replace(/[,\s$]/g,'')),effective_from:$('f_sf').value||null};
+       $('f_save').disabled=true;
+       try{const r=e?await api('PUT','/api/hr/employees/'+e.id,body):await api('POST','/api/hr/employees',body);closeModal();S.empSel=e?e.id:r.id;await loadEmps();say(true,'저장했습니다.');}
+@@ -786,38 +799,44 @@
+   });
+   async function openRun(id){
+     const d=await api('GET','/api/hr/payroll/runs/'+id);S.run=d;
+-    const r=d.run,draft=r.status==='draft',t=d.totals,ph=d.doc_phase;
++    const r=d.run,draft=r.status==='draft',t=d.totals,ph=d.doc_phase,auto=r.nomina_auto===true;
+     const steps=[['계산',true,draft],['확정',!draft,false],['지급승인 결재',!draft&&!['none','deleted','rejected'].includes(ph),!draft&&['none','deleted','rejected','draft','progress'].includes(ph)],['지급',ph==='paid',false]];
+     let h='<div class="card" style="margin-top:0"><div class="row" style="align-items:center"><h2 style="margin:0">주급 '+r.period_start+' ~ '+r.period_end+'</h2><span class="sp"></span>'+
+       '<div class="flow">'+steps.map((s,i)=>'<span class="'+(s[1]&&!s[2]?'done':(s[2]?'on':''))+'">'+(i+1)+' '+s[0]+'</span>').join('›')+'</div></div>'+
+       '<div class="row" style="margin-top:10px"><div><label>지급일</label><input type="date" id="rPay" value="'+r.pay_date+'"'+(draft?'':' disabled')+'></div>'+
+       (d.doc?'<div><label>지급승인 문서</label>'+docLink(d.doc.id,d.doc.doc_no)+' '+phB(ph)+'</div>':'')+(r.confirmed_at?'<div class="hint">확정 '+esc(r.confirmed_at)+' · '+esc(r.confirmed_by_name||'')+'</div>':'')+'</div>'+
+       (r.pay_trial?'<div class="msg" style="background:var(--warn-bg);color:var(--warn);padding:8px 12px;border-radius:4px;margin-top:10px">시험 운영으로 계산된 주입니다 — 결근·무급·외출 공제와 자동 연장이 급여에 들어가지 않았습니다(횟수는 표시만).</div>':'')+
+-      '<div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">대상</div><b>'+t.count+'명</b></div><div class="kpi"><div class="l">총지급</div><b>'+M(t.gross)+'</b></div><div class="kpi"><div class="l">ISR+IMSS+기타</div><b>'+M(t.isr+t.imss+t.other_ded)+'</b></div><div class="kpi"><div class="l">실수령 합계</div><b>'+M(t.net)+'</b></div>'+(t.missing_ded?'<div class="kpi"><div class="l">공제 미입력</div><b style="color:var(--bad)">'+t.missing_ded+'명</b></div>':'')+'</div>'+
++      '<div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">대상</div><b>'+t.count+'명</b></div><div class="kpi"><div class="l">총지급</div><b>'+M(t.gross)+'</b></div><div class="kpi"><div class="l">ISR+IMSS'+(auto?'+Infonavit':'')+'+기타</div><b>'+M(t.isr+t.imss+t.other_ded+(t.infonavit||0)+(t.ajuste_neto||0))+'</b></div><div class="kpi"><div class="l">실수령 합계</div><b>'+M(t.net)+'</b></div>'+(auto?'<div class="kpi"><div class="l">회사 부담(IMSS·SAR·Infonavit·주세 등)</div><b>'+M(t.employer_total||0)+'</b></div>':'')+(t.missing_ded?'<div class="kpi"><div class="l">공제 미입력</div><b style="color:var(--bad)">'+t.missing_ded+'명</b></div>':'')+'</div>'+
+       (d.missing.length?'<div class="msg err">급여 기준이 없어 빠진 직원: '+d.missing.map(m=>esc(m.name)).join(', ')+' — 직원·계약에서 급여 기준을 넣고 「재계산」.</div>':'')+
+-      '<div class="tblwrap pl"><table><thead><tr><th>직원</th><th class="n">일급</th><th class="n">근무·결근·휴가</th><th class="n">기본(7일)</th><th class="n">결근·무급·외출 공제</th><th class="n">연장(h)</th><th class="n">연장 수당</th><th class="n">Prima vac.</th><th class="n">기타 지급</th><th class="n">총지급</th><th class="n">ISR</th><th class="n">IMSS</th><th class="n">기타 공제</th><th class="n">실수령</th></tr></thead><tbody>'+
++      '<div class="tblwrap pl"><table><thead><tr><th>직원</th><th class="n">일급</th><th class="n">근무·결근·휴가</th><th class="n">기본(7일)</th><th class="n">결근·무급·외출 공제</th><th class="n">연장(h)</th><th class="n">연장 수당</th><th class="n">Prima vac.</th><th class="n">기타 지급</th><th class="n">총지급</th><th class="n">ISR</th><th class="n">IMSS</th>'+(auto?'<th class="n">Infonavit</th>':'')+'<th class="n">기타 공제</th><th class="n">실수령</th></tr></thead><tbody>'+
+       d.lines.map(l=>{
+         const inp=(k,v,cls)=>draft?'<input type="text" inputmode="decimal" autocomplete="off" data-l="'+l.id+'" data-k="'+k+'" value="'+(v==null?'':v)+'" class="sensi '+(cls||'')+'" title="눌러서 입력·보기">':(v==null?'—':M(v));
+         return '<tr><td>'+(l.staff_no?'<span class="muted" style="font-size:11px">#'+esc(l.staff_no)+'</span> ':'')+'<a href="#" data-ldet="'+l.id+'"><b>'+esc(l.name)+'</b></a>'+(l.late_count?'<div class="late" style="font-size:11px">지각 '+l.late_count+'회 '+l.late_minutes+'분</div>':'')+(l.incomplete_days?'<div style="font-size:11px;color:var(--warn)">확인 필요 '+l.incomplete_days+'일</div>':'')+'</td>'+
+-          '<td class="n">'+M(l.daily_rate)+'</td><td class="n">'+l.worked_days+' · '+l.absent_days+' · '+l.vacation_days+(l.unpaid_days?' · 무급 '+l.unpaid_days:'')+'</td><td class="n">'+M(l.base_pay)+'</td>'+
++          '<td class="n">'+M(l.daily_rate)+(auto&&l.sbc?'<div class="muted" style="font-size:11px">SBC '+M(l.sbc)+'</div>':'')+'</td><td class="n">'+l.worked_days+' · '+l.absent_days+' · '+l.vacation_days+(l.unpaid_days?' · 무급 '+l.unpaid_days:'')+'</td><td class="n">'+M(l.base_pay)+'</td>'+
+           '<td class="n" style="color:var(--bad)" title="결근 '+M(l.absence_ded)+' · 무급 '+M(l.unpaid_ded)+' · 외출 '+M(l.outing_ded||0)+(l.outing_minutes?' ('+l.outing_minutes+'분)':'')+'">'+(l.absence_ded+l.unpaid_ded+(l.outing_ded||0)?'−'+M(l.absence_ded+l.unpaid_ded+(l.outing_ded||0)):'')+(l.outing_ded?'<div style="font-size:11px">외출 '+l.outing_minutes+'분</div>':'')+'</td>'+
+           '<td class="n">'+(draft?'<input type="number" step="0.5" min="0" data-l="'+l.id+'" data-k="ot_hours" value="'+l.ot_hours+'" title="자동 '+l.ot_auto_hours+'h'+(l.ot_manual?' · 수동 입력':'')+'" style="width:64px'+(l.ot_manual?';background:var(--info-bg)':'')+'">':l.ot_hours)+'</td>'+
+           '<td class="n">'+(l.ot_pay?M(l.ot_pay):'')+'</td><td class="n">'+(l.prima_vac?M(l.prima_vac):'')+'</td>'+
+           '<td class="n">'+inp('other_earn',l.other_earn)+(draft?'<br><input class="memo" data-l="'+l.id+'" data-k="other_earn_memo" value="'+esc(l.other_earn_memo||'')+'" placeholder="내용">':(l.other_earn_memo?'<div class="muted" style="font-size:11px">'+esc(l.other_earn_memo)+'</div>':''))+'</td>'+
+-          '<td class="n"><b>'+M(l.gross)+'</b></td><td class="n">'+inp('isr',l.isr,l.isr==null?'miss':'')+'</td><td class="n">'+inp('imss',l.imss,l.imss==null?'miss':'')+'</td>'+
++          '<td class="n"><b>'+M(l.gross)+'</b></td><td class="n">'+inp('isr',l.isr,auto?'':(l.isr==null?'miss':''))+(auto&&l.nomina&&l.nomina.ded.subsidio_aplicado?'<div class="muted" style="font-size:11px" translate="no">Subs. −'+M(l.nomina.ded.subsidio_aplicado)+'</div>':'')+dedTag(l)+'</td><td class="n">'+inp('imss',l.imss,auto?'':(l.imss==null?'miss':''))+dedTag(l)+'</td>'+
++          (auto?'<td class="n">'+(l.infonavit?M(l.infonavit):'')+'</td>':'')+
+           '<td class="n">'+inp('other_ded',l.other_ded)+(draft?'<br><input class="memo" data-l="'+l.id+'" data-k="other_ded_memo" value="'+esc(l.other_ded_memo||'')+'" placeholder="Infonavit 등">':(l.other_ded_memo?'<div class="muted" style="font-size:11px">'+esc(l.other_ded_memo)+'</div>':''))+'</td>'+
+-          '<td class="n"><b>'+M(l.net)+'</b></td></tr><tr class="hidden" id="ld'+l.id+'"><td colspan="14">'+dayDetail(l)+'</td></tr>';}).join('')+'</tbody></table></div>'+
++          '<td class="n"><b>'+M(l.net)+'</b>'+(auto&&l.ajuste_neto?'<div class="muted" style="font-size:11px" title="Ajuste al neto (반올림)">반올림 '+(l.ajuste_neto>0?'−':'+')+M(Math.abs(l.ajuste_neto))+'</div>':'')+'</td></tr><tr class="hidden" id="ld'+l.id+'"><td colspan="'+(auto?15:14)+'">'+dayDetail(l)+'</td></tr>';}).join('')+'</tbody></table></div>'+
+       '<div class="row" style="margin-top:12px">'+
+       (draft?'<button type="button" class="btn ghost sm" id="rRecalc">⟳ 근태 다시 반영</button><input type="file" id="dedFile" class="hidden" accept=".xlsx,.xls,.csv"><button type="button" class="btn ghost sm" id="rDed">⬆ ISR·IMSS 엑셀</button>':'')+
+-      '<button type="button" class="btn ghost sm" id="rXls">📥 엑셀</button><span class="sp"></span>'+
++      '<button type="button" class="btn ghost sm" id="rXls">📥 엑셀</button>'+(auto?'<button type="button" class="btn ghost sm" id="rRaya">📋 <span translate="no">Lista de raya</span></button><button type="button" class="btn ghost sm" id="rRayaX">📥 <span translate="no">Lista de raya</span> 엑셀</button>':'')+'<span class="sp"></span>'+
+       (draft?'<button type="button" class="btn danger sm" id="rDel">삭제</button><button type="button" class="btn" id="rConfirm">확정</button>':'')+
+       (!draft&&['none','rejected','deleted'].includes(ph)?'<button type="button" class="btn ghost sm" id="rReopen">확정 풀기</button><button type="button" class="btn gold" id="rDoc">지급승인 문서 만들기</button>':'')+
+       (d.doc&&!['none','deleted'].includes(ph)?'<a class="btn ghost sm" href="refatrix-approval.html#doc='+d.doc.id+'" target="_blank">전자결재 열기</a>':'')+
+       '</div><div class="hint" style="margin-top:10px">• <b>자동</b>: 기본 = 재직일 일급 합(séptimo día 포함 7일) · 무단 결근 = 일급 + séptimo 비례(일급 ÷ 주 근무일 '+Object.keys(B.settings.schedule).length+'일) · 무급 허가·Incapacidad = 일급 · 연장 = 시급(일급÷'+B.settings.hours_per_day+') × 2배, 주 9시간 초과분 3배 · Prima vacacional = 휴가일 × 일급 × '+B.settings.prima_vac_pct+'%.<br>'+
+-      '• <b>입력</b>: ISR·IMSS(노란 칸)는 회계사무소 숫자 — 직접 입력하거나 엑셀(열: RFC 또는 직원번호·지문기 번호 또는 이름 · ISR · IMSS · 기타공제)로 올립니다. 모두 입력해야 확정됩니다(없으면 0). 연장 시간을 고치면 수동(파란 칸)으로 고정, 비우면 자동으로 돌아갑니다.<br>'+
++      (auto?'• <b>자동 nómina</b>: ISR·IMSS·Infonavit·회사 부담은 일급과 직원 정보(SBC·Infonavit)로 자동 계산됩니다. ISR·IMSS 칸에 다른 숫자를 넣으면 그 직원만 「수동」으로 고정, 「↺ 자동」을 누르면 다시 자동. 세법 값은 설정 › 급여 자동 계산.<br>':'')+
++      '• <b>입력</b>: '+(auto?'(자동 계산을 끈 경우) ':'')+'ISR·IMSS(노란 칸)는 회계사무소 숫자 — 직접 입력하거나 엑셀(열: RFC 또는 직원번호·지문기 번호 또는 이름 · ISR · IMSS · 기타공제)로 올립니다. 모두 입력해야 확정됩니다(없으면 0). 연장 시간을 고치면 수동(파란 칸)으로 고정, 비우면 자동으로 돌아갑니다.<br>'+
++      '<div id="rayaBox" class="hidden" style="margin-top:12px"></div>'+
+       '• 확정 → 「지급승인 문서 만들기」 → 전자결재 「급여」 임시저장(실수령 합계, 계좌이체) → 결재선 확인 후 상신 → 승인·집행. 확정 후에는 근태·급여 기준을 그 주로 소급해 고칠 수 없습니다.</div></div>';
+     $('runDet').innerHTML=h;
+     const det=$('runDet');
++    det.querySelectorAll('[data-dauto]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();saveLine(Number(a.dataset.dauto),true);}));
++    if($('rRaya'))$('rRaya').addEventListener('click',()=>{const bx=$('rayaBox');if(bx.classList.toggle('hidden'))return;bx.innerHTML=rayaHtml(d);});
++    if($('rRayaX'))$('rRayaX').addEventListener('click',()=>rayaXls(d));
+     det.querySelectorAll('[data-ldet]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();$('ld'+a.dataset.ldet).classList.toggle('hidden');}));
+     if(draft){
+       $('rPay').addEventListener('change',async()=>{try{await api('PUT','/api/hr/payroll/runs/'+r.id,{pay_date:$('rPay').value,note:r.note});say(true,'지급일을 바꿨습니다.');await loadRuns();}catch(e){say(false,errText(e));}});
+@@ -831,17 +850,61 @@
+     if($('rReopen'))$('rReopen').addEventListener('click',async()=>{if(!confirm('확정을 풀고 다시 고칠까요?'))return;try{await api('POST','/api/hr/payroll/runs/'+r.id+'/reopen');await loadRuns();}catch(e){say(false,errText(e));}});
+     if($('rDoc'))$('rDoc').addEventListener('click',async()=>{try{$('rDoc').disabled=true;const x=await api('POST','/api/hr/payroll/runs/'+r.id+'/approval-doc');await loadRuns();say(true,'지급승인 문서(임시저장)를 만들었습니다. 전자결재에서 결재선 확인 후 상신하세요.');window.open(x.url,'_blank');}catch(e){say(false,errText(e));const b=$('rDoc');if(b)b.disabled=false;}});
+     $('rXls').addEventListener('click',()=>{
+-      const H=['직원번호','직원','RFC','일급','재직일','근무일','결근','무급','휴가','지각(회)','지각(분)','기본','결근·무급·외출 공제','연장(h)','연장 수당','Prima vacacional','기타 지급','내용','총지급','ISR','IMSS','기타 공제','내용','실수령'];
+-      const R=d.lines.map(l=>[l.staff_no||'',l.name,l.rfc||'',l.daily_rate,l.days_employed,l.worked_days,l.absent_days,l.unpaid_days,l.vacation_days,l.late_count,l.late_minutes,l.base_pay,l.absence_ded+l.unpaid_ded+(l.outing_ded||0),l.ot_hours,l.ot_pay,l.prima_vac,l.other_earn,l.other_earn_memo||'',l.gross,l.isr==null?'':l.isr,l.imss==null?'':l.imss,l.other_ded,l.other_ded_memo||'',l.net]);
+-      R.push(['','합계','','','','','','','','','','','','','','','','',t.gross,t.isr,t.imss,t.other_ded,'',t.net]);
++      const H=['직원번호','직원','RFC','일급','재직일','근무일','결근','무급','휴가','지각(회)','지각(분)','기본','결근·무급·외출 공제','연장(h)','연장 수당','Prima vacacional','기타 지급','내용','총지급','ISR','IMSS','Infonavit','기타 공제','내용','반올림','실수령','회사 부담'];
++      const R=d.lines.map(l=>[l.staff_no||'',l.name,l.rfc||'',l.daily_rate,l.days_employed,l.worked_days,l.absent_days,l.unpaid_days,l.vacation_days,l.late_count,l.late_minutes,l.base_pay,l.absence_ded+l.unpaid_ded+(l.outing_ded||0),l.ot_hours,l.ot_pay,l.prima_vac,l.other_earn,l.other_earn_memo||'',l.gross,l.isr==null?'':l.isr,l.imss==null?'':l.imss,l.infonavit||0,l.other_ded,l.other_ded_memo||'',l.ajuste_neto||0,l.net,l.employer_total||0]);
++      R.push(['','합계','','','','','','','','','','','','','','','','',t.gross,t.isr,t.imss,t.infonavit||0,t.other_ded,'',t.ajuste_neto||0,t.net,t.employer_total||0]);
+       const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([H].concat(R)),'Nomina');XLSX.writeFile(wb,'refatrix_nomina_'+r.period_start+'.xlsx');
+     });
+   }
+   function dayDetail(l){return '<div class="daydet">'+(l.detail||[]).map(x=>'<span class="s-'+x.s+'">'+DOW[isoDow(x.d)]+' '+x.d.slice(5)+' · '+esc(ST[x.s]||x.s)+(x.i||x.o?' '+(x.i||'?')+'–'+(x.o||'?'):'')+(x.l?' · 지각 '+x.l+'′':'')+(x.x>=60?' · 퇴근 후 '+x.x+'′':'')+(x.r?' · 일급 '+M(x.r):'')+'</span>').join('')+'</div>';}
+-  async function saveLine(lid){
++  function dedTag(l){
++    if(!(S.run&&S.run.run.nomina_auto))return '';
++    if(l.ded_manual)return '<div style="font-size:11px"><span style="color:var(--warn)">수동</span>'+(S.run.run.status==='draft'?' <a href="#" data-dauto="'+l.id+'">↺ 자동</a>':'')+'</div>';
++    return '<div class="muted" style="font-size:11px">자동</div>';
++  }
++  // 0363 CONTPAQi 「Lista de raya」 열 — [머리글, 값, 묶음]
++  const RAYA=[
++    ['Código',l=>l.staff_no||'','id'],['Empleado',l=>l.name,'id'],['SD',l=>l.daily_rate],['SBC',l=>l.sbc],['Días IMSS',l=>l.nomina.cot_days,'n'],
++    ['Sueldo',l=>l.nomina.perc.sueldo,'p'],['Séptimo día',l=>l.nomina.perc.septimo,'p'],['Horas extras',l=>l.nomina.perc.horas_extra,'p'],['Prima vacacional',l=>l.nomina.perc.prima_vac,'p'],['Otras percepciones',l=>l.nomina.perc.otras,'p'],['TOTAL PERCEPCIONES',l=>l.nomina.perc.total,'P'],
++    ['Ret. Inv. y Vida',l=>l.nomina.ded.imss_inv,'d'],['Ret. Cesantía',l=>l.nomina.ded.imss_ces,'d'],['Ret. Enf. y Mat. obrero',l=>l.nomina.ded.imss_enf,'d'],['Seguro de vivienda Infonavit',l=>l.nomina.ded.infonavit_seguro,'d'],['Préstamo Infonavit (CF)',l=>l.nomina.ded.infonavit_credito,'d'],
++    ['Subs. al empleo (causado)',l=>l.nomina.ded.subsidio_causado,'d'],['I.S.R. antes de Subs.',l=>l.nomina.ded.isr_antes,'d'],['I.S.R.',l=>l.nomina.ded.isr,'d'],['I.M.S.S.',l=>l.nomina.ded.imss,'d'],['Ajuste al neto',l=>l.nomina.ded.ajuste_neto,'d'],['Otras deducciones',l=>l.nomina.ded.otras,'d'],['TOTAL DEDUCCIONES',l=>l.nomina.ded.total,'D'],
++    ['NETO',l=>l.nomina.net,'N'],
++    ['Invalidez y Vida',l=>l.nomina.patron.inv,'o'],['Cesantía y Vejez',l=>l.nomina.patron.ces,'o'],['Enf. y Mat. Patrón',l=>l.nomina.patron.enf,'o'],['2% SAR',l=>l.nomina.patron.sar,'o'],['3% Impuesto estatal',l=>l.nomina.patron.isn,'o'],['Riesgo de trabajo',l=>l.nomina.patron.riesgo,'o'],
++    ['I.M.S.S. empresa',l=>l.nomina.patron.imss,'o'],['Infonavit empresa',l=>l.nomina.patron.infonavit,'o'],['Guardería',l=>l.nomina.patron.guarderia,'o'],['TOTAL OBLIGACIONES',l=>l.nomina.patron.total,'O']];
++  const RAYA_SUM=(k)=>!['id','n'].includes(k)&&k!==undefined;
++  function rayaGroups(d){
++    const ls=d.lines.filter(l=>l.nomina),g=new Map();
++    ls.forEach(l=>{const k=l.dept||'Sin departamento';if(!g.has(k))g.set(k,[]);g.get(k).push(l);});
++    return {ls,g:[...g.entries()].sort((a,b)=>a[0].localeCompare(b[0]))};
++  }
++  function rayaHtml(d){
++    const {ls,g}=rayaGroups(d);
++    if(!ls.length)return '<div class="hint">자동 계산 결과가 없습니다 — 「근태 다시 반영」을 누르세요.</div>';
++    const bg={p:'',P:'font-weight:700',d:'',D:'font-weight:700',N:'font-weight:700;background:var(--ok-bg,#e8f5e9)',o:'color:var(--muted,#666)',O:'font-weight:700'};
++    const sumRow=(arr,label)=>'<tr style="background:var(--bg2,#f5f5f5)"><td colspan="2"><b>'+esc(label)+'</b></td>'+RAYA.slice(2).map(c=>'<td class="n" style="'+(bg[c[2]]||'')+'">'+(RAYA_SUM(c[2])?M(arr.reduce((a,l)=>a+(Number(c[1](l))||0),0)):'')+'</td>').join('')+'</tr>';
++    const grp=(c)=>({p:'Percepciones',P:'Percepciones',d:'Deducciones',D:'Deducciones',N:'',o:'Obligaciones',O:'Obligaciones'})[c[2]]||'';
++    let top='',cur=null,span=0;const tops=[];RAYA.forEach(c=>{const x=grp(c);if(x===cur)span++;else{if(cur!==null)tops.push([cur,span]);cur=x;span=1;}});tops.push([cur,span]);
++    top=tops.map(([x,n])=>'<th colspan="'+n+'" style="text-align:center">'+esc(x)+'</th>').join('');
++    return '<div class="hint" translate="no">REFATRIX · Lista de raya · Periodo semanal del '+esc(d.run.period_start)+' al '+esc(d.run.period_end)+' · pago '+esc(d.run.pay_date)+'</div>'+
++      '<div class="tblwrap"><table translate="no" style="font-size:12px"><thead><tr>'+top+'</tr><tr>'+RAYA.map(c=>'<th'+(c[2]==='id'?'':' class="n"')+'>'+esc(c[0])+'</th>').join('')+'</tr></thead><tbody>'+
++      g.map(([dept,arr])=>'<tr><td colspan="'+RAYA.length+'"><b>'+esc(dept)+'</b></td></tr>'+arr.map(l=>'<tr>'+RAYA.map(c=>{const v=c[1](l);return c[2]==='id'?'<td>'+esc(v)+'</td>':'<td class="n" style="'+(bg[c[2]]||'')+'">'+(c[2]==='n'?esc(v):(v?M(v):''))+'</td>';}).join('')+'</tr>').join('')+(g.length>1?sumRow(arr,'Total '+dept):'')).join('')+
++      sumRow(ls,'TOTAL GENERAL')+'</tbody></table></div>';
++  }
++  function rayaXls(d){
++    const {ls,g}=rayaGroups(d);if(!ls.length){say(false,'자동 계산 결과가 없습니다 — 「근태 다시 반영」을 누르세요.');return;}
++    const H=RAYA.map(c=>c[0]);const A=[['REFATRIX'],['Lista de raya'],['Periodo semanal del '+d.run.period_start+' al '+d.run.period_end+' · Fecha de pago '+d.run.pay_date],[]];
++    const grp=(c)=>({p:'Percepciones',P:'Percepciones',d:'Deducciones',D:'Deducciones',o:'Obligaciones',O:'Obligaciones'})[c[2]]||'';
++    A.push(RAYA.map(c=>grp(c)));A.push(H);
++    const sum=(arr,label)=>[ '',label].concat(RAYA.slice(2).map(c=>RAYA_SUM(c[2])?Math.round(arr.reduce((a,l)=>a+(Number(c[1](l))||0),0)*100)/100:''));
++    g.forEach(([dept,arr])=>{A.push(['Departamento: '+dept]);arr.forEach(l=>A.push(RAYA.map(c=>{const v=c[1](l);return v==null?'':v;})));if(g.length>1)A.push(sum(arr,'Total '+dept));});
++    A.push(sum(ls,'TOTAL GENERAL'));
++    const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=RAYA.map((c,i)=>({wch:i===1?28:12}));
++    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Lista de raya');XLSX.writeFile(wb,'LISTA_DE_RAYA_'+d.run.period_start+'_REFATRIX.xlsx');
++  }
++  async function saveLine(lid,dedAuto){
+     const v=(k)=>{const el=document.querySelector('input[data-l="'+lid+'"][data-k="'+k+'"]');return el?(/memo$/.test(k)?el.value:String(el.value).replace(/[,\s$]/g,'')):'';};
+     const l=S.run.lines.find(x=>x.id===lid);
+-    const body={other_earn:Number(v('other_earn')||0),other_earn_memo:v('other_earn_memo'),isr:v('isr')===''?null:Number(v('isr')),imss:v('imss')===''?null:Number(v('imss')),other_ded:Number(v('other_ded')||0),other_ded_memo:v('other_ded_memo')};
++    const body={ded_auto:dedAuto===true,other_earn:Number(v('other_earn')||0),other_earn_memo:v('other_earn_memo'),isr:v('isr')===''?null:Number(v('isr')),imss:v('imss')===''?null:Number(v('imss')),other_ded:Number(v('other_ded')||0),other_ded_memo:v('other_ded_memo')};
+     const oh=v('ot_hours');if(oh===''||Number(oh)!==l.ot_hours)body.ot_hours=oh===''?null:Number(oh);
+     try{await api('PUT','/api/hr/payroll/lines/'+lid,body);await openRun(S.run.run.id);const rr=S.runs.find(x=>x.id===S.run.run.id);if(rr){rr.totals=S.run.totals;}}catch(e){say(false,errText(e));}
+   }
+@@ -876,6 +939,7 @@
+     $('tFrom').value=s.auto_present_from||'';$('tTo').value=s.auto_present_to||'';
+     $('tIn').value=s.auto_present_in||'07:30';$('tOut').value=s.auto_present_out||'17:06';
+     const tg=()=>['tFrom','tTo','tIn','tOut'].forEach(id=>{$(id).disabled=!$('tAuto').checked;});tg();$('tAuto').onchange=null;$('tAuto').addEventListener('change',tg);
++    renderNom(s);
+     $('setHint').textContent='마지막 변경 '+(s.updated_at||'—')+'. 바꾸면 계산 중인 주는 「근태 다시 반영」 때 적용, 확정된 주는 그대로입니다.';
+     $('holTbl').innerHTML='<thead><tr><th>날짜</th><th>요일</th><th>이름</th><th></th></tr></thead><tbody>'+d.holidays.map(h=>'<tr><td>'+h.d+'</td><td>'+DOW[isoDow(h.d)]+'</td><td>'+esc(h.name)+'</td><td><button type="button" class="btn ghost sm" data-hdel="'+h.d+'">삭제</button></td></tr>').join('')+'</tbody>';
+     $('holTbl').querySelectorAll('[data-hdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm(b.dataset.hdel+' 공휴일을 지울까요?'))return;try{await api('DELETE','/api/hr/holidays/'+b.dataset.hdel);await loadSet();}catch(e){say(false,errText(e));}}));
+@@ -906,6 +970,27 @@
+     try{await api('PUT','/api/hr/settings/trial',{pay_trial:$('tPay').checked,auto_present_from:on?$('tFrom').value:null,auto_present_to:on&&$('tTo').value?$('tTo').value:null,auto_present_in:on?$('tIn').value:null,auto_present_out:on?$('tOut').value:null});
+       B=await api('GET','/api/hr/bootstrap');say(true,'저장했습니다. 계산 중인 급여 주는 「근태 다시 반영」을 눌러야 바뀝니다.');await loadSet();}catch(e){say(false,errText(e));}
+   });
++  // 0363 nómina 설정
++  const NOMF=[['uma','UMA (일) — 적용 시작일부터'],['uma_from','UMA 적용 시작일','date'],['uma_prev','UMA (시작일 이전)'],['min_wage','최저임금 (일)'],['aguinaldo_days','Aguinaldo 일수 (통합계수)'],
++    ['riesgo_pct','산재 Riesgo de trabajo (%) — 회사 고유'],['isn_pct','주세 ISN Nuevo León (%)'],['infonavit_pct','Infonavit 회사 (%)'],['guarderia_pct','Guardería (%)'],['sar_pct','SAR 퇴직 (%)'],
++    ['subsidio_month','고용보조금 월액 (Subsidio)'],['subsidio_month_prev','고용보조금 월액 (시작일 이전)'],['subsidio_limit','고용보조금 월 소득 한도'],['net_round','실수령 반올림 단위 (0 = 안 함)']];
++  function renderNom(s){
++    if(!$('nForm'))return;
++    const P=s.nomina_params||{},D=s.nomina_defaults||{};
++    $('nAuto').checked=s.nomina_auto===true;
++    $('nForm').innerHTML=NOMF.map(([k,l,t])=>'<div><label>'+l+'</label><input '+(t==='date'?'type="date"':'type="text" inputmode="decimal"')+' id="np_'+k+'" value="'+esc(P[k]==null?'':P[k])+'" placeholder="'+esc(D[k]==null?'':D[k])+'"'+(s.nomina_params_raw&&k in s.nomina_params_raw?' style="background:var(--info-bg)"':'')+'></div>').join('');
++    const yr=Number(String(B.today||'').slice(0,4));
++    $('nHint').innerHTML=(s.nomina_ready===false?'<b style="color:var(--bad)">서버 업데이트(npm run migrate 0363)가 필요합니다.</b> ':'')+
++      '파란 칸 = 기본값에서 바꾼 값. ISR 세율표·회사 Cesantía 구간표는 <b>'+esc(s.nomina_table_year||2026)+'</b>년 기준(코드 내장)'+(yr>Number(s.nomina_table_year||2026)?' — <b style="color:var(--bad)">새해 세율표 업데이트가 필요합니다.</b>':'.')+
++      ' 산재율은 IMSS 연간 신고(2월)로 바뀝니다. 바꾸면 계산 중인 주는 「근태 다시 반영」 때 적용됩니다.';
++  }
++  $('nReset').addEventListener('click',()=>{if(!confirm('세법 값을 2026 기본값으로 되돌릴까요? (저장을 눌러야 적용)'))return;const D=(S.set||{}).nomina_defaults||{};NOMF.forEach(([k])=>{$('np_'+k).value=D[k]==null?'':D[k];$('np_'+k).style.background='';});});
++  $('nSave').addEventListener('click',async()=>{
++    const params={};
++    for(const [k,l,t] of NOMF){const v=String($('np_'+k).value||'').trim().replace(',','.');if(v==='')continue;if(t!=='date'&&!Number.isFinite(Number(v))){say(false,l+' — 숫자로 입력하세요.');$('np_'+k).focus();return;}params[k]=t==='date'?v:Number(v);}
++    try{await api('PUT','/api/hr/settings/nomina',{nomina_auto:$('nAuto').checked,params});B=await api('GET','/api/hr/bootstrap');say(true,'저장했습니다. 계산 중인 급여 주는 「근태 다시 반영」을 눌러야 바뀝니다.');await loadSet();}
++    catch(e){say(false,errText(e)+(e.data&&e.data.key?' ('+e.data.key+')':''));}
++  });
+   $('holAdd').addEventListener('click',async()=>{try{await api('POST','/api/hr/holidays',{date:$('holD').value,name:$('holN').value});$('holN').value='';await loadSet();}catch(e){say(false,errText(e));}});
+ 
+   // ═════ 🙋 내 인사 ═════
