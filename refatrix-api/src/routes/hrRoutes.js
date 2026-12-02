@@ -12,6 +12,7 @@ import { syncApprovalDoc } from '../approvalFinance.js';
 import { resolveCurrentDoc } from '../commissionApproval.js';
 import { hrLinkForDoc } from '../hrApprovalLink.js';
 import {
+  forcedPresentApplies,
   n, round2, isYmd, isHm, addDays, dateRange, isoDow, weekOf, parseSchedule, workdaysPerWeek,
   vacationBalance, leaveWorkdays, evaluateDay, rateOn, dailyFromBasis, calcWeek, docPhase, leavePhase,
   normPunch, normRfc, RFC_RE, LEAVE_LABEL, CONTRACT_LABEL, fm,
@@ -84,12 +85,24 @@ export function verifyUnlock(token, uid, now = Date.now()) {
 
 // ── 읽기 헬퍼 ──────────────────────────────────────────────────────────────
 export async function loadSettings(q) {
-  const r = (await q(`SELECT schedule, late_grace_min, week_start_dow, pay_offset_days, prima_vac_pct, hours_per_day, ot_min_minutes,
-                             to_char(updated_at,'YYYY-MM-DD HH24:MI') AS updated_at FROM hr_settings WHERE id=1`)).rows[0] || {};
+  let r;
+  try {
+    r = (await q(`SELECT schedule, late_grace_min, week_start_dow, pay_offset_days, prima_vac_pct, hours_per_day, ot_min_minutes,
+                         to_char(auto_present_from,'YYYY-MM-DD') AS auto_present_from, to_char(auto_present_to,'YYYY-MM-DD') AS auto_present_to,
+                         auto_present_in, auto_present_out, pay_trial,
+                         to_char(updated_at,'YYYY-MM-DD HH24:MI') AS updated_at FROM hr_settings WHERE id=1`)).rows[0] || {};
+  } catch (e) {
+    if (!(e && e.code === '42703')) throw e;   // 0362 전
+    r = (await q(`SELECT schedule, late_grace_min, week_start_dow, pay_offset_days, prima_vac_pct, hours_per_day, ot_min_minutes,
+                         to_char(updated_at,'YYYY-MM-DD HH24:MI') AS updated_at FROM hr_settings WHERE id=1`)).rows[0] || {};
+  }
   const schedule = parseSchedule(r.schedule) || { 1: ['08:30', '17:30'], 2: ['08:30', '17:30'], 3: ['08:30', '17:30'], 4: ['08:30', '17:30'], 5: ['08:30', '17:30'] };
   return {
     schedule, late_grace_min: n(r.late_grace_min ?? 10), week_start_dow: n(r.week_start_dow || 1), pay_offset_days: n(r.pay_offset_days),
     prima_vac_pct: n(r.prima_vac_pct ?? 25), hours_per_day: n(r.hours_per_day || 8), ot_min_minutes: n(r.ot_min_minutes || 60),
+    auto_present_from: r.auto_present_from || null, auto_present_to: r.auto_present_to || null,
+    auto_present_in: r.auto_present_in || null, auto_present_out: r.auto_present_out || null,
+    pay_trial: r.pay_trial === true,
     updated_at: r.updated_at || null,
   };
 }
@@ -301,6 +314,7 @@ export async function attendance(q, from, to, employees, settings = null) {
   const leaveBy = new Map();
   for (const l of leaves) for (const d of dateRange(l.start_date, l.end_date)) leaveBy.set(`${l.employee_id}|${d}`, l.effective_type || l.leave_type);
   const days = dateRange(from, to);
+  const todayMx = mxToday();
   return {
     settings, holidays: hol.rows,
     rows: employees.map((emp) => ({
@@ -343,6 +357,11 @@ export async function attendance(q, from, to, employees, settings = null) {
             if (early > n(settings.late_grace_min)) { ev.early_min = early; ev.check.push(`조퇴 ${early}분`); }
           }
           if (ev.check.length && ev.status === 'present') ev.status = 'incomplete';
+        }
+        // 0362 기본 출근 처리(지문기 시험 기간) — 보정·승인 휴가가 없는 근무일은 고정 시각 「출근」으로 표시. 원본 기록(punches)은 그대로 보여준다.
+        if (!o && !leaveBy.get(`${emp.id}|${d}`) && forcedPresentApplies(settings, emp, d, todayMx, !!settings.schedule[String(isoDow(d))], hol.set.has(d))) {
+          Object.assign(ev, { status: 'present', in: settings.auto_present_in, out: settings.auto_present_out, late_min: 0, ot_min: 0, worked_off: false,
+            source: 'forced', breaks: [], break_sec: 0, break_min: 0, outing_ded_min: 0, outing_pending: 0, check: [], early_min: undefined, auto_out: false });
         }
         ev.override = o;
         return ev;
@@ -396,8 +415,9 @@ async function computeRun(q, runRow, uid) {
     keep.add(row.employee_id);
   }
   for (const [eid, p] of prev) if (!keep.has(eid)) await q(`DELETE FROM hr_payroll_lines WHERE id=$1`, [p.id]);
-  await q(`UPDATE hr_payroll_runs SET updated_at=now() WHERE id=$1`, [runRow.id]);
-  return { skipped };
+  try { await q(`UPDATE hr_payroll_runs SET updated_at=now(), pay_trial=$2 WHERE id=$1`, [runRow.id, settings.pay_trial === true]); }
+  catch (e) { if (!(e && e.code === '42703')) throw e; await q(`UPDATE hr_payroll_runs SET updated_at=now() WHERE id=$1`, [runRow.id]); }
+  return { skipped, pay_trial: settings.pay_trial === true };
 }
 // 수동 입력만 바뀐 줄 다시 합산(근태는 저장된 값 그대로)
 function recalcLineTotals(l) {
@@ -427,13 +447,13 @@ async function runDoc(q, run) {
 }
 const RUN_COLS = `r.id, to_char(r.period_start,'YYYY-MM-DD') AS period_start, to_char(r.period_end,'YYYY-MM-DD') AS period_end,
   to_char(r.pay_date,'YYYY-MM-DD') AS pay_date, r.status, r.document_id, r.note, to_char(r.confirmed_at,'YYYY-MM-DD HH24:MI') AS confirmed_at,
-  cu.name AS confirmed_by_name`;
+  cu.name AS confirmed_by_name, (to_jsonb(r)->>'pay_trial') AS pay_trial`;   // 0362 (컬럼 없으면 NULL)
 async function loadRun(q, id, lock = false) {
   const r = (await q(`SELECT ${RUN_COLS} FROM hr_payroll_runs r LEFT JOIN users cu ON cu.id=r.confirmed_by
                        WHERE r.id=$1 AND r.deleted_at IS NULL`, [id])).rows[0];
   if (!r) return null;
   if (lock) await q(`SELECT id FROM hr_payroll_runs WHERE id=$1 FOR UPDATE`, [id]);
-  return { ...r, id: Number(r.id), document_id: r.document_id == null ? null : Number(r.document_id) };
+  return { ...r, pay_trial: r.pay_trial === 'true', id: Number(r.id), document_id: r.document_id == null ? null : Number(r.document_id) };
 }
 async function runLines(q, runId) {
   return (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id
@@ -739,6 +759,22 @@ export default async function hrRoutes(app) {
                    ot_min_minutes=$7, updated_by=$8, updated_at=now() WHERE id=1`,
       [JSON.stringify(schedule), grace, wsd, off, pct, hpd, otm, uidOf(req)]);
     await hrLog({ userId: uidOf(req), kind: 'hr_settings', target: 'hr_settings:1', detail: { schedule, grace, wsd, off, pct, hpd, otm } });
+    return { ok: true };
+  }));
+  // 0362 시험 운영 · 기본 출근 처리 (설정 화면의 별도 카드)
+  app.put('/api/hr/settings/trial', hg, async (req, reply) => run(reply, async () => {
+    const b = req.body || {};
+    const from = b.auto_present_from || null, to = b.auto_present_to || null;
+    const fin = b.auto_present_in || null, fout = b.auto_present_out || null;
+    if (from && !isYmd(from)) stop(400, 'bad_date');
+    if (to && (!isYmd(to) || !from || to < from)) stop(400, 'bad_date');
+    if (from && (!isHm(fin || '') || !isHm(fout || '') || fout.slice(0, 5) <= fin.slice(0, 5))) stop(400, 'bad_times');
+    try {
+      await query(`UPDATE hr_settings SET auto_present_from=$1, auto_present_to=$2, auto_present_in=$3, auto_present_out=$4, pay_trial=$5,
+                     updated_by=$6, updated_at=now() WHERE id=1`,
+        [from, from ? to : null, from ? fin.slice(0, 5) : null, from ? fout.slice(0, 5) : null, b.pay_trial === true, uidOf(req)]);
+    } catch (e) { if (e && e.code === '42703') stop(503, 'migration_required', { migration: '0362' }); throw e; }
+    await hrLog({ userId: uidOf(req), kind: 'hr_settings', target: 'hr_settings:1', detail: { trial: { from, to, in: fin, out: fout, pay_trial: b.pay_trial === true } } });
     return { ok: true };
   }));
   app.post('/api/hr/holidays', hg, async (req, reply) => run(reply, async () => {
@@ -1102,7 +1138,7 @@ export default async function hrRoutes(app) {
     for (const r of runs) {
       const lines = await runLines(query, Number(r.id));
       const dd = await runDoc(query, { document_id: r.document_id });
-      out.push({ id: Number(r.id), period_start: r.period_start, period_end: r.period_end, pay_date: r.pay_date, status: r.status,
+      out.push({ id: Number(r.id), period_start: r.period_start, period_end: r.period_end, pay_date: r.pay_date, status: r.status, pay_trial: r.pay_trial === 'true',
         confirmed_at: r.confirmed_at, confirmed_by_name: r.confirmed_by_name, totals: totals(lines), doc_phase: dd.phase, doc: dd.doc });
     }
     return { rows: out };

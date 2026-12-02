@@ -166,6 +166,16 @@ export function evaluateDay({ date, emp, schedule, settings, holidays, punches, 
   return out;
 }
 
+// 0362 기본 출근 처리 대상인 날인가 — 시작일~종료일(없으면 계속)·오늘까지 · 시작일 이후 입사자 제외 · 근무일·비공휴일
+export function forcedPresentApplies(settings, emp, date, today, scheduled, holiday) {
+  const f = settings && settings.auto_present_from;
+  if (!f || !isYmd(f) || !isHm(settings.auto_present_in || '') || !isHm(settings.auto_present_out || '')) return false;
+  if (date < f || (settings.auto_present_to && date > settings.auto_present_to) || date > today) return false;
+  if (!emp || !emp.hire_date || emp.hire_date > f) return false;
+  if (emp.leave_date && date > emp.leave_date) return false;
+  return !!scheduled && !holiday;
+}
+
 // 그 날짜에 적용되는 일급 — salaries: [{effective_from, daily_rate}] (정렬 무관)
 export function rateOn(salaries, date) {
   let best = null;
@@ -227,8 +237,12 @@ export function calcWeek(days, settings, wdpw, manual = {}) {
       for (let i = 0; i < h; i++) otRates.push(rate / hpd);
     }
   }
+  // 0362 급여 시험 운영: 근태로 인한 공제(결근·무급·외출)와 자동 연장은 급여에 넣지 않는다(횟수·분은 표시용으로 그대로)
+  const trial = settings.pay_trial === true;
+  if (trial) { r.absence_ded = 0; r.unpaid_ded = 0; r.outing_ded = 0; otRates.length = 0; }
+  r.trial = trial;
   const useManual = manual.ot_hours != null && manual.ot_manual === true;
-  const otH = useManual ? Math.max(0, n(manual.ot_hours)) : r.ot_auto_hours;
+  const otH = useManual ? Math.max(0, n(manual.ot_hours)) : (trial ? 0 : r.ot_auto_hours);
   // 수동 시간이면 평균 시급으로 계산
   const avgHr = otRates.length ? otRates.reduce((s, x) => s + x, 0) / otRates.length : (r.daily_rate / hpd);
   let ot = 0;
