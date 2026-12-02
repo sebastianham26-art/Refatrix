@@ -7,7 +7,7 @@
 <!-- __qkLang (2026-11-26) — 빠른 녹음 화면은 브라우저 자동번역을 끄고(녹음 중 화면이 계속 바뀌던 문제) 사용자 언어(users.lang)로 고정 표시 -->
 <script>(function(){try{var h=new URLSearchParams(location.hash.slice(1)),s=new URLSearchParams(location.search);if(h.get('quick')!=='1'&&s.get('quick')!=='1')return;
 var d=document.documentElement;d.setAttribute('translate','no');d.classList.add('notranslate');var m=document.createElement('meta');m.name='google';m.content='notranslate';document.head.appendChild(m);
-var L=null;try{L=localStorage.getItem('rfx_lang_quick');}catch(e){}
+var L=null;try{L=localStorage.getItem('rfx_ui_lang');if(L!=='es'&&L!=='ko')L=localStorage.getItem('rfx_lang_quick');}catch(e){}
 if(L!=='es'&&L!=='ko'){var o=null;try{o=JSON.parse(sessionStorage.getItem('refatrix_session')||localStorage.getItem('refatrix_session')||'null');}catch(e){}
 var u=(o&&o.user)||{};try{if(!u.role&&h.get('user'))u=JSON.parse(h.get('user'))||{};}catch(e){}
 L=(u.lang==='es'||u.lang==='ko')?u.lang:(['director','treasury','socio'].indexOf(u.role)>=0?'ko':(u.role?'es':'ko'));}
@@ -1147,11 +1147,12 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
         qkMO.observe(panel,{subtree:true,childList:true,characterData:true}); }
     }
   }
-  $('qk-lang').onclick=()=>{ QK_LANG=QK_LANG==='es'?'ko':'es'; try{ localStorage.setItem('rfx_lang_quick',QK_LANG); }catch(e){}
+  // 12-02 · 화면 언어는 메뉴 🌐 단추와 같은 값(rfx_ui_lang)을 쓴다 — 녹음 화면만 한국어로 돌아가던 문제
+  $('qk-lang').onclick=()=>{ QK_LANG=QK_LANG==='es'?'ko':'es'; try{ localStorage.setItem('rfx_ui_lang',QK_LANG); localStorage.setItem('rfx_lang_quick',QK_LANG); }catch(e){}
     qkApplyLang(); };
   // 예전에 로그인해 세션에 언어가 없으면 서버에서 한 번 받아 맞춘다(사용자 관리의 언어 설정)
   async function qkFetchLang(){
-    try{ if(localStorage.getItem('rfx_lang_quick')) return; }catch(e){}
+    try{ if(localStorage.getItem('rfx_ui_lang')||localStorage.getItem('rfx_lang_quick')) return; }catch(e){}
     if(session.user&&(session.user.lang==='es'||session.user.lang==='ko')) return;
     try{ const r=await fetch(session.api+'/api/auth/me',{headers:auth()}); if(!r.ok) return; const u=await r.json();
       if(u.lang==='es'||u.lang==='ko'){ session.user=Object.assign({},session.user||{},{lang:u.lang});
