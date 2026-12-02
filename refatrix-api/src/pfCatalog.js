@@ -574,6 +574,51 @@ export async function confirmItem(id, { fields = {}, resolve = {}, note, pf, loa
   });
 }
 
+// ─────────────────────────── OE 번호만 추가 (샘플 계획표 · 2026-12-02) ───────────────────────────
+/**
+ * 견적 OE 를 그 CTR 제품의 OE 칸 끝에 덧붙인다 — 확인완료(pf_catalog_review · pf_catalog_confirms)는 건드리지 않는다.
+ *   · 이미 있는 번호(하이픈 · 공백 무시)는 건너뛴다 → already. 새 번호만 원문 끝에 ' // ' 로 붙인다(기존 원문은 그대로).
+ *   · 서버가 지금 값에 붙이므로 동시에 와도 덮어쓰지 않는다(rev 검사 불필요).
+ *   · OE 색인(product_oe_codes) 즉시 갱신 → 제품 검색 · 제품찾기 바로 반영.
+ *   · 제품 이력: source 'sample_plan' · changes {oe:{from,to}, _note, _pf:{to:사용자}}.
+ *   · 카탈로그 점검 상태는 기존 규칙 그대로 계산된다 — 미검토는 미검토, 확인완료였던 품목은 OE 가 바뀌었으니 「재확인」.
+ *   returns { ok, id, code, added:[…], already:[…], from, to } | { error:'not_found'|'no_oe' }
+ */
+export function oeTokens(input) {
+  const raw = Array.isArray(input) ? input.map((x) => String(x == null ? '' : x)).join(' // ') : String(input == null ? '' : input);
+  return parseOe(raw.slice(0, 4000));
+}
+export async function addOe(id, { oe, note = null, pf, source = 'sample_plan' }) {
+  const inc = oeTokens(oe);
+  if (!inc.length) return { error: 'no_oe' };
+  return withTx(async (c) => {
+    const row = (await c.query(
+      `SELECT p.id, p.code, p.oe FROM products p WHERE ${TARGET_SQL} AND p.id = $1 FOR UPDATE OF p`, [Number(id)])).rows[0];
+    if (!row) return { error: 'not_found' };
+    const have = new Set(parseOe(row.oe).map((x) => x.oe_norm));
+    const added = []; const already = [];
+    for (const it of inc) {
+      if (have.has(it.oe_norm)) { already.push(it.oe_code); continue; }
+      have.add(it.oe_norm); added.push(it);
+    }
+    const from = row.oe == null ? null : String(row.oe);
+    if (!added.length) return { ok: true, id: Number(row.id), code: row.code, added: [], already, from, to: from };
+    const base = String(row.oe || '').trim();
+    const to = (base ? base + ' // ' : '') + formatOe(added);
+    await c.query(`UPDATE products SET oe = $1, updated_by = NULL WHERE id = $2`, [to, row.id]);
+    await syncOe(c, row.id, parseOe(to));
+    const noteV = String(note == null ? '' : note).trim().slice(0, 1000) || null;
+    const changes = { oe: { from, to } };
+    if (noteV) changes._note = { from: null, to: noteV };
+    changes._pf = { from: null, to: pf.name };
+    await c.query(
+      `INSERT INTO product_change_log (product_id, code, action, source, changes, changed_by)
+       VALUES ($1, $2, 'update', $3, $4::jsonb, NULL)`,
+      [row.id, row.code, source, JSON.stringify(changes)]);
+    return { ok: true, id: Number(row.id), code: row.code, added: added.map((x) => x.oe_code), already, from, to };
+  });
+}
+
 // ─────────────────────────── 엑셀 다운로드 (플랫폼) ───────────────────────────
 export const EXPORT_MAX = 30000;
 

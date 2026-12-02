@@ -1,5 +1,5 @@
 /* =====================================================================
- * refatrix-vehiclemap.js — 차종으로 제품찾기(차량 하부 도면) 공용 모듈 · 2026-11-27f · 27h(연식 범위) · 27i(메이커 → 모델[연식 범위 표시] → 연식)
+ * refatrix-vehiclemap.js — 차종으로 제품찾기(차량 하부 도면) 공용 모듈 · 2026-11-27f · 27h(연식 범위) · 27i(메이커 → 모델[연식 범위 표시] → 연식) · 27j(플랫폼 신규 차종 🆕)
  *   쓰는 화면: 제품마케팅 › 제품(refatrix-products.html · 보기) · 견적(refatrix-quote.html · 담기)
  *   API: GET /api/products/app-makers · app-models · app-years · vehicle-map (quote · products · sales 화면 권한)
  *
@@ -58,16 +58,18 @@
     // ── 차종 드롭다운(같은 이름 묶음 표기 · 11-27b · 메이커 낱개 11-27e 는 서버가) ──
     // withYears=true(모델 칸) → 이름 뒤에 연식 범위 「Versa  2012~2025」 (11-27i)
     function fillSelect(sel,items,allLabel,groups,withYears){
-      var extra={}, yr={}; (groups||[]).forEach(function(g){ var o=(g.variants||[]).filter(function(x){ return x!==g.label; }); if(o.length) extra[g.label]=o;
+      // 11-27j · 🆕 = 플랫폼 신규 차종(제품 아직 연결 안 됨 · 서버 groups[].pf_only)
+      var extra={}, yr={}, fresh={}; (groups||[]).forEach(function(g){ var o=(g.variants||[]).filter(function(x){ return x!==g.label; }); if(o.length) extra[g.label]=o; if(g.pf_only) fresh[g.label]=1;
         if(withYears && g.y_from!=null) yr[g.label]=g.y_from+(g.y_to!=null&&g.y_to!==g.y_from?'~'+g.y_to:''); });
       sel.innerHTML='<option value="">'+escP(allLabel)+'</option>'+(items||[]).map(function(v){ var o=extra[v];
-        return '<option value="'+escP(v)+'"'+(o?' title="'+escP('같은 이름으로 묶은 표기: '+o.join(' · '))+'"':'')+'>'+escP(v)+(yr[v]?'\u2002\u2002'+escP(yr[v]):'')+(o?'  ('+escP(o.slice(0,3).join(' · '))+(o.length>3?' …':'')+')':'')+'</option>'; }).join('');
+        return '<option value="'+escP(v)+'"'+(o?' title="'+escP('같은 이름으로 묶은 표기: '+o.join(' · '))+'"':'')+'>'+escP(v)+(yr[v]?'\u2002\u2002'+escP(yr[v]):'')+(o?'  ('+escP(o.slice(0,3).join(' · '))+(o.length>3?' …':'')+')':'')+(fresh[v]?'  🆕':'')+'</option>'; }).join('');
     }
     function getJ(path){ return fetch(O.api()+path,{headers:O.headers()}).then(function(x){ return x.json(); }); }
     // 11-27i · 순서 = 메이커 → 모델 → 연식. 모델 이름 뒤에 그 모델의 연식 범위(2012~2025)를 붙이고,
     //   모델을 고르면 그 모델의 연식만 다음 칸에 나온다. 바뀐 목록에 고른 값이 있으면 그대로 둔다.
     function keep(sel, prev){ if(prev && [].some.call(sel.options,function(o){ return o.value===prev; })) sel.value=prev; }
-    function loadMakers(){ return getJ('/api/products/app-makers').then(function(d){ fillSelect(E.maker,d.items,'선택',d.groups); }).catch(function(){}); }
+    // 11-27j · 다시 불러도(제품 저장 뒤) 고른 메이커는 그대로
+    function loadMakers(){ var prev=E.maker.value; return getJ('/api/products/app-makers').then(function(d){ fillSelect(E.maker,d.items,'선택',d.groups); keep(E.maker,prev); }).catch(function(){}); }
     function loadModels(){
       var prev=E.model.value;
       return getJ('/api/products/app-models?maker='+encodeURIComponent(E.maker.value)).then(function(d){ fillSelect(E.model,d.items,'선택',d.groups,true); keep(E.model,prev); }).catch(function(){}).then(loadYears);
@@ -374,7 +376,18 @@
         +(vmSlot?'<button type="button" class="vm-btn ghost sm" id="vmClear">전체 보기</button>':'')
         +'<span class="vm-ico" translate="no"><span class="vm-q" title="'+VM_TIP.st+'">'+vmIco('st')+'Alm.</span><span class="vm-q" title="'+VM_TIP.tr+'">'+vmIco('tr')+'Tráns.</span><span class="vm-q" title="'+VM_TIP.bo+'">'+vmIco('bo')+'BO</span><span class="vm-q" title="'+VM_TIP.sd+'">'+vmIco('sd')+'Acum.</span></span></div>'
         +'<div class="vm-list">';
-      if(!placed.length&&!un.length) h+='<div class="vm-empty">이 차종에 맞는 부품이 없습니다.</div>';
+      if(!placed.length&&!un.length){
+        const pv=vmData&&vmData.pf_vehicle;
+        if(pv){   // 11-27j · 플랫폼 신규 차종 — 제품이 아직 연결되지 않음
+          const yr=pv.year_from?(pv.year_from+'~'+(pv.year_to||'')):'연식 미정';
+          const oe=(pv.oe_ref||[]).filter(function(o){ return o&&o.oe; });
+          h+='<div class="vm-empty"><b>연결된 제품 없음</b> — 🆕 플랫폼 신규 차종 <span translate="no">'+escP(pv.brand+' '+pv.model)+' · '+escP(yr)+'</span>'
+            +(pv.source?' · 출처 <span translate="no">'+escP(pv.source)+'</span>':'')
+            +'<div class="vm-note" style="margin-top:6px">제품 마스터에서 CTR 제품의 적용차종에 <span translate="no">'+escP(String(pv.brand).toUpperCase()+' '+pv.model+' '+(pv.year_from||new Date().getFullYear())+'-'+(pv.year_to||Math.max(Number(pv.year_from)||0,new Date().getFullYear())))+'</span> 처럼 넣으면 여기에 나옵니다.</div>'
+            +(oe.length?'<div class="vm-note" style="margin-top:6px">참고 OE(플랫폼): <span translate="no">'+oe.slice(0,12).map(function(o){ return escP((o.cat?o.cat+' ':'')+(o.pos?o.pos+' ':'')+o.oe); }).join(' · ')+(oe.length>12?' …':'')+'</span></div>':'')
+            +'</div>';
+        } else h+='<div class="vm-empty">이 차종에 맞는 부품이 없습니다.</div>';
+      }
       h+=placed.sort(ord).map(vmRowHtml).join('');
       if(un.length) h+='<div class="vm-sec">위치 미지정 — 장착위치 등록 필요</div>'+un.sort(ord).map(vmRowHtml).join('');
       return h+'</div></div>';
@@ -389,5 +402,5 @@
   }
   // 스타일은 불러오자마자 넣는다 — 토글 · 패널이 도면을 열기 전에도 같은 모양
   if(document.head) injectCss(); else document.addEventListener('DOMContentLoaded', injectCss);
-  window.RefatrixVehicleMap = { create: create, version: '20261127i' };
+  window.RefatrixVehicleMap = { create: create, version: '20261202pf' };
 })();

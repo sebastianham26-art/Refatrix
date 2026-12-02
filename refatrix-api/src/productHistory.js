@@ -30,12 +30,14 @@ export const FIELD_LABELS = {
   pos: 'Posición (장착 위치)',  // 1108 · 0323 products.mount_pos — 플랫폼 확인완료 이력의 칸 이름
   // 제품 영구 삭제(2026-09-17) — 삭제된 행은 product_id 가 비고 code 스냅샷만 남는다.
   _deleted: '삭제된 제품', _removed: '함께 정리된 항목', _reason: '사유',
+  _note: '메모',   // 2026-12-02 · 샘플 계획표 OE 추가 메모
 };
 
 export const SOURCE_LABELS = {
   manual: '화면 입력', import: '엑셀 업로드', material: '소재 지정', material_bulk: '소재 일괄지정',
   status: '판매상태', status_check: '일괄 점검',
   platform: 'CTR 확인(Platform)',   // 0302 · REFATRIX Platform 제품 카탈로그 점검 · 확인완료
+  sample_plan: '샘플 계획표 OE 추가(Platform)',   // 2026-12-02 · 확인완료 아님
 };
 
 // 0302 · 플랫폼 확인완료 이력의 확인자 — changes._pf.to (ERP 사용자가 아니라 changed_by 가 비어 있다)

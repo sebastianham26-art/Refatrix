@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 제품 조회 · ps-1127vt</title>
+<title>Refatrix ERP · 제품 조회 · ps-1202pg</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -248,7 +248,7 @@
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <link rel="stylesheet" href="refatrix-i18n.css?v=20260621j">
-<script src="refatrix-vehiclemap.js?v=20261127i"></script>
+<script src="refatrix-vehiclemap.js?v=20261202pf"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
 
@@ -1306,7 +1306,7 @@
   // ===== 화면 직접 추가/수정 + 제품 변경 이력 =====
   const PE_LABEL=Object.assign({},{code:'Clave CTR',material:'Material',rack_location:'Rack 위치',
     _deleted:'삭제된 제품',_removed:'함께 정리된 항목',_reason:'사유'},FIELD_LABEL);
-  const PE_SRC={manual:'화면',import:'엑셀 업로드',material:'소재(인라인)',material_bulk:'소재(일괄)',platform:'CTR 확인(Platform)'};
+  const PE_SRC={manual:'화면',import:'엑셀 업로드',material:'소재(인라인)',material_bulk:'소재(일괄)',platform:'CTR 확인(Platform)',sample_plan:'샘플 계획표 OE 추가(Platform)'};
   let peEsc=null, peEditId=null;
   // 모달 세대 번호 — 모달을 열 때마다 +1. 늦게 도착한 응답이 「지금 열려 있는 다른 모달」에
   //   값을 쏟아붓는 사고를 막는다(느린 회선에서 참조 불러오기 중 다른 제품을 여는 경우).
@@ -1544,6 +1544,8 @@
       m.className='msg ok'; m.style.display='block';
       if(isEdit){
         m.textContent=d.unchanged?'변경된 내용이 없습니다.':'저장 완료 — 변경 항목: '+(d.changed||[]).map(f=>PE_LABEL[f]||f).join(', ');
+        // 11-27j · 적용차종 중 차종으로 제품찾기에 안 나오는 항목(메이커 · 연식 못 읽음)
+        if(d.app_warnings&&d.app_warnings.length){ m.className='msg err'; m.textContent+=' · ⚠ 차종 찾기에 안 나오는 적용차종 '+d.app_warnings.length+'건: '+d.app_warnings.slice(0,3).map(w=>'「'+w.app_text+'」 '+w.msg).join(' / '); }
         peHist(peEditId);
       }else{
         m.textContent='추가 완료 — '+d.code+' 제품이 등록되었습니다.'+(peRefFrom?(' (참조: '+peRefFrom.code+')'):'');
@@ -1553,6 +1555,7 @@
         btn.textContent='저장'; const t=document.querySelector('#peOv .pm-head .t'); if(t) t.textContent='✎ 제품 수정';
       }
       doSearch(); peQRender([]); $('peQ').value='';
+      loadMakers();   // 11-27j · 적용차종이 바뀌었을 수 있다 — 차종 찾기 메이커 목록을 바로 새로(고른 메이커는 그대로)
       if($('clBox')&&$('clBox').innerHTML) clLoadHist(true);
       // 0325 · 제품 추가(즉시 점검) · 코드/SYD/OE 수정(3초 뒤 점검) → 개발요청 자동 검수 팝업
       if((d.dev_match&&d.dev_match.matched)||d.dev_match_queued) devMatchPopup(d.dev_match_queued?6000:200);
@@ -1724,6 +1727,7 @@
     Object.keys(chg).forEach(f=>{
       const c=chg[f]||{};
       if(f==='_pf') return;   // 0302 · 플랫폼 확인자(변경자 칸에 보인다)
+      if(f==='_note'){ parts.push('<div class="chg">메모: <b>'+escP(String(c.to==null?'':c.to))+'</b></div>'); return; }   // 12-02b · 샘플 계획표 OE 추가 메모
       if(f==='_syd'){ parts.push('<div class="chg">Clave SyD: <span style="color:var(--expense)">'+escP((c.from||[]).join(' // ')||'—')+'</span> → <b>'+escP((c.to||[]).join(' // ')||'—')+'</b></div>'); return; }
       if(f==='_app'){ parts.push('<div class="chg">적용차종: '+escP(String(c.from))+'종 → <b>'+escP(String(c.to))+'종</b></div>'); return; }
       if(f==='_oe'){ parts.push('<div class="chg">OE: <span style="color:var(--expense)">'+escP(oeShort(c.from))+'</span> → <b>'+escP(oeShort(c.to))+'</b></div>'); return; }
@@ -2959,7 +2963,7 @@
   // 마스터 변경(product_change_log) + 판매 활성/비활성 전환(product_status_log)을
   // 서버가 통합·중복제거해 내려준다(GET /api/products/history).
   // 행 클릭 → GET /api/products/:id/movements?since=… 로 그 변경 이후의 movement.
-  const PH_SRC={manual:'화면 입력',import:'엑셀 업로드',material:'소재 지정',material_bulk:'소재 일괄지정',status:'판매상태',status_check:'일괄 점검',platform:'CTR 확인(Platform)'};
+  const PH_SRC={manual:'화면 입력',import:'엑셀 업로드',material:'소재 지정',material_bulk:'소재 일괄지정',status:'판매상태',status_check:'일괄 점검',platform:'CTR 확인(Platform)',sample_plan:'샘플 계획표 OE 추가(Platform)'};
   const PH_ACT={create:'생성',update:'수정',delete:'삭제',activate:'판매재개',deactivate:'판매중단'};
   let phOffset=0, phTotal=0, phItems=[], phLoaded=false, phOpenKey=null, phCanPrice=true;
 

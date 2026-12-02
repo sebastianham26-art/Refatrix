@@ -165,6 +165,18 @@ export function parseAppEntry(entryRaw) {
   return { app_text, maker: maker || null, model: model || null, year_from, year_to };
 }
 
+/** 2026-11-27j · 적용차종 분해 결과 중 제품찾기(차종)에 안 나올 항목 — 저장은 막지 않고 화면에 알린다. */
+export function appWarnings(apps) {
+  const out = [];
+  for (const a of apps || []) {
+    if (!a) continue;
+    if (!a.maker) out.push({ app_text: a.app_text, issue: 'no_maker', msg: '메이커를 못 읽음 — 맨 앞에 메이커 이름(예: GEELY Emgrand 2025-2026) · 이름표에 없는 메이커는 대문자로' });
+    else if (!a.model) out.push({ app_text: a.app_text, issue: 'no_model', msg: '모델을 못 읽음' });
+    else if (a.year_from == null) out.push({ app_text: a.app_text, issue: 'no_year', msg: '연식을 못 읽음 — 끝에 연식(예: 2025 또는 2025-2026)' });
+  }
+  return out;
+}
+
 // 적용차종 전체(' // ' 구분) → 항목 배열
 export function parseApplications(raw) {
   if (raw == null) return [];

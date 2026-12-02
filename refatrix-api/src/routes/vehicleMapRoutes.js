@@ -4,7 +4,8 @@
 //   11-27e · 메이커 칸에 여럿('FORD, MERCURY')이면 낱개 중 하나만 맞아도 된다
 //   11-27b · 메이커 · 모델은 이름 키(대소문자 · 하이픈 · 공백 · 악센트 무시)로 찾는다 — 카탈로그 원문은 그대로
 //
-//   응답 { vehicle, items:[…], competitors:[…], counts, defs }
+//   응답 { vehicle, pf_vehicle, items:[…], competitors:[…], counts, defs }
+//     pf_vehicle  = 0346 · 플랫폼 신규 차종 기록(pf_vehicles) 또는 null — 연결된 제품이 없을 때 「연결된 제품 없음」 안내에 쓴다
 //     items       = 이 차종에 적용되는 CTR 제품(product_applications) — 한 제품 1줄
 //       { id, code, name, cat, syd:[…], baw:[…], oe:[…], pos:{blocks,levels,sides,src}|null,
 //         stock_qty(창고 재고 = products.stock_qty), transit_qty, transit_eta, backorder_qty, sold_qty, racks:[{rack,qty}] }
@@ -28,6 +29,7 @@ import { oeByProduct } from '../oeCodes.js';
 import { rackStockReady, rackMap } from '../rackStock.js';
 import { activeVersionId, normCode } from '../xrefMaster.js';
 import { partCat, posLoose, appMatch, posForVehicle, CAT_LABEL, nameKey, NK_SQL, MAKER_COND_SQL } from '../vehicleMap.js';
+import { vehicleRef } from '../pfVehicles.js';   // 0346 · 플랫폼 신규 차종(연결된 제품 없음 안내 · OE 참고)
 
 const MAX_PRODUCTS = 1500;
 const MAX_XREF_ROWS = 4000;
@@ -201,8 +203,10 @@ export default async function vehicleMapRoutes(app) {
     }
 
     const placed = items.filter((x) => x.pos && x.pos.blocks && x.pos.blocks.length).length;
+    const pfVehicle = await safe(() => vehicleRef(veh), null);
     return {
       vehicle: veh,
+      pf_vehicle: pfVehicle,   // 0346 · 플랫폼에서 받은 신규 차종이면 그 기록(출처 · 연식 · OE 참고) — 아니면 null
       items, competitors,
       counts: {
         ctr: items.length, ctr_in_stock: items.filter((x) => x.stock_qty > 0).length, ctr_placed: placed,

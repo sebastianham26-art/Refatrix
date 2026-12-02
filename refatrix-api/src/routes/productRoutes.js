@@ -5,7 +5,7 @@ const VM_PAGES = ['products', 'quote', 'sales'];
 import { minimizeProduct, fieldVisible } from '../permissions.js';
 import { verifyPin } from '../auth.js';
 import { logPageView, logEvent } from '../audit.js';
-import { buildHeaderIndex, parseRow, diffProduct, buildPreview, UPDATABLE_FIELDS, parseApplications, splitSyd, normalizeMaterial, YEAR_MIN, yearMax } from '../productImport.js';
+import { buildHeaderIndex, parseRow, diffProduct, buildPreview, UPDATABLE_FIELDS, parseApplications, splitSyd, normalizeMaterial, YEAR_MIN, yearMax, appWarnings } from '../productImport.js';
 import { visibleTeamIds } from '../teams.js';
 import { sweepDevRequestMatches, scheduleDevMatchSweep } from '../devMatchSweep.js';
 import { productOpenItems, BUCKETS as STATUS_BUCKETS } from '../productStatus.js';
@@ -20,7 +20,8 @@ import { kitsFor, kitBuildable } from '../vioPromos.js';   // 0293 · 키트 구
 import { pushProductsSoon } from '../productSync.js';   // 0302 · 제품 수정 → CRM 즉시 전송(3초 묶음)
 import { searchMaster, normBrand as xmBrand, normCode as xmNorm } from '../xrefMaster.js';   // 0325 · 경쟁사 코드(크로스레퍼런스 마스터)로 제품찾기
 import { dimsReady, tableToRows, previewDims, applyDims, exportDims, previewBoxes, applyBoxes, exportBoxes, boxRowsFromSizes, boxConflicts, dimsMap } from '../productDims.js';   // 0327 · 0328 · 무게 · 포장 박스
-import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL } from '../vehicleMap.js';   // 2026-11-27b · 27e(메이커 낱개) · 메이커 · 모델 이름 키(대소문자 · 하이픈 무시)
+import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL } from '../vehicleMap.js';
+import { extraMakerRows, extraModelRows, extraYears } from '../pfVehicles.js';   // 0346 · 플랫폼 신규 차종도 드롭다운에(제품 연결 없어도)   // 2026-11-27b · 27e(메이커 낱개) · 메이커 · 모델 이름 키(대소문자 · 하이픈 무시)
 
 // ── 중국 자동차 브랜드 분류 ──────────────────────────────────────────────
 // 필터 기준은 product_applications.maker(적용차종 앞쪽 대문자 토큰, 대문자로 저장).
@@ -796,7 +797,9 @@ export default async function productRoutes(app) {
     if (devMatchQueued) scheduleDevMatchSweep({ userId });
     // 0302 · 현장 수정은 그 즉시 CRM 에도 — 코드가 바뀌었으면 옛 코드(비활성으로 알림은 5분 주기가)와 새 코드 둘 다
     if (chFields.length) pushProductsSoon([nextVals.code || cur.code], { actorUserId: userId, app });
-    return { ok: true, changed: chFields, dev_match_queued: devMatchQueued };
+    // 2026-11-27j · 적용차종 중 제품찾기(차종)에 안 나올 항목(메이커 · 연식 못 읽음)을 알린다 — 저장은 그대로
+    const appWarn = wantApp ? appWarnings(parseApplications(nextVals.app !== undefined ? nextVals.app : cur.app)) : [];
+    return { ok: true, changed: chFields, dev_match_queued: devMatchQueued, app_warnings: appWarn };
   });
 
   // 제품 변경 이력 조회(디렉터). ?product_id= / ?code=(부분일치) / limit / offset
@@ -1525,8 +1528,10 @@ export default async function productRoutes(app) {
   //   카탈로그 마스터(적용차종 원문)는 바꾸지 않는다. 드롭다운에는 키마다 한 줄 — 가장 많이 쓰인 표기를 대표로 보이고,
   //   어떤 표기를 넘겨도(대표든 다른 표기든) 같은 키로 걸러진다. groups[].variants 로 묶인 표기를 함께 준다.
   //   11-27e · 메이커는 한 칸에 여럿('FORD, MERCURY')이면 낱개로 나눠 묶는다(split=true).
-  async function nameGroups(col, conds, params, split = false) {
-    const rows = split
+  //   0346 · extra = 플랫폼 신규 차종(pf_vehicles) 줄 [{k, v, n:0, pf:true, y0?, y1?}] — 제품이 아직 없어도 목록에 보인다.
+  //   n 은 제품 적용 건수라 0 으로 더한다(대표 표기는 제품 쪽이 있으면 그쪽). 제품이 하나도 없으면 group.pf_only = true.
+  async function nameGroups(col, conds, params, split = false, extra = []) {
+    const rows0 = split
       ? (await query(
         `SELECT ${NK_SQL('btrim(mkp.x)')} AS k, btrim(mkp.x) AS v, COUNT(*)::int AS n
            FROM product_applications, unnest(${MK_PARTS_SQL(col)}) AS mkp(x)
@@ -1539,6 +1544,7 @@ export default async function productRoutes(app) {
                 MAX(CASE WHEN year_to BETWEEN ${YEAR_MIN} AND ${yearMax()} THEN year_to END) AS y1
            FROM product_applications WHERE ${conds.join(' AND ')}
           GROUP BY 1, 2`, params)).rows;
+    const rows = rows0.concat(extra || []);
     const by = new Map();
     for (const r of rows) {
       if (!r.k) continue;
@@ -1548,8 +1554,9 @@ export default async function productRoutes(app) {
     const groups = [...by.entries()].map(([k, vs]) => {
       vs.sort((x, y) => y.n - x.n || (x.v < y.v ? -1 : x.v > y.v ? 1 : 0));
       const y0s = vs.map((x) => x.y0).filter((x) => x != null), y1s = vs.map((x) => x.y1).filter((x) => x != null);
-      return { key: k, label: vs[0].v, variants: vs.map((x) => x.v), n: vs.reduce((t, x) => t + x.n, 0),
-        y_from: y0s.length ? Math.min(...y0s) : null, y_to: y1s.length ? Math.max(...y1s) : null };
+      const n = vs.reduce((t, x) => t + x.n, 0);
+      return { key: k, label: vs[0].v, variants: [...new Set(vs.map((x) => x.v))], n,
+        y_from: y0s.length ? Math.min(...y0s) : null, y_to: y1s.length ? Math.max(...y1s) : null, ...(n === 0 ? { pf_only: true } : {}) };
     });
     groups.sort((x, y) => String(x.label).localeCompare(String(y.label), 'es', { sensitivity: 'base' }));
     return groups;
@@ -1568,7 +1575,7 @@ export default async function productRoutes(app) {
 
   // 차종 드롭다운: 메이커 목록
   app.get('/api/products/app-makers', { preHandler: [authGuard, requirePageAny(VM_PAGES)] }, async () => {
-    const groups = await nameGroups('maker', [`maker IS NOT NULL AND maker <> ''`], [], true);
+    const groups = await nameGroups('maker', [`maker IS NOT NULL AND maker <> ''`], [], true, await extraMakerRows());
     return { items: groups.map((g) => g.label), groups };
   });
 
@@ -1579,8 +1586,10 @@ export default async function productRoutes(app) {
     const yr = req.query.year ? Number(req.query.year) : null;
     const params = []; const conds = [`model IS NOT NULL AND model <> ''`];
     if (maker) makerCond('maker', maker, conds, params);
-    if (Number.isInteger(yr) && yr >= 1950 && yr <= 2100) { params.push(yr); conds.push(`year_from <= $${params.length} AND year_to >= $${params.length}`); }
-    const groups = await nameGroups('model', conds, params);
+    const yOk = Number.isInteger(yr) && yr >= 1950 && yr <= 2100;
+    if (yOk) { params.push(yr); conds.push(`year_from <= $${params.length} AND year_to >= $${params.length}`); }
+    const extra = await extraModelRows({ makerKey: nameKey(maker), year: yOk ? yr : null });   // 0346 · 플랫폼 신규 차종
+    const groups = await nameGroups('model', conds, params, false, extra);
     return { items: groups.map((g) => g.label), groups };
   });
 
@@ -1602,7 +1611,10 @@ export default async function productRoutes(app) {
       `SELECT DISTINCT app_text, maker, model, year_from, year_to FROM product_applications
         WHERE ${conds.join(' AND ')} AND (year_from > ${Y1} OR year_to < ${Y0} OR year_to > ${Y1} OR year_from < ${Y0})
         ORDER BY app_text LIMIT 50`, params)).rows;
-    return { items: rows.map((r) => Number(r.y)), range: [Y0, Y1],
+    // 0346 · 플랫폼 신규 차종의 연식(끝 연식 비면 올해 + 1 까지)도 합친다 — 같은 인정 범위 안만
+    const ys = new Set(rows.map((r) => Number(r.y)));
+    for (const y of await extraYears({ makerKey: nameKey(maker), modelKey: nameKey(model) })) if (y >= Y0 && y <= Y1) ys.add(y);
+    return { items: [...ys].sort((a, b) => b - a), range: [Y0, Y1],
       odd: odd.map((r) => ({ app_text: r.app_text, maker: r.maker, model: r.model, year_from: Number(r.year_from), year_to: Number(r.year_to) })) };
   });
 

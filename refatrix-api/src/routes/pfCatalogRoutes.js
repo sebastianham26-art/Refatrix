@@ -19,6 +19,16 @@
 //          → ERP 제품 마스터 즉시 반영(승인 없음) · 제품 이력 「CTR 확인(Platform)」 · CRM 즉시 전송 예약
 //          → 그사이 ERP 에서 같은 칸이 바뀌었으면 409 conflict(아무것도 바꾸지 않음 · 입력은 수정안으로 보존)
 //
+//   POST   /api/pf-catalog/vehicles {brand, model, year_from, year_to, segment, origin, kind, source, ref, sales_ytd, oe:[…]}
+//          → 플랫폼 신규 차종(📈 시장 데이터) 받기 — 201 새로 · 200 existed(같은 이름 키 또는 ref) · 422 brand/model 없음 · 0346 전 501
+//          → 제품찾기(차종) 메이커 · 모델 · 연식 목록에 바로 보인다(연결된 제품 없어도) — src/pfVehicles.js · 2026-11-27
+//   GET    /api/pf-catalog/vehicles?q=                     받은 차종 + ERP 에서 연결된 제품 수 · 적용차종 연식(q 없으면 시장 데이터 차종 전부 · 최대 1000)
+//   2026-12-02 · vehicles 이미 있음 → OE 참고(cat+pos 교체 · 새 줄 추가) · sales_ytd · segment · origin 갱신 · 연식은 빈 칸만 → updated:{oe, fields}
+//              · items 에 경쟁사 코드 baw · grob · vazlo · kyb · moog · yoko(' // ' 구분) + refs · ?fields= 로 칸 줄이기
+//              · confirm 409 에 message · current · GET /api/pf-catalog/health(인증 없음)
+//   POST   /api/pf-catalog/items/:id/oe-add {oe, note, source}   12-02b · 샘플 계획표 견적 OE 를 OE 칸 끝에 추가만(확인완료 아님)
+//          confirm 에 mode:'oe_add' 또는 note 「샘플 계획표 · 견적 OE 추가…」 가 오면 같은 처리(플랫폼 v12 과도기)
+//
 //   신원: 플랫폼 세션을 ERP 서버가 플랫폼 RPC app_log 로 직접 확인한다(설문 · 마케팅 이미지와 같은 방식).
 //   가격 · 재고는 이 라우트들이 읽지도 쓰지도 않는다.
 // =====================================================================
@@ -33,10 +43,13 @@ import { loadDevReqItems } from '../devReqPush.js';   // 2026-11-09 · 0순위 �
 import { loadPerf, parseMonths, parseCodes } from '../pfPerf.js';   // 2026-11-10 · 제품별 실적 수량
 import { loadPurchases, loadStock } from '../pfInventory.js';         // 2026-11-11 · 재고연관성(구매이력 · 재고)
 import { createItem, pfCreateReady } from '../pfCatalogCreate.js';    // 2026-11-11 · 샘플 검토 신규 CTR 생성
+import { parseApplications, appWarnings } from '../productImport.js';   // 2026-11-27 · 확인완료 적용차종 알림
+import { competitorCodesFor, xrefMasterReady } from '../xrefMaster.js';   // 2026-12-02 · 제품 목록 경쟁사 코드
+import { pfVehReady, normVehicleInput, receiveVehicle, listVehicles, oeMatches } from '../pfVehicles.js';   // 2026-11-27 · 신규 차종
 import {
   pfCatalogReady, listItems, summary, getItem, saveDraft, discardDraft, confirmItem,
   previewDerived, normValue, PF_FIELDS, exportItems, logExport, listExports, EXPORT_MAX,
-  options, markReviewed, listBulkBatches,
+  options, markReviewed, listBulkBatches, addOe,
 } from '../pfCatalog.js';
 
 // 접속 IP — 사설 · 로컬 주소는 위치를 알 수 없으니 비운다(presenceRoutes 와 같은 규칙).
@@ -50,6 +63,7 @@ function publicIp(req) {
 const num = (v, lim) => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) <= lim ? n : null; };
 
 const PF_TYP = 'pf_cat';
+export const PF_API_VERSION = '2026-12-02b';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clean = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n) || null;
 const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
@@ -76,7 +90,51 @@ function pickResolve(b) {
   return out;
 }
 
+const CONFLICT_MSG = {
+  stale_review: '다른 사람이 먼저 고쳤습니다 — 새로 읽은 뒤 다시 보내 주세요',
+  stale: '화면을 연 뒤 ERP 에서 값이 바뀌었습니다 — 새로 읽은 뒤 다시 보내 주세요',
+  conflict: '같은 칸이 ERP 에서도 바뀌었습니다 — 어느 값을 쓸지 골라 주세요',
+  locked: '지금은 고칠 수 없는 품목입니다',
+};
+
+// 12-02 · 제품 목록 경쟁사 코드 — ERP 이름(xrefMaster) → 응답 칸 이름. VASLO 는 ERP 에서 VAZLO 로 통일돼 있다.
+const COMP_FIELDS = [['BAW', 'baw'], ['GROB', 'grob'], ['VAZLO', 'vazlo'], ['KYB', 'kyb'], ['MOOG', 'moog'], ['YOKOMITSU', 'yoko']];
+async function attachCompetitors(items) {
+  if (!items || !items.length) return items;
+  let map = new Map();
+  try { map = await competitorCodesFor(items.map((it) => it.code), COMP_FIELDS.map(([b]) => b)); } catch (_) { map = new Map(); }
+  for (const it of items) {
+    const m = map.get(it.code) || {};
+    const refs = {};
+    for (const [b, f] of COMP_FIELDS) {
+      const s = (m[b] || []).join(' // ');
+      it[f] = s;
+      if (s) refs[f === 'yoko' ? 'YOKO' : b] = s;
+    }
+    it.refs = refs;
+  }
+  return items;
+}
+/** ?fields=code,scode,oe,baw — 응답을 줄일 때. id · code · rev 는 늘 남긴다. 없거나 모르는 이름뿐이면 전부. */
+function pickItemFields(items, fieldsQ) {
+  const want = String(fieldsQ || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!want.length) return items;
+  const keep = new Set(['id', 'code', 'rev', ...want]);
+  return items.map((it) => { const o = {}; for (const k of Object.keys(it)) if (keep.has(k)) o[k] = it[k]; return o; });
+}
+
 export default async function pfCatalogRoutes(app) {
+  // 12-02 · 상태 확인(인증 없음 · 민감 정보 없음) — 플랫폼이 「ERP 대기」 이유를 보여 줄 때
+  app.get('/api/pf-catalog/health', async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const [cat, veh, xm] = await Promise.all([pfCatalogReady(), pfVehReady(), xrefMasterReady()]);
+    return {
+      ok: true, version: PF_API_VERSION,
+      migrations: { pf_catalog: cat, pf_vehicles: veh, xref_master: xm },
+      routes: ['login', 'items', 'confirm', 'oe-add', 'vehicles', 'health'],
+    };
+  });
+
   async function guard(req, reply) {
     try { await req.jwtVerify(); } catch { return reply.code(401).send({ error: 'unauthorized' }); }
     const u = req.user || {};
@@ -101,7 +159,7 @@ export default async function pfCatalogRoutes(app) {
     if (!chk.ok) return reply.code(chk.invalid ? 401 : 502).send({ error: chk.invalid ? 'platform_session_invalid' : (chk.error || 'platform_unreachable') });
     const name = clean(b.name, 80) || 'REFATRIX Platform';
     const uk = clean(b.user_key, 80) || name;
-    await logEvent({ userId: null, action: 'login', target: 'pf_catalog:' + name, result: 'ok' }).catch(() => {});
+    await logEvent({ userId: null, action: 'login', target: 'pf_catalog:' + name, result: 'success' }).catch(() => {});
     const token = await reply.jwtSign({ sub: 'pfcat', typ: PF_TYP, uk, name, pt: tok }, { expiresIn: '1h' });
     return { token, name, ready: await pfCatalogReady() };
   });
@@ -141,7 +199,10 @@ export default async function pfCatalogRoutes(app) {
       q: String(q.q || '').slice(0, 80), status: String(q.status || ''), active: String(q.active || 'all'), round: String(q.round || ''), tag: String(q.tag || ''),
       sort: String(q.sort || 'code'), limit: q.limit, offset: q.offset,
     });
-    return { ...r, limit: Math.max(1, Math.min(200, parseInt(q.limit, 10) || 50)), offset: Math.min(1000000, Math.max(0, parseInt(q.offset, 10) || 0)) };
+    // 12-02 · 경쟁사 코드 참조(BAW · GROB · VAZLO · KYB · MOOG · YOKO) — 칸마다 ' // ' 로 이은 문자열 + refs
+    await attachCompetitors(r.items);
+    const items = pickItemFields(r.items, q.fields);
+    return { ...r, items, limit: Math.max(1, Math.min(200, parseInt(q.limit, 10) || 50)), offset: Math.min(1000000, Math.max(0, parseInt(q.offset, 10) || 0)) };
   });
 
   // 플랫폼 신규 CTR 생성(샘플 검토 · SYD 카탈로그 행 검토) — 규칙은 src/pfCatalogCreate.js 머리말. 권한 = pf-catalog 로그인 사용자 전부(확인완료와 같음).
@@ -158,6 +219,35 @@ export default async function pfCatalogRoutes(app) {
       detail: { code: r.code, by: req.pf.name, category: r.category, source: r.source, note } }).catch(() => {});
     pfLog(req, `${r.source_label} 신규 CTR 생성 · ${r.code} (ERP 제품 · 개발 중)`);
     return reply.code(201).send({ ok: true, item: await getItem(r.id), warnings: r.warnings });
+  });
+
+  // 플랫폼 신규 차종(📈 시장 데이터 → 🚗 신규 차종 → ERP) — 규칙은 src/pfVehicles.js 머리말. 권한 = pf-catalog 로그인 사용자 전부.
+  //   0346 전에는 501 → 플랫폼은 「ERP 대기」 로 남겼다가 30분마다 다시 보낸다.
+  app.post('/api/pf-catalog/vehicles', G, async (req, reply) => {
+    if (!(await pfVehReady())) return reply.code(501).send({ error: 'migration_required', detail: 'ERP 마이그레이션 0346 적용 전입니다.' });
+    const v = normVehicleInput(req.body);
+    if (v.error) return reply.code(422).send({ error: v.error });
+    const r = await receiveVehicle(v, { by: req.pf.name });
+    const matches = await oeMatches(v.oe);
+    if (r.existed) {
+      // 12-02 · 이미 있는 차종 — OE 참고 · 판매 대수 · 세그먼트 · 원산지 갱신, 연식은 빈 칸만(규칙은 pfVehicles.mergeVehicle)
+      const up = r.updated || { oe: 0, fields: [] };
+      if (up.oe || up.fields.length) {
+        await logEvent({ userId: null, action: 'update', target: 'pf_vehicle',
+          detail: { id: r.vehicle.id, brand: r.vehicle.brand, model: r.vehicle.model, ref: v.ref, source: v.source, by: req.pf.name, oe: up.oe, fields: up.fields } }).catch(() => {});
+        pfLog(req, `신규 차종 → ERP 갱신 · ${r.vehicle.brand} ${r.vehicle.model} · OE ${up.oe}줄${up.fields.length ? ' · ' + up.fields.join(', ') : ''}`);
+      }
+      return reply.code(200).send({ vehicle: r.vehicle, existed: true, matches, updated: up });
+    }
+    await logEvent({ userId: null, action: 'create', target: 'pf_vehicle',
+      detail: { id: r.vehicle.id, brand: v.brand, model: v.model, ref: v.ref, source: v.source, by: req.pf.name, oe: v.oe.length } }).catch(() => {});
+    pfLog(req, `신규 차종 → ERP 등록 · ${v.brand} ${v.model}${v.year_from ? ' ' + v.year_from + '~' + (v.year_to || '') : ''}`);
+    return reply.code(201).send({ vehicle: r.vehicle, existed: false, matches });
+  });
+  app.get('/api/pf-catalog/vehicles', G, async (req, reply) => {
+    if (!(await pfVehReady())) return reply.code(501).send({ error: 'migration_required', detail: 'ERP 마이그레이션 0346 적용 전입니다.' });
+    const q = req.query || {};
+    return { items: await listVehicles({ q: String(q.q || ''), limit: q.limit }) };
   });
 
   app.get('/api/pf-catalog/items/:id', G, async (req, reply) => {
@@ -257,16 +347,55 @@ export default async function pfCatalogRoutes(app) {
     return listExports({ limit: (req.query || {}).limit, offset: (req.query || {}).offset });
   });
 
+  // 12-02b · 샘플 계획표 「견적 OE 추가」 — OE 번호만 덧붙인다. 확인완료로 기록하지 않는다(src/pfCatalog.js addOe).
+  //   body { oe: '54500-1G999' | ['…'], note, source:'refatrix-sample-plan' }
+  //   200 { ok, code, added:[…], already:[…], item } · 422 OE 없음 · 404
+  async function oeAdd(req, reply, id, oe, note) {
+    const r = await addOe(id, { oe, note, pf: req.pf });
+    if (r.error === 'not_found') return { status: 404, body: { error: 'not_found' } };
+    if (r.error) return { status: 422, body: { error: 'OE 번호가 없습니다' } };
+    if (r.added.length) {
+      pushProductsSoon([r.code], { app });
+      scheduleDevMatchSweep({});
+      await logEvent({ userId: null, action: 'update', target: 'pf_catalog_oe_add',
+        detail: { code: r.code, by: req.pf.name, added: r.added, note: note ? String(note).slice(0, 300) : null } }).catch(() => {});
+      pfLog(req, `샘플 계획표 OE 추가 · ${r.code} · ${r.added.join(', ')} (ERP 반영 · 확인완료 아님)`);
+    }
+    return { status: 200, body: r };
+  }
+  app.post('/api/pf-catalog/items/:id/oe-add', G, async (req, reply) => {
+    const id = idOf(req.params.id);
+    if (!id) return reply.code(400).send({ error: 'bad_id' });
+    const b = req.body || {};
+    const o = await oeAdd(req, reply, id, b.oe, b.note);
+    if (o.status !== 200) return reply.code(o.status).send(o.body);
+    return { ok: true, code: o.body.code, added: o.body.added, already: o.body.already, item: await getItem(id) };
+  });
+
   app.post('/api/pf-catalog/items/:id/confirm', G, async (req, reply) => {
     const id = idOf(req.params.id);
     if (!id) return reply.code(400).send({ error: 'bad_id' });
     const b = req.body || {};
+    // 12-02b · 과도기 안전장치 — 플랫폼 v12 샘플 계획표 [⇪ERP] 는 아직 confirm 으로 보낸다(note 「샘플 계획표 · 견적 OE 추가 …」).
+    //   이 요청은 확인완료로 처리하지 않고 oe-add 와 똑같이 OE 번호만 덧붙인다. 응답 모양은 confirm 과 맞춘다.
+    if (b.mode === 'oe_add' || /^\s*샘플 계획표\s*·\s*견적 OE 추가/.test(String(b.note || ''))) {
+      const f = b.fields && typeof b.fields === 'object' ? b.fields : {};
+      const o = await oeAdd(req, reply, id, b.oe !== undefined ? b.oe : f.oe, b.note);
+      if (o.status !== 200) return reply.code(o.status).send(o.body);
+      const r = o.body;
+      return { ok: true, code: r.code, applied: r.added.length ? { oe: { from: r.from, to: r.to } } : {}, chosen: {}, app_warnings: [],
+        mode: 'oe_add', added: r.added, already: r.already, item: await getItem(id) };
+    }
     const r = await confirmItem(id, {
       fields: pickFields(b.fields), resolve: pickResolve(b.resolve),
       note: b.note === undefined ? undefined : b.note, pf: req.pf, loaded: pickLoaded(b.loaded), rev: pickRev(b.rev),
     });
     if (r.error === 'not_found') return reply.code(404).send(r);
-    if (r.error === 'conflict' || r.error === 'stale' || r.error === 'stale_review' || r.error === 'locked') return reply.code(409).send({ ...r, item: await getItem(id) });
+    if (r.error === 'conflict' || r.error === 'stale' || r.error === 'stale_review' || r.error === 'locked') {
+      // error 코드는 카탈로그 점검 화면이 그대로 쓴다 — 12-02 · 사람이 읽을 message 와 지금 값 current 를 덧붙인다
+      const cur = await getItem(id);
+      return reply.code(409).send({ ...r, message: CONFLICT_MSG[r.error] || CONFLICT_MSG.stale, item: cur, current: cur });
+    }
     if (r.error) return reply.code(400).send(r);
 
     const changed = Object.keys(r.applied);
@@ -278,6 +407,8 @@ export default async function pfCatalogRoutes(app) {
     await logEvent({ userId: null, action: 'update', target: 'pf_catalog_confirm',
       detail: { code: r.code, by: req.pf.name, fields: changed, chosen: Object.keys(r.chosen) } }).catch(() => {});
     pfLog(req, `제품 카탈로그 확인완료 · ${r.code} · ${changed.length ? `수정 ${changed.length}칸(${changed.join(', ')})` : '변경 없음'} (ERP 반영)`);
-    return { ok: true, code: r.code, applied: r.applied, chosen: r.chosen, item: await getItem(id) };
+    // 2026-11-27 · 적용차종 중 ERP 제품찾기(차종)에 안 나올 항목(메이커 · 연식 못 읽음) — 확인은 그대로, 알림만
+    const appWarn = r.applied.app ? appWarnings(parseApplications(r.applied.app.to)) : [];
+    return { ok: true, code: r.code, applied: r.applied, chosen: r.chosen, app_warnings: appWarn, item: await getItem(id) };
   });
 }
