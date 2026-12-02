@@ -77,7 +77,7 @@ async function callMarkAi(b64, mime) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', signal: ctrl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: markModel(), max_tokens: 1500, temperature: 0, messages: [{ role: 'user', content: [
+      body: JSON.stringify({ model: markModel(), max_tokens: 1500, messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: mime, data: b64 } }, { type: 'text', text: MARK_PROMPT }] }] }),
     });
     const d = await r.json().catch(() => ({}));
@@ -134,7 +134,7 @@ async function callRankAi(images, q) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', signal: ctrl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: rankModel(), max_tokens: 2000, temperature: 0, messages: [{ role: 'user', content }] }),
+      body: JSON.stringify({ model: rankModel(), max_tokens: 2000, messages: [{ role: 'user', content }] }),
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) return { ok: false, error: 'ai: ' + String((d.error && d.error.message) || 'http_' + r.status).slice(0, 200) };
