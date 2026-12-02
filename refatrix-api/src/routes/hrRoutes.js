@@ -1280,14 +1280,23 @@ export default async function hrRoutes(app) {
     });
   }));
   app.get('/api/hr/payroll/runs/:id', hg, async (req, reply) => run(reply, async () => {
-    const r = await loadRun(query, Number(req.params.id));
+    let r = await loadRun(query, Number(req.params.id));
     if (!r) stop(404, 'not_found');
-    const lines = await runLines(query, r.id);
+    let lines = await runLines(query, r.id);
+    // 0363 자동 nómina 가 켜졌는데 예전 방식으로 계산된 계산 중(draft) 주 → 열 때 자동으로 다시 계산(ISR·IMSS 빈 칸 방지)
+    const setN = await loadNominaSettings(query);
+    const ready = await hasNominaCols(query);
+    let autoRecalc = false;
+    if (r.status === 'draft' && setN.nomina_auto && ready && lines.some((l) => !l.nomina)) {
+      await withTx(async (c) => { const q = c.query.bind(c); const rr = await loadRun(q, r.id, true); if (rr && rr.status === 'draft') await computeRun(q, rr, uidOf(req)); });
+      r = await loadRun(query, r.id); lines = await runLines(query, r.id); autoRecalc = true;
+    }
     const dd = await runDoc(query, r);
     // 급여 기준이 없어 빠진 직원(임시 상태 안내용)
     const emps = (await loadEmployees(query)).filter((e) => inPeriod(e, r.period_start, r.period_end));
     const missing = emps.filter((e) => !lines.some((l) => l.employee_id === e.id)).map((e) => ({ employee_id: e.id, name: e.name }));
-    return { run: r, lines, totals: totals(lines), doc_phase: dd.phase, doc: dd.doc, missing };
+    return { run: r, lines, totals: totals(lines), doc_phase: dd.phase, doc: dd.doc, missing,
+      nomina: { ready, auto: setN.nomina_auto, auto_recalc: autoRecalc, old_lines: lines.filter((l) => !l.nomina).length } };
   }));
   app.post('/api/hr/payroll/runs/:id/recalc', hg, async (req, reply) => run(reply, async () => withTx(async (c) => {
     const q = c.query.bind(c);

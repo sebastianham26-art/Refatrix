@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261202r</title>
+<title>Refatrix ERP · RH · build hr20261202s</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -806,6 +806,7 @@
       '<div class="flow">'+steps.map((s,i)=>'<span class="'+(s[1]&&!s[2]?'done':(s[2]?'on':''))+'">'+(i+1)+' '+s[0]+'</span>').join('›')+'</div></div>'+
       '<div class="row" style="margin-top:10px"><div><label>지급일</label><input type="date" id="rPay" value="'+r.pay_date+'"'+(draft?'':' disabled')+'></div>'+
       (d.doc?'<div><label>지급승인 문서</label>'+docLink(d.doc.id,d.doc.doc_no)+' '+phB(ph)+'</div>':'')+(r.confirmed_at?'<div class="hint">확정 '+esc(r.confirmed_at)+' · '+esc(r.confirmed_by_name||'')+'</div>':'')+'</div>'+
+      nomBanner(d,draft)+
       (r.pay_trial?'<div class="msg" style="background:var(--warn-bg);color:var(--warn);padding:8px 12px;border-radius:4px;margin-top:10px">시험 운영으로 계산된 주입니다 — 결근·무급·외출 공제와 자동 연장이 급여에 들어가지 않았습니다(횟수는 표시만).</div>':'')+
       '<div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">대상</div><b>'+t.count+'명</b></div><div class="kpi"><div class="l">총지급</div><b>'+M(t.gross)+'</b></div><div class="kpi"><div class="l">ISR+IMSS'+(auto?'+Infonavit':'')+'+기타</div><b>'+M(t.isr+t.imss+t.other_ded+(t.infonavit||0)+(t.ajuste_neto||0))+'</b></div><div class="kpi"><div class="l">실수령 합계</div><b>'+M(t.net)+'</b></div>'+(auto?'<div class="kpi"><div class="l">회사 부담(IMSS·SAR·Infonavit·주세 등)</div><b>'+M(t.employer_total||0)+'</b></div>':'')+(t.missing_ded?'<div class="kpi"><div class="l">공제 미입력</div><b style="color:var(--bad)">'+t.missing_ded+'명</b></div>':'')+'</div>'+
       (d.missing.length?'<div class="msg err">급여 기준이 없어 빠진 직원: '+d.missing.map(m=>esc(m.name)).join(', ')+' — 직원·계약에서 급여 기준을 넣고 「재계산」.</div>':'')+
@@ -858,6 +859,16 @@
     });
   }
   function dayDetail(l){return '<div class="daydet">'+(l.detail||[]).map(x=>'<span class="s-'+x.s+'">'+DOW[isoDow(x.d)]+' '+x.d.slice(5)+' · '+esc(ST[x.s]||x.s)+(x.i||x.o?' '+(x.i||'?')+'–'+(x.o||'?'):'')+(x.l?' · 지각 '+x.l+'′':'')+(x.x>=60?' · 퇴근 후 '+x.x+'′':'')+(x.r?' · 일급 '+M(x.r):'')+'</span>').join('')+'</div>';}
+  function nomBanner(d,draft){
+    const box0=(t)=>'<div class="msg" style="background:var(--bad-bg);color:var(--bad);padding:8px 12px;border-radius:4px;margin-top:10px">'+t+'</div>';
+    if(!d.nomina)return box0('ISR·IMSS 자동 계산이 동작하지 않습니다 — 서버(Railway)가 아직 새 버전이 아닙니다. Railway 배포가 Success 인지, 배포 로그에 오류(마이그레이션 0363)가 없는지 확인하세요.');
+    const N=d.nomina||{},box=(c,t)=>'<div class="msg" style="background:var(--'+c+'-bg);color:var(--'+c+');padding:8px 12px;border-radius:4px;margin-top:10px">'+t+'</div>';
+    if(N.ready===false)return box('bad','ISR·IMSS 자동 계산을 쓸 수 없습니다 — 서버 DB 업데이트(마이그레이션 0363)가 아직 적용되지 않았습니다. Railway 배포 로그에서 「0363_hr_nomina」 적용을 확인하세요.');
+    if(N.auto===false)return box('warn','설정 › 「급여 자동 계산」이 꺼져 있어 ISR·IMSS 를 직접 입력하는 방식입니다.');
+    if(N.old_lines&&!draft)return box('warn','이 주는 자동 계산 전에 확정돼 ISR·IMSS 가 비어 있습니다 — 「확정 풀기」를 누르면 자동으로 다시 계산됩니다.');
+    if(N.auto_recalc)return box('info','자동 nómina(ISR·IMSS·Infonavit)로 다시 계산했습니다. 직원 정보의 Infonavit·반올림 잔액을 확인하세요.');
+    return '';
+  }
   function dedTag(l){
     if(!(S.run&&S.run.run.nomina_auto))return '';
     if(l.ded_manual)return '<div style="font-size:11px"><span style="color:var(--warn)">수동</span>'+(S.run.run.status==='draft'?' <a href="#" data-dauto="'+l.id+'">↺ 자동</a>':'')+'</div>';
