@@ -2,7 +2,7 @@
    사용법: 각 화면 <body> 안에 <script src="refatrix-nav.js"></script> 추가 */
 (function(){
   if(window.__refatrixNavLoaded) return; window.__refatrixNavLoaded=true;
-  try{ console.log('[refatrix-nav] v20261201L loaded (1201L 휴대폰 간편 모드 모든 사용자 · 1201k 고르기 창 4가지 표시 · 디렉터도 간편 모드 고르기 · 휴대폰 상단 📱 간편 단추 · 1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
+  try{ console.log('[refatrix-nav] v20261201M loaded (1201M 간편 모드 타일 = 갈 수 있는 화면만 · 1201L 휴대폰 간편 모드 모든 사용자 · 1201k 고르기 창 4가지 표시 · 디렉터도 간편 모드 고르기 · 휴대폰 상단 📱 간편 단추 · 1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
 
   /* ===== ① QA 테스트베드 식별 → 헤더 CTR 레드 (2026-08-24) =====
      판별 기준(둘 중 하나라도 걸리면 QA):
@@ -890,13 +890,20 @@
   function sOn(){ return !!(sess && sess.token && sum && mOn() && sPref()==='1'); }
   function sEligible(){ return !!sum; }   // 2026-12-01L · 휴대폰에서는 모든 사용자가 간편/전체를 고른다(Sebastian 요청) — SIMPLE_ROLES 는 더 이상 거르지 않음
   function sT(ko,es){ return uiLang()==='es'?es:ko; }
+  // 1201L · 그룹이 제한된 역할(재무·창고 등)은 그 그룹 안 화면만 — 못 가는 화면(되돌려 보내짐)은 타일에서 뺀다
+  function sReach(k){
+    if(!sum || sum.isDirector) return true;
+    var only=ROLE_ONLY_GROUPS[sum.role]; if(!only) return true;
+    return GROUPS.some(function(g){ return only.indexOf(g.key)>=0 && g.screens.indexOf(k)>=0; });
+  }
   function sTiles(){
     var t=[];
     if(SCREENS.prospects && canSee('prospects')) t.push({k:'route',cls:'rt',i:'🗺',b:sT('오늘 루트','Ruta de hoy'),d:sT('녹음 전에 방문 순서 보기 · 방문지 추가/빼기','Antes de grabar: ver orden de visitas · agregar o quitar')});
     if(SCREENS.prospects && SCREENS.consult && canSee('consult')) t.push({k:'dev',cls:'rec',i:'📍',b:sT('고객개발 녹음','Grabar visita'),d:sT('가게를 고르면 체크인하고 바로 녹음','Elija el negocio: check-in y grabación')});
     if(SCREENS.quote && canSee('quote')) t.push({k:'quote',cls:'q',i:'🧾',b:sT('견적','Cotizar'),d:sT('고객을 고르고 코드·수량으로 견적','Cliente + código y cantidad')});
     if(SCREENS.prodFind && canSee('prodFind')) t.push({k:'prodFind',cls:'p',i:'🔎',b:sT('제품검색','Buscar producto'),d:sT('코드 · 경쟁사 코드 · 차종으로 찾기','Por código, competidor o vehículo')});
-    return t;
+    var need={route:'prospects',dev:'consult',quote:'quote',prodFind:'prodFind'};
+    return t.filter(function(x){ return sReach(need[x.k]||x.k); });
   }
   window.__rnavSimpleGo=function(k){
     if(k==='dev'){ if(window.__rnavQuickDev) window.__rnavQuickDev(); return; }
