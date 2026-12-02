@@ -22,9 +22,10 @@ for (const [code, sd, ov, seg, cred, e] of S) {
   console.log('ok', code, 'SBC', r.sbc, 'net', r.net);
 }
 // 반올림(0.20)
-assert.deepEqual(roundNet(4803.98, 0.2), { net: 4804, ajuste: -0.02 });
-assert.deepEqual(roundNet(2903.21, 0.2), { net: 2903.2, ajuste: 0.01 });
-assert.deepEqual(roundNet(4629.62, 0.2), { net: 4629.6, ajuste: 0.02 });
+assert.deepEqual(roundNet(4803.98, 0.2), { net: 4804, ajuste: -0.02, saldo: -0.02 });
+assert.deepEqual(roundNet(2903.21, 0.2, 0.05), { net: 2903.2, ajuste: 0.01, saldo: 0.06 });
+assert.deepEqual(roundNet(2046.64, 0.2, 0.06), { net: 2046.6, ajuste: 0.04, saldo: 0.1 });   // 2046.70 정확히 절반 → 내림
+assert.deepEqual(roundNet(2043.87, 0.2, 0.06), { net: 2044, ajuste: -0.13, saldo: -0.07 });
 // 저임금: 고용보조금
 const low = calcNomina({ sd: 315.04, hire_date: '2026-01-05', period_start: '2026-11-19', period_end: '2026-11-25', cot_days: 7, sueldo: 1890.24, septimo: 315.04, params: P });
 assert.ok(low.ded.subsidio_causado > 120 && low.ded.isr < low.ded.isr_antes, 'subsidio');

@@ -90,11 +90,17 @@ export function sbcRaw(sd, hireDate, asOf, params, override = null) {
   s = Math.max(s, n(P.min_wage));
   return s;
 }
-export function roundNet(raw, step) {
-  const s = n(step);
-  if (!(s > 0)) return { net: round2(raw), ajuste: 0 };
-  const net = round2(Math.round(round2(raw) / s) * s);
-  return { net, ajuste: round2(round2(raw) - net) };   // 공제 칸(+ 면 깎음, − 면 더해 줌)
+// CONTPAQi 「Ajuste al neto」 — 지난 주까지 덜/더 준 잔액(saldo)을 더한 뒤 단위로 반올림(정확히 절반이면 내림)
+//   net = R(raw + saldo_prev) · ajuste(공제 칸) = raw − net · saldo_new = raw + saldo_prev − net
+//   SEM 44~47 · 5명 20건 전부 일치(HC 「Saldo del ajuste al neto」 과 같은 잔액)
+export function roundNet(raw, step, prevSaldo = 0) {
+  const s = Math.round(n(step) * 100);
+  const rawC = Math.round(n(raw) * 100), prevC = Math.round(n(prevSaldo) * 100);
+  if (!(s > 0)) return { net: rawC / 100, ajuste: 0, saldo: 0 };
+  const x = rawC + prevC;
+  const q = Math.floor(x / s), rem = x - q * s;
+  const netC = (rem * 2 > s ? q + 1 : q) * s;
+  return { net: netC / 100, ajuste: (rawC - netC) / 100, saldo: (x - netC) / 100 };
 }
 
 // ── 한 직원 · 한 주 ──────────────────────────────────────────────────────
@@ -139,7 +145,7 @@ export function calcNomina(inp) {
   const imss = inp.imss_manual == null ? imss_auto : round2(inp.imss_manual);
   const inf_seg = round2(inp.infonavit_seguro), inf_cred = round2(inp.infonavit_credito), otras_ded = round2(inp.other_ded);
   const raw = total_perc - isr - imss - inf_seg - inf_cred - otras_ded;
-  const { net, ajuste } = roundNet(raw, P.net_round);
+  const { net, ajuste, saldo } = roundNet(raw, P.net_round, inp.ajuste_prev);
   const total_ded = round2(isr + imss + inf_seg + inf_cred + otras_ded + ajuste);
 
   // 회사 부담(obligaciones)
@@ -160,7 +166,7 @@ export function calcNomina(inp) {
     ded: {
       imss_inv: inv, imss_ces: ces, imss_enf: enf, imss_auto, imss,
       isr_antes, subsidio_causado: subsidio, subsidio_aplicado: round2(subs_aplicado), isr_auto, isr,
-      infonavit_seguro: inf_seg, infonavit_credito: inf_cred, otras: otras_ded, ajuste_neto: ajuste, total: total_ded,
+      infonavit_seguro: inf_seg, infonavit_credito: inf_cred, otras: otras_ded, ajuste_neto: ajuste, ajuste_prev: round2(inp.ajuste_prev), ajuste_saldo: saldo, total: total_ded,
     },
     net,
     patron: { inv: p_inv, ces: p_ces, enf: p_enf, sar: p_sar, isn: p_isn, riesgo: p_riesgo, imss: p_imss, infonavit: p_inf, guarderia: p_gua, total: total_oblig },

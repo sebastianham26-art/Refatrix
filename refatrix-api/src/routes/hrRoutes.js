@@ -11,6 +11,7 @@ import { createApprovalDraft, Stop as ApprovalStop } from './approvalRoutes.js';
 import { syncApprovalDoc } from '../approvalFinance.js';
 import { resolveCurrentDoc } from '../commissionApproval.js';
 import { hrLinkForDoc } from '../hrApprovalLink.js';
+import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR } from '../nomina.js';
 import {
   forcedPresentApplies,
   n, round2, isYmd, isHm, addDays, dateRange, isoDow, weekOf, parseSchedule, workdaysPerWeek,
@@ -103,8 +104,16 @@ export async function loadSettings(q) {
     auto_present_from: r.auto_present_from || null, auto_present_to: r.auto_present_to || null,
     auto_present_in: r.auto_present_in || null, auto_present_out: r.auto_present_out || null,
     pay_trial: r.pay_trial === true,
+    ...(await loadNominaSettings(q)),
     updated_at: r.updated_at || null,
   };
+}
+// 0363 nómina 자동 계산 설정(컬럼 없으면 꺼짐)
+async function loadNominaSettings(q) {
+  const j = ((await q(`SELECT to_jsonb(s) AS j FROM hr_settings s WHERE id=1`)).rows[0] || {}).j || {};
+  const raw = j.nomina_params && typeof j.nomina_params === 'object' ? j.nomina_params : {};
+  return { nomina_auto: j.nomina_auto === true, nomina_ready: 'nomina_auto' in j, nomina_params: normParams(raw), nomina_params_raw: raw,
+    nomina_defaults: NOM_DEFAULTS, nomina_table_year: TABLE_YEAR };
 }
 async function loadHolidays(q, from, to) {
   const rows = (await q(`SELECT to_char(holiday_date,'YYYY-MM-DD') AS d, name FROM hr_holidays WHERE holiday_date BETWEEN $1 AND $2 ORDER BY holiday_date`, [from, to])).rows;
@@ -112,7 +121,9 @@ async function loadHolidays(q, from, to) {
 }
 const EMP_COLS = `e.id, e.user_id, e.emp_no, e.staff_no, e.name, e.rfc, e.curp, e.nss, to_char(e.hire_date,'YYYY-MM-DD') AS hire_date,
   to_char(e.leave_date,'YYYY-MM-DD') AS leave_date, e.dept, e.position, e.attendance_exempt,
-  to_char(e.vac_base_date,'YYYY-MM-DD') AS vac_base_date, e.vac_base_days, e.note, e.updated_at`;
+  to_char(e.vac_base_date,'YYYY-MM-DD') AS vac_base_date, e.vac_base_days, e.note, e.updated_at,
+  (to_jsonb(e)->>'sbc_override') AS sbc_override, (to_jsonb(e)->>'infonavit_seguro') AS infonavit_seguro, (to_jsonb(e)->>'infonavit_credito') AS infonavit_credito,
+  (to_jsonb(e)->>'ajuste_saldo_ini') AS ajuste_saldo_ini`;   // 0363(없으면 NULL)
 function normEmp(r) {
   if (!r) return null;
   return {
@@ -121,6 +132,8 @@ function normEmp(r) {
     dept: r.dept || null, position: r.position || null, attendance_exempt: r.attendance_exempt === true,
     vac_base_date: r.vac_base_date || null, vac_base_days: n(r.vac_base_days), note: r.note || null,
     user_name: r.user_name || null, user_login: r.user_login || null,
+    sbc_override: r.sbc_override == null || !(n(r.sbc_override) > 0) ? null : n(r.sbc_override),
+    infonavit_seguro: n(r.infonavit_seguro), infonavit_credito: n(r.infonavit_credito), ajuste_saldo_ini: n(r.ajuste_saldo_ini),
   };
 }
 async function loadEmployees(q, { ids = null } = {}) {
@@ -394,10 +407,15 @@ async function computeRun(q, runRow, uid) {
       other_earn: n(p.other_earn), isr: p.isr, imss: p.imss, other_ded: n(p.other_ded),
     } : {};
     const c = calcWeek(days, settings, W, manual);
+    const emp = emps.find((e) => e.id === row.employee_id) || {};
+    const nm = applyNomina({ ...c, ded_manual: !!(p && p.ded_manual === true) }, emp, settings, runRow,
+      settings.nomina_auto ? await prevSaldo(q, emp, runRow.period_start) : 0);
+    c.isr = nm.isr; c.imss = nm.imss; c.net = nm.net; c.gross = nm.gross;
     const detail = JSON.stringify(days.map((d) => ({ d: d.date, s: d.status, i: d.in, o: d.out, l: d.late_min, x: d.ot_min, r: d.rate, w: d.worked_off || undefined, om: d.outing_ded_min || undefined })));
     const vals = [c.daily_rate, c.days_employed, c.workdays, c.worked_days, c.absent_days, c.unpaid_days, c.vacation_days, c.paid_leave_days,
       c.holiday_days, c.late_count, c.late_minutes, c.incomplete_days, c.ot_auto_hours, c.ot_hours, c.base_pay, c.absence_ded, c.unpaid_ded,
       c.ot_pay, c.prima_vac, c.other_earn, c.gross, c.isr, c.imss, c.other_ded, c.net, detail, uid, c.outing_minutes, c.outing_ded];
+    let lineId = p ? p.id : null;
     if (p) {
       await q(`UPDATE hr_payroll_lines SET daily_rate=$1, days_employed=$2, workdays=$3, worked_days=$4, absent_days=$5, unpaid_days=$6,
                  vacation_days=$7, paid_leave_days=$8, holiday_days=$9, late_count=$10, late_minutes=$11, incomplete_days=$12,
@@ -406,15 +424,17 @@ async function computeRun(q, runRow, uid) {
                  outing_minutes=$28, outing_ded=$29, updated_at=now()
                WHERE id=$30`, [...vals, p.id]);
     } else {
-      await q(`INSERT INTO hr_payroll_lines (daily_rate, days_employed, workdays, worked_days, absent_days, unpaid_days, vacation_days,
+      lineId = (await q(`INSERT INTO hr_payroll_lines (daily_rate, days_employed, workdays, worked_days, absent_days, unpaid_days, vacation_days,
                  paid_leave_days, holiday_days, late_count, late_minutes, incomplete_days, ot_auto_hours, ot_hours, base_pay, absence_ded,
                  unpaid_ded, ot_pay, prima_vac, other_earn, gross, isr, imss, other_ded, net, detail, updated_by, outing_minutes, outing_ded, run_id, employee_id)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)`,
-        [...vals, runRow.id, row.employee_id]);
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31) RETURNING id`,
+        [...vals, runRow.id, row.employee_id])).rows[0].id;
     }
+    await saveNomina(q, lineId, nm);
     keep.add(row.employee_id);
   }
   for (const [eid, p] of prev) if (!keep.has(eid)) await q(`DELETE FROM hr_payroll_lines WHERE id=$1`, [p.id]);
+  if (await hasNominaCols(q)) await q(`UPDATE hr_payroll_runs SET nomina_auto=$2 WHERE id=$1`, [runRow.id, settings.nomina_auto === true]);
   try { await q(`UPDATE hr_payroll_runs SET updated_at=now(), pay_trial=$2 WHERE id=$1`, [runRow.id, settings.pay_trial === true]); }
   catch (e) { if (!(e && e.code === '42703')) throw e; await q(`UPDATE hr_payroll_runs SET updated_at=now() WHERE id=$1`, [runRow.id]); }
   return { skipped, pay_trial: settings.pay_trial === true };
@@ -425,6 +445,62 @@ function recalcLineTotals(l) {
   const net = round2(gross - n(l.isr) - n(l.imss) - n(l.other_ded));
   return { gross, net };
 }
+// 0363 nómina — 줄(근태 결과 + 수동 입력) → ISR·IMSS·Infonavit·반올림·회사 부담·실수령
+//   자동 계산이 꺼져 있으면 예전 방식(ISR·IMSS 는 입력값, Infonavit·반올림 없음)
+export function applyNomina(l, emp, settings, run, prevSaldo = 0) {
+  const t = recalcLineTotals(l);
+  const off = { gross: t.gross, net: t.net, isr: l.isr == null || l.isr === '' ? null : round2(l.isr), imss: l.imss == null || l.imss === '' ? null : round2(l.imss),
+    infonavit: 0, ajuste_neto: 0, sbc: null, employer_total: 0, nomina: null, ded_manual: false };
+  if (!settings || settings.nomina_auto !== true) return off;
+  const sd = n(l.daily_rate);
+  const emp7 = Math.max(0, n(l.days_employed));
+  const absDays = n(l.absence_ded) > 0 ? n(l.absent_days) : 0;        // 시험 운영이면 공제 0 → IMSS 일수도 그대로
+  const unpDays = n(l.unpaid_ded) > 0 ? n(l.unpaid_days) : 0;
+  // CONTPAQi 방식: 주 6일분 Sueldo + Séptimo(일한 날 ÷ 6) — 주 중 입사·퇴사는 재직일(최대 6)로 비례, 결근·무급은 그날 일급 + séptimo 1/6
+  const dias = emp7 >= 7 ? 6 : Math.min(6, emp7);
+  const dWork = Math.max(0, dias - absDays - unpDays);
+  const septimo = round2(sd * dWork / 6);
+  const salary = round2(sd * dWork - n(l.outing_ded) + septimo);
+  const prorate = emp7 >= 7 ? 1 : emp7 / 7;
+  const manual = l.ded_manual === true && l.isr != null && l.imss != null;
+  const r = calcNomina({
+    sd, hire_date: emp.hire_date, period_start: run.period_start, period_end: run.period_end, sbc_override: emp.sbc_override,
+    period_days: 7, cot_days: Math.max(0, emp7 - absDays - unpDays),
+    sueldo: round2(salary - septimo), septimo, ot_pay: l.ot_pay, ot_hours: l.ot_hours, prima_vac: l.prima_vac, other_earn: l.other_earn,
+    infonavit_seguro: round2(n(emp.infonavit_seguro) * prorate), infonavit_credito: round2(n(emp.infonavit_credito) * prorate), other_ded: l.other_ded,
+    isr_manual: manual ? l.isr : null, imss_manual: manual ? l.imss : null, params: settings.nomina_params, ajuste_prev: prevSaldo,
+  });
+  return { gross: r.perc.total, net: r.net, isr: r.ded.isr, imss: r.ded.imss, infonavit: round2(r.ded.infonavit_seguro + r.ded.infonavit_credito),
+    ajuste_neto: r.ded.ajuste_neto, ajuste_saldo: r.ded.ajuste_saldo, sbc: r.sbc, employer_total: r.patron.total, nomina: r, ded_manual: manual };
+}
+// 0363 컬럼이 있는지(트랜잭션 안에서 42703 으로 깨지지 않게 미리 확인 · 있으면 계속 기억)
+let nominaCols = false;
+async function hasNominaCols(q) {
+  if (nominaCols) return true;
+  const r = await q(`SELECT count(*)::int AS c FROM information_schema.columns
+                      WHERE table_schema = current_schema() AND ((table_name='hr_payroll_lines' AND column_name='nomina')
+                         OR (table_name='hr_employees' AND column_name='infonavit_credito') OR (table_name='hr_payroll_runs' AND column_name='nomina_auto')
+                         OR (table_name='hr_payroll_lines' AND column_name='ajuste_saldo') OR (table_name='hr_employees' AND column_name='ajuste_saldo_ini'))`);
+  nominaCols = n(r.rows[0] && r.rows[0].c) === 5;
+  return nominaCols;
+}
+async function saveNomina(q, lineId, nm) {
+  if (!(await hasNominaCols(q))) return;
+  await q(`UPDATE hr_payroll_lines SET infonavit=$2, ajuste_neto=$3, sbc=$4, employer_total=$5, nomina=$6, ded_manual=$7, ajuste_saldo=$8 WHERE id=$1`,
+    [lineId, nm.infonavit, nm.ajuste_neto, nm.sbc, nm.employer_total, nm.nomina ? JSON.stringify(nm.nomina) : null, nm.ded_manual === true, n(nm.ajuste_saldo)]);
+}
+// 직전 주(이 주보다 앞, 삭제 안 된 주)의 반올림 잔액 — 없으면 직원의 시작 잔액(CONTPAQi 마지막 값)
+async function prevSaldo(q, emp, periodStart) {
+  if (!(await hasNominaCols(q))) return 0;
+  const r = (await q(`SELECT l.ajuste_saldo FROM hr_payroll_lines l JOIN hr_payroll_runs r ON r.id=l.run_id
+                       WHERE l.employee_id=$1 AND r.deleted_at IS NULL AND r.period_start < $2::date AND l.nomina IS NOT NULL
+                       ORDER BY r.period_start DESC LIMIT 1`, [emp.id, periodStart])).rows[0];
+  return r ? n(r.ajuste_saldo) : n(emp.ajuste_saldo_ini);
+}
+async function saveEmpNomina(q, id, f) {
+  if (!(await hasNominaCols(q))) return;
+  await q(`UPDATE hr_employees SET sbc_override=$2, infonavit_seguro=$3, infonavit_credito=$4, ajuste_saldo_ini=$5 WHERE id=$1`, [id, f.sbc_override, f.infonavit_seguro, f.infonavit_credito, f.ajuste_saldo_ini]);
+}
 function normLine(r) {
   let detail = [];
   try { detail = r.detail ? JSON.parse(r.detail) : []; } catch { detail = []; }
@@ -434,6 +510,11 @@ function normLine(r) {
   o.isr = r.isr == null ? null : n(r.isr);
   o.imss = r.imss == null ? null : n(r.imss);
   o.ot_manual = r.ot_manual === true;
+  o.ded_manual = r.ded_manual === true;
+  o.dept = r.dept || null;
+  for (const k of ['infonavit', 'ajuste_neto', 'employer_total']) o[k] = n(r[k]);
+  o.sbc = r.sbc == null ? null : n(r.sbc);
+  try { o.nomina = r.nomina ? JSON.parse(r.nomina) : null; } catch { o.nomina = null; }
   o.other_earn_memo = r.other_earn_memo || null;
   o.other_ded_memo = r.other_ded_memo || null;
   if (r.period_start) { o.period_start = r.period_start; o.period_end = r.period_end; o.pay_date = r.pay_date; }
@@ -447,16 +528,16 @@ async function runDoc(q, run) {
 }
 const RUN_COLS = `r.id, to_char(r.period_start,'YYYY-MM-DD') AS period_start, to_char(r.period_end,'YYYY-MM-DD') AS period_end,
   to_char(r.pay_date,'YYYY-MM-DD') AS pay_date, r.status, r.document_id, r.note, to_char(r.confirmed_at,'YYYY-MM-DD HH24:MI') AS confirmed_at,
-  cu.name AS confirmed_by_name, (to_jsonb(r)->>'pay_trial') AS pay_trial`;   // 0362 (컬럼 없으면 NULL)
+  cu.name AS confirmed_by_name, (to_jsonb(r)->>'pay_trial') AS pay_trial, (to_jsonb(r)->>'nomina_auto') AS nomina_auto`;   // 0362 (컬럼 없으면 NULL)
 async function loadRun(q, id, lock = false) {
   const r = (await q(`SELECT ${RUN_COLS} FROM hr_payroll_runs r LEFT JOIN users cu ON cu.id=r.confirmed_by
                        WHERE r.id=$1 AND r.deleted_at IS NULL`, [id])).rows[0];
   if (!r) return null;
   if (lock) await q(`SELECT id FROM hr_payroll_runs WHERE id=$1 FOR UPDATE`, [id]);
-  return { ...r, pay_trial: r.pay_trial === 'true', id: Number(r.id), document_id: r.document_id == null ? null : Number(r.document_id) };
+  return { ...r, pay_trial: r.pay_trial === 'true', nomina_auto: r.nomina_auto === 'true', id: Number(r.id), document_id: r.document_id == null ? null : Number(r.document_id) };
 }
 async function runLines(q, runId) {
-  return (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id
+  return (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no, e.dept FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id
                     WHERE l.run_id=$1 ORDER BY e.staff_no NULLS LAST, e.name, l.id`, [runId])).rows.map(normLine);
 }
 const totals = (lines) => ({
@@ -465,6 +546,9 @@ const totals = (lines) => ({
   isr: round2(lines.reduce((s, l) => s + n(l.isr), 0)),
   imss: round2(lines.reduce((s, l) => s + n(l.imss), 0)),
   other_ded: round2(lines.reduce((s, l) => s + l.other_ded, 0)),
+  infonavit: round2(lines.reduce((s, l) => s + n(l.infonavit), 0)),
+  ajuste_neto: round2(lines.reduce((s, l) => s + n(l.ajuste_neto), 0)),
+  employer_total: round2(lines.reduce((s, l) => s + n(l.employer_total), 0)),
   net: round2(lines.reduce((s, l) => s + l.net, 0)),
   missing_ded: lines.filter((l) => l.isr == null || l.imss == null).length,
 });
@@ -474,10 +558,12 @@ export function payrollBody(run, lines, t) {
   const out = [
     `■ 지급 대상: 직원 ${t.count}명 · 주급(Nómina semanal)`,
     `■ 기간: ${run.period_start} ~ ${run.period_end} · 지급일 ${run.pay_date}`,
-    `■ 총지급 MXN ${fm(t.gross)} − ISR ${fm(t.isr)} − IMSS ${fm(t.imss)} − 기타공제 ${fm(t.other_ded)} = 실수령 합계 MXN ${fm(t.net)}`,
-    `■ 이 문서 금액 = 직원 실수령 합계(계좌이체). ISR·IMSS 납부는 SAT·SUA 고정비로 따로 처리합니다.`,
+    `■ 총지급 MXN ${fm(t.gross)} − ISR ${fm(t.isr)} − IMSS ${fm(t.imss)}` + (n(t.infonavit) ? ` − Infonavit ${fm(t.infonavit)}` : '') + ` − 기타공제 ${fm(t.other_ded)}`
+      + (n(t.ajuste_neto) ? ` − 반올림 ${fm(t.ajuste_neto)}` : '') + ` = 실수령 합계 MXN ${fm(t.net)}`,
+    `■ 이 문서 금액 = 직원 실수령 합계(계좌이체). ISR·IMSS·Infonavit 납부는 SAT·SUA 고정비로 따로 처리합니다.`
+      + (n(t.employer_total) ? ` (참고: 회사 부담 IMSS·SAR·Infonavit·주세 등 MXN ${fm(t.employer_total)})` : ''),
     '■ 직원별 내역 (총지급 / 공제 / 실수령)',
-    ...lines.map((l) => `· ${l.name}: ${fm(l.gross)} / ${fm(n(l.isr) + n(l.imss) + l.other_ded)} / ${fm(l.net)}`
+    ...lines.map((l) => `· ${l.name}: ${fm(l.gross)} / ${fm(n(l.isr) + n(l.imss) + n(l.infonavit) + l.other_ded + n(l.ajuste_neto))} / ${fm(l.net)}`
       + (l.absent_days ? ` · 결근 ${l.absent_days}일` : '') + (l.vacation_days ? ` · 휴가 ${l.vacation_days}일` : '')
       + (l.outing_ded ? ` · 외출공제 ${l.outing_minutes}분 ${fm(l.outing_ded)}` : '')
       + (l.ot_hours ? ` · 연장 ${l.ot_hours}h` : '') + (l.other_earn ? ` · 기타지급 ${fm(l.other_earn)}${l.other_earn_memo ? `(${l.other_earn_memo})` : ''}` : '')),
@@ -538,7 +624,17 @@ export default async function hrRoutes(app) {
       rfc: b.rfc ? normRfc(b.rfc) : null, curp: clean(b.curp, 18) ? String(b.curp).toUpperCase().trim() : null, nss: clean(b.nss, 20),
       hire_date: b.hire_date, leave_date: b.leave_date || null, dept: clean(b.dept, 80), position: clean(b.position, 80),
       attendance_exempt: b.attendance_exempt === true, vac_base_date: b.vac_base_date || null, vac_base_days: n(b.vac_base_days), note: clean(b.note, 2000),
+      sbc_override: b.sbc_override == null || b.sbc_override === '' ? null : Number(b.sbc_override),
+      infonavit_seguro: b.infonavit_seguro == null || b.infonavit_seguro === '' ? 0 : Number(b.infonavit_seguro),
+      infonavit_credito: b.infonavit_credito == null || b.infonavit_credito === '' ? 0 : Number(b.infonavit_credito),
+      ajuste_saldo_ini: b.ajuste_saldo_ini == null || b.ajuste_saldo_ini === '' ? 0 : Number(b.ajuste_saldo_ini),
     };
+    if (!(Math.abs(f.ajuste_saldo_ini) < 100)) return { error: 'bad_saldo' };
+    f.ajuste_saldo_ini = round2(f.ajuste_saldo_ini);
+    if (f.sbc_override != null && !(f.sbc_override > 0 && f.sbc_override < 100000)) return { error: 'bad_sbc' };
+    if (!(f.infonavit_seguro >= 0 && f.infonavit_seguro < 100000) || !(f.infonavit_credito >= 0 && f.infonavit_credito < 100000)) return { error: 'bad_infonavit' };
+    f.sbc_override = f.sbc_override == null ? null : round2(f.sbc_override);
+    f.infonavit_seguro = round2(f.infonavit_seguro); f.infonavit_credito = round2(f.infonavit_credito);
     if (!f.name) return { error: 'name_required' };
     if (!isYmd(f.hire_date)) return { error: 'hire_date_required' };
     if (f.leave_date && (!isYmd(f.leave_date) || f.leave_date < f.hire_date)) return { error: 'bad_leave_date' };
@@ -572,6 +668,7 @@ export default async function hrRoutes(app) {
            vac_base_date, vac_base_days, note, created_by, updated_by, staff_no) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16) RETURNING id`,
         [f.user_id, f.emp_no, f.name, f.rfc, f.curp, f.nss, f.hire_date, f.leave_date, f.dept, f.position, f.attendance_exempt,
           f.vac_base_date, f.vac_base_days, f.note, uidOf(req), f.staff_no])).rows[0].id);
+      await saveEmpNomina(q, id, f);
       // 첫 급여를 같이 받으면 바로 등록
       const s = req.body && req.body.salary;
       if (s && n(s.amount) > 0) {
@@ -596,6 +693,7 @@ export default async function hrRoutes(app) {
                  position=$11, attendance_exempt=$12, vac_base_date=$13, vac_base_days=$14, note=$15, updated_by=$16, staff_no=$17, updated_at=now() WHERE id=$1`,
         [id, f.user_id, f.emp_no, f.name, f.rfc, f.curp, f.nss, f.hire_date, f.leave_date, f.dept, f.position, f.attendance_exempt,
           f.vac_base_date, f.vac_base_days, f.note, uidOf(req), f.staff_no]);
+      await saveEmpNomina(q, id, f);
       const changed = Object.keys(f).filter((k) => String(before[k] ?? '') !== String(f[k] ?? ''));
       await hrLog({ userId: uidOf(req), kind: 'hr_employee_update', target: `hr_employee:${id}`, detail: { changed } });
       return { ok: true };
@@ -776,6 +874,26 @@ export default async function hrRoutes(app) {
     } catch (e) { if (e && e.code === '42703') stop(503, 'migration_required', { migration: '0362' }); throw e; }
     await hrLog({ userId: uidOf(req), kind: 'hr_settings', target: 'hr_settings:1', detail: { trial: { from, to, in: fin, out: fout, pay_trial: b.pay_trial === true } } });
     return { ok: true };
+  }));
+  // 0363 nómina 자동 계산 설정 — params 는 바꾼 값만 저장(빈 값 = 2026 기본값)
+  app.put('/api/hr/settings/nomina', hg, async (req, reply) => run(reply, async () => {
+    const b = req.body || {};
+    const src = b.params && typeof b.params === 'object' ? b.params : {};
+    const out = {};
+    for (const k of Object.keys(NOM_DEFAULTS)) {
+      const v = src[k];
+      if (v == null || v === '') continue;
+      if (k === 'uma_from') { if (!isYmd(String(v))) stop(400, 'bad_param', { key: k }); out[k] = String(v); continue; }
+      const x = Number(v);
+      if (!Number.isFinite(x) || x < 0 || x > 1000000) stop(400, 'bad_param', { key: k });
+      if (k.endsWith('_pct') && x > 100) stop(400, 'bad_param', { key: k });
+      if (k === 'net_round' && x > 10) stop(400, 'bad_param', { key: k });
+      if (x !== NOM_DEFAULTS[k]) out[k] = x;
+    }
+    if (!(await hasNominaCols(query))) stop(503, 'migration_required', { migration: '0363' });
+    await query(`UPDATE hr_settings SET nomina_auto=$1, nomina_params=$2::jsonb, updated_by=$3, updated_at=now() WHERE id=1`, [b.nomina_auto === true, JSON.stringify(out), uidOf(req)]);
+    await hrLog({ userId: uidOf(req), kind: 'hr_settings', target: 'hr_settings:1', detail: { nomina: { auto: b.nomina_auto === true, params: out } } });
+    return { ok: true, params: out };
   }));
   app.post('/api/hr/holidays', hg, async (req, reply) => run(reply, async () => {
     const b = req.body || {};
@@ -1192,7 +1310,8 @@ export default async function hrRoutes(app) {
   app.put('/api/hr/payroll/lines/:lid', hg, async (req, reply) => run(reply, async () => withTx(async (c) => {
     const q = c.query.bind(c);
     const lid = Number(req.params.lid), b = req.body || {};
-    const l = (await q(`SELECT l.*, r.status AS run_status FROM hr_payroll_lines l JOIN hr_payroll_runs r ON r.id=l.run_id WHERE l.id=$1 FOR UPDATE`, [lid])).rows[0];
+    const l = (await q(`SELECT l.*, r.status AS run_status, to_char(r.period_start,'YYYY-MM-DD') AS period_start, to_char(r.period_end,'YYYY-MM-DD') AS period_end
+                          FROM hr_payroll_lines l JOIN hr_payroll_runs r ON r.id=l.run_id WHERE l.id=$1 FOR UPDATE`, [lid])).rows[0];
     if (!l) stop(404, 'not_found');
     if (l.run_status !== 'draft') stop(409, 'confirmed');
     const isr = numOrNull(b.isr), imss = numOrNull(b.imss);
@@ -1217,13 +1336,22 @@ export default async function hrRoutes(app) {
       const cw = calcWeek(days, settings, workdaysPerWeek(settings.schedule), { ot_manual: otManual, ot_hours: otManual ? otHours : null });
       otPay = cw.ot_pay; otHours = cw.ot_hours;
     }
-    cur.ot_pay = otPay;
-    const t = recalcLineTotals(cur);
+    cur.ot_pay = otPay; cur.ot_hours = otHours;
+    // 0363 자동 계산: ISR·IMSS 를 바꿔 넣으면 그 줄만 수동 고정, ded_auto=true 면 자동으로 되돌림
+    const settingsN = await loadSettings(q);
+    if (settingsN.nomina_auto) {
+      if (b.ded_auto === true) cur.ded_manual = false;
+      else cur.ded_manual = l.ded_manual === true || (isr != null && isr !== round2(l.isr)) || (imss != null && imss !== round2(l.imss));
+      if (cur.ded_manual) { if (cur.isr == null) cur.isr = l.isr; if (cur.imss == null) cur.imss = l.imss; }
+    }
+    const emp = await loadEmployee(q, Number(l.employee_id)) || {};
+    const t = applyNomina(cur, emp, settingsN, { period_start: l.period_start, period_end: l.period_end }, settingsN.nomina_auto && emp.id ? await prevSaldo(q, emp, l.period_start) : 0);
     await q(`UPDATE hr_payroll_lines SET other_earn=$2, other_earn_memo=$3, isr=$4, imss=$5, other_ded=$6, other_ded_memo=$7,
                ot_manual=$8, ot_hours=$9, ot_pay=$10, gross=$11, net=$12, updated_by=$13, updated_at=now() WHERE id=$1`,
-      [lid, cur.other_earn, clean(b.other_earn_memo, 200), cur.isr, cur.imss, cur.other_ded, clean(b.other_ded_memo, 200),
+      [lid, cur.other_earn, clean(b.other_earn_memo, 200), t.isr, t.imss, cur.other_ded, clean(b.other_ded_memo, 200),
         otManual, otHours, otPay, t.gross, t.net, uidOf(req)]);
-    return { ok: true, gross: t.gross, net: t.net, ot_pay: otPay, ot_hours: otHours };
+    await saveNomina(q, lid, t);
+    return { ok: true, gross: t.gross, net: t.net, ot_pay: otPay, ot_hours: otHours, isr: t.isr, imss: t.imss, ded_manual: t.ded_manual };
   })));
   // 공제 일괄 입력(엑셀) — rows:[{key(RFC 또는 직원번호 또는 지문기 번호 또는 이름), isr, imss, other_ded}]
   app.post('/api/hr/payroll/runs/:id/deductions', hg, async (req, reply) => run(reply, async () => withTx(async (c) => {
@@ -1233,6 +1361,8 @@ export default async function hrRoutes(app) {
     if (r.status !== 'draft') stop(409, 'confirmed');
     const rows = Array.isArray(req.body && req.body.rows) ? req.body.rows : [];
     const lines = (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id WHERE l.run_id=$1`, [r.id])).rows;
+    const settingsN = await loadSettings(q);
+    const empMap = new Map((await loadEmployees(q)).map((e) => [e.id, e]));
     const low = (s) => String(s || '').trim().toLowerCase();
     let applied = 0; const unknown = [];
     for (const x of rows) {
@@ -1243,9 +1373,12 @@ export default async function hrRoutes(app) {
       const isr = numOrNull(x.isr), imss = numOrNull(x.imss), od = numOrNull(x.other_ded);
       if ([isr, imss, od].some((v) => Number.isNaN(v) || (v != null && v < 0))) { unknown.push(key + ' (금액 오류)'); continue; }
       const cur = { ...L, isr: isr != null ? round2(isr) : L.isr, imss: imss != null ? round2(imss) : L.imss, other_ded: od != null ? round2(od) : n(L.other_ded) };
-      const t = recalcLineTotals(cur);
+      cur.ded_manual = isr != null || imss != null || L.ded_manual === true;   // 엑셀 값 = 수동 고정
+      const empL = empMap.get(Number(L.employee_id)) || {};
+      const t = applyNomina(cur, empL, settingsN, r, settingsN.nomina_auto && empL.id ? await prevSaldo(q, empL, r.period_start) : 0);
       await q(`UPDATE hr_payroll_lines SET isr=$2, imss=$3, other_ded=$4, gross=$5, net=$6, updated_by=$7, updated_at=now() WHERE id=$1`,
-        [L.id, cur.isr, cur.imss, cur.other_ded, t.gross, t.net, uidOf(req)]);
+        [L.id, t.isr, t.imss, cur.other_ded, t.gross, t.net, uidOf(req)]);
+      await saveNomina(q, L.id, t);
       applied++;
     }
     await hrLog({ userId: uidOf(req), kind: 'hr_payroll_deductions', target: `hr_payroll_run:${r.id}`, detail: { applied, unknown: unknown.length } });
@@ -1372,6 +1505,7 @@ async function employeePayroll(q, eid, onlyConfirmed) {
   const out = [];
   for (const r of rows) {
     const o = normLine(r);
+    if (onlyConfirmed) { if (o.nomina) delete o.nomina.patron; delete o.employer_total; }   // 본인 화면엔 회사 부담 안 보임
     o.run_status = r.run_status;
     o.pay_phase = r.run_status === 'confirmed' ? (await runDoc(q, { document_id: r.run_doc })).phase : 'draft';
     out.push(o);

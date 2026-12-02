@@ -2,3 +2,7 @@ node_modules/
 .env
 *.log
 .DS_Store
+# 급여·개인정보 파일(절대 push 금지)
+_privado_nomina/
+LISTA DE *.xlsx
+HC *.xlsx
