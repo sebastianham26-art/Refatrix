@@ -510,6 +510,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
         <button class="btn" type="button" id="cs-recStart">● 미팅 녹음</button>
         <button class="btn ghost hidden" type="button" id="cs-recPause">⏸ 일시정지</button>
         <button class="btn gold hidden" type="button" id="cs-recStop">⏹ 녹음 종료</button>
+        <button class="btn ghost hidden" type="button" id="cs-recDim">🌙 화면 어둡게</button>
         <span id="cs-recTimer" style="font-weight:800;font-variant-numeric:tabular-nums"></span>
       </div>
       <!-- 📁 휴대폰 녹음 파일 올리기 (b20261102up1) -->
@@ -1035,7 +1036,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
     if(csRecActive&&!qkId&&!qkCreating&&csRecConsult&&!Number(csRecConsult.id)) qkEnsureConsult();
     if(csRecActive){
       const paused=csRec&&csRec.state==='paused';
-      qkStatus(paused?'':'rec',(paused?'⏸ 일시정지 ':'● 녹음 중 ')+csRecFmt(csRecSec),'미팅이 끝나면 아래 [⏹ 녹음 종료] — 자동으로 올라가 AI 요약됩니다');
+      qkStatus(paused?'':'rec',(paused?'⏸ 일시정지 ':'● 녹음 중 ')+csRecFmt(csRecSec),'미팅이 끝나면 아래 [⏹ 녹음 종료] — 자동으로 올라가 AI 요약됩니다 · 화면을 끄지 말고 필요하면 「🌙 화면 어둡게」');
       $('qk-after').classList.add('hidden'); return;
     }
     if(csUpBusy){ qkStatus('','⬆ 업로드 중…','화면을 닫지 마세요 — 끊겨도 녹음은 이 기기에 남습니다'); return; }
@@ -1095,7 +1096,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
     ['🎙 새 미팅 녹음','🎙 Nueva grabación'],['● 미팅 녹음','● Grabar reunión'],['⏸ 일시정지','⏸ Pausa'],['▶ 계속','▶ Continuar'],['⏹ 녹음 종료','⏹ Terminar grabación'],
     ['🎙 미팅 녹음 · AI 요약','🎙 Grabación · resumen IA'],['— 빠른 녹음','— grabación rápida'],
     ['↻ 다시 업로드','↻ Volver a subir'],['⬇ 녹음파일 저장','⬇ Guardar archivo'],['버리고 다시 녹음','Descartar y volver a grabar'],
-    ['● 녹음 중 ','● Grabando '],['미팅이 끝나면 아래 [⏹ 녹음 종료] — 자동으로 올라가 AI 요약됩니다','Al terminar, toque [⏹ Terminar grabación] — se sube sola y la IA la resume'],
+    ['● 녹음 중 ','● Grabando '],['🌙 화면 어둡게','🌙 Oscurecer pantalla'],[' · 화면꺼짐방지 ON',' · pantalla siempre encendida'],['미팅이 끝나면 아래 [⏹ 녹음 종료] — 자동으로 올라가 AI 요약됩니다 · 화면을 끄지 말고 필요하면 「🌙 화면 어둡게」','Al terminar, toque [⏹ Terminar grabación] — se sube solo y la IA hace el resumen · no apague la pantalla; si quiere use «🌙 Oscurecer pantalla»'],['미팅이 끝나면 아래 [⏹ 녹음 종료] — 자동으로 올라가 AI 요약됩니다','Al terminar, toque [⏹ Terminar grabación] — se sube sola y la IA la resume'],
     ['⬆ 업로드 중…','⬆ Subiendo…'],['화면을 닫지 마세요 — 끊겨도 녹음은 이 기기에 남습니다','No cierre la pantalla — si se corta, la grabación queda en este teléfono'],
     ['✔ 업로드 완료 — AI 요약 중 (1~3분)','✔ Subida completa — la IA está resumiendo (1–3 min)'],
     ['업체 정보는 지금 아래에 넣거나, 나중에 고객상담 표에서 넣으세요. ','Llene los datos del negocio abajo ahora o después en la tabla de consultas. '],
@@ -1569,7 +1570,68 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
       }
     }catch(e){ csWakeLock=null; }
   }
-  function csWakeRelease(){ try{ if(csWakeLock) csWakeLock.release(); }catch(e){} csWakeLock=null; }
+  function csWakeRelease(){ try{ if(csWakeLock) csWakeLock.release(); }catch(e){} csWakeLock=null; csNoSleep(false); csDim(false); }
+
+  // ── 12-03 · 녹음 중 화면 꺼짐 대책 ─────────────────────────────────────────────
+  //   휴대폰 브라우저는 화면이 꺼지면(특히 iPhone) 마이크를 멈춘다 → 그동안 녹음이 비었다.
+  //   ① 화면 꺼짐 방지: Wake Lock API(되는 브라우저) + 안 되면(iPhone 홈 화면 앱·구형 iOS·인앱 브라우저)
+  //      소리 없는 아주 작은 영상을 반복 재생해 자동 꺼짐을 막는다(NoSleep 방식).
+  //   ② 🌙 화면 어둡게: 화면은 켠 채 까맣게(배터리 절약 · 주머니에 넣어도 됨). 두 번 탭하면 돌아온다.
+  //   ③ 그래도 꺼졌다 돌아오면 「약 N분 동안 녹음이 비었습니다」를 알려 준다(조각이 안 들어온 시간으로 판단).
+  const CS_KA_MP4='data:video/mp4;base64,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';
+  const CS_KA_WEBM='data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAhJEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggGETbuMU6uEHFO7a1Osgggz7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiECfYAAAAAAAFlSua0CmrgEAAAAAAAA414EBc8WIGzeCZHGZ7WycgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4ImwgUC6gUCagQKuAQAAAAAAAFzXgQJzxYi0hVGz5R7A3ZyBACK1nIN1bmSIgQCGhkFfT1BVU1aqg2MuoFa7hATEtACDgQLhkZ+BAbWIQL9AAAAAAABiZIEQY6KTT3B1c0hlYWQBATgBQB8AAAAAABJUw2dA1nNzoGPAgGfImkWjh0VOQ09ERVJEh41MYXZmNjAuMTYuMTAwc3PWY8CLY8WIGzeCZHGZ7WxnyKFFo4dFTkNPREVSRIeUTGF2YzYwLjMxLjEwMiBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAyLjAwMDAwMDAwMABzc9djwItjxYi0hVGz5R7A3WfIokWjh0VOQ09ERVJEh5VMYXZjNjAuMzEuMTAyIGxpYm9wdXNnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAyLjAwODAwMDAwMAAfQ7Z1Rc3ngQCji4IAAIAIC+Y7I6tgo6qBAACA8AIAnQEqQABAAABHCIWFiIWEiAICAAZwPEJgCrIg9zAA/v+rUICjioIAFYAICKyzDsajioIAKYAICKyzDsajioIAPYAICKyzDsajioIAUYAICKyzDsajioIAZYAICKyzDsajioIAeYAICKyzDsajioIAjYAICKyzDsajioIAoYAICKyzDsajioIAtYAICKyzDsajioIAyYAICKyzDsajloEAyADRAQABEBAAGAAYWC/0AAiOgACjioIA3YAICKyzDsajioIA8YAICKyzDsajioIBBYAICKyzDsajioIBGYAICKyzDsajioIBLYAICKyzDsajioIBQYAICKyzDsajioIBVYAICKyzDsajioIBaYAICKyzDsajioIBfYAICKyzDsajioIBkYAICKyzDsajloEBkADRAQABEBAAGAAYWC/0AAiOgACjioIBpYAICKyzDsajioIBuYAICKyzDsajioIBzYAICKyzDsajioIB4YAICKyzDsajioIB9YAICKyzDsajioICCYAICKyzDsajioICHYAICKyzDsajioICMYAICKyzDsajioICRYAICKyzDsajioICWYAICKyzDsajloECWADRAQABEBAAGAAYWC/0AAiOgACjioICbYAICKyzDsajioICgYAICKyzDsajioIClYAICKyzDsajioICqYAICKyzDsajioICvYAICKyzDsajioIC0YAICKyzDsajioIC5YAICKyzDsajioIC+YAICKyzDsajioIDDYAICKyzDsajioIDIYAICKyzDsajloEDIADRAQABEBAAGAAYWC/0AAiOgACjioIDNYAICKyzDsajioIDSYAICKyzDsajioIDXYAICKyzDsajioIDcYAICKyzDsajioIDhYAICKyzDsajioIDmYAICKyzDsajioIDrYAICKyzDsajioIDwYAICKyzDsajioID1YAICKyzDsajioID6YAICKyzDsajloED6ADRAQABEBAAGAAYWC/0AAiOgACjioID/YAICKyzDsajioIEEYAICKyzDsajioIEJYAICKyzDsajioIEOYAICKyzDsajioIETYAICKyzDsajioIEYYAICKyzDsajioIEdYAICKyzDsajioIEiYAICKyzDsajioIEnYAICKyzDsajioIEsYAICKyzDsajloEEsADRAQABEBAAGAAYWC/0AAiOgACjioIExYAICKyzDsajioIE2YAICKyzDsajioIE7YAICKyzDsajioIFAYAICKyzDsajioIFFYAICKyzDsajioIFKYAICKyzDsajioIFPYAICKyzDsajioIFUYAICKyzDsajioIFZYAICKyzDsajioIFeYAICKyzDsajloEFeADRAQABEBAUYABhYL/QACI6AACjioIFjYAICKyzDsajioIFoYAICKyzDsajioIFtYAICKyzDsajioIFyYAICKyzDsajioIF3YAICKyzDsajioIF8YAICKyzDsajioIGBYAICKyzDsajioIGGYAICKyzDsajioIGLYAICKyzDsajioIGQYAICKyzDsajloEGQADRAQABEBAAGAAYWC/0AAiOgACjioIGVYAICKyzDsajioIGaYAICKyzDsajioIGfYAICKyzDsajioIGkYAICKyzDsajioIGpYAICKyzDsajioIGuYAICKyzDsajioIGzYAICKyzDsajioIG4YAICKyzDsajioIG9YAICKyzDsajioIHCYAICKyzDsajloEHCADRAQABEBAAGAAYWC/0AAiOgACjioIHHYAICKyzDsajioIHMYAICKyzDsajioIHRYAICKyzDsajioIHWYAICKyzDsajioIHbYAICKyzDsajioIHgYAICKyzDsajioIHlYAICKyzDsajioIHqYAICKyzDsajioIHvYAICKyzDsagk6GKggfRAAgIrLMOxnWihADN/mAcU7trkbuPs4EAt4r3gQHxggJg8IEQ';
+  let csKaVideo=null;
+  function csNoSleep(on){
+    try{
+      if(!on){ if(csKaVideo){ csKaVideo.pause(); } return; }
+      if(csWakeLock) return;                                   // Wake Lock 이 잡혀 있으면 필요 없음
+      if(!csKaVideo){
+        const v=document.createElement('video');
+        v.setAttribute('playsinline',''); v.setAttribute('webkit-playsinline',''); v.setAttribute('aria-hidden','true');
+        v.muted=true; v.loop=true; v.title='';
+        v.style.cssText='position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1';
+        const a=document.createElement('source'); a.src=CS_KA_WEBM; a.type='video/webm';
+        const b=document.createElement('source'); b.src=CS_KA_MP4; b.type='video/mp4';
+        v.appendChild(a); v.appendChild(b); document.body.appendChild(v);
+        // 끝에 가까워지면 처음으로(일부 iOS 는 loop 만으로는 잠금 타이머가 다시 돌지 않음)
+        v.addEventListener('timeupdate',()=>{ if(v.duration&&v.currentTime>v.duration-0.4) v.currentTime=0.05; });
+        csKaVideo=v;
+      }
+      const pr=csKaVideo.play(); if(pr&&pr.catch) pr.catch(()=>{});
+    }catch(e){}
+  }
+  function csKeepAwake(){ csWakeAcquire().then(()=>{ if(!csWakeLock&&csRecActive) csNoSleep(true); }); }
+  // 🌙 화면 어둡게(주머니 모드)
+  let csDimEl=null, csDimTap=0;
+  function csDim(on){
+    if(!on){ if(csDimEl){ csDimEl.remove(); csDimEl=null; } return; }
+    if(csDimEl||!csRecActive) return;
+    const es=document.documentElement.getAttribute('data-ui-lang')==='es';
+    const d=document.createElement('div'); d.id='cs-dim';
+    d.style.cssText='position:fixed;inset:0;z-index:2147483000;background:#000;color:#555;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font:600 15px/1.5 system-ui,sans-serif;text-align:center;padding:24px;touch-action:none;user-select:none;-webkit-user-select:none';
+    d.innerHTML='<div id="cs-dimT" style="font-size:22px;color:#7a1f1a">● '+csRecFmt(csRecSec)+'</div><div>'+(es?'Grabando con la pantalla encendida.<br>No apague la pantalla (botón de encendido).<br><b>Toque dos veces</b> para volver.':'화면을 켠 채 녹음 중입니다.<br>전원 버튼으로 화면을 끄지 마세요.<br><b>두 번 탭</b>하면 돌아갑니다.')+'</div>';
+    d.addEventListener('click',(e)=>{ e.preventDefault(); const t=Date.now(); if(t-csDimTap<450){ csDim(false); } csDimTap=t; });
+    document.body.appendChild(d); csDimEl=d;
+  }
+  let csRecLastData=0, csRecHiddenAt=0;
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='hidden'){ if(csRecActive) csRecHiddenAt=Date.now(); return; }
+    if(!csRecActive||!csRecHiddenAt) return;
+    const away=Date.now()-csRecHiddenAt; csRecHiddenAt=0;
+    // 돌아온 뒤 1.5초 기다려 조각이 들어오는지 본다 — 안 꺼진 기기(안드로이드 대부분)는 그동안에도 조각이 들어와 있다
+    setTimeout(()=>{
+      if(!csRecActive) return;
+      const gap=Date.now()-csRecLastData;
+      if(away>8000&&gap>Math.min(away,8000)-500){
+        const es=document.documentElement.getAttribute('data-ui-lang')==='es';
+        const mins=Math.round(away/60000), secs=Math.round(away/1000);
+        const t=mins>=1?(es?mins+' min':mins+'분'):(es?secs+' s':secs+'초');
+        const m=$('cs-recMsg'); m.className='msg err'; m.style.display='block';
+        m.textContent=es?('⚠ La pantalla se apagó: el teléfono no grabó durante unos '+t+'. La grabación continúa ahora. Use «🌙 Oscurecer pantalla» en vez de apagarla.')
+                        :('⚠ 화면이 꺼져 약 '+t+' 동안 휴대폰이 녹음을 하지 못했습니다. 지금은 이어서 녹음 중입니다. 화면을 끄지 말고 「🌙 화면 어둡게」를 쓰세요.');
+      }
+    },1500);
+  });
 
   function csRecFmt(s){ s=Math.max(0,Math.round(s)); const m=Math.floor(s/60), ss=s%60; return String(m).padStart(2,'0')+':'+String(ss).padStart(2,'0'); }
   function csRecPickMime(){
@@ -1598,7 +1660,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
     try{ if(csRecStream) csRecStream.getTracks().forEach(t=>{ try{t.stop();}catch(e){} }); }catch(e){}
     csRec=null; csRecStream=null; csRecSegs=[]; csRecBlob=null; csRecSec=0;
     $('cs-recTimer').textContent=''; $('cs-recReady').classList.add('hidden');
-    $('cs-recStart').classList.remove('hidden'); $('cs-recPause').classList.add('hidden'); $('cs-recStop').classList.add('hidden');
+    $('cs-recStart').classList.remove('hidden'); $('cs-recPause').classList.add('hidden'); $('cs-recStop').classList.add('hidden'); $('cs-recDim').classList.add('hidden');
     $('cs-recPause').textContent='⏸ 일시정지';
     const m=$('cs-recMsg'); m.className='msg'; m.style.display='none';
   }
@@ -1610,7 +1672,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
     rec._chunks=[]; rec._done=false; rec._bytes=0;
     rec.ondataavailable=(e)=>{
       if(!(e.data&&e.data.size)) return;
-      rec._chunks.push(e.data); rec._bytes+=e.data.size;
+      rec._chunks.push(e.data); rec._bytes+=e.data.size; csRecLastData=Date.now();
       csIdbPutChunk(csRecKey, csRecSegIdx, csRecSeq++, e.data);   // ★ 받는 즉시 이 기기에 저장
       if(rec!==csRec||!csRecActive||csRecUserStop) return;
       if(csRecTotalBytes()>=CS_TOTAL_MAX){ csRecAutoStop(); return; }   // 총량 상한 → 자동 종료
@@ -1646,7 +1708,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
     try{
       const rec=await csRecOpenRecorder();
       if(!csRecActive){ try{ rec.stop(); }catch(e){ if(rec._close) rec._close(); } return; }
-      csWakeAcquire();
+      csKeepAwake();
       const m=$('cs-recMsg'); m.className='msg'; m.style.display='block';
       m.textContent=csRecRotating
         ? ('🔄 녹음이 길어져 구간 '+(csRecSegs.length+1)+'로 자동으로 나눠 이어서 녹음 중입니다 — 그대로 두시면 됩니다. 요약은 전체 내용으로 만들어집니다.')
@@ -1657,7 +1719,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
   function csRecFinish(interrupted){
     csRecActive=false; csRecUserStop=false; csWakeRelease();
     if(csRecTimerIv){ clearInterval(csRecTimerIv); csRecTimerIv=null; }
-    $('cs-recStart').classList.remove('hidden'); $('cs-recPause').classList.add('hidden'); $('cs-recStop').classList.add('hidden');
+    $('cs-recStart').classList.remove('hidden'); $('cs-recPause').classList.add('hidden'); $('cs-recStop').classList.add('hidden'); $('cs-recDim').classList.add('hidden');
     $('cs-recPause').textContent='⏸ 일시정지'; $('cs-recTimer').textContent='';
     const m=$('cs-recMsg');
     if(!csRecSegs.length){
@@ -1697,8 +1759,8 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
         created_at:Date.now(), updated_at:Date.now()});
       csHoldSession(true);
       await csRecOpenRecorder();
-      csRecActive=true;
-      csWakeAcquire();
+      csRecActive=true; csRecLastData=Date.now(); csRecHiddenAt=0;
+      csKeepAwake();
       if(csRecTimerIv) clearInterval(csRecTimerIv);
       csRecTimerIv=setInterval(()=>{
         if(!csRecActive) return;
@@ -1706,11 +1768,13 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
           csRecSec++;
           $('cs-recTimer').textContent='● '+csRecFmt(csRecSec)
             +(csRecSegs.length?(' · 구간 '+(csRecSegs.length+1)):'')
-            +(csWakeLock?' · 화면꺼짐방지 ON':'');
+            +(csWakeLock||(csKaVideo&&!csKaVideo.paused)?' · 화면꺼짐방지 ON':'');
+          if(csDimEl){ const t=document.getElementById('cs-dimT'); if(t) t.textContent='● '+csRecFmt(csRecSec); }
         }else if(csRec&&csRec.state==='inactive'){ if(csRec._close) csRec._close(); }
         else if(!csRec&&!csRecResuming){ csRecAutoResume(); }
       },1000);
       $('cs-recStart').classList.add('hidden'); $('cs-recPause').classList.remove('hidden'); $('cs-recStop').classList.remove('hidden');
+      $('cs-recDim').classList.remove('hidden');
       $('cs-recReady').classList.add('hidden');
     }catch(e){ m.className='msg err'; m.style.display='block'; m.textContent='마이크 권한이 필요합니다 — 브라우저 설정에서 마이크를 허용해 주세요.'; }
   }
@@ -1727,7 +1791,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
   }
   document.addEventListener('visibilitychange',()=>{
     if(document.visibilityState!=='visible'||!csRecActive) return;
-    if(!csWakeLock) csWakeAcquire();
+    if(!csWakeLock) csKeepAwake();
     setTimeout(()=>{ try{
       if(!csRecActive) return;
       if(csRec&&csRec.state==='inactive'){ if(csRec._close) csRec._close(); return; }
@@ -2493,6 +2557,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
   $('cs-recModeMemo').addEventListener('click',()=>csRecSetMode('memo'));
   $('cs-recModeFull').addEventListener('click',()=>csRecSetMode('full'));
   $('cs-recStart').addEventListener('click',csRecStart);
+  $('cs-recDim').addEventListener('click',()=>{ csNoSleep(!csWakeLock); csDim(true); });
   $('cs-recPause').addEventListener('click',csRecPause);
   $('cs-recStop').addEventListener('click',csRecStop);
   $('cs-recUpload').addEventListener('click',csRecUpload);
