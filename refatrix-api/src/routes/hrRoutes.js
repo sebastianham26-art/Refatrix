@@ -802,6 +802,12 @@ export default async function hrRoutes(app) {
   // ── 급여 시뮬레이션 — 디렉터만(인사 담당자도 못 봄) ──
   //   GET: 재직 직원 + 현재 세전 일급 · 기준 주 근무시간(설정의 하루 시간 × 근무 요일 수)
   //   POST: rows=[{key, employee_id | (amount, basis, amount_kind, hire_date), hours, ot_hours, raise_pct}] → 현재(base)·시뮬레이션(sim) 비용
+  // 시뮬레이션 기준 주 근무시간 = 근무시간표의 출근~퇴근(점심 포함) 합계 — 예: 07:30~17:06 × 월~금 = 48h
+  function simBaseHours(settings) {
+    const hm = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+    const mins = Object.values(settings.schedule || {}).reduce((a, v) => a + Math.max(0, hm(v[1]) - hm(v[0])), 0);
+    return round2(mins / 60) || 48;
+  }
   // 오늘 기준 재직 직원 + 현재 급여 기준(세전 일급)
   async function simEmployees(q, today) {
     const sal = await loadSalaries(q);
@@ -817,7 +823,7 @@ export default async function hrRoutes(app) {
     const today = mxToday();
     const emps = (await simEmployees(query, today))
       .map((e) => ({ id: e.id, name: e.name, staff_no: e.staff_no || null, dept: e.dept || null, position: e.position || null, hire_date: e.hire_date, sd: e.sd }));
-    const base = round2(n(settings.hours_per_day) * workdaysPerWeek(settings.schedule)) || 48;
+    const base = simBaseHours(settings);
     const P = settings.nomina_params || NOM_DEFAULTS;
     return { today, base_hours: base, hours_per_day: n(settings.hours_per_day), min_wage: n(P.min_wage), employees: emps };
   }));
@@ -827,7 +833,7 @@ export default async function hrRoutes(app) {
     const rows = Array.isArray(b.rows) ? b.rows.slice(0, 200) : [];
     const settings = await loadSettings(query);
     const today = mxToday();
-    const H0 = round2(n(settings.hours_per_day) * workdaysPerWeek(settings.schedule)) || 48;
+    const H0 = simBaseHours(settings);
     const empMap = new Map((await simEmployees(query, today)).map((e) => [e.id, e]));
     const out = [];
     for (const r of rows) {

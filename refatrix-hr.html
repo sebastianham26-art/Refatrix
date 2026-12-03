@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261203m</title>
+<title>Refatrix ERP · RH · build hr20261203l</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -411,9 +411,11 @@
   async function loadSim(){
     SM.eye=false;$('simEye').textContent='👁 금액 보기';
     SM.base=await api('GET','/api/hr/nomina/sim');
-    const st=simLoadSt();SM.st={unit:st.unit||'month',g:st.g||{h:SM.base.base_hours,o:0,r:0},rows:st.rows||{},hyp:Array.isArray(st.hyp)?st.hyp:[]};
+    const st=simLoadSt();SM.st={unit:st.unit||'month',g:st.g||{h:SM.base.base_hours,o:0,r:0},rows:st.rows||{},hyp:Array.isArray(st.hyp)?st.hyp:[],bh:SM.base.base_hours};
+    // 기준 시간이 바뀌었으면(설정 변경 등) 저장해 둔 근무시간을 새 기준으로 맞춤
+    if(st.bh!==SM.base.base_hours){if(!st.g||st.g.h===st.bh||st.bh==null)SM.st.g.h=SM.base.base_hours;Object.values(SM.st.rows).forEach(o=>{if(o.h===st.bh)delete o.h;});}
     SM.unit=SM.st.unit;
-    $('simBaseH').textContent='(기준 '+SM.base.base_hours+'h)';
+    $('simBaseH').textContent='(기준 '+SM.base.base_hours+'h · 출근~퇴근, 점심 포함)';
     $('simUnit').innerHTML=UNITS.map(u=>'<button type="button" class="btn sm'+(u[0]===SM.unit?'':' ghost')+'" data-u="'+u[0]+'">'+u[1]+'</button>').join('');
     [['gH','gHn','h'],['gO','gOn','o'],['gR','gRn','r']].forEach(([a,b,k])=>{$(a).value=SM.st.g[k];$(b).value=SM.st.g[k];});
     simRun();
