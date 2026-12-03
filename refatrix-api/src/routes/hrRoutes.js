@@ -13,7 +13,7 @@ import { resolveCurrentDoc } from '../commissionApproval.js';
 import { hrLinkForDoc } from '../hrApprovalLink.js';
 import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdFromNetWeek, salaryMatrix, simCost } from '../nomina.js';
 import {
-  forcedPresentApplies,
+  forcedPresentApplies, weekHoursOf, scheduleSpanHours,
   n, round2, isYmd, isHm, addDays, dateRange, isoDow, weekOf, parseSchedule, workdaysPerWeek,
   vacationBalance, leaveWorkdays, evaluateDay, rateOn, dailyFromBasis, calcWeek, docPhase, leavePhase,
   normPunch, normRfc, RFC_RE, LEAVE_LABEL, CONTRACT_LABEL, fm,
@@ -98,7 +98,7 @@ export async function loadSettings(q) {
                          to_char(updated_at,'YYYY-MM-DD HH24:MI') AS updated_at FROM hr_settings WHERE id=1`)).rows[0] || {};
   }
   const schedule = parseSchedule(r.schedule) || { 1: ['08:30', '17:30'], 2: ['08:30', '17:30'], 3: ['08:30', '17:30'], 4: ['08:30', '17:30'], 5: ['08:30', '17:30'] };
-  return {
+  const out = {
     schedule, late_grace_min: n(r.late_grace_min ?? 10), week_start_dow: n(r.week_start_dow || 1), pay_offset_days: n(r.pay_offset_days),
     prima_vac_pct: n(r.prima_vac_pct ?? 25), hours_per_day: n(r.hours_per_day || 8), ot_min_minutes: n(r.ot_min_minutes || 60),
     auto_present_from: r.auto_present_from || null, auto_present_to: r.auto_present_to || null,
@@ -107,12 +107,16 @@ export async function loadSettings(q) {
     ...(await loadNominaSettings(q)),
     updated_at: r.updated_at || null,
   };
+  out.week_hours_span = scheduleSpanHours(out.schedule);
+  out.week_hours_eff = weekHoursOf(out);   // 시급 = 주급 ÷ 이 값
+  return out;
 }
 // 0363 nómina 자동 계산 설정(컬럼 없으면 꺼짐)
 async function loadNominaSettings(q) {
   const j = ((await q(`SELECT to_jsonb(s) AS j FROM hr_settings s WHERE id=1`)).rows[0] || {}).j || {};
   const raw = j.nomina_params && typeof j.nomina_params === 'object' ? j.nomina_params : {};
-  return { nomina_auto: j.nomina_auto === true, nomina_ready: 'nomina_auto' in j, nomina_params: normParams(raw), nomina_params_raw: raw,
+  return { week_hours: j.week_hours == null ? null : n(j.week_hours), week_hours_ready: 'week_hours' in j,
+    nomina_auto: j.nomina_auto === true, nomina_ready: 'nomina_auto' in j, nomina_params: normParams(raw), nomina_params_raw: raw,
     nomina_defaults: NOM_DEFAULTS, nomina_table_year: TABLE_YEAR };
 }
 async function loadHolidays(q, from, to) {
@@ -794,7 +798,7 @@ export default async function hrRoutes(app) {
     const w = weekPreview(g.daily, { hire_date: emp.hire_date, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override });
     const P = settings.nomina_params || NOM_DEFAULTS;
     const mx = salaryMatrix(g.daily, { hire_date: emp.hire_date, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override },
-      settings.hours_per_day, n(emp.infonavit_seguro) + n(emp.infonavit_credito));
+      weekHoursOf(settings) / 7, n(emp.infonavit_seguro) + n(emp.infonavit_credito));
     return { kind: g.net ? 'net' : 'gross', basis, amount_gross: g.amount, daily_rate: g.daily, sbc: w.sbc, matrix: mx,
       week: { gross: w.perc.total, isr: w.ded.isr, subsidio: w.ded.subsidio_aplicado, imss: w.ded.imss, net: w.net, employer: w.patron.total },
       below_min_wage: g.daily < n(P.min_wage), min_wage: n(P.min_wage) };
@@ -803,11 +807,7 @@ export default async function hrRoutes(app) {
   //   GET: 재직 직원 + 현재 세전 일급 · 기준 주 근무시간(설정의 하루 시간 × 근무 요일 수)
   //   POST: rows=[{key, employee_id | (amount, basis, amount_kind, hire_date), hours, ot_hours, raise_pct}] → 현재(base)·시뮬레이션(sim) 비용
   // 시뮬레이션 기준 주 근무시간 = 근무시간표의 출근~퇴근(점심 포함) 합계 — 예: 07:30~17:06 × 월~금 = 48h
-  function simBaseHours(settings) {
-    const hm = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
-    const mins = Object.values(settings.schedule || {}).reduce((a, v) => a + Math.max(0, hm(v[1]) - hm(v[0])), 0);
-    return round2(mins / 60) || 48;
-  }
+  function simBaseHours(settings) { return weekHoursOf(settings); }   // 시뮬레이션 기준 = 실제 시급 기준(주 기준 근무시간)
   // 오늘 기준 재직 직원 + 현재 급여 기준(세전 일급)
   async function simEmployees(q, today) {
     const sal = await loadSalaries(q);
@@ -942,7 +942,17 @@ export default async function hrRoutes(app) {
     await query(`UPDATE hr_settings SET schedule=$1, late_grace_min=$2, week_start_dow=$3, pay_offset_days=$4, prima_vac_pct=$5, hours_per_day=$6,
                    ot_min_minutes=$7, updated_by=$8, updated_at=now() WHERE id=1`,
       [JSON.stringify(schedule), grace, wsd, off, pct, hpd, otm, uidOf(req)]);
-    await hrLog({ userId: uidOf(req), kind: 'hr_settings', target: 'hr_settings:1', detail: { schedule, grace, wsd, off, pct, hpd, otm } });
+    // 0364 주 기준 근무시간(시급 = 주급 ÷ 이 값) — 비우면 근무시간표 출근~퇴근 합계
+    let wkh = null;
+    if (b.week_hours != null && b.week_hours !== '') {
+      wkh = Number(b.week_hours);
+      if (!(wkh >= 1 && wkh <= 84)) stop(400, 'bad_week_hours');
+      wkh = round2(wkh);
+    }
+    if ('week_hours' in b) {
+      try { await query(`UPDATE hr_settings SET week_hours=$1 WHERE id=1`, [wkh]); } catch (e) { if (!(e && e.code === '42703')) throw e; }
+    }
+    await hrLog({ userId: uidOf(req), kind: 'hr_settings', target: 'hr_settings:1', detail: { schedule, grace, wsd, off, pct, hpd, otm, week_hours: wkh } });
     return { ok: true };
   }));
   // 0362 시험 운영 · 기본 출근 처리 (설정 화면의 별도 카드)

@@ -10,7 +10,7 @@ t('balance', ()=>{
   const b2=H.vacationBalance({hire_date:'2020-01-10',vac_base_date:'2026-11-01',vac_base_days:7},[{leave_type:'vacaciones',start_date:'2025-05-01',days:5,phase:'approved'}],'2027-02-01');
   assert.equal(b2.balance,7+22); });
 const sch={1:['08:30','17:30'],2:['08:30','17:30'],3:['08:30','17:30'],4:['08:30','17:30'],5:['08:30','17:30']};
-const set={late_grace_min:10,prima_vac_pct:25,hours_per_day:8,ot_min_minutes:60};
+const set={late_grace_min:10,prima_vac_pct:25,hours_per_day:8,week_hours:56,ot_min_minutes:60};
 const emp={hire_date:'2020-01-01'};
 t('leaveDays', ()=>{ assert.equal(H.leaveWorkdays('2026-11-13','2026-11-17',sch,new Set(['2026-11-16'])),2); });
 t('evaluate', ()=>{

@@ -45,6 +45,20 @@ export function parseSchedule(raw) {
   return out;
 }
 export const workdaysPerWeek = (schedule) => Object.keys(schedule || {}).length;
+// 근무시간표의 출근~퇴근(점심 포함) 주 합계 — 예: 07:30~17:06 × 월~금 = 48h
+export function scheduleSpanHours(schedule) {
+  const m = Object.values(schedule || {}).reduce((a, v) => a + Math.max(0, toMin(v[1]) - toMin(v[0])), 0);
+  return Math.round(m / 60 * 100) / 100;
+}
+// 시급 계산 기준 주 시간: 설정값(week_hours) > 근무시간표 출근~퇴근 합계 > 하루 시간 × 근무일
+//   시급 = 일급 × 7 ÷ 주 기준 시간 (= 주급 ÷ 주 기준 시간)
+export function weekHoursOf(settings) {
+  const w = n(settings && settings.week_hours);
+  if (w > 0) return w;
+  const s = scheduleSpanHours(settings && settings.schedule);
+  if (s > 0) return s;
+  return (n(settings && settings.hours_per_day) || 8) * Math.max(1, workdaysPerWeek(settings && settings.schedule));
+}
 
 // ── 휴가(LFT 2023 개정 art. 76) ──────────────────────────────────────────
 //   근속 1년 12일 · 2년 14 · 3년 16 · 4년 18 · 5년 20 · 6~10년 22 · 11~15년 24 · 이후 5년마다 +2
@@ -196,11 +210,11 @@ export function dailyFromBasis(basis, amount) {
 //     무단 결근 = 그날 일급 + séptimo 비례분(일급 ÷ 주 근무일수)            (art. 72)
 //     무급 허가·incapacidad = 그날 일급만 공제(incapacidad 는 IMSS 가 지급)
 //     휴가 = 유급 + prima vacacional(일급 × 비율)                           (art. 80)
-//     연장 = 시급(일급 ÷ 하루 시간) × 2, 주 9시간 초과분 × 3                 (art. 67·68)
+//     연장 = 시급(일급 × 7 ÷ 주 기준 시간) × 2, 주 9시간 초과분 × 3          (art. 67·68)
 //   manual: { ot_hours(수동이면), other_earn, isr, imss, other_ded }
 export function calcWeek(days, settings, wdpw, manual = {}) {
   const pct = n(settings.prima_vac_pct || 25) / 100;
-  const hpd = n(settings.hours_per_day) || 8;
+  const hpd = weekHoursOf(settings) / 7;   // 시급 = 일급 ÷ hpd = 주급 ÷ 주 기준 시간
   const otMin = n(settings.ot_min_minutes) || 60;
   const W = Math.max(1, n(wdpw) || 1);
   const r = {
@@ -230,7 +244,7 @@ export function calcWeek(days, settings, wdpw, manual = {}) {
     }
     if (d.late_min > 0) { r.late_count++; r.late_minutes += d.late_min; }
     const om = ['present', 'incomplete'].includes(d.status) ? Math.max(0, Math.floor(n(d.outing_ded_min))) : 0;
-    if (om > 0) { r.outing_minutes += om; r.outing_ded += (rate / hpd) * (om / 60); }   // 시급 = 일급 ÷ 하루 근무시간
+    if (om > 0) { r.outing_minutes += om; r.outing_ded += (rate / hpd) * (om / 60); }   // 시급 = 주급 ÷ 주 기준 시간
     if (d.ot_min >= otMin && ['present', 'incomplete'].includes(d.status)) {
       const h = Math.floor(d.ot_min / 60) || 1;
       r.ot_auto_hours += h;

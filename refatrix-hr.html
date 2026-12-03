@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261203l</title>
+<title>Refatrix ERP · RH · build hr20261203h</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -327,7 +327,7 @@
     no_workdays:'고른 기간에 근무일이 없습니다.',bad_dates:'기간을 확인하세요.',in_approval:'결재 진행 중·승인된 신청은 전자결재에서 회수하세요.',run_exists:'이 주의 급여가 이미 있습니다.',not_week_start:'주 시작일이 아닙니다.',confirmed:'확정된 급여는 고칠 수 없습니다(확정 풀기 먼저).',
     deductions_missing:'ISR·IMSS 를 모두 입력해야 확정됩니다(없으면 0).',negative_net:'실수령이 음수인 직원이 있습니다.',approval_active:'지급승인 문서가 진행 중입니다.',not_confirmed:'먼저 급여를 확정하세요.',nothing_payable:'지급할 금액이 없습니다.',
     rfc_mismatch:'RFC 가 맞지 않습니다.',locked:'잠겼습니다. RFC 를 다시 입력하세요.',no_rfc:'직원 정보에 RFC 가 없습니다. 담당자(RH)에게 문의하세요.',migration_required:'서버 업데이트(npm run migrate 0348)가 필요합니다.',director_only:'디렉터만 할 수 있습니다.',
-    director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요(퇴근이 출근보다 늦어야 합니다).',bad_grace:'지각 허용(분)은 0~180 정수입니다.',bad_week_start:'급여 주 시작 요일을 고르세요.',bad_pay_offset:'지급일 N일은 -6~14 정수입니다.',bad_prima:'Prima vacacional 은 25~100% 입니다.',bad_hours:'하루 근무시간은 0~12시간입니다.',bad_saldo:'반올림 잔액은 −100~100 사이 금액입니다.',bad_sbc:'SBC 고정값은 0보다 큰 금액이어야 합니다(비우면 자동).',bad_infonavit:'Infonavit 금액을 확인하세요(주당, 0 이상).',bad_param:'세법 값 칸을 확인하세요(숫자, % 는 0~100).',bad_ot_min:'「연장 인정: 퇴근 후 최소(분)」은 1~600 정수입니다. 하루 근무시간(8.6)은 그 위 칸에 넣으세요.',range_too_long:'기간이 너무 깁니다.'};
+    director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요(퇴근이 출근보다 늦어야 합니다).',bad_grace:'지각 허용(분)은 0~180 정수입니다.',bad_week_start:'급여 주 시작 요일을 고르세요.',bad_pay_offset:'지급일 N일은 -6~14 정수입니다.',bad_prima:'Prima vacacional 은 25~100% 입니다.',bad_hours:'하루 근무시간은 0~12시간입니다.',bad_saldo:'반올림 잔액은 −100~100 사이 금액입니다.',bad_sbc:'SBC 고정값은 0보다 큰 금액이어야 합니다(비우면 자동).',bad_infonavit:'Infonavit 금액을 확인하세요(주당, 0 이상).',bad_param:'세법 값 칸을 확인하세요(숫자, % 는 0~100).',bad_week_hours:'주 기준 근무시간은 1~84시간입니다.',bad_ot_min:'「연장 인정: 퇴근 후 최소(분)」은 1~600 정수입니다.',range_too_long:'기간이 너무 깁니다.'};
   const errText=(e)=>{const d=e.data||{};return (d.note?d.note:(ERR[e.message]||('오류: '+e.message)))+(d.names&&!d.note?' — '+d.names.join(', '):'');};
   let session=null,B=null,S={tab:null,emps:[],empSel:null,attFrom:null,att:null,runs:[],runSel:null,run:null,me:null,unlock:null,unlockExp:0,showLeft:false};
 
@@ -935,7 +935,7 @@
   function salTable(mx){
     if(!mx)return '';
     const inf=mx.week.infonavit>0;
-    const R=[['월 <span class="muted">(일급×30)</span>','month'],['주 <span class="muted">(7일)</span>','week'],['일','day'],['시간 <span class="muted">(÷'+mx.hours_per_day+'h)</span>','hour']];
+    const R=[['월 <span class="muted">(일급×30)</span>','month'],['주 <span class="muted">(7일)</span>','week'],['일','day'],['시간 <span class="muted">(주급÷'+Math.round(mx.hours_per_day*7*100)/100+'h)</span>','hour']];
     return '<div class="scrollbox" style="margin-top:6px;max-height:none"><table><thead><tr><th></th><th class="n">세전<br><span translate="no">Bruto</span></th><th class="n">ISR</th><th class="n">IMSS</th><th class="n">세후 (실수령)<br><span translate="no">Neto</span></th>'+
       (inf?'<th class="n">Infonavit<br>공제 후</th>':'')+'<th class="n">회사 부담<br><span class="muted" style="font-weight:400">IMSS·SAR·Infonavit·주세 등</span></th><th class="n">상여 적립<br><span class="muted" style="font-weight:400">Aguinaldo·Prima vac.</span></th><th class="n">회사 총비용</th></tr></thead><tbody>'+
       R.map(([l,k])=>{const x=mx[k];return '<tr><td style="white-space:nowrap"><b>'+l+'</b></td><td class="n"><b>'+M(x.gross)+'</b></td><td class="n">'+M(x.isr)+'</td><td class="n">'+M(x.imss)+'</td><td class="n" style="background:var(--ok-bg)"><b>'+M(x.net)+'</b></td>'+
@@ -1036,7 +1036,7 @@
       (draft?'<button type="button" class="btn danger sm" id="rDel">삭제</button><button type="button" class="btn" id="rConfirm">확정</button>':'')+
       (!draft&&['none','rejected','deleted'].includes(ph)?'<button type="button" class="btn ghost sm" id="rReopen">확정 풀기</button><button type="button" class="btn gold" id="rDoc">지급승인 문서 만들기</button>':'')+
       (d.doc&&!['none','deleted'].includes(ph)?'<a class="btn ghost sm" href="refatrix-approval.html#doc='+d.doc.id+'" target="_blank">전자결재 열기</a>':'')+
-      '</div><div class="hint" style="margin-top:10px">• <b>자동</b>: 기본 = 재직일 일급 합(séptimo día 포함 7일) · 무단 결근 = 일급 + séptimo 비례(일급 ÷ 주 근무일 '+Object.keys(B.settings.schedule).length+'일) · 무급 허가·Incapacidad = 일급 · 연장 = 시급(일급÷'+B.settings.hours_per_day+') × 2배, 주 9시간 초과분 3배 · Prima vacacional = 휴가일 × 일급 × '+B.settings.prima_vac_pct+'%.<br>'+
+      '</div><div class="hint" style="margin-top:10px">• <b>자동</b>: 기본 = 재직일 일급 합(séptimo día 포함 7일) · 무단 결근 = 일급 + séptimo 비례(일급 ÷ 주 근무일 '+Object.keys(B.settings.schedule).length+'일) · 무급 허가·Incapacidad = 일급 · 연장 = 시급(주급÷'+B.settings.week_hours_eff+'h) × 2배, 주 9시간 초과분 3배 · Prima vacacional = 휴가일 × 일급 × '+B.settings.prima_vac_pct+'%.<br>'+
       (auto?'• <b>자동 nómina</b>: ISR·IMSS·Infonavit·회사 부담은 일급과 직원 정보(SBC·Infonavit)로 자동 계산됩니다. ISR·IMSS 칸에 다른 숫자를 넣으면 그 직원만 「수동」으로 고정, 「↺ 자동」을 누르면 다시 자동. 세법 값은 설정 › 급여 자동 계산.<br>':'')+
       '• <b>입력</b>: '+(auto?'(자동 계산을 끈 경우) ':'')+'ISR·IMSS(노란 칸)는 회계사무소 숫자 — 직접 입력하거나 엑셀(열: RFC 또는 직원번호·지문기 번호 또는 이름 · ISR · IMSS · 기타공제)로 올립니다. 모두 입력해야 확정됩니다(없으면 0). 연장 시간을 고치면 수동(파란 칸)으로 고정, 비우면 자동으로 돌아갑니다.<br>'+
       '• 확정 → 「지급승인 문서 만들기」 → 전자결재 「급여」 임시저장(실수령 합계, 계좌이체) → 결재선 확인 후 상신 → 승인·집행. 확정 후에는 근태·급여 기준을 그 주로 소급해 고칠 수 없습니다.</div></div>';
@@ -1153,7 +1153,7 @@
       '<div><label>급여 주 시작 요일</label><select id="sWsd">'+[1,2,3,4,5,6,7].map(k=>'<option value="'+k+'"'+(k===s.week_start_dow?' selected':'')+'>'+DOW[k]+'요일</option>').join('')+'</select></div>'+
       '<div><label>지급일 = 주 마지막 날 + N일</label><input type="number" id="sOff" min="-6" max="14" value="'+s.pay_offset_days+'"></div>'+
       '<div><label>Prima vacacional(%)</label><input type="number" id="sPct" min="25" max="100" step="1" value="'+s.prima_vac_pct+'"></div>'+
-      '<div><label>하루 근무시간 (시간 · 예 8.6)</label><input type="number" id="sHpd" min="1" max="12" step="0.1" value="'+s.hours_per_day+'"><div class="hint">시급 = 일급 ÷ 이 값 (연장수당 계산에만 사용)</div></div>'+
+      '<div><label>주 기준 근무시간 (시급 계산)</label><input type="number" id="sWkh" min="1" max="84" step="0.5" value="'+(s.week_hours>0?s.week_hours:'')+'" placeholder="'+s.week_hours_span+'"><div class="hint">시급 = 주급(일급×7) ÷ 이 값 — 연장수당·외출 공제·급여 시뮬레이션에 사용. 비우면 근무시간표의 출근~퇴근(점심 포함) 합계 '+s.week_hours_span+'h. 지금 적용: <b>'+s.week_hours_eff+'h</b></div></div>'+
       '<div><label>연장 인정: 퇴근 후 최소 (분 · 정수)</label><input type="number" id="sOtm" min="1" max="600" step="1" value="'+s.ot_min_minutes+'"><div class="hint">예 60 = 퇴근 후 1시간 이상 남아야 연장 1시간</div></div>';
     S.set=s;
     $('tPay').checked=s.pay_trial===true;
@@ -1172,13 +1172,13 @@
     const cur=S.set||{};
     const num=(id,k)=>{const v=String($(id).value||'').trim().replace(',','.');return v===''?Number(cur[k]):Number(v);};
     const body={schedule:sch,late_grace_min:num('sGrace','late_grace_min'),week_start_dow:Number($('sWsd').value),pay_offset_days:num('sOff','pay_offset_days'),
-      prima_vac_pct:num('sPct','prima_vac_pct'),hours_per_day:Math.round(num('sHpd','hours_per_day')*100)/100,ot_min_minutes:num('sOtm','ot_min_minutes')};
+      prima_vac_pct:num('sPct','prima_vac_pct'),hours_per_day:Number(cur.hours_per_day)||8,week_hours:String($('sWkh').value||'').trim()===''?null:Number(String($('sWkh').value).replace(',','.')),ot_min_minutes:num('sOtm','ot_min_minutes')};
     const I=Number.isInteger;
     const chk=[['sGrace',I(body.late_grace_min)&&body.late_grace_min>=0&&body.late_grace_min<=180,'지각 허용(분)은 0~180 사이 정수로 입력하세요.'],
       ['sOff',I(body.pay_offset_days)&&body.pay_offset_days>=-6&&body.pay_offset_days<=14,'지급일 N일은 -6~14 사이 정수로 입력하세요(예: 화요일 마감 → 금요일 지급 = 3).'],
       ['sPct',body.prima_vac_pct>=25&&body.prima_vac_pct<=100,'Prima vacacional 은 25~100(%)로 입력하세요.'],
-      ['sHpd',body.hours_per_day>0&&body.hours_per_day<=12,'하루 근무시간은 0~12 사이 시간으로 입력하세요(예: 8.6).'],
-      ['sOtm',I(body.ot_min_minutes)&&body.ot_min_minutes>=1&&body.ot_min_minutes<=600,'「연장 인정: 퇴근 후 최소(분)」은 1~600 사이 정수입니다(예: 60). 8.6 은 「하루 근무시간」 칸에 넣으세요.']].find(x=>!x[1]);
+      ['sWkh',body.week_hours==null||(body.week_hours>=1&&body.week_hours<=84),'주 기준 근무시간은 1~84 사이 시간으로 입력하세요(예: 48).'],
+      ['sOtm',I(body.ot_min_minutes)&&body.ot_min_minutes>=1&&body.ot_min_minutes<=600,'「연장 인정: 퇴근 후 최소(분)」은 1~600 사이 정수입니다(예: 60). ']].find(x=>!x[1]);
     if(chk){say(false,chk[2]);try{$(chk[0]).focus();}catch(e){}return;}
     if(!Object.keys(sch).length){say(false,'근무 요일을 하나 이상 체크하세요.');return;}
     try{await api('PUT','/api/hr/settings',body);
