@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261203h</title>
+<title>Refatrix ERP · RH · build hr20261203s</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -118,6 +118,8 @@
   .bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
   tr.hyp td{background:#FBF7E8}
   tr.off td{opacity:.45}
+  .howto{line-height:1.75;font-size:14px}.howto h3{margin:16px 0 4px;font-size:15px}.howto table{border-collapse:collapse;margin:6px 0}.howto td,.howto th{border:1px solid var(--line);padding:4px 10px;font-size:13px}
+  .howto code{background:var(--surf);padding:1px 6px;border-radius:3px;font-size:13px}
   .weekbar{display:flex;gap:10px 14px;align-items:flex-end;flex-wrap:wrap}
   .weekbar select{min-width:340px;font-variant-numeric:tabular-nums}
   @media (max-width:900px){.layout{grid-template-columns:1fr}}
@@ -229,7 +231,7 @@
     <!-- ⑥ 급여 시뮬레이션 (디렉터 전용) -->
     <section class="hidden" id="t-sim">
       <div class="card" style="margin-top:0">
-        <div class="row" style="align-items:center"><h2 style="margin:0">급여 시뮬레이션 <span class="badge b-bad" style="vertical-align:middle">디렉터 전용</span></h2><span class="sp"></span>
+        <div class="row" style="align-items:center"><h2 style="margin:0">급여 시뮬레이션 <span class="badge b-bad" style="vertical-align:middle">디렉터 · 인사 담당</span></h2><span class="sp"></span>
           <button type="button" class="btn ghost sm" id="simEye">👁 금액 보기</button><button type="button" class="btn ghost sm" id="simReset">초기화</button></div>
         <div class="hint" style="margin-top:4px">근무시간·연장·인상률을 바꾸면 세전·세후·회사 부담·회사 총비용이 바로 다시 계산됩니다. 실제 급여에는 영향이 없습니다(이 브라우저에만 저장).</div>
         <div class="simctl" style="margin-top:12px">
@@ -252,6 +254,10 @@
           <div><label>인원 수</label><input id="hCnt" type="number" min="1" max="20" value="1"></div>
         </div>
         <div class="row" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn" id="hAdd">＋ 표에 추가</button></div>
+      </div>
+      <div class="card" id="simHow">
+        <h2>계산 방법 · <span translate="no">Método de cálculo</span></h2>
+        <div id="simHowBody" class="howto"></div>
       </div>
     </section>
 
@@ -386,9 +392,9 @@
   $('go').addEventListener('click',login);
   $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
 
-  const TABS=[['emp','① 직원·계약',true],['att','② 출퇴근',true],['leave','③ 휴가',true],['pay','④ 급여(주급)',true],['set','⚙ 설정',true],['sim','💰 급여 시뮬레이션',true,'dir'],['me','🙋 내 '+RHH,false]];
+  const TABS=[['emp','① 직원·계약',true],['att','② 출퇴근',true],['leave','③ 휴가',true],['pay','④ 급여(주급)',true],['set','⚙ 설정',true],['sim','💰 급여 시뮬레이션',true,'sim'],['me','🙋 내 '+RHH,false]];
   function buildTabs(){
-    const vis=TABS.filter(t=>(B.me.is_hr||!t[2])&&(t[3]!=='dir'||B.me.is_director));
+    const vis=TABS.filter(t=>(B.me.is_hr||!t[2])&&(t[3]!=='sim'||B.me.is_director||B.me.role==='hr_admin'));
     $('tabs').innerHTML=vis.map(t=>'<button type="button" class="tab" data-t="'+t[0]+'">'+t[1]+'</button>').join('');
     let want=null;try{want=new URLSearchParams(location.hash.slice(1)).get('hrtab');}catch(e){}
     show(vis.some(t=>t[0]===want)?want:vis[0][0]);
@@ -416,9 +422,40 @@
     if(st.bh!==SM.base.base_hours){if(!st.g||st.g.h===st.bh||st.bh==null)SM.st.g.h=SM.base.base_hours;Object.values(SM.st.rows).forEach(o=>{if(o.h===st.bh)delete o.h;});}
     SM.unit=SM.st.unit;
     $('simBaseH').textContent='(기준 '+SM.base.base_hours+'h · 출근~퇴근, 점심 포함)';
+    $('simHowBody').innerHTML=simHowHtml();
     $('simUnit').innerHTML=UNITS.map(u=>'<button type="button" class="btn sm'+(u[0]===SM.unit?'':' ghost')+'" data-u="'+u[0]+'">'+u[1]+'</button>').join('');
     [['gH','gHn','h'],['gO','gOn','o'],['gR','gRn','r']].forEach(([a,b,k])=>{$(a).value=SM.st.g[k];$(b).value=SM.st.g[k];});
     simRun();
+  }
+  // 계산 방법 설명(현재 설정값으로 채움) — Mauricio 확인용
+  function simHowHtml(){
+    const st=B.settings||{},P=st.nomina_params||{},H=SM.base.base_hours,f=(x)=>Number(x).toLocaleString('es-MX',{maximumFractionDigits:5});
+    const ex=822.36,exW=Math.round(ex*7*100)/100,exH=Math.round(ex*7/H*100)/100;
+    return '<p>모든 금액은 직원의 <b>세전 일급(SD · Salario diario)</b> 하나에서 출발합니다. 이 화면의 숫자는 실제 주급 계산(<span translate="no">Lista de raya</span>)과 같은 계산 엔진을 씁니다. 아래 예시는 일급 822.36 기준입니다.</p>'+
+      '<h3>1. 세전 (Bruto · Percepciones)</h3>'+
+      '<table><tr><td>주급</td><td>일급 × 7일 (Sueldo 6일 + <span translate="no">Séptimo día</span> 1일)</td><td>822.36 × 7 = '+f(exW)+'</td></tr>'+
+      '<tr><td>일</td><td>주급 ÷ 7 = 일급</td><td>'+f(ex)+'</td></tr><tr><td>월</td><td>일급 × 30</td><td>'+f(Math.round(ex*30*100)/100)+'</td></tr><tr><td>연</td><td>주급 × 365 ÷ 7</td><td></td></tr>'+
+      '<tr><td>시간</td><td>주급 ÷ 주 기준 근무시간 <b>'+H+'h</b> (출근~퇴근, 점심 포함 · 설정)</td><td>'+f(exW)+' ÷ '+H+' = '+f(exH)+'</td></tr></table>'+
+      '<h3>2. 세후 (Neto) = 세전 − ISR − IMSS(근로자)</h3>'+
+      '<ul><li><b>SBC</b>(IMSS 기준 일급) = 일급 × 통합계수. 통합계수 = 1 + (Aguinaldo '+(P.aguinaldo_days||15)+'일 + 휴가일 × 25%) ÷ 365 — 1년차(휴가 12일) = 1.049315 → 822.36 × 1.049315 = 862.91. 상한 25 UMA, 하한 최저임금.</li>'+
+      '<li><b>IMSS 근로자</b> = SBC × 7일 × (Invalidez y Vida 0.625% + Cesantía y Vejez 1.125%) + Enf. y Mat.(3 UMA 초과분 0.40% + 0.25% + 0.375%) → 예시 157.76</li>'+
+      '<li><b>ISR</b> = 2026 월 세율표(Anexo 8 RMF)를 주 단위로 환산: 주 과세소득 × 30.4 ÷ 7 로 월 ISR 계산 → × 7 ÷ 30.4 → 예시 794.78. 월 소득이 '+f(P.subsidio_limit||11492.66)+' 이하이면 고용보조금(<span translate="no">Subsidio para el empleo</span>, 월 '+f(P.subsidio_month||535.64)+')을 ISR 에서 뺌(ISR 보다 많이 빼지 않음).</li>'+
+      '<li>연장수당은 50%(최저임금이면 100%)까지 ISR 비과세, 주 5 UMA 한도.</li>'+
+      '<li>예시 세후 = 5,756.52 − 794.78 − 157.76 = <b>4,803.98</b> (Infonavit 공제는 직원별로 따로)</li></ul>'+
+      '<h3>3. 회사 부담 (Obligaciones patronales)</h3>'+
+      '<ul><li>IMSS 회사분: Invalidez y Vida 1.75% · Cesantía y Vejez(SBC 구간별 3.150%~7.513%) · Enf. y Mat.(UMA × 20.40% + 3 UMA 초과분 1.10% + 0.70% + 1.05%)</li>'+
+      '<li>SAR '+(P.sar_pct||2)+'% · Infonavit '+(P.infonavit_pct||5)+'% · Guardería '+(P.guarderia_pct||1)+'% · 산재 Riesgo de trabajo '+f(P.riesgo_pct||1.13065)+'% (모두 SBC × 7일 기준)</li>'+
+      '<li>주세 ISN '+(P.isn_pct||3)+'% (세전 지급 총액 기준)</li><li>예시 주 <b>1,596.33</b></li></ul>'+
+      '<h3>4. 상여 적립 (Provisiones)</h3>'+
+      '<p>1년에 한 번 나가는 Aguinaldo('+(P.aguinaldo_days||15)+'일분)와 Prima vacacional(휴가일 × 일급 × 25%)을 1년에 나눠 매주 쌓아 두는 금액: (Aguinaldo 일수 + 휴가일 × 0.25) × 일급 × 7 ÷ 365 → 예시 주 283.88</p>'+
+      '<h3>5. 회사 총비용 = 세전 + 회사 부담 + 상여 적립</h3><p>예시 주 5,756.52 + 1,596.33 + 283.88 = <b>7,636.73</b> (월 = 주 × 30 ÷ 7, 연 = 주 × 365 ÷ 7)</p>'+
+      '<h3>6. 시뮬레이션 조정</h3>'+
+      '<ul><li><b>주 근무시간</b>: 시간당 단가는 그대로 두고 일급을 시간에 비례해 조정 — 새 일급 = 일급 × 새 시간 ÷ '+H+'h. 최저임금('+f(P.min_wage||315.04)+')보다 낮으면 빨간 표시.</li>'+
+      '<li><b>주 연장시간</b>: 시급(주급 ÷ '+H+'h) × 2배, 주 9시간 넘는 부분은 3배 (LFT 67·68조). 연장은 SBC 에 넣지 않음.</li>'+
+      '<li><b>인상률 %</b>: 일급에 먼저 적용한 뒤 위 계산을 다시 함.</li>'+
+      '<li><b>가상 인원</b>: 실수령(Neto)으로 넣으면 같은 계산을 거꾸로 풀어 세전 일급을 찾음. 「현재」 합계에는 들어가지 않고 증가분으로 표시.</li>'+
+      '<li>시뮬레이션은 실제 급여에 영향이 없고, 값은 이 브라우저에만 저장됩니다.</li></ul>'+
+      '<p class="muted">세법 값(UMA '+f(P.uma||117.31)+' · 최저임금 · 산재율 · 주세 등)은 설정 › 「급여 자동 계산」에서 바꿀 수 있습니다. 2026 세율표 기준.</p>';
   }
   function simRowsReq(){
     const g=SM.st.g,rs=[];

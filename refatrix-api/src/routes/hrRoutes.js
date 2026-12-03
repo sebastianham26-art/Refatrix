@@ -803,7 +803,7 @@ export default async function hrRoutes(app) {
       week: { gross: w.perc.total, isr: w.ded.isr, subsidio: w.ded.subsidio_aplicado, imss: w.ded.imss, net: w.net, employer: w.patron.total },
       below_min_wage: g.daily < n(P.min_wage), min_wage: n(P.min_wage) };
   }));
-  // ── 급여 시뮬레이션 — 디렉터만(인사 담당자도 못 봄) ──
+  // ── 급여 시뮬레이션 — 디렉터 + 인사 담당(hr_admin) ──
   //   GET: 재직 직원 + 현재 세전 일급 · 기준 주 근무시간(설정의 하루 시간 × 근무 요일 수)
   //   POST: rows=[{key, employee_id | (amount, basis, amount_kind, hire_date), hours, ot_hours, raise_pct}] → 현재(base)·시뮬레이션(sim) 비용
   // 시뮬레이션 기준 주 근무시간 = 근무시간표의 출근~퇴근(점심 포함) 합계 — 예: 07:30~17:06 × 월~금 = 48h
@@ -818,7 +818,7 @@ export default async function hrRoutes(app) {
     }).filter((e) => e.sd > 0);
   }
   app.get('/api/hr/nomina/sim', hg, async (req, reply) => run(reply, async () => {
-    if (req.ctx.perm.role !== 'director') stop(403, 'director_only');
+    if (!['director', 'hr_admin'].includes(req.ctx.perm.role)) stop(403, 'hr_only');   // 디렉터 + 인사 담당(Mauricio)
     const settings = await loadSettings(query);
     const today = mxToday();
     const emps = (await simEmployees(query, today))
@@ -828,7 +828,7 @@ export default async function hrRoutes(app) {
     return { today, base_hours: base, hours_per_day: n(settings.hours_per_day), min_wage: n(P.min_wage), employees: emps };
   }));
   app.post('/api/hr/nomina/sim', hg, async (req, reply) => run(reply, async () => {
-    if (req.ctx.perm.role !== 'director') stop(403, 'director_only');
+    if (!['director', 'hr_admin'].includes(req.ctx.perm.role)) stop(403, 'hr_only');
     const b = req.body || {};
     const rows = Array.isArray(b.rows) ? b.rows.slice(0, 200) : [];
     const settings = await loadSettings(query);
