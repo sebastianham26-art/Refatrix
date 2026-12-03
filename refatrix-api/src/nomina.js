@@ -172,3 +172,52 @@ export function calcNomina(inp) {
     patron: { inv: p_inv, ces: p_ces, enf: p_enf, sar: p_sar, isn: p_isn, riesgo: p_riesgo, imss: p_imss, infonavit: p_inf, guarderia: p_gua, total: total_oblig },
   };
 }
+
+// ── 실수령(Neto) → 세전(Bruto) 역산 ─────────────────────────────────────
+//   기준: 7일 근무 주 1개(Sueldo 6일 + Séptimo) · ISR·IMSS 공제 후(Infonavit·반올림 제외)
+//   basis 금액을 일급으로 바꾸는 규칙은 hr.dailyFromBasis 와 같음(주 ÷7 · 월 ÷30)
+export function weekPreview(sd, { hire_date, period_start, period_end, params, sbc_override } = {}) {
+  const s = round2(sd);
+  return calcNomina({ sd: s, hire_date, period_start, period_end, sbc_override, cot_days: 7, period_days: 7,
+    sueldo: round2(s * 6), septimo: round2(round2(s * 7) - round2(s * 6)), params: { ...normParams(params), net_round: 0 } });
+}
+export function grossSdFromNetWeek(netWeek, opts = {}) {
+  const target = n(netWeek);
+  if (!(target > 0)) return 0;
+  let lo = 0, hi = Math.max(100, target / 7 * 3);
+  while (weekPreview(hi, opts).net < target && hi < 1e6) hi *= 2;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (weekPreview(mid, opts).net < target) lo = mid; else hi = mid;
+  }
+  // 센트 단위: 실수령이 목표 이상이 되는 가장 작은 일급
+  let sd = Math.floor(hi * 100) / 100;
+  while (weekPreview(sd, opts).net < target - 0.005) sd = round2(sd + 0.01);
+  return sd;
+}
+
+// ── 급여 요약표: 월·주·일·시간 × 세전·세후 + 회사 부담·법정 상여 적립·회사 총비용 ─────────────
+//   주(7일) 계산 1개로 만든 비율 — 월 = 일 × 30(급여 기준 ÷30 과 같은 규칙), 시간 = 일 ÷ 하루 근무시간(설정)
+//   세후 = ISR·IMSS 공제 후(고용보조금 반영) · Infonavit 는 따로(infonavit_week)
+//   상여 적립 = Aguinaldo(설정 일수) + Prima vacacional(근속 휴가일 × 25%) 을 1년에 나눠 쌓아 둘 금액
+export function salaryMatrix(sd, opts = {}, hoursPerDay = 8, infonavitWeek = 0) {
+  const P = normParams(opts.params);
+  const w = weekPreview(sd, opts);
+  const asOf = opts.period_end || opts.period_start;
+  const vac = vacationDaysForYear(serviceYears(opts.hire_date || asOf, asOf) + 1);
+  const provYear = (P.aguinaldo_days + vac * 0.25) * round2(sd);
+  const wk = {
+    gross: w.perc.total, isr: w.ded.isr, imss: w.ded.imss, subsidio: w.ded.subsidio_aplicado, net: w.net,
+    infonavit: round2(infonavitWeek), net_after_infonavit: round2(w.net - n(infonavitWeek)),
+    employer: w.patron.total, provisions: round2(provYear * 7 / 365),
+  };
+  wk.cost = round2(wk.gross + wk.employer + wk.provisions);
+  const scale = (f) => Object.fromEntries(Object.entries(wk).map(([k, v]) => [k, round2(v * f)]));
+  const hpd = n(hoursPerDay) > 0 ? n(hoursPerDay) : 8;
+  return {
+    sd: round2(sd), sbc: w.sbc, vac_days: vac, aguinaldo_days: P.aguinaldo_days, hours_per_day: hpd,
+    month: scale(30 / 7), week: wk, day: scale(1 / 7), hour: scale(1 / 7 / hpd),
+    year: { ...scale(365 / 7) },
+    patron: w.patron,
+  };
+}

@@ -11,7 +11,7 @@ import { createApprovalDraft, Stop as ApprovalStop } from './approvalRoutes.js';
 import { syncApprovalDoc } from '../approvalFinance.js';
 import { resolveCurrentDoc } from '../commissionApproval.js';
 import { hrLinkForDoc } from '../hrApprovalLink.js';
-import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR } from '../nomina.js';
+import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdFromNetWeek, salaryMatrix } from '../nomina.js';
 import {
   forcedPresentApplies,
   n, round2, isYmd, isHm, addDays, dateRange, isoDow, weekOf, parseSchedule, workdaysPerWeek,
@@ -484,6 +484,14 @@ async function hasNominaCols(q) {
   nominaCols = n(r.rows[0] && r.rows[0].c) === 5;
   return nominaCols;
 }
+// 급여 기준 입력 금액 → 세전 일급. kind='net' 이면 실수령(ISR·IMSS 공제 후, 7일 주 기준)에서 역산
+function grossFromInput(basis, amount, kind, emp, settings, asOf) {
+  const div = basis === 'weekly' ? 7 : basis === 'monthly' ? 30 : 1;
+  if (kind !== 'net') return { amount: round2(amount), daily: dailyFromBasis(basis, amount), net: false };
+  const opts = { hire_date: emp.hire_date || asOf, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override };
+  const sd = grossSdFromNetWeek(n(amount) / div * 7, opts);
+  return { amount: round2(sd * div), daily: sd, net: true };
+}
 async function saveNomina(q, lineId, nm) {
   if (!(await hasNominaCols(q))) return;
   await q(`UPDATE hr_payroll_lines SET infonavit=$2, ajuste_neto=$3, sbc=$4, employer_total=$5, nomina=$6, ded_manual=$7, ajuste_saldo=$8 WHERE id=$1`,
@@ -673,8 +681,10 @@ export default async function hrRoutes(app) {
       const s = req.body && req.body.salary;
       if (s && n(s.amount) > 0) {
         const basis = ['daily', 'weekly', 'monthly'].includes(s.basis) ? s.basis : 'daily';
+        const eff = isYmd(s.effective_from) ? s.effective_from : f.hire_date;
+        const g = grossFromInput(basis, s.amount, s.amount_kind, f, await loadSettings(q), eff);
         await q(`INSERT INTO hr_salaries (employee_id, effective_from, basis, amount, daily_rate, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-          [id, isYmd(s.effective_from) ? s.effective_from : f.hire_date, basis, round2(s.amount), dailyFromBasis(basis, s.amount), clean(s.note, 300) || '최초 등록', uidOf(req)]);
+          [id, eff, basis, g.amount, g.daily, (clean(s.note, 300) || '최초 등록') + (g.net ? ' · 실수령(Neto) 입력 → 세전 역산' : ''), uidOf(req)]);
       }
       await hrLog({ userId: uidOf(req), kind: 'hr_employee_create', target: `hr_employee:${id}`, detail: { name: f.name } });
       return { ok: true, id };
@@ -761,13 +771,33 @@ export default async function hrRoutes(app) {
     const locked = (await query(`SELECT to_char(MAX(r.period_end),'YYYY-MM-DD') AS d FROM hr_payroll_runs r JOIN hr_payroll_lines l ON l.run_id=r.id
                                   WHERE l.employee_id=$1 AND r.status='confirmed' AND r.deleted_at IS NULL`, [id])).rows[0];
     if (locked && locked.d && b.effective_from <= locked.d) stop(409, 'period_locked', { locked_until: locked.d });
-    const daily = dailyFromBasis(basis, b.amount);
+    const g = grossFromInput(basis, b.amount, b.amount_kind, emp, await loadSettings(query), b.effective_from);
+    const daily = g.daily;
+    const note = [clean(b.note, 250), g.net ? '실수령(Neto) 입력 → 세전 역산' : ''].filter(Boolean).join(' · ');
     await query(`INSERT INTO hr_salaries (employee_id, effective_from, basis, amount, daily_rate, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)
                  ON CONFLICT (employee_id, effective_from) DO UPDATE SET basis=EXCLUDED.basis, amount=EXCLUDED.amount, daily_rate=EXCLUDED.daily_rate,
                    note=EXCLUDED.note, created_by=EXCLUDED.created_by, created_at=now()`,
-      [id, b.effective_from, basis, round2(b.amount), daily, clean(b.note, 300), uidOf(req)]);
-    await hrLog({ userId: uidOf(req), kind: 'hr_salary_set', target: `hr_employee:${id}`, detail: { effective_from: b.effective_from, basis, amount: round2(b.amount) } });
-    return { ok: true, daily_rate: daily };
+      [id, b.effective_from, basis, g.amount, daily, note || null, uidOf(req)]);
+    await hrLog({ userId: uidOf(req), kind: 'hr_salary_set', target: `hr_employee:${id}`, detail: { effective_from: b.effective_from, basis, amount: g.amount, input_kind: g.net ? 'net' : 'gross' } });
+    return { ok: true, daily_rate: daily, amount: g.amount };
+  }));
+  // 급여 기준 미리보기 — 세전/실수령 어느 쪽으로 넣어도 일급(세전)·주 총지급·ISR·IMSS·주 실수령을 보여 줌
+  app.post('/api/hr/nomina/preview', hg, async (req, reply) => run(reply, async () => {
+    const b = req.body || {};
+    const basis = ['daily', 'weekly', 'monthly'].includes(b.basis) ? b.basis : 'daily';
+    if (!(n(b.amount) > 0)) stop(400, 'bad_amount');
+    const emp = b.employee_id ? (await loadEmployee(query, Number(b.employee_id))) || {} : { hire_date: isYmd(b.hire_date) ? b.hire_date : null };
+    const settings = await loadSettings(query);
+    const asOf = isYmd(b.as_of) ? b.as_of : mxToday();
+    if (!emp.hire_date) emp.hire_date = asOf;
+    const g = grossFromInput(basis, b.amount, b.amount_kind, emp, settings, asOf);
+    const w = weekPreview(g.daily, { hire_date: emp.hire_date, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override });
+    const P = settings.nomina_params || NOM_DEFAULTS;
+    const mx = salaryMatrix(g.daily, { hire_date: emp.hire_date, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override },
+      settings.hours_per_day, n(emp.infonavit_seguro) + n(emp.infonavit_credito));
+    return { kind: g.net ? 'net' : 'gross', basis, amount_gross: g.amount, daily_rate: g.daily, sbc: w.sbc, matrix: mx,
+      week: { gross: w.perc.total, isr: w.ded.isr, subsidio: w.ded.subsidio_aplicado, imss: w.ded.imss, net: w.net, employer: w.patron.total },
+      below_min_wage: g.daily < n(P.min_wage), min_wage: n(P.min_wage) };
   }));
   app.delete('/api/hr/salaries/:sid', hg, async (req, reply) => run(reply, async () => {
     const sid = Number(req.params.sid);
