@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261203p</title>
+<title>Refatrix ERP · RH · build hr20261203m</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -106,6 +106,18 @@
   .raya td.stk1{width:58px;min-width:58px;max-width:58px;box-sizing:border-box}
   .raya th.g{text-align:center;color:var(--ink)}
   .pl th{white-space:nowrap;vertical-align:bottom;line-height:1.3}
+  .simctl{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:flex-end}
+  .simctl .rg{display:flex;align-items:center;gap:8px}.simctl input[type=range]{width:170px}.simctl input.nb{width:64px;text-align:right}
+  .unitbtns .btn{padding:6px 12px}
+  .simk{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+  .simk .kpi b{font-size:18px}.simk .d{font-size:13px;font-weight:700;margin-top:4px}
+  .up{color:var(--bad)}.dn{color:var(--ok)}
+  .sim td input{width:64px;padding:4px 6px;text-align:right}.sim td input.sd{width:84px}
+  .bar{position:relative;height:12px;background:var(--surf);border-radius:3px;min-width:140px}
+  .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--brand);border-radius:3px;opacity:.75}
+  .bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+  tr.hyp td{background:#FBF7E8}
+  tr.off td{opacity:.45}
   .weekbar{display:flex;gap:10px 14px;align-items:flex-end;flex-wrap:wrap}
   .weekbar select{min-width:340px;font-variant-numeric:tabular-nums}
   @media (max-width:900px){.layout{grid-template-columns:1fr}}
@@ -212,6 +224,35 @@
         <div class="hint" id="runHint" style="margin-top:8px"></div>
       </div>
       <div id="runDet" style="margin-top:12px"><div class="card" style="margin-top:0"><div class="hint">위에서 주를 고르세요.</div></div></div>
+    </section>
+
+    <!-- ⑥ 급여 시뮬레이션 (디렉터 전용) -->
+    <section class="hidden" id="t-sim">
+      <div class="card" style="margin-top:0">
+        <div class="row" style="align-items:center"><h2 style="margin:0">급여 시뮬레이션 <span class="badge b-bad" style="vertical-align:middle">디렉터 전용</span></h2><span class="sp"></span>
+          <button type="button" class="btn ghost sm" id="simEye">👁 금액 보기</button><button type="button" class="btn ghost sm" id="simReset">초기화</button></div>
+        <div class="hint" style="margin-top:4px">근무시간·연장·인상률을 바꾸면 세전·세후·회사 부담·회사 총비용이 바로 다시 계산됩니다. 실제 급여에는 영향이 없습니다(이 브라우저에만 저장).</div>
+        <div class="simctl" style="margin-top:12px">
+          <div><label>보기 단위</label><div class="unitbtns" id="simUnit"></div></div>
+          <div><label>전체 · 주 근무시간 <span class="muted" id="simBaseH"></span></label><div class="rg"><input type="range" id="gH" min="0" max="72" step="1"><input class="nb" id="gHn" type="number" min="0" max="84" step="0.5"></div></div>
+          <div><label>전체 · 주 연장시간</label><div class="rg"><input type="range" id="gO" min="0" max="20" step="1"><input class="nb" id="gOn" type="number" min="0" max="40" step="0.5"></div></div>
+          <div><label>전체 · 인상률 %</label><div class="rg"><input type="range" id="gR" min="-30" max="50" step="1"><input class="nb" id="gRn" type="number" min="-50" max="200" step="0.5"></div></div>
+        </div>
+        <div class="simk" id="simKpi"></div>
+        <div class="scrollbox sim" id="simTbl"></div>
+      </div>
+      <div class="card">
+        <h2>＋ 인원 추가 (가상)</h2>
+        <div class="grid2">
+          <div><label>이름·직무</label><input id="hName" placeholder="예: 영업 신규 1"></div>
+          <div><label>부서</label><input id="hDept" placeholder="예: VENTAS"></div>
+          <div><label>기준</label><select id="hBasis"><option value="monthly">월 (Mensual)</option><option value="weekly">주 (Semanal)</option><option value="daily">일 (Diaria)</option></select></div>
+          <div><label>금액 종류</label><select id="hKind"><option value="net">실수령 · Neto</option><option value="gross">세전 · Bruto</option></select></div>
+          <div><label>금액(MXN)</label><input id="hAmt" type="text" inputmode="decimal" autocomplete="off" class="sensi"></div>
+          <div><label>인원 수</label><input id="hCnt" type="number" min="1" max="20" value="1"></div>
+        </div>
+        <div class="row" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn" id="hAdd">＋ 표에 추가</button></div>
+      </div>
     </section>
 
     <!-- ⑤ 설정 -->
@@ -345,9 +386,9 @@
   $('go').addEventListener('click',login);
   $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
 
-  const TABS=[['emp','① 직원·계약',true],['att','② 출퇴근',true],['leave','③ 휴가',true],['pay','④ 급여(주급)',true],['set','⚙ 설정',true],['me','🙋 내 '+RHH,false]];
+  const TABS=[['emp','① 직원·계약',true],['att','② 출퇴근',true],['leave','③ 휴가',true],['pay','④ 급여(주급)',true],['set','⚙ 설정',true],['sim','💰 급여 시뮬레이션',true,'dir'],['me','🙋 내 '+RHH,false]];
   function buildTabs(){
-    const vis=TABS.filter(t=>B.me.is_hr||!t[2]);
+    const vis=TABS.filter(t=>(B.me.is_hr||!t[2])&&(t[3]!=='dir'||B.me.is_director));
     $('tabs').innerHTML=vis.map(t=>'<button type="button" class="tab" data-t="'+t[0]+'">'+t[1]+'</button>').join('');
     let want=null;try{want=new URLSearchParams(location.hash.slice(1)).get('hrtab');}catch(e){}
     show(vis.some(t=>t[0]===want)?want:vis[0][0]);
@@ -357,8 +398,89 @@
     S.tab=t;
     document.querySelectorAll('#tabs .tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
     TABS.forEach(x=>$('t-'+x[0]).classList.toggle('hidden',x[0]!==t));
-    ({emp:loadEmps,att:loadAtt,leave:loadLeave,pay:loadRuns,set:loadSet,me:loadMe})[t]().catch(e=>say(false,errText(e)));
+    ({emp:loadEmps,att:loadAtt,leave:loadLeave,pay:loadRuns,set:loadSet,sim:loadSim,me:loadMe})[t]().catch(e=>say(false,errText(e)));
   }
+
+  // ═════ 💰 급여 시뮬레이션 (디렉터 전용) ═════
+  const SIMK='rfx_hr_sim_v1';
+  const UNITS=[['hour','시간'],['day','일'],['week','주'],['month','월'],['year','연']];
+  const SM={eye:false,unit:'month',base:null,res:null,st:null,t:null};
+  const simLoadSt=()=>{try{return JSON.parse(localStorage.getItem(SIMK)||'null')||{}}catch(e){return {}}};
+  const simSaveSt=()=>{try{localStorage.setItem(SIMK,JSON.stringify(SM.st));}catch(e){}};
+  const V=(v)=>SM.eye?money(v):'••••';
+  async function loadSim(){
+    SM.eye=false;$('simEye').textContent='👁 금액 보기';
+    SM.base=await api('GET','/api/hr/nomina/sim');
+    const st=simLoadSt();SM.st={unit:st.unit||'month',g:st.g||{h:SM.base.base_hours,o:0,r:0},rows:st.rows||{},hyp:Array.isArray(st.hyp)?st.hyp:[]};
+    SM.unit=SM.st.unit;
+    $('simBaseH').textContent='(기준 '+SM.base.base_hours+'h)';
+    $('simUnit').innerHTML=UNITS.map(u=>'<button type="button" class="btn sm'+(u[0]===SM.unit?'':' ghost')+'" data-u="'+u[0]+'">'+u[1]+'</button>').join('');
+    [['gH','gHn','h'],['gO','gOn','o'],['gR','gRn','r']].forEach(([a,b,k])=>{$(a).value=SM.st.g[k];$(b).value=SM.st.g[k];});
+    simRun();
+  }
+  function simRowsReq(){
+    const g=SM.st.g,rs=[];
+    SM.base.employees.forEach(e=>{const o=SM.st.rows['e'+e.id]||{};rs.push({key:'e'+e.id,employee_id:e.id,hours:o.h??g.h,ot_hours:o.o??g.o,raise_pct:o.r??g.r});});
+    SM.st.hyp.forEach(h=>{const o=SM.st.rows[h.key]||{};rs.push({key:h.key,basis:h.basis,amount:h.amount,amount_kind:h.kind,hours:o.h??g.h,ot_hours:o.o??g.o,raise_pct:o.r??g.r});});
+    return rs;
+  }
+  function simRun(){clearTimeout(SM.t);SM.t=setTimeout(async()=>{try{SM.res=await api('POST','/api/hr/nomina/sim',{rows:simRowsReq()});simRender();}catch(e){say(false,errText(e));}},200);simSaveSt();}
+  function simRender(){
+    const u=SM.unit,R=new Map(SM.res.rows.map(r=>[r.key,r]));
+    const items=[...SM.base.employees.map(e=>({key:'e'+e.id,name:e.name,tag:e.staff_no?'#'+e.staff_no:'',dept:e.dept||'',hyp:false})),
+      ...SM.st.hyp.map(h=>({key:h.key,name:h.name,tag:'가상',dept:h.dept||'',hyp:true}))];
+    const on=(k)=>!(SM.st.rows[k]&&SM.st.rows[k].off);
+    // 현재 = 실제 직원 전원(가상 인원 제외) · 시뮬레이션 = 포함 체크된 사람(가상 포함)
+    const sum=(side,unit,f)=>items.filter(i=>(side==='base'?!i.hyp:on(i.key))&&R.get(i.key)&&!R.get(i.key).error).reduce((a,i)=>a+R.get(i.key)[side][unit][f],0);
+    // KPI: 단위별 회사 총비용 현재 → 시뮬레이션
+    $('simKpi').innerHTML=UNITS.map(([k,l])=>{const b=sum('base',k,'cost'),s=sum('sim',k,'cost'),d=s-b,pc=b?d/b*100:0;
+      return '<div class="kpi'+(k===u?'" style="outline:2px solid var(--brand)':'')+'"><div class="l">회사 총비용 · '+l+'</div><b>'+V(s)+'</b><div class="muted" style="font-size:12px">현재 '+V(b)+'</div><div class="d '+(d>0.005?'up':d<-0.005?'dn':'')+'">'+(Math.abs(d)<0.005?'변화 없음':(d>0?'▲ +':'▼ ')+(SM.eye?money(d):'')+' ('+(pc>0?'+':'')+pc.toFixed(1)+'%)')+'</div></div>';}).join('');
+    const mx=Math.max(1,...items.map(i=>{const r=R.get(i.key);return r&&!r.error?Math.max(r.base[u].cost,r.sim[u].cost):0;}));
+    const UL=UNITS.find(x=>x[0]===u)[1];
+    const g=SM.st.g;
+    let h='<table><thead><tr><th class="stk1">포함</th><th>직원</th><th class="n">세전 일급<br>(시뮬)</th><th class="n">주 근무<br>시간</th><th class="n">주 연장<br>시간</th><th class="n">인상<br>%</th>'+
+      '<th class="n">세전<br>('+UL+')</th><th class="n">세후<br>('+UL+')</th><th class="n">회사 부담<br>('+UL+')</th><th class="n">상여 적립<br>('+UL+')</th><th class="n">회사 총비용<br>('+UL+')</th><th class="n">현재 대비</th><th>총비용 막대 <span class="muted" style="font-weight:400">(│ = 현재)</span></th><th></th></tr></thead><tbody>';
+    items.forEach(i=>{const r=R.get(i.key),o=SM.st.rows[i.key]||{};
+      if(!r||r.error){h+='<tr><td class="stk1"></td><td>'+esc(i.name)+'</td><td colspan="12" class="muted">계산 불가</td></tr>';return;}
+      const s=r.sim[u],b=r.base[u],d=s.cost-b.cost;
+      const inp=(k,v,cls)=>'<input type="number" step="0.5" data-sk="'+i.key+'" data-f="'+k+'" value="'+v+'"'+(o[k]!=null?' style="background:var(--info-bg)"':'')+(cls?' class="'+cls+'"':'')+'>';
+      h+='<tr class="'+(i.hyp?'hyp ':'')+(on(i.key)?'':'off')+'"><td class="stk1"><input type="checkbox" data-son="'+i.key+'"'+(on(i.key)?' checked':'')+'></td>'+
+        '<td style="white-space:nowrap"><b>'+esc(i.name)+'</b> <span class="muted" style="font-size:11px">'+esc(i.tag)+(i.dept?' · '+esc(i.dept):'')+'</span></td>'+
+        '<td class="n">'+V(r.sim.sd)+(r.sim.sd<SM.base.min_wage?'<div style="font-size:11px;color:var(--bad)">최저임금 미만</div>':'')+'</td>'+
+        '<td class="n">'+inp('h',o.h??g.h)+'</td><td class="n">'+inp('o',o.o??g.o)+'</td><td class="n">'+inp('r',o.r??g.r)+'</td>'+
+        '<td class="n">'+V(s.gross)+'</td><td class="n" style="background:var(--ok-bg)">'+V(s.net)+'</td><td class="n">'+V(s.employer)+'</td><td class="n">'+V(s.provisions)+'</td><td class="n" style="background:var(--yel-bg)"><b>'+V(s.cost)+'</b></td>'+
+        '<td class="n '+(i.hyp||d>0.005?'up':d<-0.005?'dn':'')+'">'+(i.hyp?'신규':!on(i.key)?'제외':Math.abs(d)<0.005?'—':(d>0?'+':'')+(b.cost?(d/b.cost*100).toFixed(1):'0')+'%')+'</td>'+
+        '<td><div class="bar"><i style="width:'+(s.cost/mx*100).toFixed(1)+'%"></i><u style="left:'+(b.cost/mx*100).toFixed(1)+'%"></u></div></td>'+
+        '<td>'+(i.hyp?'<button type="button" class="btn ghost sm" data-hdel="'+i.key+'">삭제</button>':(Object.keys(o).some(k=>k!=='off')?'<button type="button" class="btn ghost sm" data-srst="'+i.key+'">↺</button>':''))+'</td></tr>';});
+    const T=(side,f)=>sum(side,u,f);
+    const n=items.filter(i=>on(i.key)).length,n0=items.filter(i=>!i.hyp).length;
+    h+='<tr class="tot"><td class="stk1"></td><td>합계 '+n+'명</td><td></td><td></td><td></td><td></td><td class="n">'+V(T('sim','gross'))+'</td><td class="n">'+V(T('sim','net'))+'</td><td class="n">'+V(T('sim','employer'))+'</td><td class="n">'+V(T('sim','provisions'))+'</td><td class="n">'+V(T('sim','cost'))+'</td>'+
+      '<td class="n">'+(()=>{const b=T('base','cost'),d=T('sim','cost')-b;return Math.abs(d)<0.005?'—':(d>0?'+':'')+(b?(d/b*100).toFixed(1):'0')+'%';})()+'</td><td class="muted" style="font-size:12px">현재 '+n0+'명 '+V(T('base','cost'))+'</td><td></td></tr>';
+    $('simTbl').innerHTML=h+'</tbody></table>';
+  }
+  $('simUnit').addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(!b)return;SM.unit=SM.st.unit=b.dataset.u;$('simUnit').querySelectorAll('[data-u]').forEach(x=>x.classList.toggle('ghost',x!==b));simSaveSt();if(SM.res)simRender();});
+  [['gH','gHn','h'],['gO','gOn','o'],['gR','gRn','r']].forEach(([a,b,k])=>{
+    const set=(v)=>{v=Number(v);if(!Number.isFinite(v))return;SM.st.g[k]=v;$(a).value=v;$(b).value=v;Object.values(SM.st.rows).forEach(o=>{delete o[k];});simRun();};
+    $(a).addEventListener('input',()=>set($(a).value));$(b).addEventListener('change',()=>set($(b).value));
+  });
+  $('simTbl').addEventListener('change',e=>{
+    const x=e.target;
+    if(x.dataset.son){const o=SM.st.rows[x.dataset.son]=SM.st.rows[x.dataset.son]||{};if(x.checked)delete o.off;else o.off=true;simSaveSt();simRender();return;}
+    if(x.dataset.sk){const v=Number(x.value);if(!Number.isFinite(v))return;const o=SM.st.rows[x.dataset.sk]=SM.st.rows[x.dataset.sk]||{};o[x.dataset.f]=v;simRun();}
+  });
+  $('simTbl').addEventListener('click',e=>{
+    const d=e.target.closest('[data-hdel]');if(d){SM.st.hyp=SM.st.hyp.filter(h=>h.key!==d.dataset.hdel);delete SM.st.rows[d.dataset.hdel];simRun();return;}
+    const r=e.target.closest('[data-srst]');if(r){const off=SM.st.rows[r.dataset.srst]&&SM.st.rows[r.dataset.srst].off;SM.st.rows[r.dataset.srst]=off?{off:true}:{};simRun();}
+  });
+  $('simEye').addEventListener('click',()=>{SM.eye=!SM.eye;$('simEye').textContent=SM.eye?'🙈 금액 가리기':'👁 금액 보기';if(SM.res)simRender();});
+  $('simReset').addEventListener('click',()=>{if(!confirm('시뮬레이션 값(가상 인원 포함)을 모두 지울까요?'))return;try{localStorage.removeItem(SIMK);}catch(e){}loadSim().catch(e=>say(false,errText(e)));});
+  $('hAdd').addEventListener('click',()=>{
+    const amt=Number(String($('hAmt').value||'').replace(/[,\s$]/g,''));const cnt=Math.max(1,Math.min(20,Number($('hCnt').value)||1));
+    if(!(amt>0)){say(false,'금액을 넣으세요.');$('hAmt').focus();return;}
+    const nm=$('hName').value.trim()||'신규 인원';
+    for(let i=0;i<cnt;i++)SM.st.hyp.push({key:'h'+Date.now().toString(36)+i,name:cnt>1?nm+' '+(i+1):nm,dept:$('hDept').value.trim(),basis:$('hBasis').value,kind:$('hKind').value,amount:amt});
+    $('hAmt').value='';say(true,cnt+'명을 표에 추가했습니다(가상).');simRun();
+  });
 
   // ═════ ① 직원·계약 ═════
   async function loadEmps(){

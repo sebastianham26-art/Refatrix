@@ -11,7 +11,7 @@ import { createApprovalDraft, Stop as ApprovalStop } from './approvalRoutes.js';
 import { syncApprovalDoc } from '../approvalFinance.js';
 import { resolveCurrentDoc } from '../commissionApproval.js';
 import { hrLinkForDoc } from '../hrApprovalLink.js';
-import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdFromNetWeek, salaryMatrix } from '../nomina.js';
+import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdFromNetWeek, salaryMatrix, simCost } from '../nomina.js';
 import {
   forcedPresentApplies,
   n, round2, isYmd, isHm, addDays, dateRange, isoDow, weekOf, parseSchedule, workdaysPerWeek,
@@ -798,6 +798,56 @@ export default async function hrRoutes(app) {
     return { kind: g.net ? 'net' : 'gross', basis, amount_gross: g.amount, daily_rate: g.daily, sbc: w.sbc, matrix: mx,
       week: { gross: w.perc.total, isr: w.ded.isr, subsidio: w.ded.subsidio_aplicado, imss: w.ded.imss, net: w.net, employer: w.patron.total },
       below_min_wage: g.daily < n(P.min_wage), min_wage: n(P.min_wage) };
+  }));
+  // ── 급여 시뮬레이션 — 디렉터만(인사 담당자도 못 봄) ──
+  //   GET: 재직 직원 + 현재 세전 일급 · 기준 주 근무시간(설정의 하루 시간 × 근무 요일 수)
+  //   POST: rows=[{key, employee_id | (amount, basis, amount_kind, hire_date), hours, ot_hours, raise_pct}] → 현재(base)·시뮬레이션(sim) 비용
+  // 오늘 기준 재직 직원 + 현재 급여 기준(세전 일급)
+  async function simEmployees(q, today) {
+    const sal = await loadSalaries(q);
+    return (await loadEmployees(q)).filter((e) => !e.leave_date || e.leave_date >= today).map((e) => {
+      const s = sal.get(e.id) || [];
+      const cur = [...s].reverse().find((x) => x.effective_from <= today) || s[0] || null;
+      return { ...e, sd: cur ? n(cur.daily_rate) : 0 };
+    }).filter((e) => e.sd > 0);
+  }
+  app.get('/api/hr/nomina/sim', hg, async (req, reply) => run(reply, async () => {
+    if (req.ctx.perm.role !== 'director') stop(403, 'director_only');
+    const settings = await loadSettings(query);
+    const today = mxToday();
+    const emps = (await simEmployees(query, today))
+      .map((e) => ({ id: e.id, name: e.name, staff_no: e.staff_no || null, dept: e.dept || null, position: e.position || null, hire_date: e.hire_date, sd: e.sd }));
+    const base = round2(n(settings.hours_per_day) * workdaysPerWeek(settings.schedule)) || 48;
+    const P = settings.nomina_params || NOM_DEFAULTS;
+    return { today, base_hours: base, hours_per_day: n(settings.hours_per_day), min_wage: n(P.min_wage), employees: emps };
+  }));
+  app.post('/api/hr/nomina/sim', hg, async (req, reply) => run(reply, async () => {
+    if (req.ctx.perm.role !== 'director') stop(403, 'director_only');
+    const b = req.body || {};
+    const rows = Array.isArray(b.rows) ? b.rows.slice(0, 200) : [];
+    const settings = await loadSettings(query);
+    const today = mxToday();
+    const H0 = round2(n(settings.hours_per_day) * workdaysPerWeek(settings.schedule)) || 48;
+    const empMap = new Map((await simEmployees(query, today)).map((e) => [e.id, e]));
+    const out = [];
+    for (const r of rows) {
+      let emp, sd;
+      if (r.employee_id) {
+        emp = empMap.get(Number(r.employee_id));
+        if (!emp) { out.push({ key: r.key, error: 'not_found' }); continue; }
+        sd = emp.sd;
+      } else {
+        const basis = ['daily', 'weekly', 'monthly'].includes(r.basis) ? r.basis : 'daily';
+        if (!(n(r.amount) > 0)) { out.push({ key: r.key, error: 'bad_amount' }); continue; }
+        emp = { hire_date: isYmd(r.hire_date) ? r.hire_date : today };
+        sd = grossFromInput(basis, r.amount, r.amount_kind, emp, settings, today).daily;
+      }
+      const opts = { hire_date: emp.hire_date || today, period_start: today, period_end: today, params: settings.nomina_params, sbc_override: emp.sbc_override };
+      out.push({ key: r.key, sd,
+        base: simCost(sd, opts, { baseHours: H0 }),
+        sim: simCost(sd, opts, { baseHours: H0, hours: r.hours, otHours: r.ot_hours, raisePct: r.raise_pct }) });
+    }
+    return { base_hours: H0, rows: out };
   }));
   app.delete('/api/hr/salaries/:sid', hg, async (req, reply) => run(reply, async () => {
     const sid = Number(req.params.sid);

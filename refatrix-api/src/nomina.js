@@ -221,3 +221,29 @@ export function salaryMatrix(sd, opts = {}, hoursPerDay = 8, infonavitWeek = 0) 
     patron: w.patron,
   };
 }
+
+// ── 급여 시뮬레이션(디렉터 전용 화면) ─────────────────────────────────────
+//   근무시간을 바꾸면 시간당 단가는 그대로 두고 일급을 시간에 비례해 조정(일급 × 새 주 시간 ÷ 기준 주 시간)
+//   연장: 주 9시간까지 2배, 넘는 시간 3배(LFT art. 67·68) · 인상률(%)은 일급에 먼저 적용
+//   단위: 일 = 주 ÷ 7 · 월 = 주 × 30/7 · 연 = 주 × 365/7 · 시간 = 주 ÷ (근무 + 연장 시간)
+export function simCost(sd0, opts = {}, { baseHours = 48, hours = null, otHours = 0, raisePct = 0 } = {}) {
+  const P = normParams(opts.params);
+  const H0 = n(baseHours) > 0 ? n(baseHours) : 48;
+  const H = hours == null || hours === '' ? H0 : Math.max(0, Math.min(84, n(hours)));
+  const ot = Math.max(0, Math.min(40, n(otHours)));
+  const sdR = n(sd0) * (1 + n(raisePct) / 100);
+  const sd = round2(sdR * H / H0);
+  const rate = sdR * 7 / H0;                                       // 시간당 세전 단가
+  const otPay = round2(rate * (2 * Math.min(ot, 9) + 3 * Math.max(0, ot - 9)));
+  const asOf = opts.period_end || opts.period_start;
+  const r = calcNomina({ sd, hire_date: opts.hire_date || asOf, period_start: opts.period_start, period_end: asOf, sbc_override: opts.sbc_override,
+    cot_days: sd > 0 ? 7 : 0, period_days: 7, sueldo: round2(sd * 6), septimo: round2(round2(sd * 7) - round2(sd * 6)),
+    ot_pay: otPay, ot_hours: ot, params: { ...P, net_round: 0 } });
+  const vac = vacationDaysForYear(serviceYears(opts.hire_date || asOf, asOf) + 1);
+  const wk = { gross: r.perc.total, ot_pay: otPay, isr: r.ded.isr, imss: r.ded.imss, net: r.net, employer: r.patron.total,
+    provisions: round2((P.aguinaldo_days + vac * 0.25) * sd * 7 / 365) };
+  wk.cost = round2(wk.gross + wk.employer + wk.provisions);
+  const sc = (f) => Object.fromEntries(Object.entries(wk).map(([k, v]) => [k, round2(v * f)]));
+  const hrs = H + ot;
+  return { sd, rate: round2(rate), hours: H, ot_hours: ot, base_hours: H0, week: wk, day: sc(1 / 7), month: sc(30 / 7), year: sc(365 / 7), hour: hrs > 0 ? sc(1 / hrs) : sc(0) };
+}
