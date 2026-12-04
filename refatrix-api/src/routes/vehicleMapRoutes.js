@@ -71,6 +71,7 @@ export default async function vehicleMapRoutes(app) {
     const pfVehicle = await safe(() => vehicleRef(veh), null);
     const oeHit = new Map();   // product_id → [{oe, cat, pos}]
     const oeMatched = new Set();   // ERP 제품과 맞은 OE(정규화)
+    const ctrLinked = new Set();   // 12-04 · ctr(플랫폼이 이미 그 CTR 제품 OE 칸에 덧붙인 CTR)로 연결된 견적 OE 줄
     const pfRefs = pfVehicle && Array.isArray(pfVehicle.oe_ref) ? pfVehicle.oe_ref.filter((o) => o && o.oe) : [];
     const inRange = !pfVehicle || year == null || pfVehicle.year_from == null
       || (year >= pfVehicle.year_from && (pfVehicle.year_to == null || year <= pfVehicle.year_to));
@@ -87,6 +88,26 @@ export default async function vehicleMapRoutes(app) {
         const id = Number(r.id);
         if (!oeHit.has(id)) oeHit.set(id, []);
         for (const o of byNorm.get(r.oe_norm) || []) if (!oeHit.get(id).some((x) => x.oe === o.oe && x.pos === (o.pos || ''))) oeHit.get(id).push({ oe: o.oe, cat: o.cat || '', pos: o.pos || '' });
+        if (have.has(id)) continue;
+        have.add(id);
+        prods.push({ id: r.id, code: r.code, name: r.name, scode: r.scode, stock_qty: r.stock_qty, is_active: r.is_active, app_hit: null, via_oe: true });
+      }
+      // 12-04 · 견적 OE 줄의 ctr 힌트 — 그 CTR 제품이 있으면 연결(OE 색인 반영 전이라도)
+      const ctrHint = new Map();   // CODE → [oe_ref 줄]
+      for (const o of pfRefs) for (const c of String(o.ctr || '').split(/\s*\/\/\s*/)) {
+        const k = c.trim().toUpperCase(); if (!k) continue;
+        if (!ctrHint.has(k)) ctrHint.set(k, []); ctrHint.get(k).push(o);
+      }
+      const ctrRows = ctrHint.size ? (await safe(() => query(
+        `SELECT p.id, p.code, p.name, p.scode, COALESCE(p.stock_qty,0) AS stock_qty, p.is_active, upper(btrim(p.code)) AS ck
+           FROM products p WHERE p.deleted_at IS NULL AND upper(btrim(p.code)) = ANY($1::text[])`, [[...ctrHint.keys()]]), { rows: [] })).rows : [];
+      for (const r of ctrRows) {
+        const id = Number(r.id);
+        if (!oeHit.has(id)) oeHit.set(id, []);
+        for (const o of ctrHint.get(r.ck) || []) {
+          ctrLinked.add(o);
+          if (!oeHit.get(id).some((x) => x.oe === o.oe && x.pos === (o.pos || ''))) oeHit.get(id).push({ oe: o.oe, cat: o.cat || '', pos: o.pos || '' });
+        }
         if (have.has(id)) continue;
         have.add(id);
         prods.push({ id: r.id, code: r.code, name: r.name, scode: r.scode, stock_qty: r.stock_qty, is_active: r.is_active, app_hit: null, via_oe: true });
@@ -196,17 +217,19 @@ export default async function vehicleMapRoutes(app) {
     // 4b) 12-02e · OE 만 있는 부품 — 플랫폼 견적서 OE 중 ERP 제품(CTR)에도 없는 것. 애프터마켓 미개발(CTR · SYD 없음) = 개발 후보.
     //   { key, cat, name(견적서 부품명), pos_text, pos|null, oe:[…], src, remark }
     //   OE 칸에 숫자가 없는 값(예: 'VIENEENLAHORQUILLA' — 컨트롤암에 포함)은 OE 로 보지 않고 remark 로만 보여 준다.
-    //   가격은 보내지 않는다(견적서 단가는 플랫폼 참고값).
+    //   12-04 · 견적 단가(OE 딜러 견적서 참고값 · 우리 원가 · 판매가 아님) · 날짜도 보낸다 — 화면 「견적 OE (미연결)」.
     const oeParts = [];
     if (pfRefs.length && inRange) {
       pfRefs.forEach((o, i) => {
         const toks = /[0-9]/.test(String(o.oe)) ? parseOe(o.oe) : [];
-        if (toks.some((t) => oeMatched.has(t.oe_norm))) return;
+        if (toks.some((t) => oeMatched.has(t.oe_norm)) || ctrLinked.has(o)) return;
         const pos = posLoose(o.pos || '');
         oeParts.push({
           key: 'oe' + i, cat: partCat(o.cat || ''), name: o.cat || 'OE', pos_text: o.pos || '',
           pos: pos ? { ...pos, src: 'pf_oe' } : null,
           oe: toks.map((t) => t.oe_code), src: o.src || '', remark: toks.length ? '' : String(o.oe || ''),
+          // 12-04 · 「견적 OE (미연결)」 — 견적 단가(MXN · IVA 별도 · 딜러 견적서 참고값) · 받은 날짜 · 보낸 사람
+          price: o.price == null || o.price === '' ? null : Number(o.price), at: o.at || null, by: o.by || '',
         });
       });
     }

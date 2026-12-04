@@ -228,7 +228,7 @@
         +'<span class="vm-pill yel"><b translate="no">'+qty(c.ctr||0)+'</b>CTR 적용 제품</span>'
         +'<span class="vm-pill"><b translate="no">'+qty(c.ctr_in_stock||0)+'</b>재고 있음</span>'
         +'<span class="vm-pill"><b translate="no">'+qty(c.competitors||0)+'</b>경쟁사만(SYD · BAW)</span>'
-        +(c.oe_only?'<span class="vm-pill"><b translate="no">'+qty(c.oe_only)+'</b>OE만 · 미개발</span>':'')
+        +(c.oe_only?'<span class="vm-pill"><b translate="no">'+qty(c.oe_only)+'</b>견적 OE (미연결)</span>':'')
         +(c.truncated?'<span class="vm-pill">1,500개까지만 표시</span>':'')+'</div>';
       // 무리 칩
       const cnt={}; all.forEach(function(x){ cnt[x.cat]=(cnt[x.cat]||0)+1; });
@@ -319,7 +319,7 @@
 
     function vmOeDetailHtml(it){   // 12-02e · OE 만 있는 부품
       let h='<div class="vm-card vm-det">'
-        +'<div class="t">'+escP(it.name||'')+'<small>'+VM_CAT_KO[it.cat]+' · OE만 있음 — 애프터마켓 제품 미개발(CTR · SYD 없음)</small></div>'
+        +'<div class="t">'+escP(it.name||'')+'<small>'+VM_CAT_KO[it.cat]+' · 견적 OE (미연결) — ERP 제품 없음 · 애프터마켓 미개발(CTR · SYD 없음)</small></div>'
         +'<div class="ps">장착위치: <b>'+escP(vmPosKo(it.pos))+'</b>'+(it.pos_text?' <span class="vm-note" translate="no">('+escP(it.pos_text)+')</span>':'')+'</div>'
         +'<div class="vm-codes">'
         +'<div class="ctr"><div class="k" translate="no">CTR</div><div class="v"><span style="color:#767676">없음</span></div></div>'
@@ -327,6 +327,7 @@
         +'<div><div class="k" translate="no">BAW</div><div class="v">—</div></div>'
         +'</div>'
         +'<div class="vm-oe" translate="no"><b>OE</b> '+((it.oe||[]).length?escP(it.oe.join(' · ')):'—')+'</div>'
+        +((it.price!=null||it.at)?'<div class="vm-oe" translate="no">'+(it.price!=null?'<b>Cot.</b> $'+Number(it.price).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2})+' <span class="vm-note">(MXN · s/IVA)</span>':'')+(it.at?' · '+escP(String(it.at).slice(0,10)):'')+(it.by?' · '+escP(it.by):'')+'</div>':'')
         +(it.remark?'<div class="vm-note" style="margin-top:6px">견적서 메모: <b translate="no">'+escP(it.remark)+'</b> (OE 번호 아님)</div>':'')
         +'<div class="vm-note" style="margin-top:8px">플랫폼 신규 차종 견적서'+(it.src?' · <span translate="no">'+escP(it.src)+'</span>':'')+'에서 받은 OE 입니다. 아직 아무도 애프터마켓용으로 개발하지 않은 부품 — CTR 개발 후보.</div>';
       if(PICK&&(it.oe||[]).length) h+=pickBoxHtml(it);
@@ -415,7 +416,7 @@
       }
       const nOe=placed.concat(un).filter(function(x){ return x.via==='oe'; }).length;
       const nOnly=placed.concat(un).filter(function(x){ return x.kind==='oe'; }).length;
-      if(nOnly) h+='<div class="vm-note" style="margin:4px 0 8px">🆕 <b translate="no">'+nOnly+'</b>개는 OE 만 있는 부품입니다 — 견적서 OE 는 있지만 애프터마켓 제품(CTR · SYD)이 아직 없습니다(「OE만 · 미개발」 · 개발 후보).</div>';
+      if(nOnly) h+='<div class="vm-note" style="margin:4px 0 8px">🆕 <b translate="no">'+nOnly+'</b>개는 견적 OE (미연결)입니다 — 견적서 OE 는 있지만 ERP 에 이 OE 를 가진 CTR 제품이 아직 없습니다(개발 후보). 제품 OE 칸에 번호를 넣으면 자동으로 연결됩니다.</div>';
       if(nOe) h+='<div class="vm-note" style="margin:4px 0 8px;color:#7A5200">🆕 <b translate="no">'+nOe+'</b>개는 적용차종이 아직 연결되지 않았지만 플랫폼 견적 OE 와 같은 OE 를 가진 제품입니다(「OE 일치」).</div>';
       h+=placed.sort(ord).map(vmRowHtml).join('');
       if(un.length) h+='<div class="vm-sec">위치 미지정 — 장착위치 등록 필요</div>'+un.sort(ord).map(vmRowHtml).join('');
@@ -431,5 +432,5 @@
   }
   // 스타일은 불러오자마자 넣는다 — 토글 · 패널이 도면을 열기 전에도 같은 모양
   if(document.head) injectCss(); else document.addEventListener('DOMContentLoaded', injectCss);
-  window.RefatrixVehicleMap = { create: create, version: '20261202pe' };
+  window.RefatrixVehicleMap = { create: create, version: '20261204pv' };
 })();

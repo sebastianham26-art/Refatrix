@@ -23,6 +23,8 @@
 //          → 플랫폼 신규 차종(📈 시장 데이터) 받기 — 201 새로 · 200 existed(같은 이름 키 또는 ref) · 422 brand/model 없음 · 0346 전 501
 //          → 제품찾기(차종) 메이커 · 모델 · 연식 목록에 바로 보인다(연결된 제품 없어도) — src/pfVehicles.js · 2026-11-27
 //   GET    /api/pf-catalog/vehicles?q=                     받은 차종 + ERP 에서 연결된 제품 수 · 적용차종 연식(q 없으면 시장 데이터 차종 전부 · 최대 1000)
+//   GET    /api/pf-catalog/vehicles/oe?linked=false|true|all&q=   12-04 · 차종 견적 OE 줄(미연결 = ERP 제품 없음)
+//   2026-12-04 (v3) · POST vehicles mode:'append'(dup) · 기존 차종 = ERP 제품찾기 모델('KIA K3 Sedán' → K3) · 응답 lines · warn · updated.dup
 //   2026-12-02 · vehicles 이미 있음 → OE 참고(cat+pos 교체 · 새 줄 추가) · sales_ytd · segment · origin 갱신 · 연식은 빈 칸만 → updated:{oe, fields}
 //              · items 에 경쟁사 코드 baw · grob · vazlo · kyb · moog · yoko(' // ' 구분) + refs · ?fields= 로 칸 줄이기
 //              · confirm 409 에 message · current · GET /api/pf-catalog/health(인증 없음)
@@ -45,7 +47,7 @@ import { loadPurchases, loadStock } from '../pfInventory.js';         // 2026-11
 import { createItem, pfCreateReady } from '../pfCatalogCreate.js';    // 2026-11-11 · 샘플 검토 신규 CTR 생성
 import { parseApplications, appWarnings } from '../productImport.js';   // 2026-11-27 · 확인완료 적용차종 알림
 import { competitorCodesFor, xrefMasterReady } from '../xrefMaster.js';   // 2026-12-02 · 제품 목록 경쟁사 코드
-import { pfVehReady, normVehicleInput, receiveVehicle, listVehicles, oeMatches } from '../pfVehicles.js';   // 2026-11-27 · 신규 차종
+import { pfVehReady, normVehicleInput, receiveVehicle, listVehicles, oeMatches, linkLines, listVehicleOe } from '../pfVehicles.js';   // 2026-11-27 · 신규 차종 · 12-04 v3 append · 연결 상태
 import {
   pfCatalogReady, listItems, summary, getItem, saveDraft, discardDraft, confirmItem,
   previewDerived, normValue, PF_FIELDS, exportItems, logExport, listExports, EXPORT_MAX,
@@ -63,7 +65,7 @@ function publicIp(req) {
 const num = (v, lim) => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) <= lim ? n : null; };
 
 const PF_TYP = 'pf_cat';
-export const PF_API_VERSION = '2026-12-02b';
+export const PF_API_VERSION = '2026-12-04';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clean = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n) || null;
 const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
@@ -130,8 +132,9 @@ export default async function pfCatalogRoutes(app) {
     const [cat, veh, xm] = await Promise.all([pfCatalogReady(), pfVehReady(), xrefMasterReady()]);
     return {
       ok: true, version: PF_API_VERSION,
-      migrations: { pf_catalog: cat, pf_vehicles: veh, xref_master: xm },
-      routes: ['login', 'items', 'confirm', 'oe-add', 'vehicles', 'health'],
+      // 12-04 · 차종 OE 참조는 별도 표가 아니라 pf_vehicles.oe_ref(JSONB) 에 있다 — pf_vehicle_oe 는 같은 값
+      migrations: { pf_catalog: cat, pf_vehicles: veh, pf_vehicle_oe: veh, xref_master: xm },
+      routes: ['login', 'items', 'items.create', 'confirm', 'oe-add', 'vehicles', 'vehicles.get', 'vehicles.post', 'vehicles.oe', 'health'],
     };
   });
 
@@ -224,30 +227,39 @@ export default async function pfCatalogRoutes(app) {
   // 플랫폼 신규 차종(📈 시장 데이터 → 🚗 신규 차종 → ERP) — 규칙은 src/pfVehicles.js 머리말. 권한 = pf-catalog 로그인 사용자 전부.
   //   0346 전에는 501 → 플랫폼은 「ERP 대기」 로 남겼다가 30분마다 다시 보낸다.
   app.post('/api/pf-catalog/vehicles', G, async (req, reply) => {
-    if (!(await pfVehReady())) return reply.code(501).send({ error: 'migration_required', detail: 'ERP 마이그레이션 0346 적용 전입니다.' });
+    if (!(await pfVehReady())) return reply.code(501).send({ error: 'pf_vehicles 테이블 없음 — npm run migrate', code: 'migration_required', detail: 'ERP 마이그레이션 0346 적용 전입니다.' });
     const v = normVehicleInput(req.body);
     if (v.error) return reply.code(422).send({ error: v.error });
     const r = await receiveVehicle(v, { by: req.pf.name });
+    // 12-04 · 줄마다 제품 연결 상태(linked · unlinked) — OE 가 ERP 제품 OE 색인에 있거나 ctr 로 온 CTR 제품이 있으면 linked
+    const lines = await linkLines(v.oe);
     const matches = await oeMatches(v.oe);
-    if (r.existed) {
-      // 12-02 · 이미 있는 차종 — OE 참고 · 판매 대수 · 세그먼트 · 원산지 갱신, 연식은 빈 칸만(규칙은 pfVehicles.mergeVehicle)
-      const up = r.updated || { oe: 0, fields: [] };
-      if (up.oe || up.fields.length) {
-        await logEvent({ userId: null, action: 'update', target: 'pf_vehicle',
-          detail: { id: r.vehicle.id, brand: r.vehicle.brand, model: r.vehicle.model, ref: v.ref, source: v.source, by: req.pf.name, oe: up.oe, fields: up.fields } }).catch(() => {});
-        pfLog(req, `신규 차종 → ERP 갱신 · ${r.vehicle.brand} ${r.vehicle.model} · OE ${up.oe}줄${up.fields.length ? ' · ' + up.fields.join(', ') : ''}`);
-      }
-      return reply.code(200).send({ vehicle: r.vehicle, existed: true, matches, updated: up });
+    for (const ln of lines) for (const c of ln.products) if (!matches.some((m) => m.code === c)) matches.push({ code: c, oe: ln.oe });
+    const up = r.updated || { oe: 0, dup: 0, fields: [] };
+    const veh = r.vehicle;
+    const detail = { id: veh.id, brand: veh.brand, model: veh.model, ref: v.ref, source: v.source, mode: v.mode, how: r.how,
+      erp: r.erp ? r.erp.model : null, by: req.pf.name, oe: up.oe, dup: up.dup, fields: up.fields };
+    if (r.created) {
+      await logEvent({ userId: null, action: 'create', target: 'pf_vehicle', detail }).catch(() => {});
+      pfLog(req, `${r.existed ? '기존 차종(ERP 제품찾기 ' + veh.brand + ' ' + veh.model + ')' : '신규 차종'} → ERP 등록 · ${v.brand} ${v.model_in}${v.year_from ? ' ' + v.year_from + '~' + (v.year_to || '') : ''} · OE ${up.oe}줄`);
+    } else if (up.oe || up.fields.length) {
+      await logEvent({ userId: null, action: 'update', target: 'pf_vehicle', detail }).catch(() => {});
+      pfLog(req, `차종 → ERP ${v.mode === 'append' ? '덧붙임' : '갱신'} · ${veh.brand} ${veh.model} · OE ${up.oe}줄${up.dup ? ' · 중복 ' + up.dup : ''}${up.fields.length ? ' · ' + up.fields.join(', ') : ''}`);
     }
-    await logEvent({ userId: null, action: 'create', target: 'pf_vehicle',
-      detail: { id: r.vehicle.id, brand: v.brand, model: v.model, ref: v.ref, source: v.source, by: req.pf.name, oe: v.oe.length } }).catch(() => {});
-    pfLog(req, `신규 차종 → ERP 등록 · ${v.brand} ${v.model}${v.year_from ? ' ' + v.year_from + '~' + (v.year_to || '') : ''}`);
-    return reply.code(201).send({ vehicle: r.vehicle, existed: false, matches });
+    const body = { vehicle: veh, existed: !!r.existed, updated: up, lines, matches, warn: r.warn || '', match: { how: r.how, erp: r.erp } };
+    return reply.code(r.existed ? 200 : 201).send(body);
   });
   app.get('/api/pf-catalog/vehicles', G, async (req, reply) => {
-    if (!(await pfVehReady())) return reply.code(501).send({ error: 'migration_required', detail: 'ERP 마이그레이션 0346 적용 전입니다.' });
+    if (!(await pfVehReady())) return reply.code(501).send({ error: 'pf_vehicles 테이블 없음 — npm run migrate', code: 'migration_required' });
     const q = req.query || {};
     return { items: await listVehicles({ q: String(q.q || ''), limit: q.limit }) };
+  });
+  // 12-04 · 차종 OE 목록(미연결 = 아직 ERP 제품이 없는 견적 OE) — ?linked=false(기본)|true|all &q= OE · 브랜드 · 모델 · 품목
+  app.get('/api/pf-catalog/vehicles/oe', G, async (req, reply) => {
+    if (!(await pfVehReady())) return reply.code(501).send({ error: 'pf_vehicles 테이블 없음 — npm run migrate', code: 'migration_required' });
+    const q = req.query || {};
+    const linked = ['true', 'false', 'all'].includes(String(q.linked)) ? String(q.linked) : 'false';
+    return listVehicleOe({ linked, q: String(q.q || ''), limit: q.limit });
   });
 
   app.get('/api/pf-catalog/items/:id', G, async (req, reply) => {

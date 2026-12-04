@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 제품 조회 · ps-1202pe</title>
+<title>Refatrix ERP · 제품 조회 · ps-1204pv</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -248,7 +248,7 @@
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <link rel="stylesheet" href="refatrix-i18n.css?v=20260621j">
-<script src="refatrix-vehiclemap.js?v=20261202pe"></script>
+<script src="refatrix-vehiclemap.js?v=20261204pv"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
 
@@ -739,7 +739,7 @@
       const res=await fetch(session.api+'/api/products?q='+encodeURIComponent(prodQ)+'&limit='+prodLimit+'&offset='+prodOffset+(prodSort?('&sort='+prodSort+'&dir='+prodDir):'')+matParam+cnParam+proParam+actParam,{headers:auth()});
       const d=await res.json(); const items=d.items||[];
       prodTotal=Number(d.total||items.length);
-      const xub=xrefUnbridgedHtml(d.xref_unbridged);   // 0325 · 크로스레퍼런스엔 있지만 CTR 미등록
+      const xub=xrefUnbridgedHtml(d.xref_unbridged)+pfOeHtml(d.pf_oe);   // 0325 · 크로스레퍼런스엔 있지만 CTR 미등록 · 12-04 견적 OE(플랫폼 차종)
       if(!items.length){ r.innerHTML=xub+'<div class="hint">'+(prodPro==='only'?'제품코드가 PRO로 시작하는 마케팅 상품이 없습니다.':(prodPro==='exclude'?'마케팅 상품(PRO)을 제외하면 일치하는 제품이 없습니다.':'일치하는 제품이 없습니다.'))+'</div>'; return; }
       prodHasList=items.some(p=>'list_price' in p); prodHasCost=items.some(p=>'avg_cost' in p);
       const isDir=session&&session.user&&session.user.role==='director';
@@ -2137,6 +2137,16 @@
     tries=tries||0;
     if(!window.RefDevMatch){ if(tries<10) setTimeout(()=>devMatchPopup(delay,tries+1),400); return; }
     try{ window.RefDevMatch.check({api:session.api,token:session.token,delayMs:delay||0}); }catch(e){}
+  }
+  // 12-04 · 견적 OE — 플랫폼 차종 견적서 OE(📈 시장 데이터). 미연결 = 이 OE 를 가진 CTR 제품이 ERP 에 아직 없음
+  function pfOeHtml(list){
+    if(!list||!list.length) return '';
+    const money=v=>'$'+Number(v).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
+    return '<div class="xrbox">🚗 <b>견적 OE — 플랫폼 차종 견적서</b>: '
+      +list.map(x=>'<b translate="no">'+escP((x.brand||'')+' '+(x.model||''))+'</b> · <span translate="no">'+escP(x.cat||'')+(x.pos?' '+escP(x.pos):'')+' · '+escP(x.oe||'')+'</span> · '
+        +(x.status==='linked'?'<b style="color:#1f7a3a">연결 <span translate="no">'+escP((x.products||[]).join(', '))+'</span></b>':'<b style="color:#a33">미연결</b>')
+        +(x.price!=null?' · 견적 <span translate="no">'+money(x.price)+'</span>':'')+(x.at?' · <span translate="no">'+escP(String(x.at).slice(0,10))+'</span>':'')).join('<br>')
+      +'<div style="color:#6f6a60;margin-top:3px">미연결 = 이 OE 를 가진 CTR 제품이 ERP 에 아직 없음(개발 후보). 제품 OE 칸에 이 번호를 넣으면 자동으로 「연결」이 됩니다. 견적 단가는 딜러 견적서 참고값(MXN · IVA 별도)입니다.</div></div>';
   }
   function xrefUnbridgedHtml(list){
     if(!list||!list.length) return '';

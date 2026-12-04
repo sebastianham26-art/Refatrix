@@ -53,7 +53,7 @@ test('C. 차종 찾기 화면 — 🆕 · 연결된 제품 없음', async (t) =>
   const here = path.dirname(fileURLToPath(import.meta.url));
   const js = fs.readFileSync(path.join(here, '..', '..', 'refatrix-vehiclemap.js'), 'utf8');
   for (const f of ['refatrix-products.html', 'refatrix-quote.html']) {
-    assert.match(fs.readFileSync(path.join(here, '..', '..', f), 'utf8'), /refatrix-vehiclemap\.js\?v=20261202pe/, f + ' 캐시 토큰');
+    assert.match(fs.readFileSync(path.join(here, '..', '..', f), 'utf8'), /refatrix-vehiclemap\.js\?v=20261204pv/, f + ' 캐시 토큰');
   }
   const dom = new JSDOM('<select id="mk"></select><select id="yr"></select><select id="md"></select><button id="go"></button><div id="res"></div>', { runScripts: 'outside-only', url: 'https://x.test/' });
   const w = dom.window;
@@ -100,13 +100,13 @@ test('C. 차종 찾기 화면 — 🆕 · 연결된 제품 없음', async (t) =>
   VM.counts = { ctr: 1, ctr_by_oe: 1, oe_only: 2 };
   await inst.search(); await new Promise((r) => setTimeout(r, 30));
   let tx = $('res').textContent;
-  assert.match(tx, /OE 일치/); assert.match(tx, /PL0430/); assert.match(tx, /OE만 · 미개발/); assert.match(tx, /OE 6608366648/); assert.match(tx, /2개는 OE 만 있는 부품/);
+  assert.match(tx, /OE 일치/); assert.match(tx, /PL0430/); assert.match(tx, /견적 OE \(미연결\)/); assert.match(tx, /OE 6608366648/); assert.match(tx, /2개는 견적 OE \(미연결\)/);
   assert.doesNotMatch(tx, /연결된 제품 없음/);
   // 미개발 부품 상세
   const row = [...$('res').querySelectorAll('.vm-row')].find((x) => x.textContent.includes('6608366648'));
   row.click(); await new Promise((r) => setTimeout(r, 10));
   tx = $('res').textContent;
-  assert.match(tx, /OE만 있음 — 애프터마켓 제품 미개발/); assert.match(tx, /CTR 개발 후보/);
+  assert.match(tx, /견적 OE \(미연결\) — ERP 제품 없음/); assert.match(tx, /CTR 개발 후보/);
   // 견적 화면(담기) — OE 코드가 브랜드 OE 로 담긴다
   const picked = [];
   w.document.body.insertAdjacentHTML('beforeend', '<select id="mk2"></select><select id="yr2"></select><select id="md2"></select><button id="go2"></button><div id="res2"></div>');

@@ -1,0 +1,939 @@
+diff --git a/refatrix-api/src/pfVehicles.js b/refatrix-api/src/pfVehicles.js
+index 14de6b40..01a21131 100644
+--- a/refatrix-api/src/pfVehicles.js
++++ b/refatrix-api/src/pfVehicles.js
+@@ -1,6 +1,8 @@
+ // =====================================================================
+ // Refatrix ERP · pfVehicles.js — REFATRIX Platform 신규 차종 (0346 · 2026-11-27)
+ //   POST /api/pf-catalog/vehicles   신규 차종 받기(없으면 201 · 있으면 200 existed + 12-02 갱신 규칙 mergeVehicle)
++//   12-04 (v3) · mode:'append'(견적 OE 덧붙이기 · dup) · 기존 차종 찾기 = ERP 제품찾기 제조사 · 모델 목록까지(브랜드 반복 · 차체 단어 무시)
++//              · OE 줄 연결 상태 linkLines(linked/unlinked · 그때그때 판정) · GET vehicles/oe(listVehicleOe)
+ //   GET  /api/pf-catalog/vehicles?q= 받은 차종 + ERP 에서 연결된 제품 수 · 적용차종 연식
+ //   그리고 제품찾기(차종) 목록 보충 — app-makers · app-models · app-years · vehicle-map 이 이 표도 함께 읽는다.
+ //
+@@ -10,8 +12,8 @@
+ //   가격 · 재고 · 제품 데이터는 읽지도 쓰지도 않는다(oe 매칭 후보 조회만 — 코드만 돌려준다).
+ // =====================================================================
+ import { query } from './db.js';
+-import { nameKey, NK_SQL, MK_PARTS_SQL } from './vehicleMap.js';
+-import { normOe } from './oeParse.js';
++import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL } from './vehicleMap.js';
++import { normOe, parseOe } from './oeParse.js';
+ 
+ let readyFlag = false; let probeAt = 0;
+ /** 0346 적용 여부 — 긍정은 영구 캐시, 부정은 30초마다 다시 본다(반쪽배포 안전장치). */
+@@ -32,34 +34,75 @@ const yearOf = (v) => {
+ };
+ const intOf = (v) => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) < 2e9 ? Math.round(n) : null; };
+ 
++// ── 12-04 (v3) · 이름 비교 규칙 — 앞의 브랜드 반복 · 차체 단어 빼기 ──────────────────────
++//   'KIA K3 Sedán' → 저장 이름 'K3 Sedán' · plain 키 'K3SEDAN' · core 키 'K3'(차체 단어 뺌)
++//   기존 차종 찾기는 core 키까지 비교한다 — ERP 제품찾기 모델 'K3' 에 붙는다.
++const BODY_WORDS = new Set(['SEDAN', 'HATCHBACK', 'HB', 'SW', 'WAGON', 'PICKUP', 'VAN', 'CAB']);
++const words = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC')
++  .toUpperCase().split(/[^A-Z0-9가-힣]+/).filter(Boolean);
++/** 모델 앞의 브랜드 반복을 뺀 원문 — 'KIA K3 Sedán' → 'K3 Sedán'(모델이 브랜드뿐이면 그대로) */
++export function stripBrand(brand, model) {
++  const bk = nameKey(brand);
++  const parts = String(model == null ? '' : model).trim().split(/\s+/).filter(Boolean);
++  if (!bk) return parts.join(' ');
++  let acc = '';
++  for (let i = 0; i < parts.length - 1; i++) {
++    acc += nameKey(parts[i]);
++    if (acc === bk) return parts.slice(i + 1).join(' ');
++    if (!bk.startsWith(acc)) break;
++  }
++  return parts.join(' ');
++}
++/** 차체 단어(SEDAN · HATCHBACK · HB · SW · WAGON · PICKUP · PICK UP · VAN · CAB)를 뺀 이름 키 — 전부 차체 단어면 빼지 않는다 */
++export function coreKey(model) {
++  const ws = words(model); const out = [];
++  for (let i = 0; i < ws.length; i++) {
++    if (ws[i] === 'PICK' && ws[i + 1] === 'UP') { i++; continue; }
++    if (BODY_WORDS.has(ws[i])) continue;
++    out.push(ws[i]);
++  }
++  return (out.length ? out : ws).join('');
++}
++/** { full: 원문 키, plain: 브랜드 반복 뺀 키, core: 차체 단어까지 뺀 키 } */
++export function modelKeys(brand, model) {
++  const plain = stripBrand(brand, model);
++  return { full: nameKey(model), plain: nameKey(plain), core: coreKey(plain) };
++}
++
+ /** 요청 본문 → 저장값. 오류면 { error } */
+ export function normVehicleInput(b) {
+   const src = b && typeof b === 'object' ? b : {};
+   const brand = txt(src.brand, 80);
+-  const model = txt(src.model, 120);
+-  const brandKey = nameKey(brand), modelKey = nameKey(model);
+-  if (!brand || !model || !brandKey || !modelKey) return { error: 'brand/model 필수' };
++  const modelIn = txt(src.model, 120);
++  const model = stripBrand(brand, modelIn);
++  const keys = modelKeys(brand, modelIn);
++  const brandKey = nameKey(brand), modelKey = keys.plain;
++  if (!brand || !modelIn || !brandKey || !modelKey) return { error: 'brand/model 필수' };
+   const yf = yearOf(src.year_from), yt = yearOf(src.year_to);
+   if (yf === undefined || yt === undefined) return { error: 'year_from/year_to 는 1950~2100 정수 또는 null' };
+   if (yf != null && yt != null && yt < yf) return { error: 'year_to 가 year_from 보다 앞섭니다' };
+   const oe = (Array.isArray(src.oe) ? src.oe : []).slice(0, 300).map((o) => {
+     const x = o && typeof o === 'object' ? o : {};
+-    const price = Number(x.price);
+-    return { cat: txt(x.cat, 60), pos: txt(x.pos, 60), oe: txt(x.oe, 60), price: Number.isFinite(price) ? price : null, src: txt(x.src, 200) };
++    const price = x.price == null || x.price === '' ? NaN : Number(x.price);
++    return { cat: txt(x.cat, 60), pos: txt(x.pos, 60), oe: txt(x.oe, 60), price: Number.isFinite(price) ? price : null, src: txt(x.src, 200), ctr: txt(x.ctr, 120) };
+   }).filter((o) => o.oe || o.cat);
+   const kind = txt(src.kind, 20) || 'passenger';
+   return {
+-    brand, model, brand_key: brandKey, model_key: modelKey, norm_key: brandKey + '|' + modelKey,
++    brand, model, model_in: modelIn, brand_key: brandKey, model_key: modelKey, full_key: keys.full, core_key: keys.core,
++    norm_key: brandKey + '|' + modelKey,
+     year_from: yf, year_to: yt == null ? null : yt,
+     segment: txt(src.segment, 60), origin: txt(src.origin, 60), kind,
+     source: txt(src.source, 60), ref: txt(src.ref, 160) || null,
+     sales_ytd: src.sales_ytd == null || src.sales_ytd === '' ? null : intOf(src.sales_ytd),
++    mode: String(src.mode || '').toLowerCase() === 'append' ? 'append' : 'replace',   // 12-04 · 없으면 11-28 규칙(replace)
++    existing: src.existing === true || src.existing === 'true',
+     oe,
+   };
+ }
+ 
+ const OUT_COLS = `id, brand, model, year_from, year_to, segment, origin, kind, source, ref, sales_ytd, oe_ref, created_by,
+                   to_char(created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created_at`;
++const ROW_COLS = `${OUT_COLS}, brand_key, model_key, updated_at::text AS _rev`;
+ function outRow(r) {
+   if (!r) return null;
+   return {
+@@ -73,7 +116,7 @@ function outRow(r) {
+ 
+ /** 플랫폼 OE → ERP 제품 마스터 OE 와 같은 번호의 제품 후보(코드만). */
+ export async function oeMatches(oeList, exec = query) {
+-  const norms = [...new Set((oeList || []).map((o) => normOe(o && o.oe)).filter((n) => n && n.length >= 4))];
++  const norms = [...new Set((oeList || []).flatMap((o) => (/[0-9]/.test(String((o && o.oe) || '')) ? parseOe(o.oe).map((t) => t.oe_norm) : [])).filter((n) => n && n.length >= 4))];
+   if (!norms.length) return [];
+   try {
+     const rows = (await exec(
+@@ -84,23 +127,105 @@ export async function oeMatches(oeList, exec = query) {
+   } catch (_) { return []; }   // 0228 전(OE 분해표 없음) — 후보 없이 진행
+ }
+ 
+-/** oe_ref 한 줄의 자리 — 같은 cat + pos 면 같은 자리(대소문자 · 공백 무시). 둘 다 비면 OE 번호로. */
++/**
++ * 12-04 · 차종 OE 줄마다 제품 연결 상태 — 저장하지 않고 그때그때 판정한다(그래서 confirm · oe-add · ERP 제품 수정으로
++ *   제품 OE 칸에 번호가 들어가면 바로 linked 로 바뀐다).
++ *   linked   = 줄의 OE(' // ' 여러 개 · 하이픈 무시)가 ERP 제품 OE 색인(product_oe_codes)에 있음, 또는 ctr 로 온 CTR 제품이 있음
++ *   unlinked = 둘 다 아님(미연결 OE — CTR 연결 · 신규 개발 대상)
++ *   returns [{ cat, pos, oe, status, products:[code…] }] — 들어온 순서 그대로
++ */
++export async function linkLines(lines, exec = query) {
++  const list = Array.isArray(lines) ? lines : [];
++  const toks = list.map((o) => (/[0-9]/.test(String((o && o.oe) || '')) ? parseOe(o.oe).map((t) => t.oe_norm).filter((n) => n && n.length >= 4) : []));
++  const ctrs = list.map((o) => String((o && o.ctr) || '').split(/\s*\/\/\s*/).map((s) => s.trim().toUpperCase()).filter(Boolean));
++  const norms = [...new Set(toks.flat())], codes = [...new Set(ctrs.flat())];
++  const byNorm = new Map(); const known = new Map();
++  if (norms.length) {
++    try {
++      const rows = (await exec(
++        `SELECT DISTINCT o.oe_norm, p.code FROM product_oe_codes o JOIN products p ON p.id = o.product_id AND p.deleted_at IS NULL
++          WHERE o.oe_norm = ANY($1::text[]) ORDER BY p.code`, [norms])).rows;
++      for (const r of rows) { if (!byNorm.has(r.oe_norm)) byNorm.set(r.oe_norm, []); byNorm.get(r.oe_norm).push(r.code); }
++    } catch (_) { /* 0228 전 — OE 로는 연결 없음 */ }
++  }
++  if (codes.length) {
++    try {
++      const rows = (await exec(`SELECT upper(btrim(code)) AS k, code FROM products WHERE deleted_at IS NULL AND upper(btrim(code)) = ANY($1::text[])`, [codes])).rows;
++      for (const r of rows) known.set(r.k, r.code);
++    } catch (_) { /* 무시 */ }
++  }
++  return list.map((o, i) => {
++    const set = new Set();
++    for (const n of toks[i]) for (const c of byNorm.get(n) || []) set.add(c);
++    for (const c of ctrs[i]) if (known.has(c)) set.add(known.get(c));
++    const products = [...set];
++    return { cat: (o && o.cat) || '', pos: (o && o.pos) || '', oe: (o && o.oe) || '', status: products.length ? 'linked' : 'unlinked', products };
++  });
++}
++
++/** oe_ref 한 줄의 자리(replace 규칙) — 같은 cat + pos 면 같은 자리(대소문자 · 공백 무시). 둘 다 비면 OE 번호로. */
+ const oeSlot = (o) => {
+   const c = txt(o && o.cat, 60).toUpperCase(), p = txt(o && o.pos, 60).toUpperCase();
+   return c || p ? c + '|' + p : 'OE|' + normOe(o && o.oe);
+ };
++/** OE 비교 키 — ' // ' 여러 개면 정규화해 정렬(순서 · 하이픈 무시) */
++const oeKeyOf = (o) => {
++  const raw = String((o && o.oe) || '');
++  const t = /[0-9]/.test(raw) ? [...new Set(parseOe(raw).map((x) => x.oe_norm))].sort() : [];
++  return t.length ? t.join('/') : normOe(raw);
++};
++/** append 규칙의 같은 줄 = (cat, pos, OE 정규화) */
++const appendKey = (o) => txt(o && o.cat, 60).toUpperCase() + '|' + txt(o && o.pos, 60).toUpperCase() + '|' + oeKeyOf(o);
+ const samePrice = (a, b) => (a == null && b == null) || (a != null && b != null && Math.abs(Number(a) - Number(b)) < 0.005);
++const stampLine = (o, s) => ({ cat: o.cat || '', pos: o.pos || '', oe: o.oe || '', price: o.price == null ? null : o.price,
++  src: o.src || '', ctr: o.ctr || '', by: s.by || '', at: s.at || null });
++export const OE_LINES_MAX = 2000;   // 한 차종 OE 줄 상한(append 로 계속 쌓여도)
++
++/**
++ * 12-04 · OE 줄 합치기 (순수 함수)
++ *   append  : (cat, pos, OE 정규화) 가 이미 있으면 dup — price · src · ctr · 날짜(at)만 최신으로. 없으면 새 줄.
++ *             같은 cat + pos 에 다른 OE 가 와도 기존 줄을 지우지 않는다.
++ *   replace : 11-28 규칙 — 같은 cat + pos 는 새 값으로 바꾸고 새 자리는 뒤에. OE 번호 · 단가가 같으면 dup.
++ *   빈 배열이면 아무것도 바꾸지 않는다.  returns { list, oe(새 줄 · 바뀐 줄), dup, changed }
++ */
++export function mergeOe(curList, inc, mode = 'replace', stamp = {}) {
++  const cur = Array.isArray(curList) ? curList : [];
++  const list = cur.map((o) => ({ ...o }));
++  let oe = 0, dup = 0;
++  if (!Array.isArray(inc) || !inc.length) return { list, oe, dup, changed: false };
++  if (mode === 'append') {
++    const at = new Map(list.map((o, i) => [appendKey(o), i]));
++    for (const o of inc) {
++      const k = appendKey(o);
++      if (at.has(k)) {
++        const i = at.get(k); const old = list[i]; dup++;
++        list[i] = { ...old, price: o.price != null ? o.price : (old.price == null ? null : old.price),
++          src: o.src || old.src || '', ctr: o.ctr || old.ctr || '', at: stamp.at || old.at || null };
++      } else if (list.length < OE_LINES_MAX) { at.set(k, list.length); list.push(stampLine(o, stamp)); oe++; }
++    }
++  } else {
++    const at = new Map(list.map((o, i) => [oeSlot(o), i]));
++    for (const o of inc) {
++      const k = oeSlot(o);
++      if (at.has(k)) {
++        const i = at.get(k); const old = list[i];
++        if (normOe(old.oe) !== normOe(o.oe) || !samePrice(old.price, o.price)) { oe++; list[i] = stampLine(o, stamp); }
++        else { dup++; list[i] = { ...old, src: o.src || old.src || '', ctr: o.ctr || old.ctr || '' }; }
++      } else if (list.length < OE_LINES_MAX) { at.set(k, list.length); list.push(stampLine(o, stamp)); oe++; }
++    }
++  }
++  return { list, oe, dup, changed: JSON.stringify(list) !== JSON.stringify(cur) };
++}
+ 
+ /**
+- * 2026-12-02 · 이미 있는 차종에 다시 온 값 → 바꿀 것만 (순수 함수).
+- *   oe_ref     : 같은 cat + pos 는 새 값으로 바꾸고, 새 자리는 뒤에 붙인다. 빈 배열이면 그대로.
+- *                「바뀜」 = OE 번호(하이픈 · 공백 무시) 또는 단가가 달라진 줄 + 새 줄 — src(견적서 출처)만 다르면 세지 않는다.
++ * 이미 있는 차종에 다시 온 값 → 바꿀 것만 (순수 함수).
++ *   oe_ref     : mergeOe(mode) — append(12-04) 또는 replace(11-28 · mode 없을 때)
+  *   sales_ytd · segment · origin : 새 값이 있으면(비어 있지 않으면) 갱신.
+  *   year_from · year_to : 비어 있을 때만 채운다 — 이미 값이 있으면(사람이 고친 값 포함) 덮어쓰지 않는다.
+  *                         채워도 year_to < year_from 이 되면 채우지 않는다.
+- *   returns { set:{col:value}, fields:[…], oe:n }
++ *   returns { set:{col:value}, fields:[…], oe:n, dup:n }
+  */
+-export function mergeVehicle(cur, v) {
++export function mergeVehicle(cur, v, stamp = {}) {
+   const set = {}; const fields = [];
+   if (v.sales_ytd != null && (cur.sales_ytd == null || Number(cur.sales_ytd) !== Number(v.sales_ytd))) { set.sales_ytd = v.sales_ytd; fields.push('sales_ytd'); }
+   for (const f of ['segment', 'origin']) if (v[f] && v[f] !== (cur[f] || '')) { set[f] = v[f]; fields.push(f); }
+@@ -109,38 +234,73 @@ export function mergeVehicle(cur, v) {
+   if (curYf == null && v.year_from != null && (curYt == null || v.year_from <= curYt)) { set.year_from = v.year_from; fields.push('year_from'); }
+   const yf = set.year_from != null ? set.year_from : curYf;
+   if (curYt == null && v.year_to != null && (yf == null || v.year_to >= yf)) { set.year_to = v.year_to; fields.push('year_to'); }
+-  let oe = 0;
+-  const inc = Array.isArray(v.oe) ? v.oe : [];
+-  if (inc.length) {
+-    const list = (Array.isArray(cur.oe_ref) ? cur.oe_ref : []).map((o) => ({ ...o }));
+-    const at = new Map(list.map((o, i) => [oeSlot(o), i]));
+-    for (const o of inc) {
+-      const k = oeSlot(o);
+-      if (at.has(k)) {
+-        const i = at.get(k); const old = list[i];
+-        if (normOe(old.oe) !== normOe(o.oe) || !samePrice(old.price, o.price)) oe++;
+-        list[i] = { ...o };
+-      } else { at.set(k, list.length); list.push({ ...o }); oe++; }
+-    }
+-    if (oe || JSON.stringify(list) !== JSON.stringify(cur.oe_ref || [])) set.oe_ref = list;
++  const m = mergeOe(cur.oe_ref, v.oe, v.mode, stamp);
++  if (m.changed) set.oe_ref = m.list;
++  return { set, fields, oe: m.oe, dup: m.dup };
++}
++
++/** ERP 제품찾기 모델 중 같은 차종(순수) — rows [{k, m, n}] · 순위: plain 키 = > 원문 키 = > core 키(그 모델 키가 core 면 우선) · 같은 순위면 제품 많은 것 */
++export function pickErpModel(rows, v) {
++  let best = null, rank = 9;
++  for (const r of rows || []) {
++    if (!r || !r.k) continue;
++    const k = String(r.k); const ck = coreKey(stripBrand(v.brand, r.m));
++    let rk = 9;
++    if (k === v.model_key) rk = 0;
++    else if (k === v.full_key) rk = 1;
++    else if (ck && ck === v.core_key) rk = k === v.core_key ? 2 : 3;
++    if (rk === 9) continue;
++    if (rk < rank || (rk === rank && best && (Number(r.n) || 0) > best.n)) { best = { k, model: r.m, n: Number(r.n) || 0 }; rank = rk; }
++  }
++  return best ? { ...best, how: ['plain', 'full', 'core', 'core'][rank] } : null;
++}
++/** ERP 제품찾기의 제조사 · 모델 목록(제품 적용차종 product_applications)에서 같은 차종 */
++export async function findErpModel(v, exec = query) {
++  try {
++    const rows = (await exec(
++      `SELECT ${NK_SQL('model')} AS k, MIN(model) AS m, COUNT(DISTINCT product_id)::int AS n FROM product_applications
++        WHERE model IS NOT NULL AND model <> '' AND ${MAKER_COND_SQL('maker', 1)} GROUP BY 1`, [v.brand_key])).rows;
++    return pickErpModel(rows, v);
++  } catch (_) { return null; }
++}
++/** 받은 차종 표(pf_vehicles)에서 같은 차종 — ① 같은 ref ② 같은 메이커의 plain · 원문 · core 키 */
++async function findPfRow(v, exec) {
++  if (v.ref) {
++    const r = (await exec(`SELECT ${ROW_COLS} FROM pf_vehicles WHERE ref = $1 LIMIT 1`, [v.ref])).rows[0];
++    if (r) return { row: r, how: 'ref' };
+   }
+-  return { set, fields, oe };
++  const rows = (await exec(`SELECT ${ROW_COLS} FROM pf_vehicles WHERE brand_key = $1 ORDER BY id`, [v.brand_key])).rows;
++  const hit = rows.find((r) => r.model_key === v.model_key) || rows.find((r) => r.model_key === v.full_key)
++    || rows.find((r) => coreKey(stripBrand(r.brand, r.model)) === v.core_key);
++  return hit ? { row: hit, how: 'name' } : null;
+ }
+ 
+ /**
+- * 받기 — 같은 ref 또는 같은 이름 키가 있으면 그것(existed:true · 12-02 부터 mergeVehicle 규칙으로 갱신), 없으면 새로 만든다.
+- *   동시에 두 번 오면 ON CONFLICT 로 하나만 생기고, 늦은 쪽은 existed 로 돌려준다.
++ * 받기 — 12-04 (v3)
++ *   ① 같은 차종 찾기: 같은 ref → 받은 차종 이름(core 키까지) → ERP 제품찾기 제조사 · 모델 목록(product_applications).
++ *      ERP 목록에서 찾으면 그 ERP 모델 이름 · 키로 저장한다(그래서 제품찾기 KIA → K3 에 바로 붙는다) · existed:true.
++ *      예전에 플랫폼 이름으로 따로 만들어진 줄('KIA K3 Sedán')이 있으면 ERP 모델 키로 옮긴다(fields 'erp_key').
++ *      ref 는 그 차종에 ref 가 비어 있을 때 저장한다.
++ *   ② 정보 갱신 · ③ OE 저장: mergeVehicle(mode append | replace)
++ *   못 찾으면 새로 만든다(existed:false · existing:true 였으면 warn).
++ *   동시에 두 번 오면 ON CONFLICT 로 하나만 생기고 늦은 쪽은 갱신으로 처리한다.
+  *   갱신은 읽은 판(updated_at)이 그대로일 때만 쓴다 — 그사이 바뀌었으면 다시 읽고 한 번 더.
++ *   returns { existed, created, how:'ref'|'name'|'erp'|'new', erp:{model,how}|null, vehicle, updated:{oe,dup,fields}, warn }
+  */
+ export async function receiveVehicle(v, { by = '' } = {}, exec = query) {
+-  const find = async () => (await exec(
+-    `SELECT ${OUT_COLS}, updated_at::text AS _rev FROM pf_vehicles WHERE norm_key = $1 OR ($2::text IS NOT NULL AND ref = $2) ORDER BY (ref = $2) DESC NULLS LAST, id LIMIT 1`,
+-    [v.norm_key, v.ref])).rows[0];
+-  const update = async (ex) => {
++  const stamp = { by: String(by || '').slice(0, 80), at: new Date().toISOString() };
++  const byId = async (id) => (await exec(`SELECT ${ROW_COLS} FROM pf_vehicles WHERE id = $1`, [id])).rows[0];
++  const erp = await findErpModel(v, exec);
++  const erpOut = erp ? { model: erp.model, how: erp.how, products: erp.n } : null;
++  const warn = (how) => (v.existing && how === 'new' ? '기존 차종을 찾지 못해 새로 만듦' : '');
++
++  const update = async (ex, how, extraFields = []) => {
+     for (let n = 0; n < 3 && ex; n++) {
+-      const m = mergeVehicle(outRow(ex), v);
++      const m = mergeVehicle(outRow(ex), v, stamp);
++      if (v.ref && !ex.ref) { m.set.ref = v.ref; m.fields.push('ref'); }
++      const fields = [...extraFields, ...m.fields];
+       const cols = Object.keys(m.set);
+-      if (!cols.length) return { existed: true, vehicle: outRow(ex), updated: { oe: 0, fields: [] } };
++      if (!cols.length) return { existed: true, created: false, how, erp: erpOut, vehicle: outRow(ex), updated: { oe: 0, dup: m.dup, fields }, warn: '' };
+       const vals = cols.map((c) => (c === 'oe_ref' ? JSON.stringify(m.set[c]) : m.set[c]));
+       const sets = cols.map((c, i) => `${c} = $${i + 1}${c === 'oe_ref' ? '::jsonb' : ''}`);
+       vals.push(ex.id, ex._rev);
+@@ -148,27 +308,63 @@ export async function receiveVehicle(v, { by = '' } = {}, exec = query) {
+         `UPDATE pf_vehicles SET ${sets.join(', ')}, updated_at = now()
+           WHERE id = $${vals.length - 1} AND updated_at::text = $${vals.length}
+           RETURNING ${OUT_COLS}`, vals)).rows[0];
+-      if (up) return { existed: true, vehicle: outRow(up), updated: { oe: m.oe, fields: m.fields } };
+-      ex = await find();   // 그사이 다른 요청이 고쳤다 — 새 값 기준으로 다시
++      if (up) return { existed: true, created: false, how, erp: erpOut, vehicle: outRow(up), updated: { oe: m.oe, dup: m.dup, fields }, warn: '' };
++      ex = await byId(ex.id);   // 그사이 다른 요청이 고쳤다 — 새 값 기준으로 다시
+     }
+-    return { existed: true, vehicle: outRow(ex), updated: { oe: 0, fields: [] } };
++    return { existed: true, created: false, how, erp: erpOut, vehicle: outRow(ex), updated: { oe: 0, dup: 0, fields: extraFields }, warn: '' };
+   };
+-  const ex = await find();
+-  if (ex) return update(ex);
++
++  const f = await findPfRow(v, exec);
++  if (f) {
++    let row = f.row; const extra = [];
++    if (erp && row.model_key !== erp.k) {   // 플랫폼 이름으로 만들어진 줄 → ERP 모델 키로
++      const nk = v.brand_key + '|' + erp.k;
++      const taken = (await exec(`SELECT id FROM pf_vehicles WHERE norm_key = $1 AND id <> $2 LIMIT 1`, [nk, row.id])).rows[0];
++      if (!taken) {
++        const up = (await exec(
++          `UPDATE pf_vehicles SET model = $1, brand_key = $2, model_key = $3, norm_key = $4, updated_at = now() WHERE id = $5 RETURNING id`,
++          [erp.model, v.brand_key, erp.k, nk, row.id])).rows[0];
++        if (up) { row = await byId(row.id); extra.push('erp_key'); }
++      }
++    }
++    return update(row, f.how, extra);
++  }
++
++  // 없음 → 새 줄. ERP 제품찾기에 같은 차종이 있으면 그 이름 · 키로(existed:true)
++  const model = erp ? erp.model : v.model, modelKey = erp ? erp.k : v.model_key;
++  const nk = v.brand_key + '|' + modelKey;
++  const m0 = mergeOe([], v.oe, v.mode, stamp);
+   const ins = (await exec(
+     `INSERT INTO pf_vehicles (brand, model, brand_key, model_key, norm_key, year_from, year_to, segment, origin, kind, source, ref, sales_ytd, oe_ref, created_by)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15)
+      ON CONFLICT DO NOTHING
+      RETURNING ${OUT_COLS}`,
+-    [v.brand, v.model, v.brand_key, v.model_key, v.norm_key, v.year_from, v.year_to, v.segment, v.origin, v.kind,
+-      v.source, v.ref, v.sales_ytd, JSON.stringify(v.oe || []), String(by || '').slice(0, 80)])).rows[0];
+-  if (ins) return { existed: false, vehicle: outRow(ins) };
+-  return update(await find());
++    [v.brand, model, v.brand_key, modelKey, nk, v.year_from, v.year_to, v.segment, v.origin, v.kind,
++      v.source, v.ref, v.sales_ytd, JSON.stringify(m0.list), stamp.by])).rows[0];
++  if (ins) {
++    const how = erp ? 'erp' : 'new';
++    return { existed: !!erp, created: true, how, erp: erpOut, vehicle: outRow(ins), updated: { oe: m0.oe, dup: m0.dup, fields: [] }, warn: warn(how) };
++  }
++  // 동시에 다른 요청이 먼저 만들었다 — 그 줄을 갱신
++  const again = (await exec(`SELECT ${ROW_COLS} FROM pf_vehicles WHERE norm_key = $1 OR ($2::text IS NOT NULL AND ref = $2) ORDER BY id LIMIT 1`, [nk, v.ref])).rows[0];
++  return update(again, 'name');
++}
++
++/** OE 줄 수 · 미연결 수 (차종 목록용) */
++async function oeCounts(rows, exec) {
++  const flat = [];
++  rows.forEach((r, i) => (Array.isArray(r.oe_ref) ? r.oe_ref : []).forEach((o) => { if (o && /[0-9]/.test(String(o.oe || ''))) flat.push({ i, o }); }));
++  const cnt = rows.map(() => ({ n: 0, u: 0 }));
++  if (!flat.length) return cnt;
++  const st = await linkLines(flat.map((x) => x.o), exec);
++  st.forEach((s, j) => { const c = cnt[flat[j].i]; c.n++; if (s.status === 'unlinked') c.u++; });
++  return cnt;
+ }
+ 
+ /**
+  * 목록 — 받은 차종마다 ERP 에서 그 차종(메이커 낱개 · 모델 이름 키)에 연결된 제품 수와 적용차종 연식 범위.
+  *   year_from/year_to 는 플랫폼이 보낸 값 그대로, app_year_from/app_year_to 는 ERP 제품 마스터에서 다듬은 값.
++ *   12-04 · oe_lines(차종 OE 줄 수) · oe_unlinked(그중 미연결) · q 가 비면 시장 데이터 차종 + ref 가 있는 차종 전부
+  */
+ export async function listVehicles({ q = '', limit } = {}, exec = query) {
+   const params = [];
+@@ -178,12 +374,11 @@ export async function listVehicles({ q = '', limit } = {}, exec = query) {
+     params.push('%' + qq + '%', '%' + nameKey(qq) + '%');
+     where = `WHERE (v.brand || ' ' || v.model) ILIKE $1 OR v.ref ILIKE $1 OR (v.brand_key || v.model_key) LIKE $2`;
+   } else {
+-    // 12-02 · q 가 비면 플랫폼 시장 데이터에서 온 차종 전부(source 를 안 보낸 옛 기록 포함)
+-    where = `WHERE v.source IN ('refatrix-market', '')`;
++    where = `WHERE v.source IN ('refatrix-market', '') OR v.ref IS NOT NULL`;
+   }
+   const lim = Math.max(1, Math.min(2000, parseInt(limit, 10) || 1000));
+   const rows = (await exec(
+-    `SELECT v.id, v.brand, v.model, v.year_from, v.year_to, v.segment, v.origin, v.kind, v.source, v.ref, v.sales_ytd, v.created_by,
++    `SELECT v.id, v.brand, v.model, v.year_from, v.year_to, v.segment, v.origin, v.kind, v.source, v.ref, v.sales_ytd, v.created_by, v.oe_ref,
+             to_char(v.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created_at,
+             COALESCE(a.n, 0) AS products, a.y0, a.y1
+        FROM pf_vehicles v
+@@ -196,16 +391,59 @@ export async function listVehicles({ q = '', limit } = {}, exec = query) {
+        ${where}
+       ORDER BY v.brand_key, v.model_key
+       LIMIT ${lim}`, params)).rows;
+-  return rows.map((r) => ({
++  const cnt = await oeCounts(rows, exec);
++  return rows.map((r, i) => ({
+     id: Number(r.id), brand: r.brand, model: r.model,
+     year_from: r.year_from == null ? null : Number(r.year_from), year_to: r.year_to == null ? null : Number(r.year_to),
+     segment: r.segment || '', origin: r.origin || '', kind: r.kind || '', source: r.source || '', ref: r.ref || null,
+     sales_ytd: r.sales_ytd == null ? null : Number(r.sales_ytd), created_by: r.created_by || '', created_at: r.created_at,
+     products: Number(r.products) || 0,
+     app_year_from: r.y0 == null ? null : Number(r.y0), app_year_to: r.y1 == null ? null : Number(r.y1),
++    oe_lines: cnt[i].n, oe_unlinked: cnt[i].u,
+   }));
+ }
+ 
++/**
++ * 12-04 · 차종 OE 목록 — GET /api/pf-catalog/vehicles/oe · ERP 제품 검색(견적 OE)
++ *   linked = 'false'(기본 · 미연결만) | 'true' | 'all'
++ *   q      = OE(하이픈 무시 · 부분) · 브랜드 · 모델 · 품목 · 위치 / oeOnly 면 OE 번호로만
++ *   OE 칸에 숫자가 없는 메모(예: 'VIENE EN LA HORQUILLA')는 OE 가 아니라서 뺀다.
++ *   id = '<차종 id>-<줄 순번>'
++ */
++export async function listVehicleOe({ linked = 'false', q = '', limit, oeOnly = false } = {}, exec = query) {
++  const lim = Math.max(1, Math.min(2000, parseInt(limit, 10) || 500));
++  const qq = txt(q, 80); const qn = normOe(qq); const qk = nameKey(qq);
++  if (oeOnly && qn.length < 4) return { items: [], total: 0 };
++  const rows = (await exec(
++    `SELECT id, brand, model, oe_ref FROM pf_vehicles WHERE jsonb_typeof(oe_ref) = 'array' AND jsonb_array_length(oe_ref) > 0
++      ORDER BY brand_key, model_key, id`)).rows;
++  const flat = [];
++  for (const r of rows) {
++    (Array.isArray(r.oe_ref) ? r.oe_ref : []).forEach((o, i) => {
++      if (!o || !/[0-9]/.test(String(o.oe || ''))) return;
++      if (qq) {
++        const hitOe = qn.length >= 3 && normOe(o.oe).includes(qn);
++        const hitTxt = !oeOnly && !!qk && nameKey(`${r.brand} ${r.model} ${o.cat || ''} ${o.pos || ''}`).includes(qk);
++        if (!hitOe && !hitTxt) return;
++      }
++      flat.push({ r, o, i });
++    });
++  }
++  const st = flat.length ? await linkLines(flat.map((x) => x.o), exec) : [];
++  const want = linked === 'true' ? 'linked' : (linked === 'all' ? null : 'unlinked');
++  const items = [];
++  flat.forEach((x, j) => {
++    const s = st[j];
++    if (want && s.status !== want) return;
++    items.push({
++      id: `${x.r.id}-${x.i}`, vehicle_id: Number(x.r.id), brand: x.r.brand, model: x.r.model,
++      cat: x.o.cat || '', pos: x.o.pos || '', oe: x.o.oe, price: x.o.price == null ? null : Number(x.o.price),
++      src: x.o.src || '', ctr: x.o.ctr || '', status: s.status, products: s.products, by: x.o.by || '', at: x.o.at || null,
++    });
++  });
++  return { items: items.slice(0, lim), total: items.length };
++}
++
+ // ── 제품찾기 목록 보충 (표가 없으면 빈 목록 — 기존 동작 그대로) ─────────────────────
+ const curYear = () => new Date().getFullYear();
+ /** 메이커 드롭다운 보충 — [{k, v, n:0}] (n 은 제품 적용 건수가 아니므로 0) */
+diff --git a/refatrix-api/src/routes/pfCatalogRoutes.js b/refatrix-api/src/routes/pfCatalogRoutes.js
+index a7289e9b..9b1f3975 100644
+--- a/refatrix-api/src/routes/pfCatalogRoutes.js
++++ b/refatrix-api/src/routes/pfCatalogRoutes.js
+@@ -23,6 +23,8 @@
+ //          → 플랫폼 신규 차종(📈 시장 데이터) 받기 — 201 새로 · 200 existed(같은 이름 키 또는 ref) · 422 brand/model 없음 · 0346 전 501
+ //          → 제품찾기(차종) 메이커 · 모델 · 연식 목록에 바로 보인다(연결된 제품 없어도) — src/pfVehicles.js · 2026-11-27
+ //   GET    /api/pf-catalog/vehicles?q=                     받은 차종 + ERP 에서 연결된 제품 수 · 적용차종 연식(q 없으면 시장 데이터 차종 전부 · 최대 1000)
++//   GET    /api/pf-catalog/vehicles/oe?linked=false|true|all&q=   12-04 · 차종 견적 OE 줄(미연결 = ERP 제품 없음)
++//   2026-12-04 (v3) · POST vehicles mode:'append'(dup) · 기존 차종 = ERP 제품찾기 모델('KIA K3 Sedán' → K3) · 응답 lines · warn · updated.dup
+ //   2026-12-02 · vehicles 이미 있음 → OE 참고(cat+pos 교체 · 새 줄 추가) · sales_ytd · segment · origin 갱신 · 연식은 빈 칸만 → updated:{oe, fields}
+ //              · items 에 경쟁사 코드 baw · grob · vazlo · kyb · moog · yoko(' // ' 구분) + refs · ?fields= 로 칸 줄이기
+ //              · confirm 409 에 message · current · GET /api/pf-catalog/health(인증 없음)
+@@ -45,7 +47,7 @@ import { loadPurchases, loadStock } from '../pfInventory.js';         // 2026-11
+ import { createItem, pfCreateReady } from '../pfCatalogCreate.js';    // 2026-11-11 · 샘플 검토 신규 CTR 생성
+ import { parseApplications, appWarnings } from '../productImport.js';   // 2026-11-27 · 확인완료 적용차종 알림
+ import { competitorCodesFor, xrefMasterReady } from '../xrefMaster.js';   // 2026-12-02 · 제품 목록 경쟁사 코드
+-import { pfVehReady, normVehicleInput, receiveVehicle, listVehicles, oeMatches } from '../pfVehicles.js';   // 2026-11-27 · 신규 차종
++import { pfVehReady, normVehicleInput, receiveVehicle, listVehicles, oeMatches, linkLines, listVehicleOe } from '../pfVehicles.js';   // 2026-11-27 · 신규 차종 · 12-04 v3 append · 연결 상태
+ import {
+   pfCatalogReady, listItems, summary, getItem, saveDraft, discardDraft, confirmItem,
+   previewDerived, normValue, PF_FIELDS, exportItems, logExport, listExports, EXPORT_MAX,
+@@ -63,7 +65,7 @@ function publicIp(req) {
+ const num = (v, lim) => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) <= lim ? n : null; };
+ 
+ const PF_TYP = 'pf_cat';
+-export const PF_API_VERSION = '2026-12-02b';
++export const PF_API_VERSION = '2026-12-04';
+ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ const clean = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n) || null;
+ const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
+@@ -130,8 +132,9 @@ export default async function pfCatalogRoutes(app) {
+     const [cat, veh, xm] = await Promise.all([pfCatalogReady(), pfVehReady(), xrefMasterReady()]);
+     return {
+       ok: true, version: PF_API_VERSION,
+-      migrations: { pf_catalog: cat, pf_vehicles: veh, xref_master: xm },
+-      routes: ['login', 'items', 'confirm', 'oe-add', 'vehicles', 'health'],
++      // 12-04 · 차종 OE 참조는 별도 표가 아니라 pf_vehicles.oe_ref(JSONB) 에 있다 — pf_vehicle_oe 는 같은 값
++      migrations: { pf_catalog: cat, pf_vehicles: veh, pf_vehicle_oe: veh, xref_master: xm },
++      routes: ['login', 'items', 'items.create', 'confirm', 'oe-add', 'vehicles', 'vehicles.get', 'vehicles.post', 'vehicles.oe', 'health'],
+     };
+   });
+ 
+@@ -224,31 +227,40 @@ export default async function pfCatalogRoutes(app) {
+   // 플랫폼 신규 차종(📈 시장 데이터 → 🚗 신규 차종 → ERP) — 규칙은 src/pfVehicles.js 머리말. 권한 = pf-catalog 로그인 사용자 전부.
+   //   0346 전에는 501 → 플랫폼은 「ERP 대기」 로 남겼다가 30분마다 다시 보낸다.
+   app.post('/api/pf-catalog/vehicles', G, async (req, reply) => {
+-    if (!(await pfVehReady())) return reply.code(501).send({ error: 'migration_required', detail: 'ERP 마이그레이션 0346 적용 전입니다.' });
++    if (!(await pfVehReady())) return reply.code(501).send({ error: 'pf_vehicles 테이블 없음 — npm run migrate', code: 'migration_required', detail: 'ERP 마이그레이션 0346 적용 전입니다.' });
+     const v = normVehicleInput(req.body);
+     if (v.error) return reply.code(422).send({ error: v.error });
+     const r = await receiveVehicle(v, { by: req.pf.name });
++    // 12-04 · 줄마다 제품 연결 상태(linked · unlinked) — OE 가 ERP 제품 OE 색인에 있거나 ctr 로 온 CTR 제품이 있으면 linked
++    const lines = await linkLines(v.oe);
+     const matches = await oeMatches(v.oe);
+-    if (r.existed) {
+-      // 12-02 · 이미 있는 차종 — OE 참고 · 판매 대수 · 세그먼트 · 원산지 갱신, 연식은 빈 칸만(규칙은 pfVehicles.mergeVehicle)
+-      const up = r.updated || { oe: 0, fields: [] };
+-      if (up.oe || up.fields.length) {
+-        await logEvent({ userId: null, action: 'update', target: 'pf_vehicle',
+-          detail: { id: r.vehicle.id, brand: r.vehicle.brand, model: r.vehicle.model, ref: v.ref, source: v.source, by: req.pf.name, oe: up.oe, fields: up.fields } }).catch(() => {});
+-        pfLog(req, `신규 차종 → ERP 갱신 · ${r.vehicle.brand} ${r.vehicle.model} · OE ${up.oe}줄${up.fields.length ? ' · ' + up.fields.join(', ') : ''}`);
+-      }
+-      return reply.code(200).send({ vehicle: r.vehicle, existed: true, matches, updated: up });
++    for (const ln of lines) for (const c of ln.products) if (!matches.some((m) => m.code === c)) matches.push({ code: c, oe: ln.oe });
++    const up = r.updated || { oe: 0, dup: 0, fields: [] };
++    const veh = r.vehicle;
++    const detail = { id: veh.id, brand: veh.brand, model: veh.model, ref: v.ref, source: v.source, mode: v.mode, how: r.how,
++      erp: r.erp ? r.erp.model : null, by: req.pf.name, oe: up.oe, dup: up.dup, fields: up.fields };
++    if (r.created) {
++      await logEvent({ userId: null, action: 'create', target: 'pf_vehicle', detail }).catch(() => {});
++      pfLog(req, `${r.existed ? '기존 차종(ERP 제품찾기 ' + veh.brand + ' ' + veh.model + ')' : '신규 차종'} → ERP 등록 · ${v.brand} ${v.model_in}${v.year_from ? ' ' + v.year_from + '~' + (v.year_to || '') : ''} · OE ${up.oe}줄`);
++    } else if (up.oe || up.fields.length) {
++      await logEvent({ userId: null, action: 'update', target: 'pf_vehicle', detail }).catch(() => {});
++      pfLog(req, `차종 → ERP ${v.mode === 'append' ? '덧붙임' : '갱신'} · ${veh.brand} ${veh.model} · OE ${up.oe}줄${up.dup ? ' · 중복 ' + up.dup : ''}${up.fields.length ? ' · ' + up.fields.join(', ') : ''}`);
+     }
+-    await logEvent({ userId: null, action: 'create', target: 'pf_vehicle',
+-      detail: { id: r.vehicle.id, brand: v.brand, model: v.model, ref: v.ref, source: v.source, by: req.pf.name, oe: v.oe.length } }).catch(() => {});
+-    pfLog(req, `신규 차종 → ERP 등록 · ${v.brand} ${v.model}${v.year_from ? ' ' + v.year_from + '~' + (v.year_to || '') : ''}`);
+-    return reply.code(201).send({ vehicle: r.vehicle, existed: false, matches });
++    const body = { vehicle: veh, existed: !!r.existed, updated: up, lines, matches, warn: r.warn || '', match: { how: r.how, erp: r.erp } };
++    return reply.code(r.existed ? 200 : 201).send(body);
+   });
+   app.get('/api/pf-catalog/vehicles', G, async (req, reply) => {
+-    if (!(await pfVehReady())) return reply.code(501).send({ error: 'migration_required', detail: 'ERP 마이그레이션 0346 적용 전입니다.' });
++    if (!(await pfVehReady())) return reply.code(501).send({ error: 'pf_vehicles 테이블 없음 — npm run migrate', code: 'migration_required' });
+     const q = req.query || {};
+     return { items: await listVehicles({ q: String(q.q || ''), limit: q.limit }) };
+   });
++  // 12-04 · 차종 OE 목록(미연결 = 아직 ERP 제품이 없는 견적 OE) — ?linked=false(기본)|true|all &q= OE · 브랜드 · 모델 · 품목
++  app.get('/api/pf-catalog/vehicles/oe', G, async (req, reply) => {
++    if (!(await pfVehReady())) return reply.code(501).send({ error: 'pf_vehicles 테이블 없음 — npm run migrate', code: 'migration_required' });
++    const q = req.query || {};
++    const linked = ['true', 'false', 'all'].includes(String(q.linked)) ? String(q.linked) : 'false';
++    return listVehicleOe({ linked, q: String(q.q || ''), limit: q.limit });
++  });
+ 
+   app.get('/api/pf-catalog/items/:id', G, async (req, reply) => {
+     const id = idOf(req.params.id);
+diff --git a/refatrix-api/src/routes/productRoutes.js b/refatrix-api/src/routes/productRoutes.js
+index c317e9df..0817126d 100644
+--- a/refatrix-api/src/routes/productRoutes.js
++++ b/refatrix-api/src/routes/productRoutes.js
+@@ -21,7 +21,7 @@ import { pushProductsSoon } from '../productSync.js';   // 0302 · 제품 수정
+ import { searchMaster, normBrand as xmBrand, normCode as xmNorm } from '../xrefMaster.js';   // 0325 · 경쟁사 코드(크로스레퍼런스 마스터)로 제품찾기
+ import { dimsReady, tableToRows, previewDims, applyDims, exportDims, previewBoxes, applyBoxes, exportBoxes, boxRowsFromSizes, boxConflicts, dimsMap } from '../productDims.js';   // 0327 · 0328 · 무게 · 포장 박스
+ import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL } from '../vehicleMap.js';
+-import { extraMakerRows, extraModelRows, extraYears } from '../pfVehicles.js';   // 0346 · 플랫폼 신규 차종도 드롭다운에(제품 연결 없어도)   // 2026-11-27b · 27e(메이커 낱개) · 메이커 · 모델 이름 키(대소문자 · 하이픈 무시)
++import { extraMakerRows, extraModelRows, extraYears, pfVehReady, listVehicleOe } from '../pfVehicles.js';   // 0346 · 플랫폼 신규 차종도 드롭다운에(제품 연결 없어도)   // 2026-11-27b · 27e(메이커 낱개) · 메이커 · 모델 이름 키(대소문자 · 하이픈 무시)
+ 
+ // ── 중국 자동차 브랜드 분류 ──────────────────────────────────────────────
+ // 필터 기준은 product_applications.maker(적용차종 앞쪽 대문자 토큰, 대문자로 저장).
+@@ -291,7 +291,13 @@ export default async function productRoutes(app) {
+     } catch (e) { try { console.error('[products] dims', e.message); } catch (_) {} }
+     // 0325 · 경쟁사 코드로 걸린 제품 표시 + 마스터엔 있으나 CTR 미등록인 행(SYD 미개발) 안내
+     if (xrefHit.size) for (const p of items) { const h = xrefHit.get(Number(p.id)); if (h) p.xref_hit = h; }
+-    return { items, limit, offset, total, ...(xrefUnbridged.length && offset === 0 ? { xref_unbridged: xrefUnbridged } : {}) };
++    // 12-04 · 견적 OE(플랫폼 차종 견적서) — OE 번호로 찾을 때만 · 첫 페이지만 · 연결 · 미연결 둘 다(최대 10)
++    let pfOe = [];
++    if (q && offset === 0 && xn.length >= 4) {
++      try { if (await pfVehReady()) pfOe = (await listVehicleOe({ q, linked: 'all', limit: 10, oeOnly: true })).items; }
++      catch (e) { try { console.error('[products] pf oe', e.message); } catch (_) {} }
++    }
++    return { items, limit, offset, total, ...(xrefUnbridged.length && offset === 0 ? { xref_unbridged: xrefUnbridged } : {}), ...(pfOe.length ? { pf_oe: pfOe } : {}) };
+   });
+ 
+   // 0293 · 목록의 키트 행에 구성품 붙이기 — kit:{promo_no, buildable, items:[{qty, …제품 칸}]}
+diff --git a/refatrix-api/src/routes/vehicleMapRoutes.js b/refatrix-api/src/routes/vehicleMapRoutes.js
+index af857824..0a5acea7 100644
+--- a/refatrix-api/src/routes/vehicleMapRoutes.js
++++ b/refatrix-api/src/routes/vehicleMapRoutes.js
+@@ -71,6 +71,7 @@ export default async function vehicleMapRoutes(app) {
+     const pfVehicle = await safe(() => vehicleRef(veh), null);
+     const oeHit = new Map();   // product_id → [{oe, cat, pos}]
+     const oeMatched = new Set();   // ERP 제품과 맞은 OE(정규화)
++    const ctrLinked = new Set();   // 12-04 · ctr(플랫폼이 이미 그 CTR 제품 OE 칸에 덧붙인 CTR)로 연결된 견적 OE 줄
+     const pfRefs = pfVehicle && Array.isArray(pfVehicle.oe_ref) ? pfVehicle.oe_ref.filter((o) => o && o.oe) : [];
+     const inRange = !pfVehicle || year == null || pfVehicle.year_from == null
+       || (year >= pfVehicle.year_from && (pfVehicle.year_to == null || year <= pfVehicle.year_to));
+@@ -91,6 +92,26 @@ export default async function vehicleMapRoutes(app) {
+         have.add(id);
+         prods.push({ id: r.id, code: r.code, name: r.name, scode: r.scode, stock_qty: r.stock_qty, is_active: r.is_active, app_hit: null, via_oe: true });
+       }
++      // 12-04 · 견적 OE 줄의 ctr 힌트 — 그 CTR 제품이 있으면 연결(OE 색인 반영 전이라도)
++      const ctrHint = new Map();   // CODE → [oe_ref 줄]
++      for (const o of pfRefs) for (const c of String(o.ctr || '').split(/\s*\/\/\s*/)) {
++        const k = c.trim().toUpperCase(); if (!k) continue;
++        if (!ctrHint.has(k)) ctrHint.set(k, []); ctrHint.get(k).push(o);
++      }
++      const ctrRows = ctrHint.size ? (await safe(() => query(
++        `SELECT p.id, p.code, p.name, p.scode, COALESCE(p.stock_qty,0) AS stock_qty, p.is_active, upper(btrim(p.code)) AS ck
++           FROM products p WHERE p.deleted_at IS NULL AND upper(btrim(p.code)) = ANY($1::text[])`, [[...ctrHint.keys()]]), { rows: [] })).rows : [];
++      for (const r of ctrRows) {
++        const id = Number(r.id);
++        if (!oeHit.has(id)) oeHit.set(id, []);
++        for (const o of ctrHint.get(r.ck) || []) {
++          ctrLinked.add(o);
++          if (!oeHit.get(id).some((x) => x.oe === o.oe && x.pos === (o.pos || ''))) oeHit.get(id).push({ oe: o.oe, cat: o.cat || '', pos: o.pos || '' });
++        }
++        if (have.has(id)) continue;
++        have.add(id);
++        prods.push({ id: r.id, code: r.code, name: r.name, scode: r.scode, stock_qty: r.stock_qty, is_active: r.is_active, app_hit: null, via_oe: true });
++      }
+     }
+     const pids = prods.map((r) => Number(r.id));
+     const codes = prods.map((r) => String(r.code || '').trim().toUpperCase());
+@@ -196,17 +217,19 @@ export default async function vehicleMapRoutes(app) {
+     // 4b) 12-02e · OE 만 있는 부품 — 플랫폼 견적서 OE 중 ERP 제품(CTR)에도 없는 것. 애프터마켓 미개발(CTR · SYD 없음) = 개발 후보.
+     //   { key, cat, name(견적서 부품명), pos_text, pos|null, oe:[…], src, remark }
+     //   OE 칸에 숫자가 없는 값(예: 'VIENEENLAHORQUILLA' — 컨트롤암에 포함)은 OE 로 보지 않고 remark 로만 보여 준다.
+-    //   가격은 보내지 않는다(견적서 단가는 플랫폼 참고값).
++    //   12-04 · 견적 단가(OE 딜러 견적서 참고값 · 우리 원가 · 판매가 아님) · 날짜도 보낸다 — 화면 「견적 OE (미연결)」.
+     const oeParts = [];
+     if (pfRefs.length && inRange) {
+       pfRefs.forEach((o, i) => {
+         const toks = /[0-9]/.test(String(o.oe)) ? parseOe(o.oe) : [];
+-        if (toks.some((t) => oeMatched.has(t.oe_norm))) return;
++        if (toks.some((t) => oeMatched.has(t.oe_norm)) || ctrLinked.has(o)) return;
+         const pos = posLoose(o.pos || '');
+         oeParts.push({
+           key: 'oe' + i, cat: partCat(o.cat || ''), name: o.cat || 'OE', pos_text: o.pos || '',
+           pos: pos ? { ...pos, src: 'pf_oe' } : null,
+           oe: toks.map((t) => t.oe_code), src: o.src || '', remark: toks.length ? '' : String(o.oe || ''),
++          // 12-04 · 「견적 OE (미연결)」 — 견적 단가(MXN · IVA 별도 · 딜러 견적서 참고값) · 받은 날짜 · 보낸 사람
++          price: o.price == null || o.price === '' ? null : Number(o.price), at: o.at || null, by: o.by || '',
+         });
+       });
+     }
+diff --git a/refatrix-api/test/pf_api_1202.test.mjs b/refatrix-api/test/pf_api_1202.test.mjs
+index d60de8a6..d056969b 100644
+--- a/refatrix-api/test/pf_api_1202.test.mjs
++++ b/refatrix-api/test/pf_api_1202.test.mjs
+@@ -32,7 +32,7 @@ test('A. mergeVehicle — 이미 있는 차종 갱신 규칙', () => {
+   m = V.mergeVehicle(cur, V.normVehicleInput({ brand: 'G', model: 'X', oe: [{ cat: 'BALL JOINT', pos: 'Front Lower', oe: '40170-20200', price: 1816.76, src: 'b' }] }));
+   assert.equal(m.oe, 0);
+   m = V.mergeVehicle(cur, V.normVehicleInput({ brand: 'G', model: 'X', oe: [] }));
+-  assert.deepEqual(m, { set: {}, fields: [], oe: 0 });
++  assert.deepEqual(m, { set: {}, fields: [], oe: 0, dup: 0 });
+   // 연식 빈 칸 채우기 — 거꾸로 되는 값은 채우지 않는다
+   m = V.mergeVehicle({ year_from: null, year_to: null, oe_ref: [] }, V.normVehicleInput({ brand: 'G', model: 'X', year_from: 2024, year_to: 2026 }));
+   assert.deepEqual(m.fields, ['year_from', 'year_to']);
+@@ -99,7 +99,7 @@ test('B. 프로토콜 8번 시험 ①~⑥ + health', { skip: !PG && 'TEST_PG_URL
+   assert.equal(j.vehicle.sales_ytd, 4125); assert.equal(j.vehicle.oe_ref.length, 2);
+   // 같은 내용 다시 → 바뀐 것 없음
+   r = await call(H, 'POST', url, { brand: BR, model: 'EX2', sales_ytd: 4125, oe: [] });
+-  assert.deepEqual(r.json().updated, { oe: 0, fields: [] });
++  assert.deepEqual(r.json().updated, { oe: 0, dup: 0, fields: [] });
+   // 동시에 OE 두 건 — 둘 다 남는다(읽은 판 확인 후 다시)
+   await Promise.all([['SHOCK', 'Rear', '111'], ['TIE ROD', 'Front', '222']].map(([cat, pos, oe]) => call(H, 'POST', url, { brand: BR, model: 'EX2', oe: [{ cat, pos, oe }] })));
+   assert.equal((await one(`SELECT jsonb_array_length(oe_ref) AS n FROM pf_vehicles WHERE id=$1`, [v1.id])).n, 4);
+@@ -251,7 +251,7 @@ test('B. 프로토콜 8번 시험 ①~⑥ + health', { skip: !PG && 'TEST_PG_URL
+   assert.deepEqual(op.map((x) => [x.name, x.oe, x.cat, x.pos && x.pos.blocks]).sort(), [['SHOCK', ['111'], 'shock', ['rear']], ['TIE ROD', ['222'], 'tie', ['front']]].sort());
+   assert.equal(vm.json().counts.oe_only, 2);
+   assert.ok(!op.some((x) => x.oe.includes('4017020200') || x.oe.includes('4017031900')), 'ERP 제품과 맞은 OE 는 빠진다');
+-  assert.ok(!('price' in op[0]), '가격 안 보냄');
++  assert.ok('price' in op[0] && 'at' in op[0], '12-04 v3 · 「견적 OE (미연결)」 은 견적 단가 · 날짜를 함께 보낸다(12-02e 의 「가격 안 보냄」 을 바꿈)');
+   // 신규 차종 연식 범위(2025~2030) 밖이면 OE 로 찾지 않는다
+   vm = await call(D, 'GET', `/api/products/vehicle-map?maker=${encodeURIComponent(BR)}&model=EX2&year=2019`);
+   assert.equal(vm.json().items.some((x) => x.via === 'oe'), false);
+diff --git a/refatrix-api/test/pf_vehicles.test.mjs b/refatrix-api/test/pf_vehicles.test.mjs
+index 84e592e8..04e2c751 100644
+--- a/refatrix-api/test/pf_vehicles.test.mjs
++++ b/refatrix-api/test/pf_vehicles.test.mjs
+@@ -53,7 +53,7 @@ test('C. 차종 찾기 화면 — 🆕 · 연결된 제품 없음', async (t) =>
+   const here = path.dirname(fileURLToPath(import.meta.url));
+   const js = fs.readFileSync(path.join(here, '..', '..', 'refatrix-vehiclemap.js'), 'utf8');
+   for (const f of ['refatrix-products.html', 'refatrix-quote.html']) {
+-    assert.match(fs.readFileSync(path.join(here, '..', '..', f), 'utf8'), /refatrix-vehiclemap\.js\?v=20261202pe/, f + ' 캐시 토큰');
++    assert.match(fs.readFileSync(path.join(here, '..', '..', f), 'utf8'), /refatrix-vehiclemap\.js\?v=20261204pv/, f + ' 캐시 토큰');
+   }
+   const dom = new JSDOM('<select id="mk"></select><select id="yr"></select><select id="md"></select><button id="go"></button><div id="res"></div>', { runScripts: 'outside-only', url: 'https://x.test/' });
+   const w = dom.window;
+@@ -100,13 +100,13 @@ test('C. 차종 찾기 화면 — 🆕 · 연결된 제품 없음', async (t) =>
+   VM.counts = { ctr: 1, ctr_by_oe: 1, oe_only: 2 };
+   await inst.search(); await new Promise((r) => setTimeout(r, 30));
+   let tx = $('res').textContent;
+-  assert.match(tx, /OE 일치/); assert.match(tx, /PL0430/); assert.match(tx, /OE만 · 미개발/); assert.match(tx, /OE 6608366648/); assert.match(tx, /2개는 OE 만 있는 부품/);
++  assert.match(tx, /OE 일치/); assert.match(tx, /PL0430/); assert.match(tx, /견적 OE \(미연결\)/); assert.match(tx, /OE 6608366648/); assert.match(tx, /2개는 견적 OE \(미연결\)/);
+   assert.doesNotMatch(tx, /연결된 제품 없음/);
+   // 미개발 부품 상세
+   const row = [...$('res').querySelectorAll('.vm-row')].find((x) => x.textContent.includes('6608366648'));
+   row.click(); await new Promise((r) => setTimeout(r, 10));
+   tx = $('res').textContent;
+-  assert.match(tx, /OE만 있음 — 애프터마켓 제품 미개발/); assert.match(tx, /CTR 개발 후보/);
++  assert.match(tx, /견적 OE \(미연결\) — ERP 제품 없음/); assert.match(tx, /CTR 개발 후보/);
+   // 견적 화면(담기) — OE 코드가 브랜드 OE 로 담긴다
+   const picked = [];
+   w.document.body.insertAdjacentHTML('beforeend', '<select id="mk2"></select><select id="yr2"></select><select id="md2"></select><button id="go2"></button><div id="res2"></div>');
+diff --git a/refatrix-api/test/product_dims_front.test.mjs b/refatrix-api/test/product_dims_front.test.mjs
+index a05b734d..7afc1a27 100644
+--- a/refatrix-api/test/product_dims_front.test.mjs
++++ b/refatrix-api/test/product_dims_front.test.mjs
+@@ -255,7 +255,7 @@ test('⑧ 견적 입력 — 📦 대략 무게 · 사이즈(현실 적재 · 묶
+   });
+   await new Promise((r) => dom.window.addEventListener('load', r));
+   const w = dom.window;
+-  assert.match(w.document.title, /qt-1202pe/);
++  assert.match(w.document.title, /qt-1204pv/);
+   const one = w.qtShipHtml({ weight_kg: 16.3, dims: { l: 46, w: 34, h: 25 }, vol_m3: 0.039, vol_weight_kg: 7.8,
+     pack: { method: 'stack', boxes: 10, layers: 3, fill: 0.809, stacks: 1 }, wt_miss: 1, wt_miss_qty: 2, d_nobox: 0, d_nosize: 1, d_nosize_qty: 3, nosize_boxes: ['NUEVA'], unreg: 1 });
+   const t1 = new w.DOMParser().parseFromString(one, 'text/html').body.textContent;
+diff --git a/refatrix-api/test/product_positions_ctr.test.mjs b/refatrix-api/test/product_positions_ctr.test.mjs
+index e35c0056..5d5b2e8d 100644
+--- a/refatrix-api/test/product_positions_ctr.test.mjs
++++ b/refatrix-api/test/product_positions_ctr.test.mjs
+@@ -95,7 +95,7 @@ async function readScreen(c, root, rowSel) {
+ 
+ test('B. 제품 찾기 — 차종 도면(차종으로 제품찾기)과 제품 검색 결과가 같은 장착 위치', { skip: !JSDOM || !existsSync(P_HTML) }, async () => {
+   const c = await boot();
+-  assert.match(c.d.title, /ps-1202pe/);
++  assert.match(c.d.title, /ps-1204pv/);
+   // ① 차종으로 제품찾기(2026-11-27 · 상단 토글 · 차량 도면)
+   c.d.getElementById('fmVeh').dispatchEvent(new c.w.Event('click'));
+   const mk = c.d.getElementById('veh-maker'); mk.innerHTML = '<option value="NISSAN">NISSAN</option>'; mk.value = 'NISSAN';
+diff --git a/refatrix-api/test/quote_avail_partial_front.test.mjs b/refatrix-api/test/quote_avail_partial_front.test.mjs
+index 3cbf8484..171fcc10 100644
+--- a/refatrix-api/test/quote_avail_partial_front.test.mjs
++++ b/refatrix-api/test/quote_avail_partial_front.test.mjs
+@@ -104,5 +104,5 @@ test('③ 견적 작성 — 가용 칸 근거 · 저장 직후 확보 부족 안
+   const plain = dom.window.availCell({ qty: 2, avail_stock: 30, stock_flag: 'ok', cur_stock: 30, reserved_other: 0, used_in_quote: 0 });
+   assert.doesNotMatch(plain, /타 견적/, '예약 없으면 근거 줄 없음');
+   assert.match(html, /재고 확보 부족 '\+shl\.length\+'개 SKU/, '저장 메시지');
+-  assert.match(html, /<title>[^<]*qt-1202pe<\/title>/);
++  assert.match(html, /<title>[^<]*qt-1204pv<\/title>/);
+ });
+diff --git a/refatrix-api/test/quote_devreq_front.test.mjs b/refatrix-api/test/quote_devreq_front.test.mjs
+index c83f23ef..b6085be3 100644
+--- a/refatrix-api/test/quote_devreq_front.test.mjs
++++ b/refatrix-api/test/quote_devreq_front.test.mjs
+@@ -57,7 +57,7 @@ test('저장 응답에 미등록 코드가 있으면 기록 위치를 알린다'
+   assert.match(r.text, /Fuera de catálogo: 1 \(CQ0988L\)/, '어느 코드인지');
+   assert.match(r.text, /개발 요청/, '어디에 남았는지(메뉴 이름)');
+   assert.match(r.cls, /warn/, '눈에 띄게');
+-  assert.match(r.title, /qt-1202pe/, '빌드 토큰');   // 0234 토큰 → 2026-11-05 avl → 2026-11-11 xr(0325)
++  assert.match(r.title, /qt-1204pv/, '빌드 토큰');   // 0234 토큰 → 2026-11-05 avl → 2026-11-11 xr(0325)
+ });
+ 
+ test('미등록 코드가 없으면 안내도 없다 (구 백엔드 응답 호환)', { skip: SKIP }, async () => {
+diff --git a/refatrix-api/test/quote_kit_filter_front.test.mjs b/refatrix-api/test/quote_kit_filter_front.test.mjs
+index 9062c386..bba84a49 100644
+--- a/refatrix-api/test/quote_kit_filter_front.test.mjs
++++ b/refatrix-api/test/quote_kit_filter_front.test.mjs
+@@ -61,7 +61,7 @@ test('① 선택 UI · 기본 전체 · 바꾸면 on 표시와 기억(localStora
+   assert.ok(w.document.querySelector('input[value=excl]').parentNode.classList.contains('on'));
+   assert.ok(!w.document.querySelector('input[value=all]').parentNode.classList.contains('on'));
+   assert.equal(w.localStorage.getItem('rfx_quote_kitmode'), 'excl');
+-  assert.match(w.document.title, /qt-1202pe/);
++  assert.match(w.document.title, /qt-1204pv/);
+ });
+ 
+ test('② 기억된 선택(only)으로 시작', async () => {
+diff --git a/refatrix-api/test/quote_kit_lines_front.test.mjs b/refatrix-api/test/quote_kit_lines_front.test.mjs
+index 146964f5..d38a628b 100644
+--- a/refatrix-api/test/quote_kit_lines_front.test.mjs
++++ b/refatrix-api/test/quote_kit_lines_front.test.mjs
+@@ -49,7 +49,7 @@ async function boot() {
+ 
+ test('① 줄 표 — KIT 머리줄 1개(번호 · 차종 · 세트 · 구성품 CTR 코드) · 구성 줄 Producto = CTR + 제품명', async () => {
+   const { w, $ } = await boot();
+-  assert.match(w.document.title, /qt-1202pe/);
++  assert.match(w.document.title, /qt-1204pv/);
+   const heads = [...$('linesWrap').querySelectorAll('tr.kithead')];
+   assert.equal(heads.length, 1);
+   const t = heads[0].textContent;
+diff --git a/refatrix-api/test/quote_vehicle_pick_front.test.mjs b/refatrix-api/test/quote_vehicle_pick_front.test.mjs
+index fef8c375..aac27117 100644
+--- a/refatrix-api/test/quote_vehicle_pick_front.test.mjs
++++ b/refatrix-api/test/quote_vehicle_pick_front.test.mjs
+@@ -80,7 +80,7 @@ const row = (d, txt) => [...d.querySelectorAll('#qVehResult .vm-row')].find((r)
+ 
+ test('① 고객을 골라야 「차종으로 찾기」가 켜진다', { skip: SKIP }, async () => {
+   const { w, d } = boot(); await tick(250);
+-  assert.match(d.title, /qt-1202pe/);
++  assert.match(d.title, /qt-1204pv/);
+   assert.equal(d.getElementById('qmVeh').disabled, true, '고객 전 비활성');
+   d.getElementById('custSel').value = '1'; w.onCustChange(); await tick(50);
+   assert.equal(d.getElementById('qmVeh').disabled, false);
+diff --git a/refatrix-api/test/xref_cols_front.test.mjs b/refatrix-api/test/xref_cols_front.test.mjs
+index 568363c8..53accf29 100644
+--- a/refatrix-api/test/xref_cols_front.test.mjs
++++ b/refatrix-api/test/xref_cols_front.test.mjs
+@@ -60,7 +60,7 @@ test('① ~ ④ 견적 작성 — 엑셀 다운로드 · 전체 가격표 · Top
+     return null;
+   });
+   const w = dom.window, $ = (id) => w.document.getElementById(id);
+-  assert.match(w.document.title, /qt-1202pe/);
++  assert.match(w.document.title, /qt-1204pv/);
+   w.RefXrefCols.picker($('xrefColPick'));
+   assert.equal($('xrefColPick').querySelectorAll('input[data-xb]').length, 5, 'BAW · GROB · VAZLO · KYB · MOOG');
+   // ④ 체크 없음 → 종전 그대로
+diff --git a/refatrix-products.html b/refatrix-products.html
+index c90f29c6..ae0d5015 100644
+--- a/refatrix-products.html
++++ b/refatrix-products.html
+@@ -8,7 +8,7 @@
+ <meta http-equiv="Pragma" content="no-cache">
+ <meta http-equiv="Expires" content="0">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-<title>Refatrix ERP · 제품 조회 · ps-1202pe</title>
++<title>Refatrix ERP · 제품 조회 · ps-1204pv</title>
+ <style>
+   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
+     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
+@@ -248,7 +248,7 @@
+ </style>
+ <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+ <link rel="stylesheet" href="refatrix-i18n.css?v=20260621j">
+-<script src="refatrix-vehiclemap.js?v=20261202pe"></script>
++<script src="refatrix-vehiclemap.js?v=20261204pv"></script>
+ <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+ <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+ 
+@@ -739,7 +739,7 @@
+       const res=await fetch(session.api+'/api/products?q='+encodeURIComponent(prodQ)+'&limit='+prodLimit+'&offset='+prodOffset+(prodSort?('&sort='+prodSort+'&dir='+prodDir):'')+matParam+cnParam+proParam+actParam,{headers:auth()});
+       const d=await res.json(); const items=d.items||[];
+       prodTotal=Number(d.total||items.length);
+-      const xub=xrefUnbridgedHtml(d.xref_unbridged);   // 0325 · 크로스레퍼런스엔 있지만 CTR 미등록
++      const xub=xrefUnbridgedHtml(d.xref_unbridged)+pfOeHtml(d.pf_oe);   // 0325 · 크로스레퍼런스엔 있지만 CTR 미등록 · 12-04 견적 OE(플랫폼 차종)
+       if(!items.length){ r.innerHTML=xub+'<div class="hint">'+(prodPro==='only'?'제품코드가 PRO로 시작하는 마케팅 상품이 없습니다.':(prodPro==='exclude'?'마케팅 상품(PRO)을 제외하면 일치하는 제품이 없습니다.':'일치하는 제품이 없습니다.'))+'</div>'; return; }
+       prodHasList=items.some(p=>'list_price' in p); prodHasCost=items.some(p=>'avg_cost' in p);
+       const isDir=session&&session.user&&session.user.role==='director';
+@@ -2138,6 +2138,16 @@
+     if(!window.RefDevMatch){ if(tries<10) setTimeout(()=>devMatchPopup(delay,tries+1),400); return; }
+     try{ window.RefDevMatch.check({api:session.api,token:session.token,delayMs:delay||0}); }catch(e){}
+   }
++  // 12-04 · 견적 OE — 플랫폼 차종 견적서 OE(📈 시장 데이터). 미연결 = 이 OE 를 가진 CTR 제품이 ERP 에 아직 없음
++  function pfOeHtml(list){
++    if(!list||!list.length) return '';
++    const money=v=>'$'+Number(v).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
++    return '<div class="xrbox">🚗 <b>견적 OE — 플랫폼 차종 견적서</b>: '
++      +list.map(x=>'<b translate="no">'+escP((x.brand||'')+' '+(x.model||''))+'</b> · <span translate="no">'+escP(x.cat||'')+(x.pos?' '+escP(x.pos):'')+' · '+escP(x.oe||'')+'</span> · '
++        +(x.status==='linked'?'<b style="color:#1f7a3a">연결 <span translate="no">'+escP((x.products||[]).join(', '))+'</span></b>':'<b style="color:#a33">미연결</b>')
++        +(x.price!=null?' · 견적 <span translate="no">'+money(x.price)+'</span>':'')+(x.at?' · <span translate="no">'+escP(String(x.at).slice(0,10))+'</span>':'')).join('<br>')
++      +'<div style="color:#6f6a60;margin-top:3px">미연결 = 이 OE 를 가진 CTR 제품이 ERP 에 아직 없음(개발 후보). 제품 OE 칸에 이 번호를 넣으면 자동으로 「연결」이 됩니다. 견적 단가는 딜러 견적서 참고값(MXN · IVA 별도)입니다.</div></div>';
++  }
+   function xrefUnbridgedHtml(list){
+     if(!list||!list.length) return '';
+     return '<div class="xrbox">🌎 <b>크로스레퍼런스 마스터에는 있지만 ERP CTR 로 이어지지 않는 코드</b> (SYD 미등록 · 미개발): '
+diff --git a/refatrix-quote.html b/refatrix-quote.html
+index 1b18adfb..28b03d24 100644
+--- a/refatrix-quote.html
++++ b/refatrix-quote.html
+@@ -8,7 +8,7 @@
+ <meta http-equiv="Pragma" content="no-cache">
+ <meta http-equiv="Expires" content="0">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-<title>Refatrix ERP · 견적 (수주관리) · qt-1202pe</title>
++<title>Refatrix ERP · 견적 (수주관리) · qt-1204pv</title>
+ <style>
+   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;
+     --income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;
+@@ -119,7 +119,7 @@
+ </style>
+ <link rel="stylesheet" href="refatrix-i18n.css?v=20260621j">
+ <!-- 2026-11-27f · 차종으로 찾아 담기 — 제품 화면과 같은 차량 도면 공용 모듈 -->
+-<script src="refatrix-vehiclemap.js?v=20261202pe"></script>
++<script src="refatrix-vehiclemap.js?v=20261204pv"></script>
+ <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+ <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+ <style>
+diff --git a/refatrix-vehiclemap.js b/refatrix-vehiclemap.js
+index 2663e6d5..99d0d766 100644
+--- a/refatrix-vehiclemap.js
++++ b/refatrix-vehiclemap.js
+@@ -228,7 +228,7 @@
+         +'<span class="vm-pill yel"><b translate="no">'+qty(c.ctr||0)+'</b>CTR 적용 제품</span>'
+         +'<span class="vm-pill"><b translate="no">'+qty(c.ctr_in_stock||0)+'</b>재고 있음</span>'
+         +'<span class="vm-pill"><b translate="no">'+qty(c.competitors||0)+'</b>경쟁사만(SYD · BAW)</span>'
+-        +(c.oe_only?'<span class="vm-pill"><b translate="no">'+qty(c.oe_only)+'</b>OE만 · 미개발</span>':'')
++        +(c.oe_only?'<span class="vm-pill"><b translate="no">'+qty(c.oe_only)+'</b>견적 OE (미연결)</span>':'')
+         +(c.truncated?'<span class="vm-pill">1,500개까지만 표시</span>':'')+'</div>';
+       // 무리 칩
+       const cnt={}; all.forEach(function(x){ cnt[x.cat]=(cnt[x.cat]||0)+1; });
+@@ -319,7 +319,7 @@
+ 
+     function vmOeDetailHtml(it){   // 12-02e · OE 만 있는 부품
+       let h='<div class="vm-card vm-det">'
+-        +'<div class="t">'+escP(it.name||'')+'<small>'+VM_CAT_KO[it.cat]+' · OE만 있음 — 애프터마켓 제품 미개발(CTR · SYD 없음)</small></div>'
++        +'<div class="t">'+escP(it.name||'')+'<small>'+VM_CAT_KO[it.cat]+' · 견적 OE (미연결) — ERP 제품 없음 · 애프터마켓 미개발(CTR · SYD 없음)</small></div>'
+         +'<div class="ps">장착위치: <b>'+escP(vmPosKo(it.pos))+'</b>'+(it.pos_text?' <span class="vm-note" translate="no">('+escP(it.pos_text)+')</span>':'')+'</div>'
+         +'<div class="vm-codes">'
+         +'<div class="ctr"><div class="k" translate="no">CTR</div><div class="v"><span style="color:#767676">없음</span></div></div>'
+@@ -327,6 +327,7 @@
+         +'<div><div class="k" translate="no">BAW</div><div class="v">—</div></div>'
+         +'</div>'
+         +'<div class="vm-oe" translate="no"><b>OE</b> '+((it.oe||[]).length?escP(it.oe.join(' · ')):'—')+'</div>'
++        +((it.price!=null||it.at)?'<div class="vm-oe" translate="no">'+(it.price!=null?'<b>Cot.</b> $'+Number(it.price).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2})+' <span class="vm-note">(MXN · s/IVA)</span>':'')+(it.at?' · '+escP(String(it.at).slice(0,10)):'')+(it.by?' · '+escP(it.by):'')+'</div>':'')
+         +(it.remark?'<div class="vm-note" style="margin-top:6px">견적서 메모: <b translate="no">'+escP(it.remark)+'</b> (OE 번호 아님)</div>':'')
+         +'<div class="vm-note" style="margin-top:8px">플랫폼 신규 차종 견적서'+(it.src?' · <span translate="no">'+escP(it.src)+'</span>':'')+'에서 받은 OE 입니다. 아직 아무도 애프터마켓용으로 개발하지 않은 부품 — CTR 개발 후보.</div>';
+       if(PICK&&(it.oe||[]).length) h+=pickBoxHtml(it);
+@@ -415,7 +416,7 @@
+       }
+       const nOe=placed.concat(un).filter(function(x){ return x.via==='oe'; }).length;
+       const nOnly=placed.concat(un).filter(function(x){ return x.kind==='oe'; }).length;
+-      if(nOnly) h+='<div class="vm-note" style="margin:4px 0 8px">🆕 <b translate="no">'+nOnly+'</b>개는 OE 만 있는 부품입니다 — 견적서 OE 는 있지만 애프터마켓 제품(CTR · SYD)이 아직 없습니다(「OE만 · 미개발」 · 개발 후보).</div>';
++      if(nOnly) h+='<div class="vm-note" style="margin:4px 0 8px">🆕 <b translate="no">'+nOnly+'</b>개는 견적 OE (미연결)입니다 — 견적서 OE 는 있지만 ERP 에 이 OE 를 가진 CTR 제품이 아직 없습니다(개발 후보). 제품 OE 칸에 번호를 넣으면 자동으로 연결됩니다.</div>';
+       if(nOe) h+='<div class="vm-note" style="margin:4px 0 8px;color:#7A5200">🆕 <b translate="no">'+nOe+'</b>개는 적용차종이 아직 연결되지 않았지만 플랫폼 견적 OE 와 같은 OE 를 가진 제품입니다(「OE 일치」).</div>';
+       h+=placed.sort(ord).map(vmRowHtml).join('');
+       if(un.length) h+='<div class="vm-sec">위치 미지정 — 장착위치 등록 필요</div>'+un.sort(ord).map(vmRowHtml).join('');
+@@ -431,5 +432,5 @@
+   }
+   // 스타일은 불러오자마자 넣는다 — 토글 · 패널이 도면을 열기 전에도 같은 모양
+   if(document.head) injectCss(); else document.addEventListener('DOMContentLoaded', injectCss);
+-  window.RefatrixVehicleMap = { create: create, version: '20261202pe' };
++  window.RefatrixVehicleMap = { create: create, version: '20261204pv' };
+ })();

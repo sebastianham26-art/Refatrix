@@ -21,7 +21,7 @@ import { pushProductsSoon } from '../productSync.js';   // 0302 · 제품 수정
 import { searchMaster, normBrand as xmBrand, normCode as xmNorm } from '../xrefMaster.js';   // 0325 · 경쟁사 코드(크로스레퍼런스 마스터)로 제품찾기
 import { dimsReady, tableToRows, previewDims, applyDims, exportDims, previewBoxes, applyBoxes, exportBoxes, boxRowsFromSizes, boxConflicts, dimsMap } from '../productDims.js';   // 0327 · 0328 · 무게 · 포장 박스
 import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL } from '../vehicleMap.js';
-import { extraMakerRows, extraModelRows, extraYears } from '../pfVehicles.js';   // 0346 · 플랫폼 신규 차종도 드롭다운에(제품 연결 없어도)   // 2026-11-27b · 27e(메이커 낱개) · 메이커 · 모델 이름 키(대소문자 · 하이픈 무시)
+import { extraMakerRows, extraModelRows, extraYears, pfVehReady, listVehicleOe } from '../pfVehicles.js';   // 0346 · 플랫폼 신규 차종도 드롭다운에(제품 연결 없어도)   // 2026-11-27b · 27e(메이커 낱개) · 메이커 · 모델 이름 키(대소문자 · 하이픈 무시)
 
 // ── 중국 자동차 브랜드 분류 ──────────────────────────────────────────────
 // 필터 기준은 product_applications.maker(적용차종 앞쪽 대문자 토큰, 대문자로 저장).
@@ -291,7 +291,13 @@ export default async function productRoutes(app) {
     } catch (e) { try { console.error('[products] dims', e.message); } catch (_) {} }
     // 0325 · 경쟁사 코드로 걸린 제품 표시 + 마스터엔 있으나 CTR 미등록인 행(SYD 미개발) 안내
     if (xrefHit.size) for (const p of items) { const h = xrefHit.get(Number(p.id)); if (h) p.xref_hit = h; }
-    return { items, limit, offset, total, ...(xrefUnbridged.length && offset === 0 ? { xref_unbridged: xrefUnbridged } : {}) };
+    // 12-04 · 견적 OE(플랫폼 차종 견적서) — OE 번호로 찾을 때만 · 첫 페이지만 · 연결 · 미연결 둘 다(최대 10)
+    let pfOe = [];
+    if (q && offset === 0 && xn.length >= 4) {
+      try { if (await pfVehReady()) pfOe = (await listVehicleOe({ q, linked: 'all', limit: 10, oeOnly: true })).items; }
+      catch (e) { try { console.error('[products] pf oe', e.message); } catch (_) {} }
+    }
+    return { items, limit, offset, total, ...(xrefUnbridged.length && offset === 0 ? { xref_unbridged: xrefUnbridged } : {}), ...(pfOe.length ? { pf_oe: pfOe } : {}) };
   });
 
   // 0293 · 목록의 키트 행에 구성품 붙이기 — kit:{promo_no, buildable, items:[{qty, …제품 칸}]}

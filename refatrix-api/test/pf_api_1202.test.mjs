@@ -32,7 +32,7 @@ test('A. mergeVehicle — 이미 있는 차종 갱신 규칙', () => {
   m = V.mergeVehicle(cur, V.normVehicleInput({ brand: 'G', model: 'X', oe: [{ cat: 'BALL JOINT', pos: 'Front Lower', oe: '40170-20200', price: 1816.76, src: 'b' }] }));
   assert.equal(m.oe, 0);
   m = V.mergeVehicle(cur, V.normVehicleInput({ brand: 'G', model: 'X', oe: [] }));
-  assert.deepEqual(m, { set: {}, fields: [], oe: 0 });
+  assert.deepEqual(m, { set: {}, fields: [], oe: 0, dup: 0 });
   // 연식 빈 칸 채우기 — 거꾸로 되는 값은 채우지 않는다
   m = V.mergeVehicle({ year_from: null, year_to: null, oe_ref: [] }, V.normVehicleInput({ brand: 'G', model: 'X', year_from: 2024, year_to: 2026 }));
   assert.deepEqual(m.fields, ['year_from', 'year_to']);
@@ -99,7 +99,7 @@ test('B. 프로토콜 8번 시험 ①~⑥ + health', { skip: !PG && 'TEST_PG_URL
   assert.equal(j.vehicle.sales_ytd, 4125); assert.equal(j.vehicle.oe_ref.length, 2);
   // 같은 내용 다시 → 바뀐 것 없음
   r = await call(H, 'POST', url, { brand: BR, model: 'EX2', sales_ytd: 4125, oe: [] });
-  assert.deepEqual(r.json().updated, { oe: 0, fields: [] });
+  assert.deepEqual(r.json().updated, { oe: 0, dup: 0, fields: [] });
   // 동시에 OE 두 건 — 둘 다 남는다(읽은 판 확인 후 다시)
   await Promise.all([['SHOCK', 'Rear', '111'], ['TIE ROD', 'Front', '222']].map(([cat, pos, oe]) => call(H, 'POST', url, { brand: BR, model: 'EX2', oe: [{ cat, pos, oe }] })));
   assert.equal((await one(`SELECT jsonb_array_length(oe_ref) AS n FROM pf_vehicles WHERE id=$1`, [v1.id])).n, 4);
@@ -251,7 +251,7 @@ test('B. 프로토콜 8번 시험 ①~⑥ + health', { skip: !PG && 'TEST_PG_URL
   assert.deepEqual(op.map((x) => [x.name, x.oe, x.cat, x.pos && x.pos.blocks]).sort(), [['SHOCK', ['111'], 'shock', ['rear']], ['TIE ROD', ['222'], 'tie', ['front']]].sort());
   assert.equal(vm.json().counts.oe_only, 2);
   assert.ok(!op.some((x) => x.oe.includes('4017020200') || x.oe.includes('4017031900')), 'ERP 제품과 맞은 OE 는 빠진다');
-  assert.ok(!('price' in op[0]), '가격 안 보냄');
+  assert.ok('price' in op[0] && 'at' in op[0], '12-04 v3 · 「견적 OE (미연결)」 은 견적 단가 · 날짜를 함께 보낸다(12-02e 의 「가격 안 보냄」 을 바꿈)');
   // 신규 차종 연식 범위(2025~2030) 밖이면 OE 로 찾지 않는다
   vm = await call(D, 'GET', `/api/products/vehicle-map?maker=${encodeURIComponent(BR)}&model=EX2&year=2019`);
   assert.equal(vm.json().items.some((x) => x.via === 'oe'), false);
