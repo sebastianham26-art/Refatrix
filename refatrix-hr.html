@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261203s</title>
+<title>Refatrix ERP · RH · build hr20261203i</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -1064,8 +1064,8 @@
           '<td class="n">'+(l.ot_pay?M(l.ot_pay):'')+'</td><td class="n">'+(l.prima_vac?M(l.prima_vac):'')+'</td>'+
           '<td class="n">'+inp('other_earn',l.other_earn)+(draft?'<br><input class="memo" data-l="'+l.id+'" data-k="other_earn_memo" value="'+esc(l.other_earn_memo||'')+'" placeholder="내용">':(l.other_earn_memo?'<div class="muted" style="font-size:11px">'+esc(l.other_earn_memo)+'</div>':''))+'</td>'+
           '<td class="n"><b>'+M(l.gross)+'</b></td><td class="n">'+inp('isr',l.isr,auto?'':(l.isr==null?'miss':''))+(auto&&l.nomina&&l.nomina.ded.subsidio_aplicado?'<div class="muted" style="font-size:11px" translate="no">Subs. −'+M(l.nomina.ded.subsidio_aplicado)+'</div>':'')+dedTag(l)+'</td><td class="n">'+inp('imss',l.imss,auto?'':(l.imss==null?'miss':''))+dedTag(l)+'</td>'+
-          (auto?'<td class="n">'+(l.infonavit?M(l.infonavit):'')+'</td>':'')+
-          '<td class="n">'+inp('other_ded',l.other_ded)+(draft?'<br><input class="memo" data-l="'+l.id+'" data-k="other_ded_memo" value="'+esc(l.other_ded_memo||'')+'" placeholder="Infonavit 등">':(l.other_ded_memo?'<div class="muted" style="font-size:11px">'+esc(l.other_ded_memo)+'</div>':''))+'</td>'+
+          (auto?'<td class="n" style="white-space:nowrap">'+infCell(l,draft,inp)+'</td>':'')+
+          '<td class="n">'+inp('other_ded',l.other_ded)+(draft?'<br><input class="memo" data-l="'+l.id+'" data-k="other_ded_memo" value="'+esc(l.other_ded_memo||'')+'" placeholder="내용">':(l.other_ded_memo?'<div class="muted" style="font-size:11px">'+esc(l.other_ded_memo)+'</div>':''))+'</td>'+
           '<td class="n"><b>'+M(l.net)+'</b>'+(auto&&l.ajuste_neto?'<div class="muted" style="font-size:11px" title="Ajuste al neto (반올림)">반올림 '+(l.ajuste_neto>0?'−':'+')+M(Math.abs(l.ajuste_neto))+'</div>':'')+'</td></tr><tr class="hidden" id="ld'+l.id+'"><td colspan="'+(auto?15:14)+'">'+dayDetail(l)+'</td></tr>';}).join('')+'</tbody></table></div>'+
       '<div class="row" style="margin-top:12px">'+
       (draft?'<button type="button" class="btn ghost sm" id="rRecalc">⟳ 근태 다시 반영</button><input type="file" id="dedFile" class="hidden" accept=".xlsx,.xls,.csv"><button type="button" class="btn ghost sm" id="rDed">⬆ ISR·IMSS 엑셀</button>':'')+
@@ -1080,6 +1080,7 @@
     $('runDet').innerHTML=h;
     const det=$('runDet');
     det.querySelectorAll('[data-dauto]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();saveLine(Number(a.dataset.dauto),true);}));
+    det.querySelectorAll('[data-iauto]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();infReset=Number(a.dataset.iauto);saveLine(infReset);}));
     if($('rRayaX'))$('rRayaX').addEventListener('click',()=>rayaXls(d));
     det.querySelectorAll('[data-ldet]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();$('ld'+a.dataset.ldet).classList.toggle('hidden');}));
     if(draft){
@@ -1110,6 +1111,14 @@
     if(N.old_lines&&!draft)return box('warn','이 주는 자동 계산 전에 확정돼 ISR·IMSS 가 비어 있습니다 — 「확정 풀기」를 누르면 자동으로 다시 계산됩니다.');
     if(N.auto_recalc)return box('info','자동 nómina(ISR·IMSS·Infonavit)로 다시 계산했습니다. 직원 정보의 Infonavit·반올림 잔액을 확인하세요.');
     return '';
+  }
+  // 0365 Infonavit 칸 — 계산 중인 주는 주택보험·대출을 그 주만 고칠 수 있음(빈 값·직원 금액과 같으면 자동)
+  const infAuto=(l)=>{const pr=l.days_employed>=7?1:l.days_employed/7;return {s:Math.round(l.emp_inf_seguro*pr*100)/100,c:Math.round(l.emp_inf_credito*pr*100)/100};};
+  function infCell(l,draft,inp){
+    const d=l.nomina?l.nomina.ded:{infonavit_seguro:0,infonavit_credito:0},man=l.inf_seguro_manual!=null||l.inf_credito_manual!=null;
+    if(!draft)return l.infonavit?M(l.infonavit):'';
+    return '<div style="display:grid;grid-template-columns:auto 84px;gap:3px 6px;align-items:center;font-size:11px"><span class="muted">Seguro</span>'+inp('inf_seguro',d.infonavit_seguro||'')+'<span class="muted">CF</span>'+inp('inf_credito',d.infonavit_credito||'')+'</div>'+
+      '<div style="font-size:11px">'+(man?'<span style="color:var(--warn)">이 주만 수동</span> <a href="#" data-iauto="'+l.id+'">↺ 직원 금액</a>':(l.emp_inf_seguro||l.emp_inf_credito?'<span class="muted">직원 정보 금액</span>':''))+'</div>';
   }
   function dedTag(l){
     if(!(S.run&&S.run.run.nomina_auto))return '';
@@ -1160,11 +1169,17 @@
     const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=RAYA.map((c,i)=>({wch:i===1?28:12}));
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Lista de raya');XLSX.writeFile(wb,'LISTA_DE_RAYA_SEM'+weekNo(d.run.period_start)+'_'+d.run.period_end.slice(0,4)+'_REFATRIX.xlsx');
   }
+  let infReset=null;
   async function saveLine(lid,dedAuto){
     const v=(k)=>{const el=document.querySelector('input[data-l="'+lid+'"][data-k="'+k+'"]');return el?(/memo$/.test(k)?el.value:String(el.value).replace(/[,\s$]/g,'')):'';};
     const l=S.run.lines.find(x=>x.id===lid);
     const body={ded_auto:dedAuto===true,other_earn:Number(v('other_earn')||0),other_earn_memo:v('other_earn_memo'),isr:v('isr')===''?null:Number(v('isr')),imss:v('imss')===''?null:Number(v('imss')),other_ded:Number(v('other_ded')||0),other_ded_memo:v('other_ded_memo')};
     const oh=v('ot_hours');if(oh===''||Number(oh)!==l.ot_hours)body.ot_hours=oh===''?null:Number(oh);
+    if(S.run.run.nomina_auto&&document.querySelector('input[data-l="'+lid+'"][data-k="inf_seguro"]')){
+      const a=infAuto(l),fx=(k,av)=>{const x=v(k);if(x===''||Number(x)===av)return null;return Number(x);};
+      body.inf_seguro=infReset===lid?null:fx('inf_seguro',a.s);body.inf_credito=infReset===lid?null:fx('inf_credito',a.c);
+    }
+    infReset=null;
     try{await api('PUT','/api/hr/payroll/lines/'+lid,body);await openRun(S.run.run.id);const rr=S.runs.find(x=>x.id===S.run.run.id);if(rr){rr.totals=S.run.totals;}}catch(e){say(false,errText(e));}
   }
   async function dedUpload(runId){

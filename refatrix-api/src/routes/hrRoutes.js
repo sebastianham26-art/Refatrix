@@ -412,7 +412,8 @@ async function computeRun(q, runRow, uid) {
     } : {};
     const c = calcWeek(days, settings, W, manual);
     const emp = emps.find((e) => e.id === row.employee_id) || {};
-    const nm = applyNomina({ ...c, ded_manual: !!(p && p.ded_manual === true) }, emp, settings, runRow,
+    const nm = applyNomina({ ...c, ded_manual: !!(p && p.ded_manual === true),
+      inf_seguro_manual: p && p.inf_seguro_manual != null ? n(p.inf_seguro_manual) : null, inf_credito_manual: p && p.inf_credito_manual != null ? n(p.inf_credito_manual) : null }, emp, settings, runRow,
       settings.nomina_auto ? await prevSaldo(q, emp, runRow.period_start) : 0);
     c.isr = nm.isr; c.imss = nm.imss; c.net = nm.net; c.gross = nm.gross;
     const detail = JSON.stringify(days.map((d) => ({ d: d.date, s: d.status, i: d.in, o: d.out, l: d.late_min, x: d.ot_min, r: d.rate, w: d.worked_off || undefined, om: d.outing_ded_min || undefined })));
@@ -471,7 +472,8 @@ export function applyNomina(l, emp, settings, run, prevSaldo = 0) {
     sd, hire_date: emp.hire_date, period_start: run.period_start, period_end: run.period_end, sbc_override: emp.sbc_override,
     period_days: 7, cot_days: Math.max(0, emp7 - absDays - unpDays),
     sueldo: round2(salary - septimo), septimo, ot_pay: l.ot_pay, ot_hours: l.ot_hours, prima_vac: l.prima_vac, other_earn: l.other_earn,
-    infonavit_seguro: round2(n(emp.infonavit_seguro) * prorate), infonavit_credito: round2(n(emp.infonavit_credito) * prorate), other_ded: l.other_ded,
+    infonavit_seguro: l.inf_seguro_manual != null ? round2(l.inf_seguro_manual) : round2(n(emp.infonavit_seguro) * prorate),
+    infonavit_credito: l.inf_credito_manual != null ? round2(l.inf_credito_manual) : round2(n(emp.infonavit_credito) * prorate), other_ded: l.other_ded,
     isr_manual: manual ? l.isr : null, imss_manual: manual ? l.imss : null, params: settings.nomina_params, ajuste_prev: prevSaldo,
   });
   return { gross: r.perc.total, net: r.net, isr: r.ded.isr, imss: r.ded.imss, infonavit: round2(r.ded.infonavit_seguro + r.ded.infonavit_credito),
@@ -495,6 +497,13 @@ function grossFromInput(basis, amount, kind, emp, settings, asOf) {
   const opts = { hire_date: emp.hire_date || asOf, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override };
   const sd = grossSdFromNetWeek(n(amount) / div * 7, opts);
   return { amount: round2(sd * div), daily: sd, net: true };
+}
+let infManualCols = false;
+async function hasInfManualCols(q) {
+  if (infManualCols) return true;
+  const r = await q(`SELECT count(*)::int AS c FROM information_schema.columns WHERE table_schema = current_schema() AND table_name='hr_payroll_lines' AND column_name IN ('inf_seguro_manual','inf_credito_manual')`);
+  infManualCols = n(r.rows[0] && r.rows[0].c) === 2;
+  return infManualCols;
 }
 async function saveNomina(q, lineId, nm) {
   if (!(await hasNominaCols(q))) return;
@@ -523,6 +532,9 @@ function normLine(r) {
   o.imss = r.imss == null ? null : n(r.imss);
   o.ot_manual = r.ot_manual === true;
   o.ded_manual = r.ded_manual === true;
+  o.inf_seguro_manual = r.inf_seguro_manual == null ? null : n(r.inf_seguro_manual);
+  o.inf_credito_manual = r.inf_credito_manual == null ? null : n(r.inf_credito_manual);
+  o.emp_inf_seguro = n(r.emp_inf_seguro); o.emp_inf_credito = n(r.emp_inf_credito);
   o.dept = r.dept || null;
   for (const k of ['infonavit', 'ajuste_neto', 'employer_total']) o[k] = n(r[k]);
   o.sbc = r.sbc == null ? null : n(r.sbc);
@@ -549,7 +561,9 @@ async function loadRun(q, id, lock = false) {
   return { ...r, pay_trial: r.pay_trial === 'true', nomina_auto: r.nomina_auto === 'true', id: Number(r.id), document_id: r.document_id == null ? null : Number(r.document_id) };
 }
 async function runLines(q, runId) {
-  return (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no, e.dept FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id
+  return (await q(`SELECT l.*, e.name, e.rfc, e.emp_no, e.staff_no, e.dept,
+                           (to_jsonb(e)->>'infonavit_seguro') AS emp_inf_seguro, (to_jsonb(e)->>'infonavit_credito') AS emp_inf_credito
+                      FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id
                     WHERE l.run_id=$1 ORDER BY e.staff_no NULLS LAST, e.name, l.id`, [runId])).rows.map(normLine);
 }
 const totals = (lines) => ({
@@ -1449,6 +1463,17 @@ export default async function hrRoutes(app) {
       else cur.ded_manual = l.ded_manual === true || (isr != null && isr !== round2(l.isr)) || (imss != null && imss !== round2(l.imss));
       if (cur.ded_manual) { if (cur.isr == null) cur.isr = l.isr; if (cur.imss == null) cur.imss = l.imss; }
     }
+    // 0365 그 주만 Infonavit 금액(빈 값 = 직원 정보 자동)
+    const infCols = await hasInfManualCols(q);
+    const pick = (k) => (b[k] === null || b[k] === '' ? null : Number(b[k]));
+    for (const [bk, ck] of [['inf_seguro', 'inf_seguro_manual'], ['inf_credito', 'inf_credito_manual']]) {
+      if (bk in b) {
+        const v = pick(bk);
+        if (v != null && !(v >= 0 && v < 100000)) stop(400, 'bad_infonavit');
+        cur[ck] = v == null ? null : round2(v);
+      } else cur[ck] = l[ck] == null ? null : n(l[ck]);
+    }
+    if (infCols) await q(`UPDATE hr_payroll_lines SET inf_seguro_manual=$2, inf_credito_manual=$3 WHERE id=$1`, [lid, cur.inf_seguro_manual, cur.inf_credito_manual]);
     const emp = await loadEmployee(q, Number(l.employee_id)) || {};
     const t = applyNomina(cur, emp, settingsN, { period_start: l.period_start, period_end: l.period_end }, settingsN.nomina_auto && emp.id ? await prevSaldo(q, emp, l.period_start) : 0);
     await q(`UPDATE hr_payroll_lines SET other_earn=$2, other_earn_memo=$3, isr=$4, imss=$5, other_ded=$6, other_ded_memo=$7,
@@ -1479,6 +1504,7 @@ export default async function hrRoutes(app) {
       if ([isr, imss, od].some((v) => Number.isNaN(v) || (v != null && v < 0))) { unknown.push(key + ' (금액 오류)'); continue; }
       const cur = { ...L, isr: isr != null ? round2(isr) : L.isr, imss: imss != null ? round2(imss) : L.imss, other_ded: od != null ? round2(od) : n(L.other_ded) };
       cur.ded_manual = isr != null || imss != null || L.ded_manual === true;   // 엑셀 값 = 수동 고정
+      cur.inf_seguro_manual = L.inf_seguro_manual == null ? null : n(L.inf_seguro_manual); cur.inf_credito_manual = L.inf_credito_manual == null ? null : n(L.inf_credito_manual);
       const empL = empMap.get(Number(L.employee_id)) || {};
       const t = applyNomina(cur, empL, settingsN, r, settingsN.nomina_auto && empL.id ? await prevSaldo(q, empL, r.period_start) : 0);
       await q(`UPDATE hr_payroll_lines SET isr=$2, imss=$3, other_ded=$4, gross=$5, net=$6, updated_by=$7, updated_at=now() WHERE id=$1`,
