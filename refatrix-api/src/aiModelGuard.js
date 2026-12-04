@@ -9,6 +9,8 @@
 //   ① 요청 전: 알려진 옛 모델(claude-3*, claude-*-4*)이면 현재 모델로 바꿔 보낸다.
 //      환경변수(VISIT_AI_MODEL 등)에 옛 이름이 남아 있어도 동작한다.
 //   ② 응답이 「모델 없음」(404 not_found)이면 현재 기본 모델로 한 번 더 보낸다 — 다음 은퇴 때도 멈추지 않게.
+//   ④ (2026-12-03) 새 모델이 도구 강제(tool_choice type "tool"/"any")를 거부하면(400) tool_choice 를 auto 로 바꾸고
+//      「반드시 그 도구로 답하라」 시스템 지시를 붙여 한 번 더 보낸다. 거부한 모델은 기억해 다음부터는 처음부터 auto 로 보낸다.
 //   현재 모델: AI_MODEL_SONNET(기본 claude-sonnet-5-5) · AI_MODEL_HAIKU(기본 claude-haiku-5-5)
 //
 //   그리고 서버가 뜰 때, 모델 은퇴로 실패한 최근 14일 녹음을 다시 대기열에 넣는다
@@ -27,6 +29,25 @@ export function modelNotFound(status, text) {
 
 const URL_RE = /^https:\/\/api\.anthropic\.com\/v1\/messages/;
 
+// ④ 도구 강제 거부 대응
+const NO_FORCED_TOOL = new Set();     // 도구 강제를 거부한 모델(서버가 떠 있는 동안 기억)
+export function isForcedToolChoice(tc) { return !!tc && typeof tc === 'object' && (tc.type === 'tool' || tc.type === 'any'); }
+export function forcedToolRejected(status, text) {
+  return Number(status) === 400 && /tool_choice/i.test(String(text || '')) && /not supported/i.test(String(text || ''));
+}
+export function relaxToolChoice(body) {
+  const tc = body.tool_choice;
+  if (!isForcedToolChoice(tc)) return body;
+  const hint = tc.type === 'tool' && tc.name
+    ? `답은 반드시 ${tc.name} 도구를 호출해서 제출하라. 도구 밖에 설명 문장을 쓰지 마라.`
+    : '답은 반드시 제공된 도구 중 하나를 호출해서 제출하라.';
+  const out = { ...body, tool_choice: { type: 'auto' } };
+  if (tc.disable_parallel_tool_use != null) out.tool_choice.disable_parallel_tool_use = tc.disable_parallel_tool_use;
+  if (Array.isArray(body.system)) out.system = [...body.system, { type: 'text', text: hint }];
+  else out.system = body.system ? `${body.system}\n\n${hint}` : hint;
+  return out;
+}
+
 export function installAiModelGuard(log = console) {
   if (globalThis.__refatrixAiGuard || typeof globalThis.fetch !== 'function') return false;
   const orig = globalThis.fetch.bind(globalThis);
@@ -39,7 +60,18 @@ export function installAiModelGuard(log = console) {
     if (!body || typeof body.model !== 'string') return orig(input, init);
     const asked = body.model;
     if (isOldModel(asked)) body.model = replacementFor(asked);
+    if (NO_FORCED_TOOL.has(body.model) && isForcedToolChoice(body.tool_choice)) body = relaxToolChoice(body);
     let resp = await orig(input, { ...init, body: JSON.stringify(body) });
+    // ④ 도구 강제 거부(400) → auto + 지시로 한 번 더
+    if (resp.status === 400 && isForcedToolChoice(body.tool_choice)) {
+      const txt = await resp.clone().text().catch(() => '');
+      if (forcedToolRejected(resp.status, txt)) {
+        NO_FORCED_TOOL.add(body.model);
+        try { log.warn && log.warn(`[aiModelGuard] ${body.model} rejects forced tool_choice → auto`); } catch (_) { /* */ }
+        body = relaxToolChoice(body);
+        resp = await orig(input, { ...init, body: JSON.stringify(body) });
+      }
+    }
     if (!resp.ok && resp.status === 404) {
       const txt = await resp.clone().text().catch(() => '');
       if (modelNotFound(resp.status, txt)) {

@@ -6,6 +6,7 @@ import { pageAllowed } from '../permissions.js';
 import { summarizeSla } from '../stageSla.js';
 import { buildStageCohorts, getSlaKpi } from '../stageCohorts.js';
 import { extractText } from '../mbrSummary.js';
+import { SONNET_NOW } from '../aiModelGuard.js';
 import {
   buildDraftPrompt, parseDraft, draftIsEmpty, condenseEntries, DRAFT_TOOL, hasJsonObject,
   isDateStr, daysBetween, MAX_RANGE_DAYS,
@@ -17,7 +18,11 @@ import {
 //     원인 ② 자유 텍스트 JSON — 문장 안의 따옴표(15" 휠, "Autozone" 등)가 이스케이프 안 되면 파싱 실패.
 //     → 도구 호출(tool_use, 스키마 강제)로 받아 JSON 깨짐을 없애고, 출력 한도를 늘리고,
 //       잘림(stop_reason=max_tokens)·파싱 실패를 ai_empty 와 구분해 화면에 정확히 알린다.
-const DRAFT_MODEL = process.env.WBR_DRAFT_MODEL || 'claude-sonnet-4-5-20250929';
+//   2026-12-03 수정(wtc-1203): 「AI 호출 실패: tool_choice: type "tool" and "any" are not supported for this model」.
+//     원인: sonnet-4-5 은퇴 → aiModelGuard 가 claude-sonnet-5-5 로 바꿔 보내는데, 새 모델은 도구 강제(tool_choice tool/any)를 받지 않는다.
+//     → 도구는 그대로 주되 tool_choice 는 auto + 시스템 지시로 「반드시 도구로 제출」. 텍스트 JSON 으로 답해도 parseDraft 가 받는다.
+const DRAFT_MODEL = () => process.env.WBR_DRAFT_MODEL || SONNET_NOW();
+const DRAFT_SYSTEM = `답은 반드시 ${DRAFT_TOOL.name} 도구를 한 번 호출해서 제출하라. 도구 밖에 설명 문장을 쓰지 마라.`;
 const DRAFT_MAX_OUTPUT_TOKENS = 8000;
 const DRAFT_TIMEOUT_MS = 180000;
 
@@ -38,10 +43,11 @@ async function callDraftAi(prompt) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: DRAFT_MODEL,
+        model: DRAFT_MODEL(),
         max_tokens: DRAFT_MAX_OUTPUT_TOKENS,
+        system: DRAFT_SYSTEM,
         tools: [DRAFT_TOOL],
-        tool_choice: { type: 'tool', name: DRAFT_TOOL.name },
+        tool_choice: { type: 'auto' },        // 새 모델은 type:'tool'/'any' 를 거부(wtc-1203)
         messages: [{ role: 'user', content: prompt }],
       }),
       signal: ctrl.signal,
@@ -58,6 +64,7 @@ async function callDraftAi(prompt) {
       input: tu ? tu.input : null,          // 도구 입력 = 이미 파싱된 객체
       text: extractText(data),              // 도구를 안 쓰고 텍스트로 답한 경우의 대비
       stop_reason: data && data.stop_reason,
+      model: (data && data.model) || DRAFT_MODEL(),
     };
   } catch (e) {
     return { ok: false, error: e && e.name === 'AbortError' ? 'timeout' : 'network' };
@@ -366,7 +373,7 @@ export default async function wbrRoutes(app) {
       action: 'create', target: `wbr_journal_draft:${from}~${to}`,
     });
     return {
-      ok: true, from, to, model: DRAFT_MODEL,
+      ok: true, from, to, model: ai.model || DRAFT_MODEL(),
       days: entries.map((e) => ({ date: e.date, chars: e.content.length })),
       entry_count: entries.length,
       draft,

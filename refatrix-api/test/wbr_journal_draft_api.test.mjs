@@ -203,7 +203,10 @@ test('⑤-b 도구 호출(tool_use) 응답 — 따옴표가 섞인 문장도 그
   const d = r.json();
   assert.equal(d.draft.sales.this[1], '15" 휠 "Autozone" 견적 재발송');
   const b = aiBodies[0];
-  assert.equal(b.tool_choice.name, 'submit_wbr_draft', '도구 사용을 강제해야 한다');
+  // wtc-1203: 새 모델은 tool_choice tool/any 를 거부 → auto + 시스템 지시로 도구 제출을 요구
+  assert.ok(!b.tool_choice || b.tool_choice.type === 'auto', '도구 강제(tool/any)를 보내면 안 된다: ' + JSON.stringify(b.tool_choice));
+  assert.ok(String(b.system || '').includes('submit_wbr_draft'), '시스템 지시로 도구 제출을 요구해야 한다');
+  assert.ok(!/4-5/.test(b.model), '은퇴한 모델 이름을 기본값으로 쓰지 않는다: ' + b.model);
   assert.ok(b.max_tokens >= 8000, '출력 한도가 넉넉해야 한다: ' + b.max_tokens);
   assert.deepEqual(b.tools[0].input_schema.required, ['sales', 'support', 'pm', 'wh', 'mgmt']);
 });
