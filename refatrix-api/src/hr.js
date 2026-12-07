@@ -196,12 +196,14 @@ export function rateOn(salaries, date) {
   for (const s of salaries || []) if (s.effective_from <= date && (!best || s.effective_from > best.effective_from)) best = s;
   return best ? n(best.daily_rate) : 0;
 }
-// 급여 기준 → 일급
+// 급여 기준 → 일급 — 월급 ÷ 30.4 (CONTPAQi · ISR 월 환산과 같은 기준, 2026-12-07 디렉터 결정)
+export const MONTH_DAYS = 30.4;
+//   일급은 센트(2자리)로 맞춤 — CONTPAQi 일급(SD)과 같음: 22,000 ÷ 30.4 = 723.68
 export function dailyFromBasis(basis, amount) {
   const a = n(amount);
-  if (basis === 'weekly') return Math.round((a / 7) * 10000) / 10000;
-  if (basis === 'monthly') return Math.round((a / 30) * 10000) / 10000;
-  return Math.round(a * 10000) / 10000;
+  if (basis === 'weekly') return Math.round((a / 7) * 100) / 100;
+  if (basis === 'monthly') return Math.round((a / MONTH_DAYS) * 100) / 100;
+  return Math.round(a * 100) / 100;
 }
 
 // ── 주급 계산 ────────────────────────────────────────────────────────────

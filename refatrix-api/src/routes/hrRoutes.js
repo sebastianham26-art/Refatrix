@@ -492,7 +492,7 @@ async function hasNominaCols(q) {
 }
 // 급여 기준 입력 금액 → 세전 일급. kind='net' 이면 실수령(ISR·IMSS 공제 후, 7일 주 기준)에서 역산
 function grossFromInput(basis, amount, kind, emp, settings, asOf) {
-  const div = basis === 'weekly' ? 7 : basis === 'monthly' ? 30 : 1;
+  const div = basis === 'weekly' ? 7 : basis === 'monthly' ? 30.4 : 1;   // 월 ÷30.4 (CONTPAQi 와 같음)
   if (kind !== 'net') return { amount: round2(amount), daily: dailyFromBasis(basis, amount), net: false };
   const opts = { hire_date: emp.hire_date || asOf, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override };
   const sd = grossSdFromNetWeek(n(amount) / div * 7, opts);

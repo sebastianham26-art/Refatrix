@@ -175,7 +175,7 @@ export function calcNomina(inp) {
 
 // ── 실수령(Neto) → 세전(Bruto) 역산 ─────────────────────────────────────
 //   기준: 7일 근무 주 1개(Sueldo 6일 + Séptimo) · ISR·IMSS 공제 후(Infonavit·반올림 제외)
-//   basis 금액을 일급으로 바꾸는 규칙은 hr.dailyFromBasis 와 같음(주 ÷7 · 월 ÷30)
+//   basis 금액을 일급으로 바꾸는 규칙은 hr.dailyFromBasis 와 같음(주 ÷7 · 월 ÷30.4)
 export function weekPreview(sd, { hire_date, period_start, period_end, params, sbc_override } = {}) {
   const s = round2(sd);
   return calcNomina({ sd: s, hire_date, period_start, period_end, sbc_override, cot_days: 7, period_days: 7,
@@ -197,7 +197,7 @@ export function grossSdFromNetWeek(netWeek, opts = {}) {
 }
 
 // ── 급여 요약표: 월·주·일·시간 × 세전·세후 + 회사 부담·법정 상여 적립·회사 총비용 ─────────────
-//   주(7일) 계산 1개로 만든 비율 — 월 = 일 × 30(급여 기준 ÷30 과 같은 규칙), 시간 = 일 ÷ 하루 근무시간(설정)
+//   주(7일) 계산 1개로 만든 비율 — 월 = 일 × 30.4(급여 기준 ÷30.4 와 같은 규칙), 시간 = 일 ÷ 하루 근무시간(설정)
 //   세후 = ISR·IMSS 공제 후(고용보조금 반영) · Infonavit 는 따로(infonavit_week)
 //   상여 적립 = Aguinaldo(설정 일수) + Prima vacacional(근속 휴가일 × 25%) 을 1년에 나눠 쌓아 둘 금액
 export function salaryMatrix(sd, opts = {}, hoursPerDay = 8, infonavitWeek = 0) {
@@ -216,7 +216,7 @@ export function salaryMatrix(sd, opts = {}, hoursPerDay = 8, infonavitWeek = 0) 
   const hpd = n(hoursPerDay) > 0 ? n(hoursPerDay) : 8;
   return {
     sd: round2(sd), sbc: w.sbc, vac_days: vac, aguinaldo_days: P.aguinaldo_days, hours_per_day: hpd,
-    month: scale(30 / 7), week: wk, day: scale(1 / 7), hour: scale(1 / 7 / hpd),
+    month: scale(DAYS_MONTH / 7), week: wk, day: scale(1 / 7), hour: scale(1 / 7 / hpd),
     year: { ...scale(365 / 7) },
     patron: w.patron,
   };
@@ -225,7 +225,7 @@ export function salaryMatrix(sd, opts = {}, hoursPerDay = 8, infonavitWeek = 0) 
 // ── 급여 시뮬레이션(디렉터 전용 화면) ─────────────────────────────────────
 //   근무시간을 바꾸면 시간당 단가는 그대로 두고 일급을 시간에 비례해 조정(일급 × 새 주 시간 ÷ 기준 주 시간)
 //   연장: 주 9시간까지 2배, 넘는 시간 3배(LFT art. 67·68) · 인상률(%)은 일급에 먼저 적용
-//   단위: 일 = 주 ÷ 7 · 월 = 주 × 30/7 · 연 = 주 × 365/7 · 시간 = 주 ÷ (근무 + 연장 시간)
+//   단위: 일 = 주 ÷ 7 · 월 = 주 × 30.4/7 · 연 = 주 × 365/7 · 시간 = 주 ÷ (근무 + 연장 시간)
 export function simCost(sd0, opts = {}, { baseHours = 48, hours = null, otHours = 0, raisePct = 0 } = {}) {
   const P = normParams(opts.params);
   const H0 = n(baseHours) > 0 ? n(baseHours) : 48;
@@ -245,5 +245,5 @@ export function simCost(sd0, opts = {}, { baseHours = 48, hours = null, otHours 
   wk.cost = round2(wk.gross + wk.employer + wk.provisions);
   const sc = (f) => Object.fromEntries(Object.entries(wk).map(([k, v]) => [k, round2(v * f)]));
   const hrs = H + ot;
-  return { sd, rate: round2(rate), hours: H, ot_hours: ot, base_hours: H0, week: wk, day: sc(1 / 7), month: sc(30 / 7), year: sc(365 / 7), hour: hrs > 0 ? sc(1 / hrs) : sc(0) };
+  return { sd, rate: round2(rate), hours: H, ot_hours: ot, base_hours: H0, week: wk, day: sc(1 / 7), month: sc(DAYS_MONTH / 7), year: sc(365 / 7), hour: hrs > 0 ? sc(1 / hrs) : sc(0) };
 }

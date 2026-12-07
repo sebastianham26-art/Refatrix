@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261207v</title>
+<title>Refatrix ERP · RH · build hr20261207m</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -170,7 +170,7 @@
           <label class="chk"><input type="checkbox" id="empShowLeft"> 퇴사자 포함</label>
           <button type="button" class="btn ghost sm" id="empLink">🔗 ERP 계정 연결</button><button type="button" class="btn ghost sm" id="empXls">📥 엑셀</button><button type="button" class="btn" id="empNew">＋ 직원 등록</button></div>
         <div class="tblwrap" style="margin-top:10px"><table id="empTbl"></table></div>
-        <div class="hint" style="margin-top:8px">• 일급(salario diario)이 급여 계산의 기준입니다. 주급·월급으로 입력하면 일급으로 바꿔 저장합니다(주급 ÷ 7 · 월급 ÷ 30).<br>
+        <div class="hint" style="margin-top:8px">• 일급(salario diario)이 급여 계산의 기준입니다. 주급·월급으로 입력하면 일급으로 바꿔 저장합니다(주급 ÷ 7 · 월급 ÷ 30.4 — CONTPAQi 와 같음).<br>
           • ERP 계정을 연결한 직원만 「내 <span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span>」에서 본인 근태·휴가·급여(ERP 로그인 + RFC 재입력)를 봅니다. • 지문기 번호 = 지문인식기에 등록한 사용자 번호.</div>
       </div>
       <div class="card" id="empPayCard">
@@ -445,7 +445,7 @@
     return '<p>모든 금액은 직원의 <b>세전 일급(SD · Salario diario)</b> 하나에서 출발합니다. 이 화면의 숫자는 실제 주급 계산(<span translate="no">Lista de raya</span>)과 같은 계산 엔진을 씁니다. 아래 예시는 일급 822.36 기준입니다.</p>'+
       '<h3>1. 세전 (Bruto · Percepciones)</h3>'+
       '<table><tr><td>주급</td><td>일급 × 7일 (Sueldo 6일 + <span translate="no">Séptimo día</span> 1일)</td><td>822.36 × 7 = '+f(exW)+'</td></tr>'+
-      '<tr><td>일</td><td>주급 ÷ 7 = 일급</td><td>'+f(ex)+'</td></tr><tr><td>월</td><td>일급 × 30</td><td>'+f(Math.round(ex*30*100)/100)+'</td></tr><tr><td>연</td><td>주급 × 365 ÷ 7</td><td></td></tr>'+
+      '<tr><td>일</td><td>주급 ÷ 7 = 일급</td><td>'+f(ex)+'</td></tr><tr><td>월</td><td>일급 × 30.4</td><td>'+f(Math.round(ex*30.4*100)/100)+'</td></tr><tr><td>연</td><td>주급 × 365 ÷ 7</td><td></td></tr>'+
       '<tr><td>시간</td><td>주급 ÷ 주 기준 근무시간 <b>'+H+'h</b> (출근~퇴근, 점심 포함 · 설정)</td><td>'+f(exW)+' ÷ '+H+' = '+f(exH)+'</td></tr></table>'+
       '<h3>2. 세후 (Neto) = 세전 − ISR − IMSS(근로자)</h3>'+
       '<ul><li><b>SBC</b>(IMSS 기준 일급) = 일급 × 통합계수. 통합계수 = 1 + (Aguinaldo '+(P.aguinaldo_days||15)+'일 + 휴가일 × 25%) ÷ 365 — 1년차(휴가 12일) = 1.049315 → 822.36 × 1.049315 = 862.91. 상한 25 UMA, 하한 최저임금.</li>'+
@@ -459,7 +459,7 @@
       '<li>주세 ISN '+(P.isn_pct||3)+'% (세전 지급 총액 기준)</li><li>예시 주 <b>1,596.33</b></li></ul>'+
       '<h3>4. 상여 적립 (Provisiones)</h3>'+
       '<p>1년에 한 번 나가는 Aguinaldo('+(P.aguinaldo_days||15)+'일분)와 Prima vacacional(휴가일 × 일급 × 25%)을 1년에 나눠 매주 쌓아 두는 금액: (Aguinaldo 일수 + 휴가일 × 0.25) × 일급 × 7 ÷ 365 → 예시 주 283.88</p>'+
-      '<h3>5. 회사 총비용 = 세전 + 회사 부담 + 상여 적립</h3><p>예시 주 5,756.52 + 1,596.33 + 283.88 = <b>7,636.73</b> (월 = 주 × 30 ÷ 7, 연 = 주 × 365 ÷ 7)</p>'+
+      '<h3>5. 회사 총비용 = 세전 + 회사 부담 + 상여 적립</h3><p>예시 주 5,756.52 + 1,596.33 + 283.88 = <b>7,636.73</b> (월 = 주 × 30.4 ÷ 7, 연 = 주 × 365 ÷ 7)</p>'+
       '<h3>6. 시뮬레이션 조정</h3>'+
       '<ul><li><b>주 근무시간</b>: 시간당 단가는 그대로 두고 일급을 시간에 비례해 조정 — 새 일급 = 일급 × 새 시간 ÷ '+H+'h. 최저임금('+f(P.min_wage||315.04)+')보다 낮으면 빨간 표시.</li>'+
       '<li><b>주 연장시간</b>: 시급(주급 ÷ '+H+'h) × 2배, 주 9시간 넘는 부분은 3배 (LFT 67·68조). 연장은 SBC 에 넣지 않음.</li>'+
@@ -566,7 +566,7 @@
         ['week','month'].map(k=>'<td class="n" style="border-left:1px solid var(--line)">'+M(sm(k,'gross'))+'</td><td class="n">'+M(sm(k,'net'))+'</td>').join('')+
         (inf?'<td class="n">'+M(sm('month','net_after_infonavit'))+'</td>':'')+'<td class="n">'+M(sm('month','cost'))+'</td></tr>';}
     $('empPayTbl').innerHTML=h+'</tbody>';
-    $('empPayHint').innerHTML='오늘('+esc(d.today)+') 기준 급여. 세후 = ISR·IMSS 공제 후(고용보조금 반영, Infonavit 별도) · 시급 = 주급 ÷ '+d.week_hours+'h · 월 = 일급 × 30 · 회사 총비용 = 세전 + 회사 부담(IMSS·SAR·Infonavit·주세 등) + 상여 적립. 「👁 금액 보기」로 3분간 모두 보기.';
+    $('empPayHint').innerHTML='오늘('+esc(d.today)+') 기준 급여. 세후 = ISR·IMSS 공제 후(고용보조금 반영, Infonavit 별도) · 시급 = 주급 ÷ '+d.week_hours+'h · 월 = 일급 × 30.4 · 회사 총비용 = 세전 + 회사 부담(IMSS·SAR·Infonavit·주세 등) + 상여 적립. 「👁 금액 보기」로 3분간 모두 보기.';
   }
   function renderEmpTbl(){
     const rows=S.emps.filter(e=>S.showLeft||e.active);
@@ -646,7 +646,7 @@
       '<div><label>반올림 잔액 시작값 <span translate="no">(Saldo del ajuste al neto)</span></label><input type="text" inputmode="decimal" autocomplete="off" id="f_ajs" value="'+(e&&e.ajuste_saldo_ini?e.ajuste_saldo_ini:'')+'" placeholder="CONTPAQi 직원 엑셀 값, 예 -0.03"><div class="hint">ERP 첫 주 계산에만 쓰고 그 뒤로는 주마다 자동 이월</div></div>'+
       '</div><label class="chk" style="margin-top:10px"><input type="checkbox" id="f_exempt"'+(e&&e.attendance_exempt?' checked':'')+'> 타각 제외(외근 영업 등 — 근무일은 출근으로 인정)</label>'+
       '<div style="margin-top:10px"><label>메모</label><textarea id="f_note">'+v('note')+'</textarea></div>'+
-      (e?'':'<h3>첫 급여 기준</h3><div class="grid2"><div><label>기준</label><select id="f_sb"><option value="daily" translate="no">Diaria · 일급</option><option value="weekly" translate="no">Semanal · 주급 (÷7)</option><option value="monthly" translate="no">Mensual · 월급 (÷30)</option></select></div>'+'<div><label>금액 종류</label><select id="f_sk"><option value="gross">세전 · Bruto (CONTPAQi 일급과 같은 기준)</option><option value="net">실수령 · Neto (ISR·IMSS 공제 후)</option></select></div>'+'<div><label id="f_saL">금액(MXN) — 세전</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_sa"></div><div><label>적용 시작일(비우면 입사일)</label><input type="date" id="f_sf"></div></div><div id="f_sp" class="salprev"></div>')+
+      (e?'':'<h3>첫 급여 기준</h3><div class="grid2"><div><label>기준</label><select id="f_sb"><option value="daily" translate="no">Diaria · 일급</option><option value="weekly" translate="no">Semanal · 주급 (÷7)</option><option value="monthly" translate="no">Mensual · 월급 (÷30.4)</option></select></div>'+'<div><label>금액 종류</label><select id="f_sk"><option value="gross">세전 · Bruto (CONTPAQi 일급과 같은 기준)</option><option value="net">실수령 · Neto (ISR·IMSS 공제 후)</option></select></div>'+'<div><label id="f_saL">금액(MXN) — 세전</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_sa"></div><div><label>적용 시작일(비우면 입사일)</label><input type="date" id="f_sf"></div></div><div id="f_sp" class="salprev"></div>')+
       '<div class="row" style="margin-top:14px">'+(e?'<button type="button" class="btn danger sm" id="f_del">삭제</button>':'')+'<span class="sp"></span><button type="button" class="btn ghost" id="f_cancel">닫기</button><button type="button" class="btn" id="f_save">저장</button></div><div class="msg" id="f_msg"></div>';
     modal(html);
     $('f_cancel').addEventListener('click',closeModal);
@@ -676,7 +676,7 @@
       '<h3>급여 요약 — 세전·세후·회사 총비용 (현재 급여 기준)</h3><div id="empSalSum">'+(e.salary?'<div class="hint">계산 중…</div>':'<div class="hint">급여 기준이 없습니다.</div>')+'</div>'+
       '<h3>급여 기준 이력</h3><div class="tblwrap"><table><thead><tr><th>적용 시작</th><th>기준</th><th class="n">금액 (세전)</th><th class="n">일급 SD (세전)</th><th>메모</th><th></th></tr></thead><tbody>'+
       (sal.rows.length?[...sal.rows].reverse().map(s=>'<tr><td>'+s.effective_from+(s.effective_from>S.today?' '+badge('예정','b-info'):'')+'</td><td>'+BAS[s.basis]+'</td><td class="n">'+M(s.amount)+'</td><td class="n"><b>'+M(s.daily_rate)+'</b></td><td>'+esc(s.note||'')+'</td><td><button type="button" class="btn ghost sm" data-sdel="'+s.id+'">삭제</button></td></tr>').join(''):'<tr><td colspan="6" class="muted">급여 기준이 없습니다 — 급여 계산에서 빠집니다.</td></tr>')+'</tbody></table></div>'+
-      '<div class="grid2" style="margin-top:10px"><div><label>적용 시작일</label><input type="date" id="sFrom"></div><div><label>기준</label><select id="sBasis"><option value="daily" translate="no">Diaria · 일급</option><option value="weekly" translate="no">Semanal · 주급 (÷7)</option><option value="monthly" translate="no">Mensual · 월급 (÷30)</option></select></div>'+'<div><label>금액 종류</label><select id="sKind"><option value="gross">세전 · Bruto (CONTPAQi 일급과 같은 기준)</option><option value="net">실수령 · Neto (ISR·IMSS 공제 후)</option></select></div>'+'<div><label id="sAmtL">금액(MXN) — 세전</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="sAmt"></div><div><label>메모(인상 사유 등)</label><input id="sNote"></div></div><div id="sPrev" class="salprev"></div>'+
+      '<div class="grid2" style="margin-top:10px"><div><label>적용 시작일</label><input type="date" id="sFrom"></div><div><label>기준</label><select id="sBasis"><option value="daily" translate="no">Diaria · 일급</option><option value="weekly" translate="no">Semanal · 주급 (÷7)</option><option value="monthly" translate="no">Mensual · 월급 (÷30.4)</option></select></div>'+'<div><label>금액 종류</label><select id="sKind"><option value="gross">세전 · Bruto (CONTPAQi 일급과 같은 기준)</option><option value="net">실수령 · Neto (ISR·IMSS 공제 후)</option></select></div>'+'<div><label id="sAmtL">금액(MXN) — 세전</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="sAmt"></div><div><label>메모(인상 사유 등)</label><input id="sNote"></div></div><div id="sPrev" class="salprev"></div>'+
       '<div class="row" style="margin-top:8px"><span class="sp"></span><button type="button" class="btn" id="sAdd">＋ 급여 기준 추가</button></div>'+
       '<h3>휴가</h3><div class="kpis"><div class="kpi"><div class="l">잔여</div><b>'+vac.balance.balance+'일</b></div><div class="kpi"><div class="l">신청 가능(결재 중 제외)</div><b>'+vac.balance.available+'일</b></div><div class="kpi"><div class="l">근속</div><b>'+vac.balance.years+'년</b></div><div class="kpi"><div class="l">다음 부여</div><b>'+(vac.balance.next_grant?vac.balance.next_grant.date+' · '+vac.balance.next_grant.days+'일':'—')+'</b></div></div>'+
       leaveTable(vac.leaves,false)+
@@ -1009,7 +1009,7 @@
   function salTable(mx){
     if(!mx)return '';
     const inf=mx.week.infonavit>0;
-    const R=[['월 <span class="muted">(일급×30)</span>','month'],['주 <span class="muted">(7일)</span>','week'],['일','day'],['시간 <span class="muted">(주급÷'+Math.round(mx.hours_per_day*7*100)/100+'h)</span>','hour']];
+    const R=[['월 <span class="muted">(일급×30.4)</span>','month'],['주 <span class="muted">(7일)</span>','week'],['일','day'],['시간 <span class="muted">(주급÷'+Math.round(mx.hours_per_day*7*100)/100+'h)</span>','hour']];
     return '<div class="scrollbox" style="margin-top:6px;max-height:none"><table><thead><tr><th></th><th class="n">세전<br><span translate="no">Bruto</span></th><th class="n">ISR</th><th class="n">IMSS</th><th class="n">세후 (실수령)<br><span translate="no">Neto</span></th>'+
       (inf?'<th class="n">Infonavit<br>공제 후</th>':'')+'<th class="n">회사 부담<br><span class="muted" style="font-weight:400">IMSS·SAR·Infonavit·주세 등</span></th><th class="n">상여 적립<br><span class="muted" style="font-weight:400">Aguinaldo·Prima vac.</span></th><th class="n">회사 총비용</th></tr></thead><tbody>'+
       R.map(([l,k])=>{const x=mx[k];return '<tr><td style="white-space:nowrap"><b>'+l+'</b></td><td class="n"><b>'+M(x.gross)+'</b></td><td class="n">'+M(x.isr)+'</td><td class="n">'+M(x.imss)+'</td><td class="n" style="background:var(--ok-bg)"><b>'+M(x.net)+'</b></td>'+
