@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261207a</title>
+<title>Refatrix ERP · RH · build hr20261207x</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -645,6 +645,7 @@
       '<div><label>Infonavit 대출 <span translate="no">(Préstamo CF)</span> · 주당</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_ifc" value="'+(e&&e.infonavit_credito?e.infonavit_credito:'')+'"></div>'+
       '<div><label>반올림 잔액 시작값 <span translate="no">(Saldo del ajuste al neto)</span></label><input type="text" inputmode="decimal" autocomplete="off" id="f_ajs" value="'+(e&&e.ajuste_saldo_ini?e.ajuste_saldo_ini:'')+'" placeholder="CONTPAQi 직원 엑셀 값, 예 -0.03"><div class="hint">ERP 첫 주 계산에만 쓰고 그 뒤로는 주마다 자동 이월</div></div>'+
       '</div><label class="chk" style="margin-top:10px"><input type="checkbox" id="f_exempt"'+(e&&e.attendance_exempt?' checked':'')+'> 타각 제외(외근 영업 등 — 근무일은 출근으로 인정)</label>'+
+      '<label class="chk" style="margin-top:6px"><input type="checkbox" id="f_pex"'+(e&&e.payroll_exclude?' checked':'')+'> <b>주급 계산 제외</b> — CONTPAQi 주급 대상이 아닌 사람(커미션·외부 지급 등). 체크하면 급여 주에 나오지 않음</label>'+
       '<div style="margin-top:10px"><label>메모</label><textarea id="f_note">'+v('note')+'</textarea></div>'+
       (e?'':'<h3>첫 급여 기준</h3><div class="grid2"><div><label>기준</label><select id="f_sb"><option value="daily" translate="no">Diaria · 일급</option><option value="weekly" translate="no">Semanal · 주급 (÷7)</option><option value="monthly" translate="no">Mensual · 월급 (÷30.4)</option></select></div>'+'<div><label>금액 종류</label><select id="f_sk"><option value="gross">세전 · Bruto (CONTPAQi 일급과 같은 기준)</option><option value="net">실수령 · Neto (ISR·IMSS 공제 후)</option></select></div>'+'<div><label id="f_saL">금액(MXN) — 세전</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_sa"></div><div><label>적용 시작일(비우면 입사일)</label><input type="date" id="f_sf"></div></div><div id="f_sp" class="salprev"></div>')+
       '<div class="row" style="margin-top:14px">'+(e?'<button type="button" class="btn danger sm" id="f_del">삭제</button>':'')+'<span class="sp"></span><button type="button" class="btn ghost" id="f_cancel">닫기</button><button type="button" class="btn" id="f_save">저장</button></div><div class="msg" id="f_msg"></div>';
@@ -654,7 +655,7 @@
     if(!e)bindSalPrev({basis:'f_sb',kind:'f_sk',amt:'f_sa',lab:'f_saL',out:'f_sp',date:'f_sf'},()=>({hire_date:$('f_hire')?$('f_hire').value:null}));
     $('f_save').addEventListener('click',async()=>{
       const body={staff_no:$('f_staffno').value,name:$('f_name').value,hire_date:$('f_hire').value,leave_date:$('f_leave').value||null,dept:$('f_dept').value,position:$('f_pos').value,rfc:$('f_rfc').value,curp:$('f_curp').value,nss:$('f_nss').value,
-        user_id:$('f_user').value?Number($('f_user').value):null,emp_no:$('f_empno').value,vac_base_date:$('f_vbd').value||null,vac_base_days:Number($('f_vbn').value||0),attendance_exempt:$('f_exempt').checked,note:$('f_note').value,
+        user_id:$('f_user').value?Number($('f_user').value):null,emp_no:$('f_empno').value,vac_base_date:$('f_vbd').value||null,vac_base_days:Number($('f_vbn').value||0),attendance_exempt:$('f_exempt').checked,payroll_exclude:$('f_pex').checked,note:$('f_note').value,
         sbc_override:String($('f_sbc').value).replace(/[,\s$]/g,'')||null,infonavit_seguro:String($('f_ifs').value).replace(/[,\s$]/g,'')||0,infonavit_credito:String($('f_ifc').value).replace(/[,\s$]/g,'')||0,ajuste_saldo_ini:String($('f_ajs').value).replace(/[,\s$]/g,'')||0};
       if(!e&&$('f_sa').value)body.salary={basis:$('f_sb').value,amount_kind:$('f_sk').value,amount:Number(String($('f_sa').value).replace(/[,\s$]/g,'')),effective_from:$('f_sf').value||null};
       $('f_save').disabled=true;

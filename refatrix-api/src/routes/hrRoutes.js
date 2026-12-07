@@ -127,7 +127,7 @@ const EMP_COLS = `e.id, e.user_id, e.emp_no, e.staff_no, e.name, e.rfc, e.curp, 
   to_char(e.leave_date,'YYYY-MM-DD') AS leave_date, e.dept, e.position, e.attendance_exempt,
   to_char(e.vac_base_date,'YYYY-MM-DD') AS vac_base_date, e.vac_base_days, e.note, e.updated_at,
   (to_jsonb(e)->>'sbc_override') AS sbc_override, (to_jsonb(e)->>'infonavit_seguro') AS infonavit_seguro, (to_jsonb(e)->>'infonavit_credito') AS infonavit_credito,
-  (to_jsonb(e)->>'ajuste_saldo_ini') AS ajuste_saldo_ini`;   // 0363(없으면 NULL)
+  (to_jsonb(e)->>'ajuste_saldo_ini') AS ajuste_saldo_ini, (to_jsonb(e)->>'payroll_exclude') AS payroll_exclude`;   // 0363(없으면 NULL)
 function normEmp(r) {
   if (!r) return null;
   return {
@@ -138,6 +138,7 @@ function normEmp(r) {
     user_name: r.user_name || null, user_login: r.user_login || null,
     sbc_override: r.sbc_override == null || !(n(r.sbc_override) > 0) ? null : n(r.sbc_override),
     infonavit_seguro: n(r.infonavit_seguro), infonavit_credito: n(r.infonavit_credito), ajuste_saldo_ini: n(r.ajuste_saldo_ini),
+    payroll_exclude: r.payroll_exclude === 'true',
   };
 }
 async function loadEmployees(q, { ids = null } = {}) {
@@ -434,7 +435,7 @@ const inPeriod = (e, from, to) => e.hire_date <= to && (!e.leave_date || e.leave
 async function computeRun(q, runRow, uid) {
   const from = runRow.period_start, to = runRow.period_end;
   const settings = await loadSettings(q);
-  const emps = (await loadEmployees(q)).filter((e) => inPeriod(e, from, to));
+  const emps = (await loadEmployees(q)).filter((e) => inPeriod(e, from, to) && !e.payroll_exclude);   // 0368 주급 제외 직원은 계산 안 함
   const sal = await loadSalaries(q);
   const att = await attendance(q, from, to, emps, settings);
   const W = workdaysPerWeek(settings.schedule);
@@ -563,6 +564,7 @@ async function prevSaldo(q, emp, periodStart) {
 async function saveEmpNomina(q, id, f) {
   if (!(await hasNominaCols(q))) return;
   await q(`UPDATE hr_employees SET sbc_override=$2, infonavit_seguro=$3, infonavit_credito=$4, ajuste_saldo_ini=$5 WHERE id=$1`, [id, f.sbc_override, f.infonavit_seguro, f.infonavit_credito, f.ajuste_saldo_ini]);
+  if ((await q(`SELECT to_jsonb(e) ? 'payroll_exclude' AS ok FROM hr_employees e WHERE id=$1`, [id])).rows[0]?.ok) await q(`UPDATE hr_employees SET payroll_exclude=$2 WHERE id=$1`, [id, f.payroll_exclude === true]);
 }
 function normLine(r) {
   let detail = [];
@@ -696,6 +698,7 @@ export default async function hrRoutes(app) {
       infonavit_seguro: b.infonavit_seguro == null || b.infonavit_seguro === '' ? 0 : Number(b.infonavit_seguro),
       infonavit_credito: b.infonavit_credito == null || b.infonavit_credito === '' ? 0 : Number(b.infonavit_credito),
       ajuste_saldo_ini: b.ajuste_saldo_ini == null || b.ajuste_saldo_ini === '' ? 0 : Number(b.ajuste_saldo_ini),
+      payroll_exclude: b.payroll_exclude === true,
     };
     if (!(Math.abs(f.ajuste_saldo_ini) < 100)) return { error: 'bad_saldo' };
     f.ajuste_saldo_ini = round2(f.ajuste_saldo_ini);
@@ -1532,7 +1535,8 @@ export default async function hrRoutes(app) {
     const isr = numOrNull(b.isr), imss = numOrNull(b.imss);
     if (Number.isNaN(isr) || Number.isNaN(imss) || (isr != null && isr < 0) || (imss != null && imss < 0)) stop(400, 'bad_deduction');
     const oe = n(b.other_earn), od = n(b.other_ded);
-    if (oe < 0 || od < 0) stop(400, 'bad_amount');
+    // 기타 지급은 음수(지급 조정, 예: CONTPAQi 와 맞추는 −7.04)도 허용 — 기본급보다 크게 깎을 수는 없음
+    if (od < 0 || oe < -n(l.base_pay)) stop(400, 'bad_amount');
     const cur = { ...l, other_earn: round2(oe), isr: isr == null ? null : round2(isr), imss: imss == null ? null : round2(imss), other_ded: round2(od) };
     let otManual = l.ot_manual === true, otHours = n(l.ot_hours), otPay = n(l.ot_pay);
     if ('ot_hours' in b) {
