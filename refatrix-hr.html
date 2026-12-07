@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261207k</title>
+<title>Refatrix ERP · RH · build hr20261207m</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -1027,15 +1027,20 @@
       '<div><label>통지일 <span translate="no">(Fecha)</span></label><input type="date" id="avDate"></div>'+
       '<div><label><span translate="no">Folio</span> · 메모</label><input id="avFolio" placeholder="Folio"></div></div>'+
       '<div class="hint">「금액 변경」은 통지서의 「Inicio del descuento」을 적용일로(예: 다음 2개월 첫날). 「공제 중지」는 통지서 날짜부터 공제하지 않음.</div>'+
-      '<div class="row" style="margin-top:8px"><span class="sp"></span><button type="button" class="btn" id="avAdd">통지서 추가</button></div>';
+      '<div class="row" style="margin-top:8px"><span id="avMsg" style="font-size:13px;font-weight:600"></span><span class="sp"></span><button type="button" class="btn" id="avAdd">통지서 추가</button></div>';
     o.innerHTML=h;
     const kindSync=()=>{const sp=$('avKind').value==='suspension';$('avCuota').disabled=sp;if(sp)$('avCuota').value='';};
     $('avKind').addEventListener('change',kindSync);kindSync();
+    // 결과를 버튼 바로 옆에 표시 — 화면 맨 위 메시지는 스크롤 아래에서 안 보여서 「반응 없음」처럼 보였음
+    const avSay=(ok,t)=>{const m=$('avMsg');if(m){m.style.color=ok?'var(--ok,#1a7f37)':'var(--bad,#c62828)';m.textContent=t;}say(ok,t);};
     $('avAdd').addEventListener('click',async()=>{
+      const say=avSay;const btn=$('avAdd');
       const body={kind:$('avKind').value,effective_from:$('avFrom').value,cuota_mensual:$('avCuota').value,credito:$('avCred').value,aviso_date:$('avDate').value||null,folio:$('avFolio').value};
       if(!body.effective_from){say(false,'적용일을 넣으세요.');return;}
       if(body.kind!=='suspension'&&!(Number(String(body.cuota_mensual).replace(/[,\s$]/g,''))>0)){say(false,'월 공제액을 넣으세요.');return;}
-      try{await api('POST','/api/hr/employees/'+id+'/infonavit',body);say(true,'통지서를 추가했습니다. 계산 중인 급여 주는 「근태 다시 반영」을 누르세요.');loadEmpInf(id);}catch(x){say(false,errText(x));}
+      btn.disabled=true;btn.textContent='저장 중…';
+      try{await api('POST','/api/hr/employees/'+id+'/infonavit',body);await loadEmpInf(id);avSay(true,'✔ 통지서를 추가했습니다. 계산 중인 급여 주는 「재계산」을 누르세요.');}
+      catch(x){btn.disabled=false;btn.textContent='통지서 추가';say(false,'저장 실패: '+errText(x));}
     });
     o.querySelectorAll('[data-avdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 통지서를 지울까요?'))return;try{await api('DELETE','/api/hr/infonavit/'+b.dataset.avdel);loadEmpInf(id);}catch(x){say(false,errText(x));}}));
   }
