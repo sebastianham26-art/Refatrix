@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261207n</title>
+<title>Refatrix ERP · RH · build hr20261207q</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -54,6 +54,10 @@
   .b-info{background:var(--info-bg);color:var(--brand)}.b-mute{background:var(--surf);color:var(--muted)}.b-yel{background:var(--yel);color:var(--ink)}
   .msg{font-size:13px;margin-top:8px;min-height:18px;white-space:pre-wrap}
   .msg.ok{color:var(--ok)}.msg.err{color:var(--bad)}
+  #msg:not(:empty){position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:10000;background:#fff;border:1.5px solid currentColor;border-radius:10px;padding:10px 18px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:14px;font-weight:600;max-width:min(92vw,640px);margin:0}
+  .askbg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:10001;display:flex;align-items:center;justify-content:center}
+  .askbox{background:#fff;border-radius:12px;padding:18px 20px;max-width:min(92vw,440px);box-shadow:0 10px 40px rgba(0,0,0,.25);font-size:14px;white-space:pre-wrap}
+  .askbox .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
   .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 14px}
   .grid2 input,.grid2 select{width:100%}
   .att td.c{font-size:12px;white-space:nowrap;cursor:pointer;text-align:center;min-width:92px}
@@ -297,6 +301,15 @@
         <div class="hint" id="nHint" style="margin-top:8px"></div>
         <div class="row" style="margin-top:12px"><span class="sp"></span><button type="button" class="btn ghost sm" id="nReset">2026 기본값으로</button><button type="button" class="btn" id="nSave">저장</button></div>
       </div>
+      <div class="card" id="apoCard">
+        <h2>영업 지원금 · <span translate="no">Apoyos a vendedores</span></h2>
+        <div class="hint" style="margin-bottom:8px">고른 직원의 주급에 지급 항목으로 자동 포함합니다. 주 금액 = 월 금액 × 7 ÷ 30.4 (주 중 입사·퇴사는 재직일 비례, 결근은 빼지 않음). <b>ISR 과세</b>를 켜면 ISR 계산에 포함(CONTPAQi Gratificación 처럼), <b>SBC 포함</b>을 켜면 IMSS 기준임금(SBC)에도 더합니다 — 회계사무소와 정한 방식대로 고르세요.</div>
+        <div class="tblwrap"><table id="apoItems"></table></div>
+        <div class="row" style="margin-top:6px"><button type="button" class="btn ghost sm" id="apoAddItem">＋ 항목 추가</button><span class="sp"></span><span class="muted" id="apoSum"></span></div>
+        <h3 style="margin-top:14px">대상 직원 (영업)</h3>
+        <div id="apoEmps" style="display:flex;flex-wrap:wrap;gap:6px 18px"></div>
+        <div class="row" style="margin-top:12px"><span id="apoMsg" style="font-size:13px;font-weight:600"></span><span class="sp"></span><button type="button" class="btn" id="apoSave">저장</button></div>
+      </div>
       <div class="card">
         <h2>공휴일 (días de descanso obligatorio)</h2>
         <div class="row"><div><label>날짜</label><input type="date" id="holD"></div><div style="flex:1"><label>이름</label><input id="holN" style="width:100%"></div><button type="button" class="btn ghost" id="holAdd">추가</button></div>
@@ -333,16 +346,24 @@
   const LPH={approved:['승인','b-ok'],pending:['결재 전/중','b-warn'],void:['무효(반려·취소)','b-mute']};
   const ERR={hr_only:'담당자(RH · Mauricio)·디렉터만 쓰는 화면입니다.',name_required:'이름을 입력하세요.',hire_date_required:'입사일을 입력하세요.',bad_rfc:'RFC 형식이 아닙니다(예: HEMA900101AB1).',bad_leave_date:'퇴사일이 입사일보다 빠릅니다.',
     user_linked:'이 ERP 계정은 다른 직원에 이미 연결돼 있습니다.',emp_no_taken:'이 지문기 번호는 다른 직원이 쓰고 있습니다.',staff_no_taken:'이 직원번호는 다른 직원이 쓰고 있습니다.',has_payroll:'급여 이력이 있어 삭제할 수 없습니다. 퇴사일을 입력하세요.',
-    period_locked:'이미 확정된 급여 주간입니다.',bad_amount:'금액을 확인하세요.',bad_date:'날짜를 확인하세요.',bad_file:'파일을 올릴 수 없습니다(형식·20MB).',bad_type:'종류를 고르세요.',bad_start:'시작일을 입력하세요.',bad_end:'종료일을 확인하세요.',
+    period_locked:'이미 확정된 급여 주간에 걸려 있어 바꿀 수 없습니다.',bad_amount:'금액을 확인하세요.',bad_date:'날짜를 확인하세요.',bad_file:'파일을 올릴 수 없습니다(형식·20MB).',bad_type:'종류를 고르세요.',bad_start:'시작일을 입력하세요.',bad_end:'종료일을 확인하세요.',
     note_required:'사유를 입력하세요(원본 기록은 그대로 두고 보정만 남깁니다).',bad_times:'시각을 확인하세요(퇴근이 출근보다 늦어야 합니다).',no_employee:'직원 정보가 연결되지 않았습니다.',overlap:'겹치는 신청이 있습니다.',vac_insufficient:'남은 휴가가 부족합니다.',
     no_workdays:'고른 기간에 근무일이 없습니다.',bad_dates:'기간을 확인하세요.',in_approval:'결재 진행 중·승인된 신청은 전자결재에서 회수하세요.',run_exists:'이 주의 급여가 이미 있습니다.',not_week_start:'주 시작일이 아닙니다.',confirmed:'확정된 급여는 고칠 수 없습니다(확정 풀기 먼저).',
     deductions_missing:'ISR·IMSS 를 모두 입력해야 확정됩니다(없으면 0).',negative_net:'실수령이 음수인 직원이 있습니다.',approval_active:'지급승인 문서가 진행 중입니다.',not_confirmed:'먼저 급여를 확정하세요.',nothing_payable:'지급할 금액이 없습니다.',
     rfc_mismatch:'RFC 가 맞지 않습니다.',locked:'잠겼습니다. RFC 를 다시 입력하세요.',no_rfc:'직원 정보에 RFC 가 없습니다. 담당자(RH)에게 문의하세요.',migration_required:'서버 업데이트(npm run migrate 0348)가 필요합니다.',director_only:'디렉터만 할 수 있습니다.',
     director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요(퇴근이 출근보다 늦어야 합니다).',bad_grace:'지각 허용(분)은 0~180 정수입니다.',bad_week_start:'급여 주 시작 요일을 고르세요.',bad_pay_offset:'지급일 N일은 -6~14 정수입니다.',bad_prima:'Prima vacacional 은 25~100% 입니다.',bad_hours:'하루 근무시간은 0~12시간입니다.',bad_cuota:'월 공제액을 확인하세요.',bad_kind:'통지서 종류를 고르세요.',bad_saldo:'반올림 잔액은 −100~100 사이 금액입니다.',bad_sbc:'SBC 고정값은 0보다 큰 금액이어야 합니다(비우면 자동).',bad_infonavit:'Infonavit 금액을 확인하세요(주당, 0 이상).',bad_param:'세법 값 칸을 확인하세요(숫자, % 는 0~100).',bad_week_hours:'주 기준 근무시간은 1~84시간입니다.',bad_ot_min:'「연장 인정: 퇴근 후 최소(분)」은 1~600 정수입니다.',range_too_long:'기간이 너무 깁니다.'};
-  const errText=(e)=>{const d=e.data||{};return (d.note?d.note:(ERR[e.message]||('오류: '+e.message)))+(d.names&&!d.note?' — '+d.names.join(', '):'');};
+  const errText=(e)=>{const d=e.data||{};return (d.note?d.note:(ERR[e.message]||('오류: '+e.message)))+(d.names&&!d.note?' — '+d.names.join(', '):'')+
+    (e.message==='period_locked'&&d.locked_until?' (확정: '+d.locked_until+'까지) → 주급 화면에서 그 주를 열고 「확정 풀기」 후 다시 하세요.':'');};
   let session=null,B=null,S={tab:null,emps:[],empSel:null,attFrom:null,att:null,runs:[],runSel:null,run:null,me:null,unlock:null,unlockExp:0,showLeft:false};
 
-  function say(ok,t){const m=$('msg');m.className='msg '+(ok?'ok':'err');m.textContent=t||'';if(t)setTimeout(()=>{if(m.textContent===t)m.textContent='';},8000);}
+  function say(ok,t){const m=$('msg');m.className='msg '+(ok?'ok':'err');m.textContent=t||'';if(t)setTimeout(()=>{if(m.textContent===t)m.textContent='';},ok?6000:15000);}
+  // 확인 창: 브라우저 confirm() 대신 화면 안 창 — 브라우저가 대화상자를 막아도 동작
+  function askOk(text){return new Promise(res=>{const bg=document.createElement('div');bg.className='askbg';
+    bg.innerHTML='<div class="askbox"><div></div><div class="row"><button type="button" class="btn ghost" data-a="0">취소</button><button type="button" class="btn" data-a="1">확인</button></div></div>';
+    bg.querySelector('.askbox>div').textContent=text;const done=(v)=>{bg.remove();document.removeEventListener('keydown',key);res(v);};
+    const key=(e)=>{if(e.key==='Escape')done(false);if(e.key==='Enter')done(true);};
+    bg.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a)done(a.dataset.a==='1');else if(e.target===bg)done(false);});
+    document.addEventListener('keydown',key);document.body.appendChild(bg);bg.querySelector('[data-a="1"]').focus();});}
   async function api(method,path,body,extraHeaders){
     const o={method,headers:Object.assign({'Authorization':'Bearer '+session.token},extraHeaders||{})};
     if(body!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(body);}
@@ -529,7 +550,7 @@
     if(SM.res)simRender();}
   $('simEye').addEventListener('click',()=>simEyeSet(!SM.eye));
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&SM.eye)simEyeSet(false);});
-  $('simReset').addEventListener('click',()=>{if(!confirm('시뮬레이션 값(가상 인원 포함)을 모두 지울까요?'))return;try{localStorage.removeItem(SIMK);}catch(e){}loadSim().catch(e=>say(false,errText(e)));});
+  $('simReset').addEventListener('click',async()=>{if(!await askOk('시뮬레이션 값(가상 인원 포함)을 모두 지울까요?'))return;try{localStorage.removeItem(SIMK);}catch(e){}loadSim().catch(e=>say(false,errText(e)));});
   $('hAdd').addEventListener('click',()=>{
     const amt=Number(String($('hAmt').value||'').replace(/[,\s$]/g,''));const cnt=Math.max(1,Math.min(20,Number($('hCnt').value)||1));
     if(!(amt>0)){say(false,'금액을 넣으세요.');$('hAmt').focus();return;}
@@ -553,18 +574,19 @@
   async function loadEmpPay(){
     const d=await api('GET','/api/hr/nomina/summary');
     const U=[['hour','시급'],['day','일급'],['week','주급'],['month','월급']];
-    const inf=d.rows.some(r=>r.infonavit_week>0);
-    let h='<thead><tr><th class="stk1" rowspan="2">직원번호</th><th rowspan="2">이름</th><th rowspan="2">급여 기준<br><span class="muted" style="font-weight:400">(입력값 → 일급)</span></th>'+U.map(([,l])=>'<th colspan="2" style="text-align:center;border-left:1px solid var(--line)">'+l+'</th>').join('')+
+    const inf=d.rows.some(r=>r.infonavit_week>0);const apo=d.rows.some(r=>r.apoyos_month>0);
+    let h='<thead><tr><th class="stk1" rowspan="2">직원번호</th><th rowspan="2">이름</th><th rowspan="2">급여 기준<br><span class="muted" style="font-weight:400">(입력값 → 일급)</span></th>'+(apo?'<th rowspan="2" class="n">영업 지원금<br><span class="muted" style="font-weight:400">월 (세전에 포함)</span></th>':'')+U.map(([,l])=>'<th colspan="2" style="text-align:center;border-left:1px solid var(--line)">'+l+'</th>').join('')+
       (inf?'<th rowspan="2" class="n" style="border-left:1px solid var(--line)">월 실수령<br>(Infonavit 후)</th>':'')+'<th rowspan="2" class="n" style="border-left:1px solid var(--line)">월 회사 총비용</th><th rowspan="2">점검</th></tr>'+
       '<tr>'+U.map(()=>'<th class="n" style="border-left:1px solid var(--line)">세전</th><th class="n">세후</th>').join('')+'</tr></thead><tbody>';
     if(!d.rows.length)h+='<tr><td colspan="12" class="muted">급여 기준이 있는 재직 직원이 없습니다.</td></tr>';
     d.rows.forEach(r=>{h+='<tr><td class="stk1">'+(r.staff_no?'<b>'+esc(r.staff_no)+'</b>':'—')+'</td><td style="white-space:nowrap"><b>'+esc(r.name)+'</b>'+(r.dept?' <span class="muted" style="font-size:11px">'+esc(r.dept)+'</span>':'')+'</td>'+
       '<td style="white-space:nowrap;font-size:12px">'+(r.basis?({daily:'일급',weekly:'주급',monthly:'월급'})[r.basis.basis]+' '+M(r.basis.amount)+(r.basis.basis!=='daily'?' → '+M(r.sd):'')+(r.basis.net_input?' <span class="muted">(실수령 역산)</span>':'')+'<div class="muted" style="font-size:11px">'+esc(r.basis.effective_from)+'부터</div>':'—')+'</td>'+
+      (apo?'<td class="n">'+(r.apoyos_month>0?M(r.apoyos_month):'')+'</td>':'')+
       U.map(([k])=>'<td class="n" style="border-left:1px solid var(--line)">'+M(r[k].gross)+'</td><td class="n" style="background:var(--ok-bg)">'+M(r[k].net)+'</td>').join('')+
       (inf?'<td class="n" style="border-left:1px solid var(--line)">'+(r.infonavit_week>0?M(r.month.net_after_infonavit):'')+'</td>':'')+'<td class="n" style="border-left:1px solid var(--line);background:var(--yel-bg)">'+M(r.month.cost)+'</td>'+
       '<td style="font-size:11px;white-space:nowrap">'+(r.payroll_exclude?'<span style="color:var(--bad)">주급 제외</span><br>':'')+'Infonavit: '+({aviso:'통지서 '+r.avisos+'건',fixed:'직원 정보 금액',none:'없음'})[r.inf_source]+'<br>반올림 잔액 '+(r.ajuste_saldo_ini||0)+'</td></tr>';});
     if(d.rows.length>1){const sm=(k,f)=>Math.round(d.rows.reduce((a,r)=>a+r[k][f],0)*100)/100;
-      h+='<tr class="tot"><td class="stk1"></td><td>합계 '+d.rows.length+'명</td><td></td><td style="border-left:1px solid var(--line)"></td><td></td><td style="border-left:1px solid var(--line)"></td><td></td>'+
+      h+='<tr class="tot"><td class="stk1"></td><td>합계 '+d.rows.length+'명</td><td></td>'+(apo?'<td class="n">'+M(Math.round(d.rows.reduce((a,r)=>a+(r.apoyos_month||0),0)*100)/100)+'</td>':'')+'<td style="border-left:1px solid var(--line)"></td><td></td><td style="border-left:1px solid var(--line)"></td><td></td>'+
         ['week','month'].map(k=>'<td class="n" style="border-left:1px solid var(--line)">'+M(sm(k,'gross'))+'</td><td class="n">'+M(sm(k,'net'))+'</td>').join('')+
         (inf?'<td class="n">'+M(sm('month','net_after_infonavit'))+'</td>':'')+'<td class="n">'+M(sm('month','cost'))+'</td><td></td></tr>';}
     $('empPayTbl').innerHTML=h+'</tbody>';
@@ -653,7 +675,7 @@
       '<div class="row" style="margin-top:14px">'+(e?'<button type="button" class="btn danger sm" id="f_del">삭제</button>':'')+'<span class="sp"></span><button type="button" class="btn ghost" id="f_cancel">닫기</button><button type="button" class="btn" id="f_save">저장</button></div><div class="msg" id="f_msg"></div>';
     modal(html);
     $('f_cancel').addEventListener('click',closeModal);
-    if(e)$('f_del').addEventListener('click',async()=>{if(!confirm(e.name+' 직원을 삭제할까요? (잘못 만든 경우만 — 급여 이력이 있으면 퇴사일을 쓰세요)'))return;try{await api('DELETE','/api/hr/employees/'+e.id);closeModal();S.empSel=null;$('empDet').classList.add('hidden');await loadEmps();say(true,'삭제했습니다.');}catch(x){$('f_msg').className='msg err';$('f_msg').textContent=errText(x);}});
+    if(e)$('f_del').addEventListener('click',async()=>{if(!await askOk(e.name+' 직원을 삭제할까요? (잘못 만든 경우만 — 급여 이력이 있으면 퇴사일을 쓰세요)'))return;try{await api('DELETE','/api/hr/employees/'+e.id);closeModal();S.empSel=null;$('empDet').classList.add('hidden');await loadEmps();say(true,'삭제했습니다.');}catch(x){$('f_msg').className='msg err';$('f_msg').textContent=errText(x);}});
     if(!e)bindSalPrev({basis:'f_sb',kind:'f_sk',amt:'f_sa',lab:'f_saL',out:'f_sp',date:'f_sf'},()=>({hire_date:$('f_hire')?$('f_hire').value:null}));
     $('f_save').addEventListener('click',async()=>{
       const body={staff_no:$('f_staffno').value,name:$('f_name').value,hire_date:$('f_hire').value,leave_date:$('f_leave').value||null,dept:$('f_dept').value,position:$('f_pos').value,rfc:$('f_rfc').value,curp:$('f_curp').value,nss:$('f_nss').value,
@@ -695,11 +717,13 @@
     loadEmpInf(id);
     if(e.salary&&e.salary.daily_rate>0)api('POST','/api/hr/nomina/preview',{employee_id:id,basis:'daily',amount:e.salary.daily_rate,amount_kind:'gross'}).then(p=>{const o=$('empSalSum');if(o)o.innerHTML=salTable(p.matrix);}).catch(x=>{const o=$('empSalSum');if(o)o.innerHTML='<div class="hint" style="color:var(--bad)">'+esc(errText(x))+'</div>';});
     $('sAdd').addEventListener('click',async()=>{
-      try{const r=await api('POST','/api/hr/employees/'+id+'/salaries',{effective_from:$('sFrom').value,basis:$('sBasis').value,amount_kind:$('sKind').value,amount:Number(String($('sAmt').value).replace(/[,\s$]/g,'')),note:$('sNote').value});say(true,'급여 기준을 저장했습니다.');await loadEmps();}catch(x){say(false,errText(x)+(x.data&&x.data.locked_until?' (확정: '+x.data.locked_until+'까지)':''));}
+      if(!$('sFrom').value){say(false,'적용 시작일을 넣으세요 (일·월·연도 모두).');$('sFrom').focus();return;}
+      if(!(Number(String($('sAmt').value).replace(/[,\s$]/g,''))>0)){say(false,'금액을 넣으세요.');$('sAmt').focus();return;}
+      try{const r=await api('POST','/api/hr/employees/'+id+'/salaries',{effective_from:$('sFrom').value,basis:$('sBasis').value,amount_kind:$('sKind').value,amount:Number(String($('sAmt').value).replace(/[,\s$]/g,'')),note:$('sNote').value});say(true,'급여 기준을 저장했습니다.');await loadEmps();}catch(x){say(false,errText(x));}
     });
-    d.querySelectorAll('[data-sdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 급여 기준을 지울까요?'))return;try{await api('DELETE','/api/hr/salaries/'+b.dataset.sdel);await loadEmps();}catch(x){say(false,errText(x));}}));
+    d.querySelectorAll('[data-sdel]').forEach(b=>b.addEventListener('click',async()=>{if(!await askOk('이 급여 기준을 지울까요?'))return;try{await api('DELETE','/api/hr/salaries/'+b.dataset.sdel);await loadEmps();}catch(x){say(false,errText(x));}}));
     d.querySelectorAll('[data-cfile]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();blobOpen('/api/hr/contracts/'+a.dataset.cfile+'/file');}));
-    d.querySelectorAll('[data-cdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 계약 기록을 지울까요?'))return;try{await api('DELETE','/api/hr/contracts/'+b.dataset.cdel);await loadEmps();}catch(x){say(false,errText(x));}}));
+    d.querySelectorAll('[data-cdel]').forEach(b=>b.addEventListener('click',async()=>{if(!await askOk('이 계약 기록을 지울까요?'))return;try{await api('DELETE','/api/hr/contracts/'+b.dataset.cdel);await loadEmps();}catch(x){say(false,errText(x));}}));
     d.querySelectorAll('[data-cattach]').forEach(inp=>inp.addEventListener('change',async()=>{const f=inp.files[0];if(!f)return;try{await api('POST','/api/hr/contracts/'+inp.dataset.cattach+'/file',{file_name:f.name,file_data:await fileToDataUrl(f)});say(true,'파일을 붙였습니다.');await loadEmps();}catch(x){say(false,errText(x));}}));
     bindLeaveCancel(d);
     if(!quiet)d.scrollIntoView({behavior:'smooth',block:'start'});
@@ -709,7 +733,7 @@
       (rows.length?rows.map(l=>'<tr>'+(withEmp?'<td>'+esc(l.employee_name)+'</td>':'')+'<td>'+esc(l.leave_type==='vacaciones'?l.type_label:'허가(Permiso)')+'</td><td>'+l.start_date+(l.end_date!==l.start_date?' ~ '+l.end_date:'')+'</td><td class="n">'+l.days+'</td>'+
         '<td>'+(l.leave_type==='vacaciones'?'<span class="muted">휴가 잔여</span>':(l.deduct_pref==='deduct'?badge('공제 희망','b-bad'):l.deduct_pref==='no_deduct'?badge('불공제 희망','b-ok'):'')+(l.decided_deduct!=null?'<br>→ 승인: '+(l.decided_deduct?badge('공제(무급)','b-bad'):badge('불공제(유급)','b-ok')):''))+'</td><td>'+docLink(l.document_id,l.doc_no)+' '+phB(l.doc_phase)+'</td><td>'+badge(LPH[l.phase][0],LPH[l.phase][1])+'</td><td>'+(l.phase!=='void'&&['draft','none','rejected','deleted'].includes(l.doc_phase)?'<button type="button" class="btn ghost sm" data-lvcancel="'+l.id+'">취소</button>':'')+'</td></tr>').join(''):'<tr><td colspan="8" class="muted">신청이 없습니다.</td></tr>')+'</tbody></table></div>';
   }
-  function bindLeaveCancel(root){root.querySelectorAll('[data-lvcancel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 휴가 신청을 취소할까요?'))return;try{await api('POST','/api/hr/leaves/'+b.dataset.lvcancel+'/cancel');say(true,'취소했습니다.');show(S.tab);}catch(x){say(false,errText(x));}}));}
+  function bindLeaveCancel(root){root.querySelectorAll('[data-lvcancel]').forEach(b=>b.addEventListener('click',async()=>{if(!await askOk('이 휴가 신청을 취소할까요?'))return;try{await api('POST','/api/hr/leaves/'+b.dataset.lvcancel+'/cancel');say(true,'취소했습니다.');show(S.tab);}catch(x){say(false,errText(x));}}));}
   function payHistTable(rows,hr){
     return '<div class="tblwrap"><table><thead><tr><th>기간</th><th>지급일</th><th class="n">근무/결근/휴가</th><th class="n">총지급</th><th class="n">ISR</th><th class="n">IMSS</th><th class="n">기타공제</th><th class="n">실수령</th><th>상태</th></tr></thead><tbody>'+
       (rows.length?rows.map(r=>'<tr><td>'+r.period_start+' ~ '+r.period_end.slice(5)+'</td><td>'+r.pay_date+'</td><td class="n">'+r.worked_days+' / '+r.absent_days+' / '+r.vacation_days+'</td><td class="n">'+M(r.gross)+'</td><td class="n">'+(r.isr==null?'—':M(r.isr))+'</td><td class="n">'+(r.imss==null?'—':M(r.imss))+'</td><td class="n">'+M(r.other_ded)+'</td><td class="n"><b>'+M(r.net)+'</b></td><td>'+(r.run_status==='confirmed'?phB(r.pay_phase):badge('계산 중','b-warn'))+'</td></tr>').join(''):'<tr><td colspan="9" class="muted">급여 이력이 없습니다.</td></tr>')+'</tbody></table></div>';
@@ -870,7 +894,7 @@
       $('pdAll').addEventListener('click',()=>document.querySelectorAll('[data-pdel]').forEach(c=>c.checked=true));
       $('pdGo').addEventListener('click',async()=>{const ids=[...document.querySelectorAll('[data-pdel]:checked')].map(c=>Number(c.dataset.pdel));
         if(!ids.length){$('oMsg').className='msg err';$('oMsg').textContent='지울 기록을 선택하세요.';return;}
-        if(!confirm(ids.length+'건의 지문 기록을 삭제할까요? 되돌릴 수 없습니다.'))return;
+        if(!await askOk(ids.length+'건의 지문 기록을 삭제할까요? 되돌릴 수 없습니다.'))return;
         try{const r=await api('POST','/api/hr/punches/delete',{ids});closeModal();await loadAtt();say(true,r.deleted+'건 삭제했습니다.');}catch(e){$('oMsg').className='msg err';$('oMsg').textContent=errText(e);}});
     }
     if(x.override)$('oDel').addEventListener('click',async()=>{try{await api('DELETE','/api/hr/attendance/override?employee_id='+eid+'&work_date='+date);closeModal();await loadAtt();}catch(e){$('oMsg').className='msg err';$('oMsg').textContent=errText(e);}});
@@ -976,7 +1000,7 @@
         '<td>'+(o.deduct_pref==='deduct'?badge('공제 희망','b-bad'):badge('불공제 희망','b-ok'))+(o.decided_deduct!=null?'<br>→ 승인: '+(o.decided_deduct?badge('공제','b-bad'):badge('불공제','b-ok')):'')+(o.alt_plan?'<div class="muted" style="font-size:11px">대체: '+esc(o.alt_plan)+'</div>':'')+'</td><td>'+docLink(o.document_id,o.doc_no)+' '+phB(o.doc_phase)+'</td><td>'+badge(LPH[o.phase][0],LPH[o.phase][1])+'</td>'+
         '<td>'+(o.phase!=='void'&&['draft','none','rejected','deleted'].includes(o.doc_phase)?'<button type="button" class="btn ghost sm" data-otcancel="'+o.id+'">취소</button>':'')+'</td></tr>').join(''):'<tr><td colspan="8" class="muted">외출 신청이 없습니다.</td></tr>')+'</tbody></table></div>';
   }
-  function bindOutingCancel(root,after){root.querySelectorAll('[data-otcancel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 외출 신청을 취소할까요?'))return;try{await api('POST','/api/hr/outings/'+b.dataset.otcancel+'/cancel');say(true,'취소했습니다.');after();}catch(x){say(false,errText(x));}}));}
+  function bindOutingCancel(root,after){root.querySelectorAll('[data-otcancel]').forEach(b=>b.addEventListener('click',async()=>{if(!await askOk('이 외출 신청을 취소할까요?'))return;try{await api('POST','/api/hr/outings/'+b.dataset.otcancel+'/cancel');say(true,'취소했습니다.');after();}catch(x){say(false,errText(x));}}));}
   async function loadLeave(){
     if(!S.emps.length){const d=await api('GET','/api/hr/employees');S.emps=d.rows;S.today=d.today;}
     $('vacTbl').innerHTML='<thead><tr><th>직원</th><th>입사일</th><th class="n">근속</th><th class="n">잔여</th><th class="n">신청 가능</th><th>다음 부여</th></tr></thead><tbody>'+
@@ -1044,16 +1068,16 @@
       try{await api('POST','/api/hr/employees/'+id+'/infonavit',body);await loadEmpInf(id);avSay(true,'✔ 통지서를 추가했습니다. 계산 중인 급여 주는 「재계산」을 누르세요.');}
       catch(x){btn.disabled=false;btn.textContent='통지서 추가';say(false,'저장 실패: '+errText(x));}
     });
-    o.querySelectorAll('[data-avdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 통지서를 지울까요?'))return;try{await api('DELETE','/api/hr/infonavit/'+b.dataset.avdel);loadEmpInf(id);}catch(x){say(false,errText(x));}}));
+    o.querySelectorAll('[data-avdel]').forEach(b=>b.addEventListener('click',async()=>{if(!await askOk('이 통지서를 지울까요?'))return;try{await api('DELETE','/api/hr/infonavit/'+b.dataset.avdel);loadEmpInf(id);}catch(x){say(false,errText(x));}}));
   }
   // 급여 요약표: 월·주·일·시간 × 세전·세후 + 회사 부담·상여 적립·회사 총비용 (금액은 가림)
   function salTable(mx){
     if(!mx)return '';
-    const inf=mx.week.infonavit>0;
+    const inf=mx.week.infonavit>0;const apo=mx.week.apoyos>0;
     const R=[['월 <span class="muted">(일급×30.4)</span>','month'],['주 <span class="muted">(7일)</span>','week'],['일','day'],['시간 <span class="muted">(주급÷'+Math.round(mx.hours_per_day*7*100)/100+'h)</span>','hour']];
-    return '<div class="scrollbox" style="margin-top:6px;max-height:none"><table><thead><tr><th></th><th class="n">세전<br><span translate="no">Bruto</span></th><th class="n">ISR</th><th class="n">IMSS</th><th class="n">세후 (실수령)<br><span translate="no">Neto</span></th>'+
+    return '<div class="scrollbox" style="margin-top:6px;max-height:none"><table><thead><tr><th></th><th class="n">세전<br><span translate="no">Bruto</span></th>'+(apo?'<th class="n">영업 지원금<br><span class="muted" style="font-weight:400">세전에 포함</span></th>':'')+'<th class="n">ISR</th><th class="n">IMSS</th><th class="n">세후 (실수령)<br><span translate="no">Neto</span></th>'+
       (inf?'<th class="n">Infonavit<br>공제 후</th>':'')+'<th class="n">회사 부담<br><span class="muted" style="font-weight:400">IMSS·SAR·Infonavit·주세 등</span></th><th class="n">상여 적립<br><span class="muted" style="font-weight:400">Aguinaldo·Prima vac.</span></th><th class="n">회사 총비용</th></tr></thead><tbody>'+
-      R.map(([l,k])=>{const x=mx[k];return '<tr><td style="white-space:nowrap"><b>'+l+'</b></td><td class="n"><b>'+M(x.gross)+'</b></td><td class="n">'+M(x.isr)+'</td><td class="n">'+M(x.imss)+'</td><td class="n" style="background:var(--ok-bg)"><b>'+M(x.net)+'</b></td>'+
+      R.map(([l,k])=>{const x=mx[k];return '<tr><td style="white-space:nowrap"><b>'+l+'</b></td><td class="n"><b>'+M(x.gross)+'</b></td>'+(apo?'<td class="n">'+M(x.apoyos)+'</td>':'')+'<td class="n">'+M(x.isr)+'</td><td class="n">'+M(x.imss)+'</td><td class="n" style="background:var(--ok-bg)"><b>'+M(x.net)+'</b></td>'+
         (inf?'<td class="n">'+M(x.net_after_infonavit)+'</td>':'')+'<td class="n">'+M(x.employer)+'</td><td class="n">'+M(x.provisions)+'</td><td class="n" style="background:var(--yel-bg)"><b>'+M(x.cost)+'</b></td></tr>';}).join('')+
       '</tbody></table></div><div class="hint" style="margin-top:4px">SD '+M(mx.sd)+' · SBC '+M(mx.sbc)+' · 연간 회사 총비용 <b>'+M(mx.year.cost)+'</b> · 세후 = ISR·IMSS 공제 후(고용보조금 반영)'+(inf?' · Infonavit 주 '+M(mx.week.infonavit):'')+' · 상여 적립 = Aguinaldo '+mx.aguinaldo_days+'일 + 휴가 '+mx.vac_days+'일×25% 를 1년에 나눈 금액</div>';
   }
@@ -1167,10 +1191,10 @@
       $('rRecalc').addEventListener('click',async()=>{try{const x=await api('POST','/api/hr/payroll/runs/'+r.id+'/recalc');await loadRuns();say(true,'근태를 다시 반영했습니다.'+(x.skipped.length?' 빠진 직원: '+x.skipped.map(s=>s.name).join(', '):''));}catch(e){say(false,errText(e));}});
       $('rDed').addEventListener('click',()=>$('dedFile').click());
       $('dedFile').addEventListener('change',()=>dedUpload(r.id));
-      $('rDel').addEventListener('click',async()=>{if(!confirm('이 주의 급여 계산을 지울까요?'))return;try{await api('DELETE','/api/hr/payroll/runs/'+r.id);S.runSel=null;$('runDet').innerHTML='';await loadRuns();}catch(e){say(false,errText(e));}});
-      $('rConfirm').addEventListener('click',async()=>{if(!confirm('확정하면 숫자가 잠깁니다. 확정할까요?'))return;try{await api('POST','/api/hr/payroll/runs/'+r.id+'/confirm');await loadRuns();say(true,'확정했습니다. 이제 지급승인 문서를 만드세요.');}catch(e){say(false,errText(e));}});
+      $('rDel').addEventListener('click',async()=>{if(!await askOk('이 주의 급여 계산을 지울까요?'))return;try{await api('DELETE','/api/hr/payroll/runs/'+r.id);S.runSel=null;$('runDet').innerHTML='';await loadRuns();}catch(e){say(false,errText(e));}});
+      $('rConfirm').addEventListener('click',async()=>{if(!await askOk('확정하면 숫자가 잠깁니다. 확정할까요?'))return;try{await api('POST','/api/hr/payroll/runs/'+r.id+'/confirm');await loadRuns();say(true,'확정했습니다. 이제 지급승인 문서를 만드세요.');}catch(e){say(false,errText(e));}});
     }
-    if($('rReopen'))$('rReopen').addEventListener('click',async()=>{if(!confirm('확정을 풀고 다시 고칠까요?'))return;try{await api('POST','/api/hr/payroll/runs/'+r.id+'/reopen');await loadRuns();}catch(e){say(false,errText(e));}});
+    if($('rReopen'))$('rReopen').addEventListener('click',async()=>{if(!await askOk('확정을 풀고 다시 고칠까요?'))return;try{await api('POST','/api/hr/payroll/runs/'+r.id+'/reopen');await loadRuns();}catch(e){say(false,errText(e));}});
     if($('rDoc'))$('rDoc').addEventListener('click',async()=>{try{$('rDoc').disabled=true;const x=await api('POST','/api/hr/payroll/runs/'+r.id+'/approval-doc');await loadRuns();say(true,'지급승인 문서(임시저장)를 만들었습니다. 전자결재에서 결재선 확인 후 상신하세요.');window.open(x.url,'_blank');}catch(e){say(false,errText(e));const b=$('rDoc');if(b)b.disabled=false;}});
     $('rXls').addEventListener('click',()=>{
       const H=['직원번호','직원','RFC','일급','재직일','근무일','결근','무급','휴가','지각(회)','지각(분)','기본','결근·무급·외출 공제','연장(h)','연장 수당','Prima vacacional','기타 지급','내용','총지급','ISR','IMSS','Infonavit','기타 공제','내용','반올림','실수령','회사 부담'];
@@ -1213,38 +1237,46 @@
     ['Invalidez|y Vida',l=>l.nomina.patron.inv,'o'],['Cesantía|y Vejez',l=>l.nomina.patron.ces,'o'],['Enf. y Mat.|Patrón',l=>l.nomina.patron.enf,'o'],['2%|SAR',l=>l.nomina.patron.sar,'o'],['3% Impuesto|estatal',l=>l.nomina.patron.isn,'o'],['Riesgo|de trabajo',l=>l.nomina.patron.riesgo,'o'],
     ['I.M.S.S.|empresa',l=>l.nomina.patron.imss,'o'],['Infonavit|empresa',l=>l.nomina.patron.infonavit,'o'],['Guardería',l=>l.nomina.patron.guarderia,'o'],['TOTAL|OBLIGACIONES',l=>l.nomina.patron.total,'O']];
   const RAYA_SUM=(k)=>!['id','n'].includes(k)&&k!==undefined;
+  // 0369 영업 지원금 열 — 그 주에 지원금이 있는 항목만, Otras percepciones 뒤에
+  function rayaCols(ls){
+    const keys=new Map();ls.forEach(l=>((l.nomina&&l.nomina.perc&&l.nomina.perc.apoyos_det)||[]).forEach(a=>{if(!keys.has(a.key))keys.set(a.key,a.label);}));
+    if(!keys.size)return RAYA;
+    const at=RAYA.findIndex(c=>c[0]==='Otras|percepciones')+1;
+    const add=[...keys.entries()].map(([k,lab])=>[String(lab).replace(' ','|'),l=>{const a=((l.nomina.perc.apoyos_det)||[]).find(x=>x.key===k);return a?a.amount:0;},'p']);
+    return RAYA.slice(0,at).concat(add,RAYA.slice(at));
+  }
   function rayaGroups(d){
     const ls=d.lines.filter(l=>l.nomina),g=new Map();
     ls.forEach(l=>{const k=l.dept||'Sin departamento';if(!g.has(k))g.set(k,[]);g.get(k).push(l);});
     return {ls,g:[...g.entries()].sort((a,b)=>a[0].localeCompare(b[0]))};
   }
   function rayaHtml(d){
-    const {ls,g}=rayaGroups(d);
+    const {ls,g}=rayaGroups(d);const C=rayaCols(ls);
     if(!ls.length)return '<div class="hint">자동 계산 결과가 없습니다 — 「근태 다시 반영」을 누르세요.</div>';
     const bg={P:'font-weight:700',D:'font-weight:700',N:'font-weight:700;background:var(--ok-bg)',o:'color:var(--muted)',O:'font-weight:700'};
-    const NUMC=RAYA.slice(2);
+    const NUMC=C.slice(2);
     const cell=(c,v)=>'<td class="n" style="'+(bg[c[2]]||'')+'">'+(c[2]==='n'?esc(v):(v?M(v):''))+'</td>';
     const sumRow=(arr,label,cls)=>'<tr class="'+cls+'"><td class="stk1"></td><td class="stk2">'+esc(label)+'</td>'+NUMC.map(c=>RAYA_SUM(c[2])?cell(c,Math.round(arr.reduce((a,l)=>a+(Number(c[1](l))||0),0)*100)/100):'<td></td>').join('')+'</tr>';
     const grp=(c)=>({p:'Percepciones',P:'Percepciones',d:'Deducciones',D:'Deducciones',o:'Obligaciones',O:'Obligaciones'})[c[2]]||'';
     const tops=[];let cur=null,span=0;NUMC.forEach(c=>{const x=grp(c);if(x===cur)span++;else{if(cur!==null)tops.push([cur,span]);cur=x;span=1;}});tops.push([cur,span]);
     const top='<th class="stk1"></th><th class="stk2"></th>'+tops.map(([x,n])=>'<th class="g" colspan="'+n+'">'+esc(x)+'</th>').join('');
-    const head=RAYA.map((c,i)=>'<th class="'+(i===0?'stk1':i===1?'stk2':'n')+'">'+esc(c[0]).split('|').join('<br>')+'</th>').join('');
+    const head=C.map((c,i)=>'<th class="'+(i===0?'stk1':i===1?'stk2':'n')+'">'+esc(c[0]).split('|').join('<br>')+'</th>').join('');
     return '<div class="hint" translate="no" style="margin-bottom:6px">REFATRIX · Lista de raya · '+esc(weekTitle(d.run.period_start))+' · Periodo semanal del '+dmy(d.run.period_start)+' al '+dmy(d.run.period_end)+' · Fecha de pago '+dmy(d.run.pay_date)+'</div>'+
       '<div class="scrollbox two raya"><table translate="no"><thead><tr>'+top+'</tr><tr>'+head+'</tr></thead><tbody>'+
       g.map(([dept,arr])=>'<tr class="sub"><td class="stk1"></td><td class="stk2">'+esc(dept)+'</td><td colspan="'+NUMC.length+'"></td></tr>'+
-        arr.map(l=>'<tr><td class="stk1">'+esc(RAYA[0][1](l))+'</td><td class="stk2">'+esc(RAYA[1][1](l))+'</td>'+NUMC.map(c=>cell(c,c[1](l))).join('')+'</tr>').join('')+
+        arr.map(l=>'<tr><td class="stk1">'+esc(C[0][1](l))+'</td><td class="stk2">'+esc(C[1][1](l))+'</td>'+NUMC.map(c=>cell(c,c[1](l))).join('')+'</tr>').join('')+
         (g.length>1?sumRow(arr,'Total '+dept,'sub'):'')).join('')+
       sumRow(ls,'TOTAL GENERAL','tot')+'</tbody></table></div>';
   }
   function rayaXls(d){
-    const {ls,g}=rayaGroups(d);if(!ls.length){say(false,'자동 계산 결과가 없습니다 — 「근태 다시 반영」을 누르세요.');return;}
-    const H=RAYA.map(c=>c[0].replace(/\|/g,' '));const A=[['REFATRIX'],['Lista de raya · '+weekTitle(d.run.period_start)],['Periodo '+weekNo(d.run.period_start)+' Semanal del '+dmy(d.run.period_start)+' al '+dmy(d.run.period_end)+' · Fecha de pago '+dmy(d.run.pay_date)],[]];
+    const {ls,g}=rayaGroups(d);const C=rayaCols(ls);if(!ls.length){say(false,'자동 계산 결과가 없습니다 — 「근태 다시 반영」을 누르세요.');return;}
+    const H=C.map(c=>c[0].replace(/\|/g,' '));const A=[['REFATRIX'],['Lista de raya · '+weekTitle(d.run.period_start)],['Periodo '+weekNo(d.run.period_start)+' Semanal del '+dmy(d.run.period_start)+' al '+dmy(d.run.period_end)+' · Fecha de pago '+dmy(d.run.pay_date)],[]];
     const grp=(c)=>({p:'Percepciones',P:'Percepciones',d:'Deducciones',D:'Deducciones',o:'Obligaciones',O:'Obligaciones'})[c[2]]||'';
-    A.push(RAYA.map(c=>grp(c)));A.push(H);
-    const sum=(arr,label)=>[ '',label].concat(RAYA.slice(2).map(c=>RAYA_SUM(c[2])?Math.round(arr.reduce((a,l)=>a+(Number(c[1](l))||0),0)*100)/100:''));
-    g.forEach(([dept,arr])=>{A.push(['Departamento: '+dept]);arr.forEach(l=>A.push(RAYA.map(c=>{const v=c[1](l);return v==null?'':v;})));if(g.length>1)A.push(sum(arr,'Total '+dept));});
+    A.push(C.map(c=>grp(c)));A.push(H);
+    const sum=(arr,label)=>[ '',label].concat(C.slice(2).map(c=>RAYA_SUM(c[2])?Math.round(arr.reduce((a,l)=>a+(Number(c[1](l))||0),0)*100)/100:''));
+    g.forEach(([dept,arr])=>{A.push(['Departamento: '+dept]);arr.forEach(l=>A.push(C.map(c=>{const v=c[1](l);return v==null?'':v;})));if(g.length>1)A.push(sum(arr,'Total '+dept));});
     A.push(sum(ls,'TOTAL GENERAL'));
-    const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=RAYA.map((c,i)=>({wch:i===1?28:12}));
+    const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=C.map((c,i)=>({wch:i===1?28:12}));
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Lista de raya');XLSX.writeFile(wb,'LISTA_DE_RAYA_SEM'+weekNo(d.run.period_start)+'_'+d.run.period_end.slice(0,4)+'_REFATRIX.xlsx');
   }
   let infReset=null;
@@ -1292,9 +1324,10 @@
     $('tIn').value=s.auto_present_in||'07:30';$('tOut').value=s.auto_present_out||'17:06';
     const tg=()=>['tFrom','tTo','tIn','tOut'].forEach(id=>{$(id).disabled=!$('tAuto').checked;});tg();$('tAuto').onchange=null;$('tAuto').addEventListener('change',tg);
     renderNom(s);
+    renderApo(s).catch(e=>{$('apoEmps').innerHTML='<span style="color:var(--bad)">'+esc(errText(e))+'</span>';});
     $('setHint').textContent='마지막 변경 '+(s.updated_at||'—')+'. 바꾸면 계산 중인 주는 「근태 다시 반영」 때 적용, 확정된 주는 그대로입니다.';
     $('holTbl').innerHTML='<thead><tr><th>날짜</th><th>요일</th><th>이름</th><th></th></tr></thead><tbody>'+d.holidays.map(h=>'<tr><td>'+h.d+'</td><td>'+DOW[isoDow(h.d)]+'</td><td>'+esc(h.name)+'</td><td><button type="button" class="btn ghost sm" data-hdel="'+h.d+'">삭제</button></td></tr>').join('')+'</tbody>';
-    $('holTbl').querySelectorAll('[data-hdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm(b.dataset.hdel+' 공휴일을 지울까요?'))return;try{await api('DELETE','/api/hr/holidays/'+b.dataset.hdel);await loadSet();}catch(e){say(false,errText(e));}}));
+    $('holTbl').querySelectorAll('[data-hdel]').forEach(b=>b.addEventListener('click',async()=>{if(!await askOk(b.dataset.hdel+' 공휴일을 지울까요?'))return;try{await api('DELETE','/api/hr/holidays/'+b.dataset.hdel);await loadSet();}catch(e){say(false,errText(e));}}));
   }
   $('setSave').addEventListener('click',async()=>{
     const sch={};[1,2,3,4,5,6,7].forEach(k=>{if(document.querySelector('[data-sd="'+k+'"]').checked)sch[k]=[document.querySelector('[data-ss="'+k+'"]').value,document.querySelector('[data-se="'+k+'"]').value];});
@@ -1326,6 +1359,40 @@
   const NOMF=[['uma','UMA (일) — 적용 시작일부터'],['uma_from','UMA 적용 시작일','date'],['uma_prev','UMA (시작일 이전)'],['min_wage','최저임금 (일)'],['aguinaldo_days','Aguinaldo 일수 (통합계수)'],
     ['riesgo_pct','산재 Riesgo de trabajo (%) — 회사 고유'],['isn_pct','주세 ISN Nuevo León (%)'],['infonavit_pct','Infonavit 회사 (%)'],['guarderia_pct','Guardería (%)'],['sar_pct','SAR 퇴직 (%)'],
     ['subsidio_month','고용보조금 월액 (Subsidio)'],['subsidio_month_prev','고용보조금 월액 (시작일 이전)'],['subsidio_limit','고용보조금 월 소득 한도'],['net_round','실수령 반올림 단위 (0 = 안 함)']];
+  // 0369 영업 지원금
+  let APO=null;
+  async function renderApo(s){
+    if(!$('apoItems'))return;
+    const F2=(x)=>(Math.round((Number(x)||0)*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});   // 회사 정책 금액(개인 급여 아님) — 가리지 않음
+    APO=JSON.parse(JSON.stringify(s.allowances||{items:[],employees:[]}));
+    const drawItems=()=>{
+      $('apoItems').innerHTML='<thead><tr><th>항목 (Lista de raya 이름)</th><th class="n">월 금액 (MXN)</th><th class="n">주 금액</th><th>ISR 과세</th><th>SBC 포함</th><th></th></tr></thead><tbody>'+
+        APO.items.map((it,i)=>'<tr><td><input data-ai="'+i+'" data-f="label" value="'+esc(it.label)+'" style="width:220px" translate="no"></td>'+
+          '<td class="n"><input data-ai="'+i+'" data-f="monthly" type="text" inputmode="decimal" value="'+esc(it.monthly)+'" style="width:110px;text-align:right"></td>'+
+          '<td class="n" data-aw="'+i+'">'+F2(Math.round(Number(it.monthly||0)*7/30.4*100)/100)+'</td>'+
+          '<td><input type="checkbox" data-ai="'+i+'" data-f="taxable"'+(it.taxable!==false?' checked':'')+'></td>'+
+          '<td><input type="checkbox" data-ai="'+i+'" data-f="sbc"'+(it.sbc?' checked':'')+'></td>'+
+          '<td><button type="button" class="btn ghost sm" data-adel="'+i+'">삭제</button></td></tr>').join('')+'</tbody>';
+      const sum=()=>{const m=APO.items.reduce((a,x)=>a+(Number(String(x.monthly).replace(/[,\s$]/g,''))||0),0);$('apoSum').textContent='1인 월 합계 '+F2(m)+' · 주 '+F2(Math.round(m*7/30.4*100)/100);};
+      $('apoItems').querySelectorAll('[data-ai]').forEach(el=>el.addEventListener(el.type==='checkbox'?'change':'input',()=>{const it=APO.items[+el.dataset.ai];const f=el.dataset.f;
+        it[f]=el.type==='checkbox'?el.checked:el.value;if(f==='monthly'){const w=$('apoItems').querySelector('[data-aw="'+el.dataset.ai+'"]');if(w)w.textContent=F2(Math.round((Number(String(el.value).replace(/[,\s$]/g,''))||0)*7/30.4*100)/100);}sum();}));
+      $('apoItems').querySelectorAll('[data-adel]').forEach(b=>b.addEventListener('click',()=>{APO.items.splice(+b.dataset.adel,1);drawItems();}));
+      sum();
+    };
+    drawItems();
+    $('apoAddItem').onclick=()=>{APO.items.push({key:'item'+(APO.items.length+1)+'_'+Date.now()%1000,label:'',monthly:0,taxable:true,sbc:false});drawItems();};
+    const emps=(await api('GET','/api/hr/employees')).rows.filter(e=>e.active);
+    const sel=new Set(APO.employees.map(Number));
+    $('apoEmps').innerHTML=emps.map(e=>'<label class="chk" style="font-size:13px"><input type="checkbox" data-ae="'+e.id+'"'+(sel.has(e.id)?' checked':'')+'> '+(e.staff_no?'<b>'+esc(e.staff_no)+'</b> ':'')+esc(e.name)+(e.dept?' <span class="muted" style="font-size:11px">'+esc(e.dept)+'</span>':'')+'</label>').join('')||'<span class="muted">재직 직원이 없습니다.</span>';
+    $('apoSave').onclick=async()=>{
+      const m=$('apoMsg');const show=(ok,t)=>{m.style.color=ok?'var(--ok,#1a7f37)':'var(--bad,#c62828)';m.textContent=t;say(ok,t);};
+      const items=[];for(const it of APO.items){const v=Number(String(it.monthly).replace(/[,\s$]/g,''));if(!String(it.label||'').trim()){show(false,'항목 이름을 넣으세요.');return;}if(!Number.isFinite(v)||v<0){show(false,it.label+' — 월 금액을 숫자로 넣으세요.');return;}items.push({key:it.key,label:String(it.label).trim(),monthly:v,taxable:it.taxable!==false,sbc:!!it.sbc});}
+      const employees=[...$('apoEmps').querySelectorAll('[data-ae]:checked')].map(c=>Number(c.dataset.ae));
+      $('apoSave').disabled=true;
+      try{const r=await api('PUT','/api/hr/settings/allowances',{items,employees});APO=r.allowances;show(true,'✔ 저장했습니다 ('+employees.length+'명). 계산 중인 급여 주는 「재계산」을 눌러야 반영됩니다.');}
+      catch(e){show(false,'저장 실패: '+errText(e));}finally{$('apoSave').disabled=false;}
+    };
+  }
   function renderNom(s){
     if(!$('nForm'))return;
     const P=s.nomina_params||{},D=s.nomina_defaults||{};
@@ -1336,7 +1403,7 @@
       '파란 칸 = 기본값에서 바꾼 값. ISR 세율표·회사 Cesantía 구간표는 <b>'+esc(s.nomina_table_year||2026)+'</b>년 기준(코드 내장)'+(yr>Number(s.nomina_table_year||2026)?' — <b style="color:var(--bad)">새해 세율표 업데이트가 필요합니다.</b>':'.')+
       ' 산재율은 IMSS 연간 신고(2월)로 바뀝니다. 바꾸면 계산 중인 주는 「근태 다시 반영」 때 적용됩니다.';
   }
-  $('nReset').addEventListener('click',()=>{if(!confirm('세법 값을 2026 기본값으로 되돌릴까요? (저장을 눌러야 적용)'))return;const D=(S.set||{}).nomina_defaults||{};NOMF.forEach(([k])=>{$('np_'+k).value=D[k]==null?'':D[k];$('np_'+k).style.background='';});});
+  $('nReset').addEventListener('click',async()=>{if(!await askOk('세법 값을 2026 기본값으로 되돌릴까요? (저장을 눌러야 적용)'))return;const D=(S.set||{}).nomina_defaults||{};NOMF.forEach(([k])=>{$('np_'+k).value=D[k]==null?'':D[k];$('np_'+k).style.background='';});});
   $('nSave').addEventListener('click',async()=>{
     const params={};
     for(const [k,l,t] of NOMF){const v=String($('np_'+k).value||'').trim().replace(',','.');if(v==='')continue;if(t!=='date'&&!Number.isFinite(Number(v))){say(false,l+' — 숫자로 입력하세요.');$('np_'+k).focus();return;}params[k]=t==='date'?v:Number(v);}

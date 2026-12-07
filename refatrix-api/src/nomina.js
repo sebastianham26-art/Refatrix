@@ -113,17 +113,22 @@ export function calcNomina(inp) {
   const cot = Math.max(0, Math.min(days, n(inp.cot_days)));
   const { uma, subsidio_month } = umaOn(P, inp.period_start);
   const sd = n(inp.sd);
-  const sbcX = sbcRaw(sd, inp.hire_date, inp.period_end || inp.period_start, P, inp.sbc_override);
+  // 0369 영업 지원금 중 SBC 포함으로 고른 항목(일 환산)은 SBC 에 더함
+  const sbcX = sbcRaw(sd, inp.hire_date, inp.period_end || inp.period_start, P, inp.sbc_override) + Math.max(0, n(inp.sbc_extra));
   const sbc = round2(sbcX);
   const factor = n(inp.sbc_override) > 0 ? null : integrationFactor(inp.hire_date, inp.period_end || inp.period_start, P);
 
   // 지급(percepciones)
   const sueldo = round2(inp.sueldo), septimo = round2(inp.septimo), ot = round2(inp.ot_pay), prima = round2(inp.prima_vac), otras = round2(inp.other_earn);
-  const total_perc = round2(sueldo + septimo + ot + prima + otras);
+  // 0369 영업 지원금(주유·정비·전화) — apoyos=[{key,label,amount,taxable}]
+  const apoyos = (Array.isArray(inp.apoyos) ? inp.apoyos : []).map((a) => ({ key: a.key, label: a.label, amount: round2(a.amount), taxable: a.taxable !== false })).filter((a) => a.amount > 0);
+  const apoyo_total = round2(apoyos.reduce((x, a) => x + a.amount, 0));
+  const apoyo_ex = round2(apoyos.filter((a) => !a.taxable).reduce((x, a) => x + a.amount, 0));
+  const total_perc = round2(sueldo + septimo + ot + prima + otras + apoyo_total);
   // 비과세(exento): 연장 — 최저임금이면 전액, 아니면 50% · 둘 다 주 5 UMA 한도 / prima vacacional 15 UMA(연 한도 — 주 단위로 단순 적용)
   const otEx = Math.min(sd <= n(P.min_wage) + 0.005 ? ot : ot * 0.5, 5 * uma);
   const primaEx = Math.min(prima, 15 * uma);
-  const exento = round2(otEx + primaEx);
+  const exento = round2(otEx + primaEx + apoyo_ex);
   const gravado = round2(Math.max(0, total_perc - exento));
 
   // IMSS 근로자
@@ -162,7 +167,7 @@ export function calcNomina(inp) {
 
   return {
     sd: Math.round(sd * 10000) / 10000, sbc, factor: factor == null ? null : Math.round(factor * 1e6) / 1e6, uma, cot_days: cot, period_days: days,
-    perc: { sueldo, septimo, horas_extra: ot, prima_vac: prima, otras, total: total_perc, exento, gravado },
+    perc: { sueldo, septimo, horas_extra: ot, prima_vac: prima, otras, apoyos: apoyo_total, apoyos_det: apoyos, total: total_perc, exento, gravado },
     ded: {
       imss_inv: inv, imss_ces: ces, imss_enf: enf, imss_auto, imss,
       isr_antes, subsidio_causado: subsidio, subsidio_aplicado: round2(subs_aplicado), isr_auto, isr,
@@ -173,15 +178,27 @@ export function calcNomina(inp) {
   };
 }
 
+// ── 0369 영업 지원금(Apoyos) — 월 금액 × 7 ÷ 30.4 × (재직일 ÷ 7) · 대상 직원만 ─────────────
+export function apoyosFor(allow, empId, prorate = 1) {
+  if (!allow || !Array.isArray(allow.items) || !Array.isArray(allow.employees) || !allow.employees.map(Number).includes(Number(empId))) return { apoyos: [], sbc_extra: 0, total: 0 };
+  const f = Math.max(0, Math.min(1, n(prorate)));
+  const apoyos = allow.items.filter((i) => n(i.monthly) > 0).map((i) => ({ key: i.key, label: i.label, taxable: i.taxable !== false, sbc: i.sbc === true,
+    amount: round2(n(i.monthly) * 7 / DAYS_MONTH * f) }));
+  // SBC 포함 항목: 일 환산(월 ÷ 30.4) 을 SBC 에 더함
+  const sbc_extra = allow.items.filter((i) => i.sbc === true && n(i.monthly) > 0).reduce((x, i) => x + n(i.monthly) / DAYS_MONTH, 0);
+  return { apoyos, sbc_extra, total: round2(apoyos.reduce((x, a) => x + a.amount, 0)) };
+}
+
 // ── 실수령(Neto) → 세전(Bruto) 역산 ─────────────────────────────────────
 //   기준: 7일 근무 주 1개(Sueldo 6일 + Séptimo) · ISR·IMSS 공제 후(Infonavit·반올림 제외)
 //   basis 금액을 일급으로 바꾸는 규칙은 hr.dailyFromBasis 와 같음(주 ÷7 · 월 ÷30.4)
-export function weekPreview(sd, { hire_date, period_start, period_end, params, sbc_override } = {}) {
+export function weekPreview(sd, { hire_date, period_start, period_end, params, sbc_override, apoyos, sbc_extra } = {}) {
   const s = round2(sd);
-  return calcNomina({ sd: s, hire_date, period_start, period_end, sbc_override, cot_days: 7, period_days: 7,
+  return calcNomina({ sd: s, hire_date, period_start, period_end, sbc_override, apoyos, sbc_extra, cot_days: 7, period_days: 7,
     sueldo: round2(s * 6), septimo: round2(round2(s * 7) - round2(s * 6)), params: { ...normParams(params), net_round: 0 } });
 }
-export function grossSdFromNetWeek(netWeek, opts = {}) {
+export function grossSdFromNetWeek(netWeek, opts0 = {}) {
+  const opts = { ...opts0, apoyos: null, sbc_extra: 0 };   // 실수령 역산 = 기본급만(영업 지원금 제외)
   const target = n(netWeek);
   if (!(target > 0)) return 0;
   let lo = 0, hi = Math.max(100, target / 7 * 3);
@@ -207,7 +224,7 @@ export function salaryMatrix(sd, opts = {}, hoursPerDay = 8, infonavitWeek = 0) 
   const vac = vacationDaysForYear(serviceYears(opts.hire_date || asOf, asOf) + 1);
   const provYear = (P.aguinaldo_days + vac * 0.25) * round2(sd);
   const wk = {
-    gross: w.perc.total, isr: w.ded.isr, imss: w.ded.imss, subsidio: w.ded.subsidio_aplicado, net: w.net,
+    gross: w.perc.total, apoyos: w.perc.apoyos, isr: w.ded.isr, imss: w.ded.imss, subsidio: w.ded.subsidio_aplicado, net: w.net,
     infonavit: round2(infonavitWeek), net_after_infonavit: round2(w.net - n(infonavitWeek)),
     employer: w.patron.total, provisions: round2(provYear * 7 / 365),
   };

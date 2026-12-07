@@ -11,7 +11,7 @@ import { createApprovalDraft, Stop as ApprovalStop } from './approvalRoutes.js';
 import { syncApprovalDoc } from '../approvalFinance.js';
 import { resolveCurrentDoc } from '../commissionApproval.js';
 import { hrLinkForDoc } from '../hrApprovalLink.js';
-import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdFromNetWeek, salaryMatrix, simCost, infonavitCredit } from '../nomina.js';
+import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdFromNetWeek, salaryMatrix, simCost, infonavitCredit, apoyosFor } from '../nomina.js';
 import {
   forcedPresentApplies, weekHoursOf, scheduleSpanHours,
   n, round2, isYmd, isHm, addDays, dateRange, isoDow, weekOf, parseSchedule, workdaysPerWeek,
@@ -117,7 +117,22 @@ async function loadNominaSettings(q) {
   const raw = j.nomina_params && typeof j.nomina_params === 'object' ? j.nomina_params : {};
   return { week_hours: j.week_hours == null ? null : n(j.week_hours), week_hours_ready: 'week_hours' in j,
     nomina_auto: j.nomina_auto === true, nomina_ready: 'nomina_auto' in j, nomina_params: normParams(raw), nomina_params_raw: raw,
+    allowances: normAllow(j.allowances), allowances_ready: 'allowances' in j,
     nomina_defaults: NOM_DEFAULTS, nomina_table_year: TABLE_YEAR };
+}
+// 0369 영업 지원금 설정 정리
+const ALLOW_DEFAULT = { items: [
+  { key: 'gasolina', label: 'Ayuda gasolina', monthly: 3000, taxable: true, sbc: false },
+  { key: 'mantenimiento', label: 'Mantenimiento vehicular', monthly: 1000, taxable: true, sbc: false },
+  { key: 'telefono', label: 'Ayuda teléfono', monthly: 500, taxable: true, sbc: false }], employees: [] };
+function normAllow(a) {
+  const o = a && typeof a === 'object' ? a : ALLOW_DEFAULT;
+  const items = (Array.isArray(o.items) ? o.items : []).slice(0, 10).map((i, k) => ({
+    key: String(i.key || `item${k + 1}`).replace(/[^a-z0-9_]/gi, '').slice(0, 30) || `item${k + 1}`,
+    label: String(i.label || '').trim().slice(0, 60) || `Apoyo ${k + 1}`,
+    monthly: Math.max(0, Math.min(1000000, round2(n(i.monthly)))), taxable: i.taxable !== false, sbc: i.sbc === true }));
+  const employees = [...new Set((Array.isArray(o.employees) ? o.employees : []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
+  return { items, employees };
 }
 async function loadHolidays(q, from, to) {
   const rows = (await q(`SELECT to_char(holiday_date,'YYYY-MM-DD') AS d, name FROM hr_holidays WHERE holiday_date BETWEEN $1 AND $2 ORDER BY holiday_date`, [from, to])).rows;
@@ -513,7 +528,8 @@ export function applyNomina(l, emp, settings, run, prevSaldo = 0) {
   const prorate = emp7 >= 7 ? 1 : emp7 / 7;
   const manual = l.ded_manual === true && l.isr != null && l.imss != null;
   const infA = infonavitAuto(emp, run.period_start, run.period_end, prorate);
-  const r = calcNomina({
+  const ap = apoyosFor(settings.allowances, emp.id, emp7 >= 7 ? 1 : emp7 / 7);   // 0369 영업 지원금 — 재직일 비례(결근은 빼지 않음)
+  const r = calcNomina({ apoyos: ap.apoyos, sbc_extra: ap.sbc_extra,
     sd, hire_date: emp.hire_date, period_start: run.period_start, period_end: run.period_end, sbc_override: emp.sbc_override,
     period_days: 7, cot_days: Math.max(0, emp7 - absDays - unpDays),
     sueldo: round2(salary - septimo), septimo, ot_pay: l.ot_pay, ot_hours: l.ot_hours, prima_vac: l.prima_vac, other_earn: l.other_earn,
@@ -859,7 +875,8 @@ export default async function hrRoutes(app) {
     const g = grossFromInput(basis, b.amount, b.amount_kind, emp, settings, asOf);
     const w = weekPreview(g.daily, { hire_date: emp.hire_date, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override });
     const P = settings.nomina_params || NOM_DEFAULTS;
-    const mx = salaryMatrix(g.daily, { hire_date: emp.hire_date, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override },
+    const apP = emp.id ? apoyosFor(settings.allowances, emp.id) : { apoyos: null, sbc_extra: 0 };
+    const mx = salaryMatrix(g.daily, { hire_date: emp.hire_date, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override, apoyos: apP.apoyos, sbc_extra: apP.sbc_extra },
       weekHoursOf(settings) / 7, infWeekNow(emp, settings, asOf));
     return { kind: g.net ? 'net' : 'gross', basis, amount_gross: g.amount, daily_rate: g.daily, sbc: w.sbc, matrix: mx,
       week: { gross: w.perc.total, isr: w.ded.isr, subsidio: w.ded.subsidio_aplicado, imss: w.ded.imss, net: w.net, employer: w.patron.total },
@@ -885,7 +902,8 @@ export default async function hrRoutes(app) {
     const today = mxToday();
     const wh = weekHoursOf(settings);
     const rows = (await simEmployees(query, today)).map((e) => {
-      const mx = salaryMatrix(e.sd, { hire_date: e.hire_date || today, period_start: today, period_end: today, params: settings.nomina_params, sbc_override: e.sbc_override },
+      const apS = apoyosFor(settings.allowances, e.id);
+      const mx = salaryMatrix(e.sd, { hire_date: e.hire_date || today, period_start: today, period_end: today, params: settings.nomina_params, sbc_override: e.sbc_override, apoyos: apS.apoyos, sbc_extra: apS.sbc_extra },
         wh / 7, infWeekNow(e, settings, today));
       const pick = (x) => ({ gross: x.gross, net: x.net, net_after_infonavit: x.net_after_infonavit, cost: x.cost });
       const ia = infonavitAuto(e, weekOf(today, settings.week_start_dow).start, weekOf(today, settings.week_start_dow).end);
@@ -894,7 +912,7 @@ export default async function hrRoutes(app) {
         // 점검용: 지금 적용 중인 급여 기준 · 주급 제외 · Infonavit 출처 · 반올림 잔액 시작값
         basis: e.sal_cur ? { basis: e.sal_cur.basis, amount: e.sal_cur.amount, effective_from: e.sal_cur.effective_from, net_input: /세전 역산/.test(e.sal_cur.note || '') } : null,
         payroll_exclude: e.payroll_exclude === true, inf_source: ia.from_aviso ? 'aviso' : (n(e.infonavit_seguro) + n(e.infonavit_credito) > 0 ? 'fixed' : 'none'),
-        avisos: (e.infonavit_avisos || []).length, ajuste_saldo_ini: n(e.ajuste_saldo_ini) };
+        avisos: (e.infonavit_avisos || []).length, ajuste_saldo_ini: n(e.ajuste_saldo_ini), apoyos_month: apS.apoyos.length ? round2(settings.allowances.items.reduce((x, i) => x + n(i.monthly), 0)) : 0 };
     });
     return { today, week_hours: wh, rows };
   }));
@@ -1093,6 +1111,21 @@ export default async function hrRoutes(app) {
     return { ok: true };
   }));
   // 0363 nómina 자동 계산 설정 — params 는 바꾼 값만 저장(빈 값 = 2026 기본값)
+  // 0369 영업 지원금 — 항목(이름·월 금액·ISR 과세·SBC 포함) + 대상 직원
+  app.put('/api/hr/settings/allowances', hg, async (req, reply) => run(reply, async () => {
+    const b = req.body || {};
+    if (!Array.isArray(b.items) || !Array.isArray(b.employees)) stop(400, 'bad_param');
+    for (const i of b.items) { const x = Number(i && i.monthly); if (!Number.isFinite(x) || x < 0 || x > 1000000) stop(400, 'bad_amount'); }
+    const out = normAllow(b);
+    const keys = new Set(); out.items.forEach((i, k) => { while (keys.has(i.key)) i.key = `${i.key}_${k}`; keys.add(i.key); });
+    const exist = new Set((await loadEmployees(query)).map((e) => e.id));
+    out.employees = out.employees.filter((id) => exist.has(id));
+    const has = (await query(`SELECT count(*)::int AS c FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='hr_settings' AND column_name='allowances'`)).rows[0].c === 1;
+    if (!has) stop(503, 'migration_required', { migration: '0369' });
+    await query(`UPDATE hr_settings SET allowances=$1::jsonb, updated_by=$2, updated_at=now() WHERE id=1`, [JSON.stringify(out), uidOf(req)]);
+    await hrLog({ userId: uidOf(req), kind: 'hr_settings', target: 'hr_settings:1', detail: { allowances: out } });
+    return { ok: true, allowances: out };
+  }));
   app.put('/api/hr/settings/nomina', hg, async (req, reply) => run(reply, async () => {
     const b = req.body || {};
     const src = b.params && typeof b.params === 'object' ? b.params : {};
