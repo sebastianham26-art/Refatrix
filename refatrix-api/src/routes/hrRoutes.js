@@ -11,7 +11,7 @@ import { createApprovalDraft, Stop as ApprovalStop } from './approvalRoutes.js';
 import { syncApprovalDoc } from '../approvalFinance.js';
 import { resolveCurrentDoc } from '../commissionApproval.js';
 import { hrLinkForDoc } from '../hrApprovalLink.js';
-import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdFromNetWeek, salaryMatrix, simCost } from '../nomina.js';
+import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdFromNetWeek, salaryMatrix, simCost, infonavitCredit } from '../nomina.js';
 import {
   forcedPresentApplies, weekHoursOf, scheduleSpanHours,
   n, round2, isYmd, isHm, addDays, dateRange, isoDow, weekOf, parseSchedule, workdaysPerWeek,
@@ -145,11 +145,51 @@ async function loadEmployees(q, { ids = null } = {}) {
     `SELECT ${EMP_COLS}, u.name AS user_name, u.login_id AS user_login
        FROM hr_employees e LEFT JOIN users u ON u.id = e.user_id
       WHERE e.deleted_at IS NULL ORDER BY e.staff_no NULLS LAST, e.name, e.id`)).rows.map(normEmp);
-  return ids ? rows.filter((e) => ids.includes(e.id)) : rows;
+  const out = ids ? rows.filter((e) => ids.includes(e.id)) : rows;
+  const av = await loadAvisos(q);
+  for (const e of out) e.infonavit_avisos = av.get(e.id) || [];
+  return out;
 }
 async function loadEmployee(q, id) {
-  return normEmp((await q(`SELECT ${EMP_COLS}, u.name AS user_name, u.login_id AS user_login
+  const e = normEmp((await q(`SELECT ${EMP_COLS}, u.name AS user_name, u.login_id AS user_login
       FROM hr_employees e LEFT JOIN users u ON u.id = e.user_id WHERE e.id=$1 AND e.deleted_at IS NULL`, [id])).rows[0]);
+  if (e) e.infonavit_avisos = (await loadAvisos(q, id)).get(e.id) || [];
+  return e;
+}
+// 0367 Infonavit 통지서(Aviso) — 표가 없으면(마이그레이션 전) 빈 목록
+let avisoTable = false;
+async function loadAvisos(q, employeeId = null) {
+  if (!avisoTable) {
+    const r = await q(`SELECT to_regclass('hr_infonavit_avisos') IS NOT NULL AS ok`);
+    avisoTable = !!(r.rows[0] && r.rows[0].ok);
+    if (!avisoTable) return new Map();
+  }
+  const rows = (await q(`SELECT id, employee_id, kind, to_char(effective_from,'YYYY-MM-DD') AS effective_from, cuota_mensual, credito, folio,
+                                to_char(aviso_date,'YYYY-MM-DD') AS aviso_date, note
+                           FROM hr_infonavit_avisos ${employeeId ? 'WHERE employee_id=$1' : ''} ORDER BY effective_from, id`, employeeId ? [employeeId] : [])).rows;
+  const by = new Map();
+  for (const r of rows) {
+    const k = Number(r.employee_id);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push({ id: Number(r.id), kind: r.kind, effective_from: r.effective_from, cuota_mensual: r.cuota_mensual == null ? null : n(r.cuota_mensual),
+      credito: r.credito || null, folio: r.folio || null, aviso_date: r.aviso_date || null, note: r.note || null });
+  }
+  return by;
+}
+// 오늘이 든 주의 Infonavit(주택보험 + 대출) — 급여 요약표·미리보기용
+function infWeekNow(emp, settings, ymd) {
+  const wk = weekOf(ymd, settings.week_start_dow);
+  const a = infonavitAuto(emp, wk.start, wk.end);
+  return round2(a.seguro + a.credito);
+}
+// 직원의 이번 기간 Infonavit 자동 금액 — 통지서가 있으면 통지서대로(주택보험은 공제가 살아 있는 주에만), 없으면 직원 정보의 주당 금액 × 재직 비율
+export function infonavitAuto(emp, start, end, prorate = 1) {
+  const av = emp && Array.isArray(emp.infonavit_avisos) ? emp.infonavit_avisos : [];
+  if (av.length) {
+    const c = infonavitCredit(av, start, end, emp.hire_date || null, emp.leave_date || null);
+    return { seguro: c.days > 0 ? round2(n(emp.infonavit_seguro)) : 0, credito: c.credito, days: c.days, monthly: c.monthly, from_aviso: true };
+  }
+  return { seguro: round2(n(emp.infonavit_seguro) * prorate), credito: round2(n(emp.infonavit_credito) * prorate), from_aviso: false };
 }
 async function employeeOfUser(q, uid) {
   return normEmp((await q(`SELECT ${EMP_COLS} FROM hr_employees e WHERE e.user_id=$1 AND e.deleted_at IS NULL ORDER BY e.id DESC LIMIT 1`, [uid])).rows[0]);
@@ -468,14 +508,16 @@ export function applyNomina(l, emp, settings, run, prevSaldo = 0) {
   const salary = round2(sd * dWork - n(l.outing_ded) + septimo);
   const prorate = emp7 >= 7 ? 1 : emp7 / 7;
   const manual = l.ded_manual === true && l.isr != null && l.imss != null;
+  const infA = infonavitAuto(emp, run.period_start, run.period_end, prorate);
   const r = calcNomina({
     sd, hire_date: emp.hire_date, period_start: run.period_start, period_end: run.period_end, sbc_override: emp.sbc_override,
     period_days: 7, cot_days: Math.max(0, emp7 - absDays - unpDays),
     sueldo: round2(salary - septimo), septimo, ot_pay: l.ot_pay, ot_hours: l.ot_hours, prima_vac: l.prima_vac, other_earn: l.other_earn,
-    infonavit_seguro: l.inf_seguro_manual != null ? round2(l.inf_seguro_manual) : round2(n(emp.infonavit_seguro) * prorate),
-    infonavit_credito: l.inf_credito_manual != null ? round2(l.inf_credito_manual) : round2(n(emp.infonavit_credito) * prorate), other_ded: l.other_ded,
+    infonavit_seguro: l.inf_seguro_manual != null ? round2(l.inf_seguro_manual) : infA.seguro,
+    infonavit_credito: l.inf_credito_manual != null ? round2(l.inf_credito_manual) : infA.credito, other_ded: l.other_ded,
     isr_manual: manual ? l.isr : null, imss_manual: manual ? l.imss : null, params: settings.nomina_params, ajuste_prev: prevSaldo,
   });
+  r.inf_auto = infA;   // 화면: 자동 금액과 비교해 「그 주만 수동」 판단
   return { gross: r.perc.total, net: r.net, isr: r.ded.isr, imss: r.ded.imss, infonavit: round2(r.ded.infonavit_seguro + r.ded.infonavit_credito),
     ajuste_neto: r.ded.ajuste_neto, ajuste_saldo: r.ded.ajuste_saldo, sbc: r.sbc, employer_total: r.patron.total, nomina: r, ded_manual: manual };
 }
@@ -812,7 +854,7 @@ export default async function hrRoutes(app) {
     const w = weekPreview(g.daily, { hire_date: emp.hire_date, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override });
     const P = settings.nomina_params || NOM_DEFAULTS;
     const mx = salaryMatrix(g.daily, { hire_date: emp.hire_date, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override },
-      weekHoursOf(settings) / 7, n(emp.infonavit_seguro) + n(emp.infonavit_credito));
+      weekHoursOf(settings) / 7, infWeekNow(emp, settings, asOf));
     return { kind: g.net ? 'net' : 'gross', basis, amount_gross: g.amount, daily_rate: g.daily, sbc: w.sbc, matrix: mx,
       week: { gross: w.perc.total, isr: w.ded.isr, subsidio: w.ded.subsidio_aplicado, imss: w.ded.imss, net: w.net, employer: w.patron.total },
       below_min_wage: g.daily < n(P.min_wage), min_wage: n(P.min_wage) };
@@ -838,7 +880,7 @@ export default async function hrRoutes(app) {
     const wh = weekHoursOf(settings);
     const rows = (await simEmployees(query, today)).map((e) => {
       const mx = salaryMatrix(e.sd, { hire_date: e.hire_date || today, period_start: today, period_end: today, params: settings.nomina_params, sbc_override: e.sbc_override },
-        wh / 7, n(e.infonavit_seguro) + n(e.infonavit_credito));
+        wh / 7, infWeekNow(e, settings, today));
       const pick = (x) => ({ gross: x.gross, net: x.net, net_after_infonavit: x.net_after_infonavit, cost: x.cost });
       return { id: e.id, name: e.name, staff_no: e.staff_no || null, dept: e.dept || null, sd: e.sd, sbc: mx.sbc,
         hour: pick(mx.hour), day: pick(mx.day), week: pick(mx.week), month: pick(mx.month), infonavit_week: mx.week.infonavit };
@@ -882,6 +924,46 @@ export default async function hrRoutes(app) {
         sim: simCost(sd, opts, { baseHours: H0, hours: r.hours, otHours: r.ot_hours, raisePct: r.raise_pct }) });
     }
     return { base_hours: H0, rows: out };
+  }));
+  // ── 0367 Infonavit 통지서(Aviso) — 인사 권한 ──
+  const AVISO_KINDS = ['alta', 'modificacion', 'suspension'];
+  app.get('/api/hr/employees/:id/infonavit', hg, async (req, reply) => run(reply, async () => {
+    const id = Number(req.params.id);
+    const emp = await loadEmployee(query, id);
+    if (!emp) stop(404, 'not_found');
+    const settings = await loadSettings(query);
+    const today = mxToday();
+    const wk = weekOf(today, settings.week_start_dow);
+    const nxt = weekOf(addDays(wk.start, 7), settings.week_start_dow);
+    return { ready: avisoTable, avisos: emp.infonavit_avisos, seguro_semanal: n(emp.infonavit_seguro),
+      this_week: { ...wk, ...infonavitAuto(emp, wk.start, wk.end) }, next_week: { ...nxt, ...infonavitAuto(emp, nxt.start, nxt.end) } };
+  }));
+  app.post('/api/hr/employees/:id/infonavit', hg, async (req, reply) => run(reply, async () => {
+    const id = Number(req.params.id);
+    const emp = await loadEmployee(query, id);
+    if (!emp) stop(404, 'not_found');
+    if (!avisoTable && !(await loadAvisos(query, id), avisoTable)) stop(503, 'migration_required', { migration: '0367' });
+    const b = req.body || {};
+    if (!AVISO_KINDS.includes(b.kind)) stop(400, 'bad_kind');
+    if (!isYmd(b.effective_from)) stop(400, 'bad_date');
+    let cuota = null;
+    if (b.kind !== 'suspension') {
+      cuota = Number(String(b.cuota_mensual == null ? '' : b.cuota_mensual).replace(/[,\s$]/g, ''));
+      if (!(cuota > 0 && cuota < 1000000)) stop(400, 'bad_cuota');
+      cuota = round2(cuota);
+    }
+    const r = await query(`INSERT INTO hr_infonavit_avisos (employee_id, kind, effective_from, cuota_mensual, credito, folio, aviso_date, note, created_by)
+                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      [id, b.kind, b.effective_from, cuota, clean(b.credito, 30), clean(b.folio, 40), isYmd(b.aviso_date) ? b.aviso_date : null, clean(b.note, 300), uidOf(req)]);
+    await hrLog({ userId: uidOf(req), kind: 'hr_employee_update', target: `hr_employee:${id}`, detail: { infonavit_aviso: { kind: b.kind, effective_from: b.effective_from, cuota_mensual: cuota } } });
+    return { ok: true, id: Number(r.rows[0].id) };
+  }));
+  app.delete('/api/hr/infonavit/:aid', hg, async (req, reply) => run(reply, async () => {
+    const aid = Number(req.params.aid);
+    const r = await query(`DELETE FROM hr_infonavit_avisos WHERE id=$1 RETURNING employee_id`, [aid]);
+    if (!r.rows[0]) stop(404, 'not_found');
+    await hrLog({ userId: uidOf(req), kind: 'hr_employee_update', target: `hr_employee:${r.rows[0].employee_id}`, detail: { infonavit_aviso_deleted: aid } });
+    return { ok: true };
   }));
   app.delete('/api/hr/salaries/:sid', hg, async (req, reply) => run(reply, async () => {
     const sid = Number(req.params.sid);

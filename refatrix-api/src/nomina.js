@@ -247,3 +247,28 @@ export function simCost(sd0, opts = {}, { baseHours = 48, hours = null, otHours 
   const hrs = H + ot;
   return { sd, rate: round2(rate), hours: H, ot_hours: ot, base_hours: H0, week: wk, day: sc(1 / 7), month: sc(DAYS_MONTH / 7), year: sc(365 / 7), hour: hrs > 0 ? sc(1 / hrs) : sc(0) };
 }
+
+// ── Infonavit 통지서(Aviso) → 기간 대출 공제 ─────────────────────────────
+//   avisos: [{kind, effective_from, cuota_mensual}] (날짜순) · 하루 공제 = 월 × 2 ÷ bimestre 일수(1·2월 59/60, 7·8월 62, 나머지 61)
+//   기간 [start, end] 중 재직일(hire 이후, leave 이전)이면서 공제가 살아 있는 날만 더함
+export function bimestreDays(ymd) {
+  const y = Number(ymd.slice(0, 4)), m = Number(ymd.slice(5, 7));
+  const m1 = m % 2 === 1 ? m : m - 1;
+  const dim = (mm) => new Date(Date.UTC(y, mm, 0)).getUTCDate();
+  return dim(m1) + dim(m1 + 1);
+}
+export function infonavitCredit(avisos, start, end, hireDate = null, leaveDate = null) {
+  const list = (avisos || []).filter((a) => a && a.effective_from).slice().sort((a, b) => a.effective_from.localeCompare(b.effective_from));
+  let total = 0, days = 0, monthly = null;
+  for (let t = Date.parse(start + 'T00:00:00Z'); t <= Date.parse(end + 'T00:00:00Z'); t += 864e5) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    if (hireDate && d < hireDate) continue;
+    if (leaveDate && d > leaveDate) continue;
+    let cur = null;
+    for (const a of list) if (a.effective_from <= d) cur = a;
+    if (!cur || cur.kind === 'suspension' || !(n(cur.cuota_mensual) > 0)) continue;
+    total += n(cur.cuota_mensual) * 2 / bimestreDays(d);
+    days++; monthly = n(cur.cuota_mensual);
+  }
+  return { credito: round2(total), days, monthly };
+}

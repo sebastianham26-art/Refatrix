@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261207m</title>
+<title>Refatrix ERP · RH · build hr20261207a</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -338,7 +338,7 @@
     no_workdays:'고른 기간에 근무일이 없습니다.',bad_dates:'기간을 확인하세요.',in_approval:'결재 진행 중·승인된 신청은 전자결재에서 회수하세요.',run_exists:'이 주의 급여가 이미 있습니다.',not_week_start:'주 시작일이 아닙니다.',confirmed:'확정된 급여는 고칠 수 없습니다(확정 풀기 먼저).',
     deductions_missing:'ISR·IMSS 를 모두 입력해야 확정됩니다(없으면 0).',negative_net:'실수령이 음수인 직원이 있습니다.',approval_active:'지급승인 문서가 진행 중입니다.',not_confirmed:'먼저 급여를 확정하세요.',nothing_payable:'지급할 금액이 없습니다.',
     rfc_mismatch:'RFC 가 맞지 않습니다.',locked:'잠겼습니다. RFC 를 다시 입력하세요.',no_rfc:'직원 정보에 RFC 가 없습니다. 담당자(RH)에게 문의하세요.',migration_required:'서버 업데이트(npm run migrate 0348)가 필요합니다.',director_only:'디렉터만 할 수 있습니다.',
-    director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요(퇴근이 출근보다 늦어야 합니다).',bad_grace:'지각 허용(분)은 0~180 정수입니다.',bad_week_start:'급여 주 시작 요일을 고르세요.',bad_pay_offset:'지급일 N일은 -6~14 정수입니다.',bad_prima:'Prima vacacional 은 25~100% 입니다.',bad_hours:'하루 근무시간은 0~12시간입니다.',bad_saldo:'반올림 잔액은 −100~100 사이 금액입니다.',bad_sbc:'SBC 고정값은 0보다 큰 금액이어야 합니다(비우면 자동).',bad_infonavit:'Infonavit 금액을 확인하세요(주당, 0 이상).',bad_param:'세법 값 칸을 확인하세요(숫자, % 는 0~100).',bad_week_hours:'주 기준 근무시간은 1~84시간입니다.',bad_ot_min:'「연장 인정: 퇴근 후 최소(분)」은 1~600 정수입니다.',range_too_long:'기간이 너무 깁니다.'};
+    director_unset:'전자결재 설정에 디렉터가 지정되지 않았습니다.',ceo_unset:'전자결재 설정에 대표이사가 지정되지 않았습니다.',no_rows:'읽은 행이 없습니다.',no_valid_rows:'날짜·시각을 읽을 수 있는 행이 없습니다.',bad_schedule:'근무시간표를 확인하세요(퇴근이 출근보다 늦어야 합니다).',bad_grace:'지각 허용(분)은 0~180 정수입니다.',bad_week_start:'급여 주 시작 요일을 고르세요.',bad_pay_offset:'지급일 N일은 -6~14 정수입니다.',bad_prima:'Prima vacacional 은 25~100% 입니다.',bad_hours:'하루 근무시간은 0~12시간입니다.',bad_cuota:'월 공제액을 확인하세요.',bad_kind:'통지서 종류를 고르세요.',bad_saldo:'반올림 잔액은 −100~100 사이 금액입니다.',bad_sbc:'SBC 고정값은 0보다 큰 금액이어야 합니다(비우면 자동).',bad_infonavit:'Infonavit 금액을 확인하세요(주당, 0 이상).',bad_param:'세법 값 칸을 확인하세요(숫자, % 는 0~100).',bad_week_hours:'주 기준 근무시간은 1~84시간입니다.',bad_ot_min:'「연장 인정: 퇴근 후 최소(분)」은 1~600 정수입니다.',range_too_long:'기간이 너무 깁니다.'};
   const errText=(e)=>{const d=e.data||{};return (d.note?d.note:(ERR[e.message]||('오류: '+e.message)))+(d.names&&!d.note?' — '+d.names.join(', '):'');};
   let session=null,B=null,S={tab:null,emps:[],empSel:null,attFrom:null,att:null,runs:[],runSel:null,run:null,me:null,unlock:null,unlockExp:0,showLeft:false};
 
@@ -674,6 +674,7 @@
       '<div class="grid2" style="margin-top:10px"><div><label>종류</label><select id="cType">'+Object.entries(B.contract_types).map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join('')+'</select></div><div><label>시작일</label><input type="date" id="cStart"></div><div><label>종료일(없으면 비움)</label><input type="date" id="cEnd"></div><div><label>원본 파일(PDF·스캔, 20MB)</label><input type="file" id="cFile" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx"></div><div style="grid-column:1/-1"><label>메모</label><input id="cNote" style="width:100%"></div></div>'+
       '<div class="row" style="margin-top:8px"><span class="sp"></span><button type="button" class="btn" id="cAdd">＋ 계약 추가(갱신)</button></div>'+
       '<h3>급여 요약 — 세전·세후·회사 총비용 (현재 급여 기준)</h3><div id="empSalSum">'+(e.salary?'<div class="hint">계산 중…</div>':'<div class="hint">급여 기준이 없습니다.</div>')+'</div>'+
+      '<h3>Infonavit 통지서 (<span translate="no">Aviso</span>) — 대출 공제 자동 계산</h3><div id="empInf"><div class="hint">불러오는 중…</div></div>'+
       '<h3>급여 기준 이력</h3><div class="tblwrap"><table><thead><tr><th>적용 시작</th><th>기준</th><th class="n">금액 (세전)</th><th class="n">일급 SD (세전)</th><th>메모</th><th></th></tr></thead><tbody>'+
       (sal.rows.length?[...sal.rows].reverse().map(s=>'<tr><td>'+s.effective_from+(s.effective_from>S.today?' '+badge('예정','b-info'):'')+'</td><td>'+BAS[s.basis]+'</td><td class="n">'+M(s.amount)+'</td><td class="n"><b>'+M(s.daily_rate)+'</b></td><td>'+esc(s.note||'')+'</td><td><button type="button" class="btn ghost sm" data-sdel="'+s.id+'">삭제</button></td></tr>').join(''):'<tr><td colspan="6" class="muted">급여 기준이 없습니다 — 급여 계산에서 빠집니다.</td></tr>')+'</tbody></table></div>'+
       '<div class="grid2" style="margin-top:10px"><div><label>적용 시작일</label><input type="date" id="sFrom"></div><div><label>기준</label><select id="sBasis"><option value="daily" translate="no">Diaria · 일급</option><option value="weekly" translate="no">Semanal · 주급 (÷7)</option><option value="monthly" translate="no">Mensual · 월급 (÷30.4)</option></select></div>'+'<div><label>금액 종류</label><select id="sKind"><option value="gross">세전 · Bruto (CONTPAQi 일급과 같은 기준)</option><option value="net">실수령 · Neto (ISR·IMSS 공제 후)</option></select></div>'+'<div><label id="sAmtL">금액(MXN) — 세전</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="sAmt"></div><div><label>메모(인상 사유 등)</label><input id="sNote"></div></div><div id="sPrev" class="salprev"></div>'+
@@ -688,6 +689,7 @@
         $('cAdd').disabled=true;await api('POST','/api/hr/employees/'+id+'/contracts',body);say(true,'계약을 추가했습니다.');await loadEmps();}catch(x){say(false,errText(x));}finally{const b=$('cAdd');if(b)b.disabled=false;}
     });
     bindSalPrev({basis:'sBasis',kind:'sKind',amt:'sAmt',lab:'sAmtL',out:'sPrev',date:'sFrom'},()=>({employee_id:id}));
+    loadEmpInf(id);
     if(e.salary&&e.salary.daily_rate>0)api('POST','/api/hr/nomina/preview',{employee_id:id,basis:'daily',amount:e.salary.daily_rate,amount_kind:'gross'}).then(p=>{const o=$('empSalSum');if(o)o.innerHTML=salTable(p.matrix);}).catch(x=>{const o=$('empSalSum');if(o)o.innerHTML='<div class="hint" style="color:var(--bad)">'+esc(errText(x))+'</div>';});
     $('sAdd').addEventListener('click',async()=>{
       try{const r=await api('POST','/api/hr/employees/'+id+'/salaries',{effective_from:$('sFrom').value,basis:$('sBasis').value,amount_kind:$('sKind').value,amount:Number(String($('sAmt').value).replace(/[,\s$]/g,'')),note:$('sNote').value});say(true,'급여 기준을 저장했습니다.');await loadEmps();}catch(x){say(false,errText(x)+(x.data&&x.data.locked_until?' (확정: '+x.data.locked_until+'까지)':''));}
@@ -1005,6 +1007,35 @@
 
   // ═════ ④ 급여 ═════
   // 급여 기준 입력: 세전/실수령 선택 + 미리보기(세전 일급 · 주 총지급 · ISR · IMSS · 주 실수령)
+  // 0367 Infonavit 통지서(Aviso) — 등록하면 주 대출 공제를 통지서대로 자동 계산(월 공제액 × 2 ÷ 2개월 일수 × 일수)
+  const AVK={alta:'공제 시작 (Retención / Alta)',modificacion:'금액 변경 (Modificación)',suspension:'공제 중지 (Suspensión)'};
+  async function loadEmpInf(id){
+    const o=$('empInf');if(!o)return;
+    let d;try{d=await api('GET','/api/hr/employees/'+id+'/infonavit');}catch(x){o.innerHTML='<div class="hint" style="color:var(--bad)">'+esc(errText(x))+'</div>';return;}
+    const wk=(w)=>w.from_aviso?(w.days?'대출 <b>'+M(w.credito)+'</b> ('+w.days+'일) + 주택보험 '+M(w.seguro):'공제 없음'):'직원 정보 주당 금액 사용 (통지서 없음)';
+    let h='<div class="tblwrap"><table><thead><tr><th>적용일</th><th>종류</th><th class="n">월 공제액</th><th>신용번호</th><th>통지일 · Folio</th><th>메모</th><th></th></tr></thead><tbody>'+
+      (d.avisos.length?d.avisos.slice().reverse().map(a=>'<tr><td>'+esc(a.effective_from)+'</td><td>'+esc(AVK[a.kind]||a.kind)+'</td><td class="n">'+(a.cuota_mensual!=null?M(a.cuota_mensual):'—')+'</td><td translate="no">'+esc(a.credito||'')+'</td><td translate="no" style="font-size:12px">'+esc(a.aviso_date||'')+(a.folio?' · '+esc(a.folio):'')+'</td><td style="font-size:12px">'+esc(a.note||'')+'</td><td><button type="button" class="btn ghost sm" data-avdel="'+a.id+'">삭제</button></td></tr>').join(''):'<tr><td colspan="7" class="muted">등록된 통지서가 없습니다 — 아래에서 추가하면 직원 정보의 「대출 주당 금액」 대신 통지서대로 계산합니다.</td></tr>')+
+      '</tbody></table></div>'+
+      '<div class="hint" style="margin-top:6px">이번 주('+esc(d.this_week.start)+'~'+esc(d.this_week.end)+'): '+wk(d.this_week)+' · 다음 주: '+wk(d.next_week)+'<br>계산: 하루 = 월 공제액 × 2 ÷ 그 2개월 일수(1·2월 59일, 7·8월 62일, 나머지 61일) → 주 = 공제가 살아 있는 날의 합. 주택보험(주 '+M(d.seguro_semanal)+')은 직원 정보 금액을 공제가 있는 주에만.</div>'+
+      '<div class="grid2" style="margin-top:10px"><div><label>종류</label><select id="avKind"><option value="alta">'+AVK.alta+'</option><option value="modificacion">'+AVK.modificacion+'</option><option value="suspension">'+AVK.suspension+'</option></select></div>'+
+      '<div><label>적용일 (이 날부터)</label><input type="date" id="avFrom"></div>'+
+      '<div><label>월 공제액 <span translate="no">(Cuota mensual de amortización)</span></label><input type="text" inputmode="decimal" id="avCuota" class="sensi" placeholder="예 9657.48"></div>'+
+      '<div><label>신용번호 <span translate="no">(Número de crédito)</span></label><input id="avCred"></div>'+
+      '<div><label>통지일 <span translate="no">(Fecha)</span></label><input type="date" id="avDate"></div>'+
+      '<div><label><span translate="no">Folio</span> · 메모</label><input id="avFolio" placeholder="Folio"></div></div>'+
+      '<div class="hint">「금액 변경」은 통지서의 「Inicio del descuento」을 적용일로(예: 다음 2개월 첫날). 「공제 중지」는 통지서 날짜부터 공제하지 않음.</div>'+
+      '<div class="row" style="margin-top:8px"><span class="sp"></span><button type="button" class="btn" id="avAdd">통지서 추가</button></div>';
+    o.innerHTML=h;
+    const kindSync=()=>{const sp=$('avKind').value==='suspension';$('avCuota').disabled=sp;if(sp)$('avCuota').value='';};
+    $('avKind').addEventListener('change',kindSync);kindSync();
+    $('avAdd').addEventListener('click',async()=>{
+      const body={kind:$('avKind').value,effective_from:$('avFrom').value,cuota_mensual:$('avCuota').value,credito:$('avCred').value,aviso_date:$('avDate').value||null,folio:$('avFolio').value};
+      if(!body.effective_from){say(false,'적용일을 넣으세요.');return;}
+      if(body.kind!=='suspension'&&!(Number(String(body.cuota_mensual).replace(/[,\s$]/g,''))>0)){say(false,'월 공제액을 넣으세요.');return;}
+      try{await api('POST','/api/hr/employees/'+id+'/infonavit',body);say(true,'통지서를 추가했습니다. 계산 중인 급여 주는 「근태 다시 반영」을 누르세요.');loadEmpInf(id);}catch(x){say(false,errText(x));}
+    });
+    o.querySelectorAll('[data-avdel]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('이 통지서를 지울까요?'))return;try{await api('DELETE','/api/hr/infonavit/'+b.dataset.avdel);loadEmpInf(id);}catch(x){say(false,errText(x));}}));
+  }
   // 급여 요약표: 월·주·일·시간 × 세전·세후 + 회사 부담·상여 적립·회사 총비용 (금액은 가림)
   function salTable(mx){
     if(!mx)return '';
@@ -1150,12 +1181,12 @@
     return '';
   }
   // 0365 Infonavit 칸 — 계산 중인 주는 주택보험·대출을 그 주만 고칠 수 있음(빈 값·직원 금액과 같으면 자동)
-  const infAuto=(l)=>{const pr=l.days_employed>=7?1:l.days_employed/7;return {s:Math.round(l.emp_inf_seguro*pr*100)/100,c:Math.round(l.emp_inf_credito*pr*100)/100};};
+  const infAuto=(l)=>{if(l.nomina&&l.nomina.inf_auto)return {s:l.nomina.inf_auto.seguro,c:l.nomina.inf_auto.credito};const pr=l.days_employed>=7?1:l.days_employed/7;return {s:Math.round(l.emp_inf_seguro*pr*100)/100,c:Math.round(l.emp_inf_credito*pr*100)/100};};
   function infCell(l,draft,inp){
     const d=l.nomina?l.nomina.ded:{infonavit_seguro:0,infonavit_credito:0},man=l.inf_seguro_manual!=null||l.inf_credito_manual!=null;
     if(!draft)return l.infonavit?M(l.infonavit):'';
     return '<div style="display:grid;grid-template-columns:auto 84px;gap:3px 6px;align-items:center;font-size:11px"><span class="muted">Seguro</span>'+inp('inf_seguro',d.infonavit_seguro||'')+'<span class="muted">CF</span>'+inp('inf_credito',d.infonavit_credito||'')+'</div>'+
-      '<div style="font-size:11px">'+(man?'<span style="color:var(--warn)">이 주만 수동</span> <a href="#" data-iauto="'+l.id+'">↺ 직원 금액</a>':(l.emp_inf_seguro||l.emp_inf_credito?'<span class="muted">직원 정보 금액</span>':''))+'</div>';
+      '<div style="font-size:11px">'+(man?'<span style="color:var(--warn)">이 주만 수동</span> <a href="#" data-iauto="'+l.id+'">↺ 자동</a>':(l.nomina&&l.nomina.inf_auto&&l.nomina.inf_auto.from_aviso?'<span class="muted">통지서 기준'+(l.nomina.inf_auto.days<7?' · '+l.nomina.inf_auto.days+'일':'')+'</span>':(l.emp_inf_seguro||l.emp_inf_credito?'<span class="muted">직원 정보 금액</span>':'')))+'</div>';
   }
   function dedTag(l){
     if(!(S.run&&S.run.run.nomina_auto))return '';
