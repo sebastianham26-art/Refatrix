@@ -831,6 +831,20 @@ export default async function hrRoutes(app) {
       return { ...e, sd: cur ? n(cur.daily_rate) : 0 };
     }).filter((e) => e.sd > 0);
   }
+  // 직원 급여 요약표(직원 화면) — 재직 직원별 시급·일급·주급·월급 × 세전·세후 (+ 회사 총비용) · 인사 권한
+  app.get('/api/hr/nomina/summary', hg, async (req, reply) => run(reply, async () => {
+    const settings = await loadSettings(query);
+    const today = mxToday();
+    const wh = weekHoursOf(settings);
+    const rows = (await simEmployees(query, today)).map((e) => {
+      const mx = salaryMatrix(e.sd, { hire_date: e.hire_date || today, period_start: today, period_end: today, params: settings.nomina_params, sbc_override: e.sbc_override },
+        wh / 7, n(e.infonavit_seguro) + n(e.infonavit_credito));
+      const pick = (x) => ({ gross: x.gross, net: x.net, net_after_infonavit: x.net_after_infonavit, cost: x.cost });
+      return { id: e.id, name: e.name, staff_no: e.staff_no || null, dept: e.dept || null, sd: e.sd, sbc: mx.sbc,
+        hour: pick(mx.hour), day: pick(mx.day), week: pick(mx.week), month: pick(mx.month), infonavit_week: mx.week.infonavit };
+    });
+    return { today, week_hours: wh, rows };
+  }));
   app.get('/api/hr/nomina/sim', hg, async (req, reply) => run(reply, async () => {
     if (!['director', 'hr_admin'].includes(req.ctx.perm.role)) stop(403, 'hr_only');   // 디렉터 + 인사 담당(Mauricio)
     const settings = await loadSettings(query);

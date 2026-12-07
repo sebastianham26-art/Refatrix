@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261203i</title>
+<title>Refatrix ERP · RH · build hr20261207v</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -149,7 +149,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><div><h1><span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span></h1><div class="sub">Recursos Humanos · 근로계약 · 출퇴근·휴가 · 급여(주급)</div></div><div class="who"><button type="button" class="btn ghost sm" id="svAll" title="일급·급여·공제 금액을 1분 동안 모두 보기">👁 금액 보기</button><div id="who" style="margin-top:6px"></div></div></div>
+  <div class="top"><div><h1><span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span></h1><div class="sub">Recursos Humanos · 근로계약 · 출퇴근·휴가 · 급여(주급)</div></div><div class="who"><button type="button" class="btn ghost sm" id="svAll" title="일급·급여·공제 금액을 3분 동안 모두 보기 — 3분 뒤 자동으로 가려짐">👁 금액 보기</button><div id="who" style="margin-top:6px"></div></div></div>
 
   <div class="card" id="loginCard">
     <h2>로그인</h2>
@@ -172,6 +172,11 @@
         <div class="tblwrap" style="margin-top:10px"><table id="empTbl"></table></div>
         <div class="hint" style="margin-top:8px">• 일급(salario diario)이 급여 계산의 기준입니다. 주급·월급으로 입력하면 일급으로 바꿔 저장합니다(주급 ÷ 7 · 월급 ÷ 30).<br>
           • ERP 계정을 연결한 직원만 「내 <span translate="no" class="notranslate rxrh"><span class="rx-ko">인사</span><span class="rx-tr">RH</span></span>」에서 본인 근태·휴가·급여(ERP 로그인 + RFC 재입력)를 봅니다. • 지문기 번호 = 지문인식기에 등록한 사용자 번호.</div>
+      </div>
+      <div class="card" id="empPayCard">
+        <h2>급여 요약표 — 세전·세후 (시급 · 일급 · 주급 · 월급)</h2>
+        <div class="scrollbox" style="margin-top:8px;max-height:60vh"><table id="empPayTbl"></table></div>
+        <div class="hint" style="margin-top:6px" id="empPayHint"></div>
       </div>
       <div class="card hidden" id="linkCard"></div>
       <div class="card hidden" id="empDet"></div>
@@ -232,7 +237,7 @@
     <section class="hidden" id="t-sim">
       <div class="card" style="margin-top:0">
         <div class="row" style="align-items:center"><h2 style="margin:0">급여 시뮬레이션 <span class="badge b-bad" style="vertical-align:middle">디렉터 · 인사 담당</span></h2><span class="sp"></span>
-          <button type="button" class="btn ghost sm" id="simEye">👁 금액 보기</button><button type="button" class="btn ghost sm" id="simReset">초기화</button></div>
+          <button type="button" class="btn ghost sm" id="simEye" title="3분 동안 금액 보기 — 3분 뒤 자동으로 가려짐">👁 금액 보기</button><button type="button" class="btn ghost sm" id="simReset">초기화</button></div>
         <div class="hint" style="margin-top:4px">근무시간·연장·인상률을 바꾸면 세전·세후·회사 부담·회사 총비용이 바로 다시 계산됩니다. 실제 급여에는 영향이 없습니다(이 브라우저에만 저장).</div>
         <div class="simctl" style="margin-top:12px">
           <div><label>보기 단위</label><div class="unitbtns" id="simUnit"></div></div>
@@ -356,8 +361,14 @@
   $('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal();});
   function svPaint(el,on){const v=SV.get(el.dataset.s);if(v==null)return;el.textContent=on?v:'••••';el.classList.toggle('on',on);clearTimeout(el.__t);if(on&&!showAll)el.__t=setTimeout(()=>svPaint(el,false),20000);}
   document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('.sens');if(!el)return;e.stopPropagation();e.preventDefault();svPaint(el,!el.classList.contains('on'));},true);
-  function setShowAll(on){showAll=on;clearTimeout(showAllT);document.body.classList.toggle('sv-all',on);document.querySelectorAll('.sens').forEach(el=>svPaint(el,on));
-    const b=$('svAll');if(b)b.textContent=on?'🙈 금액 가리기':'👁 금액 보기';if(on)showAllT=setTimeout(()=>setShowAll(false),60000);}
+  // 「금액 보기」 = 3분 동안 모두 보임 → 자동으로 다시 가림(남은 시간 버튼에 표시)
+  const SHOW_MS=180000;let showAllEnd=0,showAllTick=null;
+  const mmss=(ms)=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');};
+  function setShowAll(on){showAll=on;clearTimeout(showAllT);clearInterval(showAllTick);document.body.classList.toggle('sv-all',on);document.querySelectorAll('.sens').forEach(el=>svPaint(el,on));
+    const b=$('svAll');
+    if(on){showAllEnd=Date.now()+SHOW_MS;showAllT=setTimeout(()=>setShowAll(false),SHOW_MS);
+      const paint=()=>{if(b)b.textContent='🙈 금액 가리기 · '+mmss(showAllEnd-Date.now());};paint();showAllTick=setInterval(paint,1000);}
+    else if(b)b.textContent='👁 금액 보기';}
   $('svAll').addEventListener('click',()=>setShowAll(!showAll));
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&showAll)setShowAll(false);});
   const badge=(t,c)=>'<span class="badge '+c+'">'+esc(t)+'</span>';
@@ -415,7 +426,7 @@
   const simSaveSt=()=>{try{localStorage.setItem(SIMK,JSON.stringify(SM.st));}catch(e){}};
   const V=(v)=>SM.eye?money(v):'••••';
   async function loadSim(){
-    SM.eye=false;$('simEye').textContent='👁 금액 보기';
+    SM.eye=false;clearTimeout(SM.eyeT);clearInterval(SM.eyeTick);$('simEye').textContent='👁 금액 보기';
     SM.base=await api('GET','/api/hr/nomina/sim');
     const st=simLoadSt();SM.st={unit:st.unit||'month',g:st.g||{h:SM.base.base_hours,o:0,r:0},rows:st.rows||{},hyp:Array.isArray(st.hyp)?st.hyp:[],bh:SM.base.base_hours};
     // 기준 시간이 바뀌었으면(설정 변경 등) 저장해 둔 근무시간을 새 기준으로 맞춤
@@ -511,7 +522,13 @@
     const d=e.target.closest('[data-hdel]');if(d){SM.st.hyp=SM.st.hyp.filter(h=>h.key!==d.dataset.hdel);delete SM.st.rows[d.dataset.hdel];simRun();return;}
     const r=e.target.closest('[data-srst]');if(r){const off=SM.st.rows[r.dataset.srst]&&SM.st.rows[r.dataset.srst].off;SM.st.rows[r.dataset.srst]=off?{off:true}:{};simRun();}
   });
-  $('simEye').addEventListener('click',()=>{SM.eye=!SM.eye;$('simEye').textContent=SM.eye?'🙈 금액 가리기':'👁 금액 보기';if(SM.res)simRender();});
+  // 시뮬레이션 금액도 3분만 보이고 자동으로 가림
+  function simEyeSet(on){SM.eye=on;clearTimeout(SM.eyeT);clearInterval(SM.eyeTick);const b=$('simEye');
+    if(on){const end=Date.now()+SHOW_MS;SM.eyeT=setTimeout(()=>simEyeSet(false),SHOW_MS);const paint=()=>{b.textContent='🙈 금액 가리기 · '+mmss(end-Date.now());};paint();SM.eyeTick=setInterval(paint,1000);}
+    else b.textContent='👁 금액 보기';
+    if(SM.res)simRender();}
+  $('simEye').addEventListener('click',()=>simEyeSet(!SM.eye));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&SM.eye)simEyeSet(false);});
   $('simReset').addEventListener('click',()=>{if(!confirm('시뮬레이션 값(가상 인원 포함)을 모두 지울까요?'))return;try{localStorage.removeItem(SIMK);}catch(e){}loadSim().catch(e=>say(false,errText(e)));});
   $('hAdd').addEventListener('click',()=>{
     const amt=Number(String($('hAmt').value||'').replace(/[,\s$]/g,''));const cnt=Math.max(1,Math.min(20,Number($('hCnt').value)||1));
@@ -529,7 +546,27 @@
       ['계약서 미첨부',act.filter(e=>!e.file_count).length+'명','bad'],['급여 미정',act.filter(e=>!e.salary).length+'명','bad'],['ERP 계정 미연결',act.filter(e=>!e.user_id).length+'명']]
       .map(k=>'<div class="kpi"><div class="l">'+k[0]+'</div><b style="'+(k[2]==='bad'&&parseInt(k[1])>0?'color:var(--bad)':(k[2]==='warn'&&parseInt(k[1])>0?'color:var(--warn)':''))+'">'+k[1]+'</b></div>').join('');
     renderEmpTbl();
+    loadEmpPay().catch(e=>{$('empPayTbl').innerHTML='<tbody><tr><td class="muted">'+esc(errText(e))+'</td></tr></tbody>';});
     if(S.empSel)openEmp(S.empSel,true);
+  }
+  // 재직 직원 급여 요약표: 시급·일급·주급·월급 × 세전·세후 + 월 회사 총비용 (금액은 가림)
+  async function loadEmpPay(){
+    const d=await api('GET','/api/hr/nomina/summary');
+    const U=[['hour','시급'],['day','일급'],['week','주급'],['month','월급']];
+    const inf=d.rows.some(r=>r.infonavit_week>0);
+    let h='<thead><tr><th class="stk1" rowspan="2">직원번호</th><th rowspan="2">이름</th>'+U.map(([,l])=>'<th colspan="2" style="text-align:center;border-left:1px solid var(--line)">'+l+'</th>').join('')+
+      (inf?'<th rowspan="2" class="n" style="border-left:1px solid var(--line)">월 실수령<br>(Infonavit 후)</th>':'')+'<th rowspan="2" class="n" style="border-left:1px solid var(--line)">월 회사 총비용</th></tr>'+
+      '<tr>'+U.map(()=>'<th class="n" style="border-left:1px solid var(--line)">세전</th><th class="n">세후</th>').join('')+'</tr></thead><tbody>';
+    if(!d.rows.length)h+='<tr><td colspan="12" class="muted">급여 기준이 있는 재직 직원이 없습니다.</td></tr>';
+    d.rows.forEach(r=>{h+='<tr><td class="stk1">'+(r.staff_no?'<b>'+esc(r.staff_no)+'</b>':'—')+'</td><td style="white-space:nowrap"><b>'+esc(r.name)+'</b>'+(r.dept?' <span class="muted" style="font-size:11px">'+esc(r.dept)+'</span>':'')+'</td>'+
+      U.map(([k])=>'<td class="n" style="border-left:1px solid var(--line)">'+M(r[k].gross)+'</td><td class="n" style="background:var(--ok-bg)">'+M(r[k].net)+'</td>').join('')+
+      (inf?'<td class="n" style="border-left:1px solid var(--line)">'+(r.infonavit_week>0?M(r.month.net_after_infonavit):'')+'</td>':'')+'<td class="n" style="border-left:1px solid var(--line);background:var(--yel-bg)">'+M(r.month.cost)+'</td></tr>';});
+    if(d.rows.length>1){const sm=(k,f)=>Math.round(d.rows.reduce((a,r)=>a+r[k][f],0)*100)/100;
+      h+='<tr class="tot"><td class="stk1"></td><td>합계 '+d.rows.length+'명</td><td style="border-left:1px solid var(--line)"></td><td></td><td style="border-left:1px solid var(--line)"></td><td></td>'+
+        ['week','month'].map(k=>'<td class="n" style="border-left:1px solid var(--line)">'+M(sm(k,'gross'))+'</td><td class="n">'+M(sm(k,'net'))+'</td>').join('')+
+        (inf?'<td class="n">'+M(sm('month','net_after_infonavit'))+'</td>':'')+'<td class="n">'+M(sm('month','cost'))+'</td></tr>';}
+    $('empPayTbl').innerHTML=h+'</tbody>';
+    $('empPayHint').innerHTML='오늘('+esc(d.today)+') 기준 급여. 세후 = ISR·IMSS 공제 후(고용보조금 반영, Infonavit 별도) · 시급 = 주급 ÷ '+d.week_hours+'h · 월 = 일급 × 30 · 회사 총비용 = 세전 + 회사 부담(IMSS·SAR·Infonavit·주세 등) + 상여 적립. 「👁 금액 보기」로 3분간 모두 보기.';
   }
   function renderEmpTbl(){
     const rows=S.emps.filter(e=>S.showLeft||e.active);
