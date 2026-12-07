@@ -202,7 +202,10 @@ async function loadSalaries(q) {
   for (const r of rows) {
     const k = Number(r.employee_id);
     if (!by.has(k)) by.set(k, []);
-    by.get(k).push({ id: Number(r.id), effective_from: r.effective_from, basis: r.basis, amount: n(r.amount), daily_rate: n(r.daily_rate), note: r.note || null, created_at: r.created_at });
+    // 세전으로 넣은 월급·주급은 저장값 대신 현재 규칙(월 ÷30.4 · 주 ÷7, 센트 아래 버림)으로 다시 계산 — 마이그레이션 여부와 무관하게 CONTPAQi 와 같게
+    const net = /세전 역산/.test(r.note || '');
+    const daily = (r.basis === 'monthly' || r.basis === 'weekly') && !net ? dailyFromBasis(r.basis, r.amount) : n(r.daily_rate);
+    by.get(k).push({ id: Number(r.id), effective_from: r.effective_from, basis: r.basis, amount: n(r.amount), daily_rate: daily, stored_daily: n(r.daily_rate), note: r.note || null, created_at: r.created_at });
   }
   return by;
 }
@@ -873,7 +876,7 @@ export default async function hrRoutes(app) {
     return (await loadEmployees(q)).filter((e) => !e.leave_date || e.leave_date >= today).map((e) => {
       const s = sal.get(e.id) || [];
       const cur = [...s].reverse().find((x) => x.effective_from <= today) || s[0] || null;
-      return { ...e, sd: cur ? n(cur.daily_rate) : 0 };
+      return { ...e, sd: cur ? n(cur.daily_rate) : 0, sal_cur: cur };
     }).filter((e) => e.sd > 0);
   }
   // 직원 급여 요약표(직원 화면) — 재직 직원별 시급·일급·주급·월급 × 세전·세후 (+ 회사 총비용) · 인사 권한
@@ -885,8 +888,13 @@ export default async function hrRoutes(app) {
       const mx = salaryMatrix(e.sd, { hire_date: e.hire_date || today, period_start: today, period_end: today, params: settings.nomina_params, sbc_override: e.sbc_override },
         wh / 7, infWeekNow(e, settings, today));
       const pick = (x) => ({ gross: x.gross, net: x.net, net_after_infonavit: x.net_after_infonavit, cost: x.cost });
+      const ia = infonavitAuto(e, weekOf(today, settings.week_start_dow).start, weekOf(today, settings.week_start_dow).end);
       return { id: e.id, name: e.name, staff_no: e.staff_no || null, dept: e.dept || null, sd: e.sd, sbc: mx.sbc,
-        hour: pick(mx.hour), day: pick(mx.day), week: pick(mx.week), month: pick(mx.month), infonavit_week: mx.week.infonavit };
+        hour: pick(mx.hour), day: pick(mx.day), week: pick(mx.week), month: pick(mx.month), infonavit_week: mx.week.infonavit,
+        // 점검용: 지금 적용 중인 급여 기준 · 주급 제외 · Infonavit 출처 · 반올림 잔액 시작값
+        basis: e.sal_cur ? { basis: e.sal_cur.basis, amount: e.sal_cur.amount, effective_from: e.sal_cur.effective_from, net_input: /세전 역산/.test(e.sal_cur.note || '') } : null,
+        payroll_exclude: e.payroll_exclude === true, inf_source: ia.from_aviso ? 'aviso' : (n(e.infonavit_seguro) + n(e.infonavit_credito) > 0 ? 'fixed' : 'none'),
+        avisos: (e.infonavit_avisos || []).length, ajuste_saldo_ini: n(e.ajuste_saldo_ini) };
     });
     return { today, week_hours: wh, rows };
   }));

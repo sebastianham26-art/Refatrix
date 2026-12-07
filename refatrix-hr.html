@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261207x</title>
+<title>Refatrix ERP · RH · build hr20261207k</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -554,17 +554,19 @@
     const d=await api('GET','/api/hr/nomina/summary');
     const U=[['hour','시급'],['day','일급'],['week','주급'],['month','월급']];
     const inf=d.rows.some(r=>r.infonavit_week>0);
-    let h='<thead><tr><th class="stk1" rowspan="2">직원번호</th><th rowspan="2">이름</th>'+U.map(([,l])=>'<th colspan="2" style="text-align:center;border-left:1px solid var(--line)">'+l+'</th>').join('')+
-      (inf?'<th rowspan="2" class="n" style="border-left:1px solid var(--line)">월 실수령<br>(Infonavit 후)</th>':'')+'<th rowspan="2" class="n" style="border-left:1px solid var(--line)">월 회사 총비용</th></tr>'+
+    let h='<thead><tr><th class="stk1" rowspan="2">직원번호</th><th rowspan="2">이름</th><th rowspan="2">급여 기준<br><span class="muted" style="font-weight:400">(입력값 → 일급)</span></th>'+U.map(([,l])=>'<th colspan="2" style="text-align:center;border-left:1px solid var(--line)">'+l+'</th>').join('')+
+      (inf?'<th rowspan="2" class="n" style="border-left:1px solid var(--line)">월 실수령<br>(Infonavit 후)</th>':'')+'<th rowspan="2" class="n" style="border-left:1px solid var(--line)">월 회사 총비용</th><th rowspan="2">점검</th></tr>'+
       '<tr>'+U.map(()=>'<th class="n" style="border-left:1px solid var(--line)">세전</th><th class="n">세후</th>').join('')+'</tr></thead><tbody>';
     if(!d.rows.length)h+='<tr><td colspan="12" class="muted">급여 기준이 있는 재직 직원이 없습니다.</td></tr>';
     d.rows.forEach(r=>{h+='<tr><td class="stk1">'+(r.staff_no?'<b>'+esc(r.staff_no)+'</b>':'—')+'</td><td style="white-space:nowrap"><b>'+esc(r.name)+'</b>'+(r.dept?' <span class="muted" style="font-size:11px">'+esc(r.dept)+'</span>':'')+'</td>'+
+      '<td style="white-space:nowrap;font-size:12px">'+(r.basis?({daily:'일급',weekly:'주급',monthly:'월급'})[r.basis.basis]+' '+M(r.basis.amount)+(r.basis.basis!=='daily'?' → '+M(r.sd):'')+(r.basis.net_input?' <span class="muted">(실수령 역산)</span>':'')+'<div class="muted" style="font-size:11px">'+esc(r.basis.effective_from)+'부터</div>':'—')+'</td>'+
       U.map(([k])=>'<td class="n" style="border-left:1px solid var(--line)">'+M(r[k].gross)+'</td><td class="n" style="background:var(--ok-bg)">'+M(r[k].net)+'</td>').join('')+
-      (inf?'<td class="n" style="border-left:1px solid var(--line)">'+(r.infonavit_week>0?M(r.month.net_after_infonavit):'')+'</td>':'')+'<td class="n" style="border-left:1px solid var(--line);background:var(--yel-bg)">'+M(r.month.cost)+'</td></tr>';});
+      (inf?'<td class="n" style="border-left:1px solid var(--line)">'+(r.infonavit_week>0?M(r.month.net_after_infonavit):'')+'</td>':'')+'<td class="n" style="border-left:1px solid var(--line);background:var(--yel-bg)">'+M(r.month.cost)+'</td>'+
+      '<td style="font-size:11px;white-space:nowrap">'+(r.payroll_exclude?'<span style="color:var(--bad)">주급 제외</span><br>':'')+'Infonavit: '+({aviso:'통지서 '+r.avisos+'건',fixed:'직원 정보 금액',none:'없음'})[r.inf_source]+'<br>반올림 잔액 '+(r.ajuste_saldo_ini||0)+'</td></tr>';});
     if(d.rows.length>1){const sm=(k,f)=>Math.round(d.rows.reduce((a,r)=>a+r[k][f],0)*100)/100;
-      h+='<tr class="tot"><td class="stk1"></td><td>합계 '+d.rows.length+'명</td><td style="border-left:1px solid var(--line)"></td><td></td><td style="border-left:1px solid var(--line)"></td><td></td>'+
+      h+='<tr class="tot"><td class="stk1"></td><td>합계 '+d.rows.length+'명</td><td></td><td style="border-left:1px solid var(--line)"></td><td></td><td style="border-left:1px solid var(--line)"></td><td></td>'+
         ['week','month'].map(k=>'<td class="n" style="border-left:1px solid var(--line)">'+M(sm(k,'gross'))+'</td><td class="n">'+M(sm(k,'net'))+'</td>').join('')+
-        (inf?'<td class="n">'+M(sm('month','net_after_infonavit'))+'</td>':'')+'<td class="n">'+M(sm('month','cost'))+'</td></tr>';}
+        (inf?'<td class="n">'+M(sm('month','net_after_infonavit'))+'</td>':'')+'<td class="n">'+M(sm('month','cost'))+'</td><td></td></tr>';}
     $('empPayTbl').innerHTML=h+'</tbody>';
     $('empPayHint').innerHTML='오늘('+esc(d.today)+') 기준 급여. 세후 = ISR·IMSS 공제 후(고용보조금 반영, Infonavit 별도) · 시급 = 주급 ÷ '+d.week_hours+'h · 월 = 일급 × 30.4 · 회사 총비용 = 세전 + 회사 부담(IMSS·SAR·Infonavit·주세 등) + 상여 적립. 「👁 금액 보기」로 3분간 모두 보기.';
   }
