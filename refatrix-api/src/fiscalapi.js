@@ -56,21 +56,46 @@ export async function faRequest(method, path, body, { idemKey, timeoutMs = 45000
   let j = null;
   try { j = text ? JSON.parse(text) : null; } catch (_) { j = null; }
   const succeeded = j && typeof j === 'object' && 'succeeded' in j ? j.succeeded !== false : r.ok;
+  const details = j ? (typeof j.details === 'string' ? j.details : (j.details || j.errors ? JSON.stringify(j.details || j.errors) : '')) : String(text || '').slice(0, 2000);
+  let message = (j && (j.message || j.title)) || (r.ok ? '' : `HTTP ${r.status}`);
+  // 2026-12-08b · FiscalAPI 는 4xx·5xx 에 공통 문구(「Sorry, it's not me, it's you.」 등)를 넣고 진짜 이유는 details 에 둔다
+  if (!r.ok || !succeeded) {
+    const why = explainDetails(details);
+    if (why && (/^Sorry, it'?s not|Something went wrong/i.test(message) || !message)) message = why;
+    else if (why && why !== message) message = `${message} — ${why}`;
+    message = `${message} (HTTP ${r.status})`;
+  }
   const out = {
     ok: r.ok && succeeded,
     status: r.status,
     data: j && typeof j === 'object' && 'data' in j ? j.data : j,
-    message: (j && (j.message || j.title)) || (r.ok ? '' : `HTTP ${r.status}`),
-    details: j ? (typeof j.details === 'string' ? j.details : (j.details || j.errors ? JSON.stringify(j.details || j.errors) : '')) : String(text || '').slice(0, 2000),
+    message,
+    details,
   };
   // 5xx·429 는 결과를 모르는 실패로 본다(같은 키로 재시도)
   if (!out.ok && (r.status >= 500 || r.status === 429)) out.network = true;
   return out;
 }
 
+// details(문자열 JSON 일 수 있음)에서 사람이 읽을 이유만 뽑기: 검증 실패 목록 · details 문장
+export function explainDetails(details) {
+  if (!details) return '';
+  let d = details;
+  for (let i = 0; i < 2 && typeof d === 'string'; i++) { try { d = JSON.parse(d); } catch (_) { break; } }
+  if (typeof d === 'string') return d.slice(0, 500);
+  const list = Array.isArray(d) ? d : (Array.isArray(d && d.failures) ? d.failures : Array.isArray(d && d.errors) ? d.errors : null);
+  if (list && list.length) return list.slice(0, 5).map((x) => (x && (x.propertyName ? `${x.propertyName}: ` : '') + (x.errorMessage || x.message || JSON.stringify(x))) || '').join(' · ').slice(0, 600);
+  if (d && typeof d.details === 'string') return d.details.slice(0, 500);
+  if (d && typeof d === 'object' && !Array.isArray(d)) {
+    const parts = Object.entries(d).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : v}`);
+    return parts.join(' · ').slice(0, 600);
+  }
+  return '';
+}
+
 export const fa = {
   me: () => faRequest('GET', 'api/v4/me'),
-  people: (page = 1, size = 50) => faRequest('GET', `api/v4/people?PageNumber=${page}&PageSize=${size}`),
+  people: (page = 1, size = 50) => faRequest('GET', `api/v4/people?PageNumber=${page}&PageSize=${Math.min(50, size)}`),   // pageSize 1~50
   person: (id) => faRequest('GET', `api/v4/people/${encodeURIComponent(id)}`),
   createInvoice: (inv, idemKey) => faRequest('POST', 'api/v4/invoices', inv, { idemKey, timeoutMs: 60000 }),
   cancel: (req) => faRequest('DELETE', 'api/v4/invoices', req, { timeoutMs: 60000 }),

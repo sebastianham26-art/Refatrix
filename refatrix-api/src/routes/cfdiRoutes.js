@@ -134,13 +134,20 @@ export default async function cfdiRoutes(app) {
   });
   app.get('/api/cfdi/fiscalapi/people', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
     if (!faReady()) return reply.code(409).send({ error: 'not_configured', note: 'FiscalAPI 키가 없습니다' });
-    const r = await fa.people(1, 100);
-    if (!r.ok) return reply.code(502).send({ error: 'fiscalapi', note: r.message });
-    const items = ((r.data && r.data.items) || []).map((p) => ({
-      id: p.id, legalName: p.legalName, tin: p.tin, zipCode: p.zipCode, taxRegime: p.satTaxRegimeId || (p.satTaxRegime && p.satTaxRegime.code) || null,
-      userType: (p.userType && (p.userType.description || p.userType.code)) || p.userTypeId || null,
-    }));
-    return { items };
+    // 2026-12-08b · pageSize 최대 50 · 목록 권한이 없어도 「API 키의 사람」(= Refatrix)은 /me 로 항상 고를 수 있게
+    const me = await fa.me();
+    const meItem = me.ok && me.data ? { id: me.data.id, legalName: me.data.legalName, tin: me.data.tin, zipCode: null, taxRegime: null, userType: 'API 키의 사람', fromKey: true } : null;
+    const r = await fa.people(1, 50);
+    let items = [];
+    if (r.ok) {
+      items = ((r.data && r.data.items) || []).map((p) => ({
+        id: p.id, legalName: p.legalName, tin: p.tin, zipCode: p.zipCode, taxRegime: p.satTaxRegimeId || (p.satTaxRegime && p.satTaxRegime.code) || null,
+        userType: (p.userType && (p.userType.description || p.userType.code)) || p.userTypeId || null,
+      }));
+    }
+    if (meItem && !items.some((x) => x.id === meItem.id)) items.unshift(meItem);
+    if (!items.length) return reply.code(502).send({ error: 'fiscalapi', note: (r.message || me.message || '발행자 목록을 받지 못했습니다') });
+    return { items, list_error: r.ok ? null : r.message };
   });
 
   // ── 고객 세무정보 ──────────────────────────────────────────────────
