@@ -1,5 +1,5 @@
 /* =====================================================================
-   Refatrix ERP · refatrix-cfdi-ui.js — CFDI(SAT) 발행 공용 화면 조각 (build cfdi1208a · 0371)
+   Refatrix ERP · refatrix-cfdi-ui.js — CFDI(SAT) 발행 공용 화면 조각 (build cfdi1208g · 0371)
    쓰는 곳: refatrix-cfdi.html(CFDI 발행 화면) · refatrix-sales.html(매출 세부 패널)
      RfxCfdi.init({ api, token })                → 세션
      RfxCfdi.mountInvoicePanel(el, invoiceId)    → 매출 세부의 「CFDI(SAT 인보이스)」 카드
@@ -98,6 +98,57 @@
     return Object.keys(map).filter(function (k) { return !skip || skip.indexOf(k) < 0; }).map(function (k) { return '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + k + ' · ' + esc(map[k]) + '</option>'; }).join('');
   }
 
+  // ── 점검 창 안에서 고객 세무정보 바로 입력 (2026-12-08g) ─────────────────
+  var FISCAL_KEYS = ['name', 'regime', 'zip', 'use', 'name_suffix'];
+  function fiscalBlocked(checks) { return (checks || []).some(function (c) { return FISCAL_KEYS.indexOf(c.key) >= 0 && (!c.ok || c.level === 'warn'); }); }
+  function fiscalBox(pv, M) {
+    var c = pv.customer; if (!c || !fiscalBlocked(pv.checks)) return '';
+    if (!c.rfc) return '';
+    return '<div class="rcf-warn" data-x="fiswrap"><b>고객 세무정보가 비었거나 틀렸습니다</b> — ' + esc(c.code + ' ' + c.name) + ' · RFC <span class="rcf-uuid">' + esc(c.rfc) + '</span>'
+      + (M.can_issue ? ' <button class="rcf-btn" data-x="fisopen" style="margin-left:6px">여기서 바로 입력</button>' : '') + '<div data-x="fisform"></div></div>';
+  }
+  function bindFiscal(m, pv, M, reload) {
+    var b = m.q('[data-x="fisopen"]'); if (!b) return;
+    b.addEventListener('click', function () {
+      b.style.display = 'none';
+      var c = pv.customer, cat = M.catalogs;
+      var opt = function (map, sel, empty) { return (empty ? '<option value="">' + empty + '</option>' : '') + Object.keys(map).filter(function (k) { return k !== 'CP01'; }).map(function (k) { return '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + k + ' · ' + esc(map[k]) + '</option>'; }).join(''); };
+      var box = m.q('[data-x="fisform"]');
+      box.innerHTML = (c.has_csf ? '<div class="rcf-row"><button class="rcf-btn gh" data-x="csf">📄 Constancia(CSF)에서 AI로 읽기</button><span class="rcf-note" data-x="csfmsg"></span></div>'
+          : '<div class="rcf-note">Constancia 파일이 고객에 첨부돼 있지 않습니다 — 고객에게 받은 Constancia 를 보고 입력하세요(첨부는 고객 화면).</div>')
+        + '<div class="rcf-g">'
+        + '<label class="rcf-f">Razón social (Constancia 그대로 · S.A. DE C.V. 같은 회사 형태 제외)<input data-f="fiscal_name" value="' + esc(c.fiscal_name || '') + '"></label>'
+        + '<label class="rcf-f">Régimen fiscal<select data-f="tax_regime">' + opt(cat.tax_regimes, c.tax_regime || '', '선택') + '</select></label>'
+        + '<label class="rcf-f">CP fiscal (Constancia 「Código Postal」)<input data-f="fiscal_zip" maxlength="5" inputmode="numeric" value="' + esc(c.fiscal_zip || '') + '"></label>'
+        + '<label class="rcf-f">Uso CFDI<select data-f="cfdi_use">' + opt(cat.cfdi_uses, c.cfdi_use || 'G01') + '</select></label>'
+        + '<label class="rcf-f">CFDI 받는 메일<input data-f="cfdi_email" type="email" value="' + esc(c.cfdi_email || '') + '"></label>'
+        + '</div><div data-x="fisout"></div><div class="rcf-row"><button class="rcf-btn" data-x="fissave">저장하고 다시 점검</button></div>';
+      var v = function (k) { return box.querySelector('[data-f="' + k + '"]').value.trim(); };
+      var csf = box.querySelector('[data-x="csf"]');
+      if (csf) csf.addEventListener('click', async function () {
+        csf.disabled = true; box.querySelector('[data-x="csfmsg"]').textContent = 'AI 가 읽는 중… (10~40초)';
+        var r = await api('POST', '/api/cfdi/customers/' + c.id + '/read-csf');
+        csf.disabled = false;
+        if (!r.ok) { box.querySelector('[data-x="csfmsg"]').textContent = r.note || r.error; return; }
+        var sg = r.suggestion;
+        if (sg.fiscal_name) box.querySelector('[data-f="fiscal_name"]').value = sg.fiscal_name;
+        if (sg.tax_regime) box.querySelector('[data-f="tax_regime"]').value = sg.tax_regime;
+        if (sg.fiscal_zip) box.querySelector('[data-f="fiscal_zip"]').value = sg.fiscal_zip;
+        box.querySelector('[data-x="csfmsg"]').innerHTML = r.rfc_matches ? '채웠습니다 — 확인 후 저장하세요.' + (sg.regimes && sg.regimes.length > 1 ? ' (Régimen 여러 개: ' + esc(sg.regimes.join(', ')) + ')' : '')
+          : '<b style="color:#CC0008">Constancia RFC(' + esc(sg.rfc) + ')가 고객 RFC(' + esc(r.customer_rfc) + ')와 다릅니다</b> — 고객 화면에서 RFC 확인';
+      });
+      box.querySelector('[data-x="fissave"]').addEventListener('click', async function (e) {
+        var zip = v('fiscal_zip');
+        if (!v('fiscal_name') || !v('tax_regime') || !/^\d{5}$/.test(zip)) { box.querySelector('[data-x="fisout"]').innerHTML = '<div class="rcf-err">Razón social · Régimen · CP(숫자 5자리)를 모두 넣으세요.</div>'; return; }
+        e.target.disabled = true;
+        var r = await api('PUT', '/api/cfdi/customers/' + c.id + '/fiscal', { fiscal_name: v('fiscal_name'), tax_regime: v('tax_regime'), fiscal_zip: zip, cfdi_use: v('cfdi_use'), cfdi_email: v('cfdi_email') });
+        e.target.disabled = false;
+        if (!r.ok) { box.querySelector('[data-x="fisout"]').innerHTML = '<div class="rcf-err">' + esc(r.note || r.error) + '</div>'; return; }
+        reload(v('cfdi_use'));
+      });
+    });
+  }
+
   // ── 판매(I) 발행 ────────────────────────────────────────────────
   async function openIngreso(invoiceId, opts) {
     opts = opts || {};
@@ -116,6 +167,7 @@
         + '</div>'
         + '<div class="rcf-note">수신자: <b>' + esc(pv.recipient.name || '') + '</b> · RFC ' + esc(pv.recipient.rfc || '없음') + ' · Serie ' + esc(pv.serie) + ' (다음 번호 ' + esc(pv.serie + '-' + pv.next_folio) + ', 발행 시 확정)</div>'
         + checksHtml(pv.checks)
+        + fiscalBox(pv, M)
         + (pv.env !== 'live' ? '<div class="rcf-warn">지금 환경: <b>테스트</b> — SAT 에 실제로 신고되지 않는 연습 발행입니다.</div>' : '<div class="rcf-err">지금 환경: <b>운영</b> — 발행하면 SAT 에 신고되고 타임브레 1개가 쓰입니다.</div>')
         + '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0"><input type="checkbox" data-k="email"' + (pv.email ? ' checked' : ' disabled') + '> 발행 후 ' + (pv.email ? esc(pv.email) + ' 로 XML·PDF 발송' : '고객 CFDI 메일이 없어 발송 안 함') + '</label>'
         + '<div class="rcf-out"></div>'
@@ -126,6 +178,7 @@
       var f = m.q('[data-k="form"]'); if (f) f.addEventListener('change', function (e) { state.form = e.target.value; load(); });
       m.q('[data-k="use"]').addEventListener('change', function (e) { state.use = e.target.value; load(); });
       m.q('[data-k="email"]').addEventListener('change', function (e) { state.email = e.target.checked; });
+      bindFiscal(m, pv, M, function (use) { state.use = use || state.use; load(); });
       bindClose();
       var go = m.q('[data-x="go"]');
       if (go) go.addEventListener('click', async function () {
@@ -159,9 +212,10 @@
       form = pv.form;
       m.q('.rcf-body').innerHTML = '<div class="rcf-g"><label class="rcf-f">Forma de pago (Egreso · PUE)<select data-k="form">' + optList(M.catalogs.payment_forms, pv.form, ['99']) + '</select></label></div>'
         + '<div class="rcf-note">Serie ' + esc(pv.serie) + ' · 다음 번호 ' + esc(pv.serie + '-' + pv.next_folio) + ' · 품목 84111506 · ACT · 관계 01</div>'
-        + checksHtml(pv.checks) + '<div class="rcf-out"></div>'
+        + checksHtml(pv.checks) + fiscalBox(pv, M) + '<div class="rcf-out"></div>'
         + '<div class="rcf-row"><button class="rcf-btn" data-x="go"' + (pv.blocking || !M.can_issue ? ' disabled' : '') + '>CFDI de Egreso 발행</button><button class="rcf-btn gh" data-x="close">닫기</button></div>';
       m.q('[data-k="form"]').addEventListener('change', function (e) { form = e.target.value; load(); });
+      bindFiscal(m, pv, M, function () { load(); });
       m.q('[data-x="close"]').addEventListener('click', m.close);
       m.q('[data-x="go"]').addEventListener('click', async function (e) {
         var b = e.target; b.disabled = true; b.textContent = '발행 중…';
@@ -190,9 +244,10 @@
       m.q('.rcf-body').innerHTML = '<div class="rcf-kv"><span>입금일 (FechaPago)</span><b>' + esc(pv.pay_date) + ' · ' + esc(pv.account || '') + '</b><span>마감</span><b>' + esc(pv.deadline || '') + ' (입금 다음 달 5일)</b><span>Monto</span><b>' + fmt(pv.plan.amount) + ' MXN</b></div>'
         + '<table class="rcf-t"><thead><tr><th>인보이스</th><th class="n">Parcialidad</th><th class="n">이전 잔액</th><th class="n">이번 입금</th><th class="n">남은 잔액</th></tr></thead><tbody>' + rows + '</tbody></table>'
         + '<div class="rcf-g"><label class="rcf-f">FormaDePagoP<select data-k="form">' + optList(M.catalogs.payment_forms, pv.form, ['99', '15', '17']) + '</select></label></div>'
-        + checksHtml(pv.checks) + '<div class="rcf-out"></div>'
+        + checksHtml(pv.checks) + fiscalBox(pv, M) + '<div class="rcf-out"></div>'
         + '<div class="rcf-row"><button class="rcf-btn" data-x="go"' + (pv.blocking || !M.can_issue ? ' disabled' : '') + '>REP 발행 (타임브라도)</button><button class="rcf-btn gh" data-x="close">닫기</button></div>';
       m.q('[data-k="form"]').addEventListener('change', function (e) { form = e.target.value; load(); });
+      bindFiscal(m, pv, M, function () { load(); });
       m.q('[data-x="close"]').addEventListener('click', m.close);
       m.q('[data-x="go"]').addEventListener('click', async function (e) {
         var b = e.target; b.disabled = true; b.textContent = '발행 중…';

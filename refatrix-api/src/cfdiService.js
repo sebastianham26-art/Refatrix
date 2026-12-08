@@ -93,7 +93,7 @@ async function invoiceContext(q, invoiceId, { lock = false } = {}) {
     `SELECT l.id, l.qty, l.unit_price, l.line_amount_mxn, p.code, p.name, p.sat_code, p.sat_unit
        FROM sales_invoice_lines l JOIN products p ON p.id=l.product_id
       WHERE l.invoice_id=$1 ORDER BY l.id`, [invoiceId])).rows;
-  const customer = (await q(`SELECT id, code, name, rfc, fiscal_name, tax_regime, fiscal_zip, cfdi_use, cfdi_email FROM customers WHERE id=$1`, [invoice.customer_id])).rows[0];
+  const customer = (await q(`SELECT id, code, name, rfc, fiscal_name, tax_regime, fiscal_zip, cfdi_use, cfdi_email, (constancia_fiscal IS NOT NULL AND btrim(constancia_fiscal) <> '') AS has_csf FROM customers WHERE id=$1`, [invoice.customer_id])).rows[0];
   return { invoice, lines, customer };
 }
 
@@ -118,6 +118,7 @@ export async function previewIngreso(invoiceId, opts = {}) {
   return {
     ...r, method, form, use, env, replace: replaceMode,
     email: ctx.customer.cfdi_email || null,
+    customer: ctx.customer,
     recipient: { rfc: normRfc(ctx.customer.rfc) || null, name: ctx.customer.fiscal_name || ctx.customer.name },
     serie: settings.serie_i, next_folio: Number(settings.next_folio_i),
   };
@@ -333,7 +334,7 @@ async function ncContext(q, ncId, lock = false) {
   const nc = (await q(`SELECT * FROM notas_credito WHERE id=$1${lock ? ' FOR UPDATE' : ''}`, [ncId])).rows[0];
   if (!nc) return null;
   const related = await currentStampedInvoiceDoc(q, nc.invoice_id);
-  const customer = (await q(`SELECT id, code, name, rfc, fiscal_name, tax_regime, fiscal_zip, cfdi_use, cfdi_email FROM customers WHERE id=$1`, [nc.customer_id])).rows[0];
+  const customer = (await q(`SELECT id, code, name, rfc, fiscal_name, tax_regime, fiscal_zip, cfdi_use, cfdi_email, (constancia_fiscal IS NOT NULL AND btrim(constancia_fiscal) <> '') AS has_csf FROM customers WHERE id=$1`, [nc.customer_id])).rows[0];
   const active = (await q(`SELECT * FROM cfdi_documents WHERE kind='E' AND nota_credito_id=$1 AND status = ANY($2::text[]) ORDER BY id DESC LIMIT 1`, [ncId, ACTIVE])).rows[0] || null;
   return { nc, related, customer, active };
 }
@@ -345,7 +346,7 @@ export async function previewEgreso(ncId, opts = {}) {
   const form = opts.form || settings.nc_payment_form || '15';
   const r = egresoChecks({ ...ctx, settings, env, form });
   if (!faReady()) { r.checks.unshift({ key: 'keys', ok: false, level: 'error', msg: 'FiscalAPI 키가 없습니다' }); r.blocking = true; }
-  return { ...r, form, env, email: ctx.customer.cfdi_email || null, serie: settings.serie_e, next_folio: Number(settings.next_folio_e) };
+  return { ...r, form, env, email: ctx.customer.cfdi_email || null, customer: ctx.customer, serie: settings.serie_e, next_folio: Number(settings.next_folio_e) };
 }
 export async function stampEgreso(ncId, opts, user) {
   if (!faReady()) return { error: 'not_configured' };
@@ -378,7 +379,7 @@ async function repContext(q, paymentId) {
   const pay = (await q(`SELECT p.*, to_char(p.pay_date,'YYYY-MM-DD') AS pay_ymd, a.name AS account_name, a.cfdi_payment_form
                           FROM sales_payments p LEFT JOIN accounts a ON a.id=p.account_id WHERE p.id=$1`, [paymentId])).rows[0];
   if (!pay) return null;
-  const customer = (await q(`SELECT id, code, name, rfc, fiscal_name, tax_regime, fiscal_zip, cfdi_use, cfdi_email FROM customers WHERE id=$1`, [pay.customer_id])).rows[0];
+  const customer = (await q(`SELECT id, code, name, rfc, fiscal_name, tax_regime, fiscal_zip, cfdi_use, cfdi_email, (constancia_fiscal IS NOT NULL AND btrim(constancia_fiscal) <> '') AS has_csf FROM customers WHERE id=$1`, [pay.customer_id])).rows[0];
   // 아직 유효 REP 에 들어가지 않은 현금 반제
   const allocations = (await q(
     `SELECT al.id, al.invoice_id, al.amount FROM sales_payment_allocations al
@@ -408,7 +409,7 @@ export async function previewRep(paymentId, opts = {}) {
   const form = opts.form || ctx.pay.cfdi_payment_form || '03';
   const r = repChecks({ plan: ctx.plan, customer: ctx.customer, settings, env, form, payDate: ctx.pay.pay_ymd });
   if (!faReady()) { r.checks.unshift({ key: 'keys', ok: false, level: 'error', msg: 'FiscalAPI 키가 없습니다' }); r.blocking = true; }
-  return { ...r, form, env, plan: ctx.plan, pay_date: ctx.pay.pay_ymd, deadline: repDeadline(ctx.pay.pay_ymd), account: ctx.pay.account_name, email: ctx.customer.cfdi_email || null, serie: settings.serie_p, next_folio: Number(settings.next_folio_p) };
+  return { ...r, form, env, plan: ctx.plan, pay_date: ctx.pay.pay_ymd, deadline: repDeadline(ctx.pay.pay_ymd), account: ctx.pay.account_name, email: ctx.customer.cfdi_email || null, customer: ctx.customer, serie: settings.serie_p, next_folio: Number(settings.next_folio_p) };
 }
 export async function stampRep(paymentId, opts, user) {
   if (!faReady()) return { error: 'not_configured' };

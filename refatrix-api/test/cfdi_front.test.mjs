@@ -28,6 +28,10 @@ function routes(role, state) {
     'GET /api/cfdi/docs': () => ({ items: [{ id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', sales_invoice_id: 5, customer_code: 'C-1', customer_name: 'Sol', created: '2026-12-08 10:00', stamped: '2026-12-08 10:00', by_name: 'Maria', replaced: 0 }] }),
     'GET /api/cfdi/pending/sales': () => ({ items: [{ id: 5, inv_date: '2026-12-08', sat_no: 'TMP-1', subtotal_mxn: 100, iva_mxn: 16, total_mxn: 116, credit_days: 30, customer_code: 'C-1', customer_name: 'Sol', rfc: 'SON120515AB3', fiscal_ok: true }] }),
     'GET /api/cfdi/pending/rep': () => ({ items: [{ payment_id: 7, pay_date: '2026-11-20', customer_code: 'C-1', customer_name: 'Sol', account_name: 'BBVA', invoices: 1, rep_amount: 116, deadline: '2026-12-05', days_left: -3 }] }),
+    'PUT /api/cfdi/customers/77/fiscal': (b) => { state.fiscal = b; state.fixed = true; return { ok: true }; },
+    'POST /api/cfdi/invoice/6/preview': () => state.fixed
+      ? { blocking: false, errors: [], checks: [{ key: 'name', ok: true, level: 'error', msg: 'Razón social MBS ARRENDADORA' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'MAR120515AB3', name: 'MBS' }, serie: 'R', next_folio: 1, email: null, customer: { id: 77, code: 'C-0072', name: 'MBS ARRENDADORA', rfc: 'MAR120515AB3', fiscal_name: 'MBS ARRENDADORA', tax_regime: '601', fiscal_zip: '64000', has_csf: false } }
+      : { blocking: true, errors: ['x'], checks: [{ key: 'name', ok: false, level: 'error', msg: 'Razón social(SAT 등록명)이 비어 있습니다' }, { key: 'regime', ok: false, level: 'error', msg: 'Régimen fiscal 이 비어 있습니다' }, { key: 'zip', ok: false, level: 'error', msg: 'CP fiscal(5자리)이 비어 있거나 형식이 틀렸습니다' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'MAR120515AB3', name: 'MBS' }, serie: 'R', next_folio: 1, email: null, customer: { id: 77, code: 'C-0072', name: 'MBS ARRENDADORA', rfc: 'MAR120515AB3', fiscal_name: null, tax_regime: null, fiscal_zip: null, has_csf: false } },
     'POST /api/cfdi/invoice/5/preview': () => state.blocked
       ? { blocking: true, errors: ['x'], checks: [{ ok: false, level: 'error', msg: 'Clave SAT 없는 제품 1개' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx' }
       : { blocking: false, errors: [], checks: [{ ok: true, level: 'error', msg: '금액 일치' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx' },
@@ -119,6 +123,26 @@ let pass = 0; const ok = (m) => { pass++; console.log('  ✓', m); };
   assert.match(m.textContent, /Clave SAT 없는 제품/);
   assert.match(m.textContent, /발행 권한/);
   ok('영업사원: 발행 버튼 비활성 · 점검 실패 내용 표시');
+  w.close();
+}
+{ // 점검 창에서 고객 세무정보 바로 입력
+  const st = {}; const { w, d, tick } = await boot('sales_support', st);
+  w.RfxCfdi.openIngreso(6); await tick(60);
+  let m = d.querySelector('.rcf-modal');
+  assert.equal(m.querySelector('[data-x="go"]').disabled, true);
+  m.querySelector('[data-x="fisopen"]').click();
+  m.querySelector('[data-f="fiscal_name"]').value = 'mbs arrendadora';
+  m.querySelector('[data-f="tax_regime"]').value = '601';
+  m.querySelector('[data-f="fiscal_zip"]').value = '640';
+  m.querySelector('[data-x="fissave"]').click(); await tick(30);
+  assert.match(m.querySelector('[data-x="fisout"]').textContent, /5자리/);
+  assert.equal(st.fiscal, undefined);
+  m.querySelector('[data-f="fiscal_zip"]').value = '64000';
+  m.querySelector('[data-x="fissave"]').click(); await tick(80);
+  assert.equal(st.fiscal.tax_regime, '601'); assert.equal(st.fiscal.fiscal_zip, '64000');
+  assert.equal(m.querySelector('[data-x="go"]').disabled, false);
+  assert.equal(m.querySelector('[data-x="fisopen"]'), null);
+  ok('점검 창: 세무정보 비면 「여기서 바로 입력」 → CP 5자리 검사 → 저장 → 다시 점검 → 발행 가능');
   w.close();
 }
 { // 매출 세부 패널 — 디렉터
