@@ -452,7 +452,7 @@ export async function pendingSales({ settings } = {}) {
             d.id AS last_doc_id, d.status AS last_status, d.error_msg AS last_error
        FROM sales_invoices s JOIN customers c ON c.id=s.customer_id
        LEFT JOIN LATERAL (SELECT id, status, error_msg FROM cfdi_documents WHERE kind='I' AND sales_invoice_id=s.id ORDER BY id DESC LIMIT 1) d ON true
-      WHERE s.deleted_at IS NULL AND s.status='posted'
+      WHERE s.deleted_at IS NULL AND s.status='posted' AND s.total_mxn > 0   -- 0원(PRO 판촉물만) 매출은 대상 아님
         AND (s.sat_no IS NULL OR s.sat_no LIKE 'TMP-%')
         AND NOT EXISTS (SELECT 1 FROM cfdi_documents x WHERE x.kind='I' AND x.sales_invoice_id=s.id AND x.status IN ('stamped','cancel_requested'))
         AND s.inv_date >= COALESCE($1::date, (now() AT TIME ZONE 'America/Mexico_City')::date - 60)

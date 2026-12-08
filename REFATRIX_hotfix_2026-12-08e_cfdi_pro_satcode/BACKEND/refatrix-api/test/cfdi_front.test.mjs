@@ -1,0 +1,129 @@
+// CFDI(0371) 화면 — jsdom (runScripts:'dangerously')
+//   refatrix-cfdi.html + refatrix-cfdi-ui.js 를 가짜 fetch 로 띄워 탭·모달·권한 표시를 확인
+//   실행: node test/cfdi_front.test.mjs   (jsdom 필요: JSDOM_PATH 로 위치 지정 가능)
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+const require = createRequire(process.env.JSDOM_PATH || import.meta.url);
+const { JSDOM } = require('jsdom');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const uiJs = readFileSync(resolve(root, 'refatrix-cfdi-ui.js'), 'utf8');
+
+const meta = (role) => ({
+  ready: true, env: 'test', migrated: true, can_issue: role !== 'sales', is_director: role === 'director',
+  settings: { issuer_id: 'iss', issuer_name: 'REFATRIX', expedition_zip: '64000', serie_i: 'R', serie_e: 'NC', serie_p: 'P', auto_email: true },
+  catalogs: {
+    payment_forms: { '01': 'Efectivo', '03': 'Transferencia', '04': 'Tarjeta', '15': 'Condonación', '99': 'Por definir' },
+    cancel_reasons: { '01': 'a', '02': 'b', '03': 'c', '04': 'd' }, tax_regimes: { '601': 'General', '616': 'Sin obligaciones' },
+    cfdi_uses: { G01: 'Mercancías', G03: 'Gastos', S01: 'Sin efectos', CP01: 'Pagos' },
+  },
+});
+function routes(role, state) {
+  return {
+    'GET /api/cfdi/meta': () => meta(role),
+    'GET /api/cfdi/kpis': () => ({ month_stamped: 3, unstamped_sales: 1, pending_rep: 2, rep_urgent: 1, pending_nc: 0, cancel_requested: 0, pending: 0, errors_7d: 0 }),
+    'GET /api/cfdi/fiscalapi/me': () => ({ ok: true, env: 'test', balance: 50 }),
+    'GET /api/cfdi/docs': () => ({ items: [{ id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', sales_invoice_id: 5, customer_code: 'C-1', customer_name: 'Sol', created: '2026-12-08 10:00', stamped: '2026-12-08 10:00', by_name: 'Maria', replaced: 0 }] }),
+    'GET /api/cfdi/pending/sales': () => ({ items: [{ id: 5, inv_date: '2026-12-08', sat_no: 'TMP-1', total_mxn: 116, credit_days: 30, customer_code: 'C-1', customer_name: 'Sol', rfc: 'SON120515AB3', fiscal_ok: true }] }),
+    'GET /api/cfdi/pending/rep': () => ({ items: [{ payment_id: 7, pay_date: '2026-11-20', customer_code: 'C-1', customer_name: 'Sol', account_name: 'BBVA', invoices: 1, rep_amount: 116, deadline: '2026-12-05', days_left: -3 }] }),
+    'POST /api/cfdi/invoice/5/preview': () => state.blocked
+      ? { blocking: true, errors: ['x'], checks: [{ ok: false, level: 'error', msg: 'Clave SAT 없는 제품 1개' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx' }
+      : { blocking: false, errors: [], checks: [{ ok: true, level: 'error', msg: '금액 일치' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx' },
+    'POST /api/cfdi/invoice/5/stamp': (b) => { state.stampBody = b; return { ok: true, cfdi_id: 9, uuid: 'AAAAAAAA-0000-4000-8000-000000000001', serie: 'R', folio: '1' }; },
+    'GET /api/cfdi/settings': () => ({ settings: { serie_i: 'R', serie_e: 'NC', serie_p: 'P', next_folio_i: 2, next_folio_e: 1, next_folio_p: 1, default_unit: 'H87', nc_payment_form: '15', auto_email: true, expedition_zip: '64000', issuer_id: 'iss' }, accounts: [{ id: 1, name: 'BBVA', cfdi_payment_form: '03' }], products_missing_satcode: [{ id: 3, code: 'X-1', name: 'Pieza', invoices: 2 }] }),
+    'GET /api/cfdi/products/satcode-plan': () => ({ missing: 2, groups: [{ key: 'alpha:CBKH', basis: 'alpha', prefix: 'CBKH', sources: [{ sat_code: '25174800', n: 5 }], suggested: '25174800', conflict: false, products: [{ id: 3, code: 'CBKH-99' }] }, { key: 'none:ZZ', basis: 'none', prefix: 'ZZ', sources: [], suggested: '', conflict: false, products: [{ id: 4, code: 'ZZ-1' }] }] }),
+    'GET /api/cfdi/invoice/5': () => ({ invoice: { id: 5, total_mxn: 116, sat_no: 'AAAA', credit_days: 30 }, docs: [{ id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', payment_form: '99', cfdi_use: 'G01', by_name: 'Maria', stamped: '2026-12-08' }], reps: [{ serie: 'P', folio: '1', partiality: 1, status: 'stamped', amount: 50, prev_balance: 116, remaining: 66 }], active: { id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', payment_form: '99', cfdi_use: 'G01' }, amount_differs: false, manual: false }),
+  };
+}
+async function boot(role, state = {}) {
+  let html = readFileSync(resolve(root, 'refatrix-cfdi.html'), 'utf8');
+  html = html.replace(/<script src="refatrix-cfdi-ui\.js[^"]*"><\/script>/, '<script>' + uiJs.replace(/<\/script>/g, '<\\/script>') + '</script>')
+    .replace(/<script src="refatrix-nav\.js[^"]*"><\/script>/, '')
+    .replace(/<link[^>]+>/g, '');
+  const R = routes(role, state);
+  const dom = new JSDOM(html, {
+    runScripts: 'dangerously', url: 'https://erp.example/refatrix-cfdi.html',
+    beforeParse(w) {
+      w.sessionStorage.setItem('refatrix_session', JSON.stringify({ token: 'h.eyJleHAiOjk5OTk5OTk5OTl9.s', api: 'https://api.example', user: { name: 'U', role } }));
+      w.fetch = async (url, o = {}) => {
+        const u = new URL(url); const key = `${(o.method || 'GET')} ${u.pathname}`;
+        const fn = R[key];
+        const data = fn ? fn(o.body ? JSON.parse(o.body) : null) : { error: 'nf:' + key };
+        return { ok: !!fn, status: fn ? 200 : 404, json: async () => data };
+      };
+      w.alert = () => {}; w.scrollTo = () => {};
+    },
+  });
+  const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+  await tick(80);
+  return { dom, w: dom.window, d: dom.window.document, tick };
+}
+let pass = 0; const ok = (m) => { pass++; console.log('  ✓', m); };
+
+{ // 영업지원
+  const st = {}; const { w, d, tick } = await boot('sales_support', st);
+  assert.equal(d.getElementById('app').style.display, 'block');
+  assert.match(d.getElementById('envBadge').innerHTML, /테스트/);
+  assert.equal(d.getElementById('c-sales').textContent, '1');
+  assert.ok(d.getElementById('c-rep').classList.contains('red'));
+  assert.match(d.getElementById('docsBody').textContent, /R-1/);
+  assert.match(d.getElementById('kpis').textContent, /이번 달 발행3/);
+  ok('부팅: 테스트 배지 · 탭 숫자(REP 급함=빨강) · 발행 내역');
+  d.querySelector('#tabs button[data-s="sales"]').click(); await tick();
+  assert.match(d.getElementById('salesBody').textContent, /#5/);
+  d.querySelector('#salesBody button[data-i="0"]').click(); await tick(60);
+  const modal = d.querySelector('.rcf-modal');
+  assert.ok(modal); assert.match(modal.textContent, /금액 일치/); assert.match(modal.textContent, /테스트/);
+  const go = modal.querySelector('[data-x="go"]'); assert.equal(go.disabled, false);
+  assert.equal(modal.querySelector('[data-k="form"]').disabled, true);   // PPD → 99 고정
+  go.click(); await tick(60);
+  assert.match(modal.querySelector('.rcf-out').textContent, /SAT 발행 완료/);
+  assert.deepEqual(st.stampBody, { method: 'PPD', form: '99', use: 'G01', email: true, replace: false });
+  ok('미발행 매출 → 점검 모달(PPD 면 Forma 잠금) → 발행 → 완료 표시 · 보낸 값');
+  modal.querySelector('[data-x="close"]').click();
+  d.querySelector('#tabs button[data-s="rep"]').click(); await tick();
+  assert.match(d.getElementById('repBody').textContent, /마감 3일 지남/);
+  assert.ok(d.querySelector('#repBody .dl.red'));
+  ok('REP 미발행: 마감 지남 빨강');
+  d.querySelector('#tabs button[data-s="set"]').click(); await tick(60);
+  assert.equal(d.getElementById('s-zip').disabled, true);
+  assert.equal(d.getElementById('s-save'), null);
+  await tick(60);
+  assert.match(d.getElementById('satPlan').textContent, /CBKH/);
+  assert.equal(d.querySelector('#satPlan input[data-sc="0"]').value, '25174800');
+  assert.equal(d.querySelector('#satPlan input[data-sc="0"]').disabled, true);
+  assert.equal(d.getElementById('sp-apply'), null);
+  ok('설정: 비디렉터는 읽기 전용 · Clave SAT 앞자리 그룹 제안(적용은 디렉터)');
+  w.close();
+}
+{ // 영업사원 — 발행 버튼 막힘 / 점검 실패 시 막힘
+  const { w, d, tick } = await boot('sales', { blocked: true });
+  d.querySelector('#tabs button[data-s="sales"]').click(); await tick();
+  assert.equal(d.querySelector('#salesBody button[data-i="0"]').disabled, true);
+  w.RfxCfdi.openIngreso(5); await tick(60);
+  const m = d.querySelector('.rcf-modal');
+  assert.equal(m.querySelector('[data-x="go"]').disabled, true);
+  assert.match(m.textContent, /Clave SAT 없는 제품/);
+  assert.match(m.textContent, /발행 권한/);
+  ok('영업사원: 발행 버튼 비활성 · 점검 실패 내용 표시');
+  w.close();
+}
+{ // 매출 세부 패널 — 디렉터
+  const { w, d, tick } = await boot('director');
+  const box = d.createElement('div'); d.body.appendChild(box);
+  await w.RfxCfdi.mountInvoicePanel(box, 5); await tick(40);
+  assert.match(box.textContent, /Vigente/); assert.match(box.textContent, /AAAAAAAA-0000-4000-8000-000000000001/);
+  assert.ok(box.querySelector('[data-x="cancel"]')); assert.ok(box.querySelector('[data-x="repl"]')); assert.ok(box.querySelector('[data-x="xml"]'));
+  assert.match(box.textContent, /이력 · REP \(1\)/);
+  box.querySelector('[data-x="cancel"]').click(); await tick(40);
+  const cm = d.querySelector('.rcf-modal');
+  assert.match(cm.textContent, /자동으로 되돌리지 않습니다/);
+  assert.equal(cm.querySelector('[data-k="replwrap"]').style.display, 'none');
+  cm.querySelector('[data-k="reason"]').value = '01'; cm.querySelector('[data-k="reason"]').dispatchEvent(new w.Event('change'));
+  assert.equal(cm.querySelector('[data-k="replwrap"]').style.display, 'flex');
+  ok('매출 세부 패널: UUID · XML/PDF · 대체발행 · 디렉터 취소(사유 01 이면 대체 UUID 칸) · REP 이력');
+  w.close();
+}
+console.log(`\nCFDI 화면: ${pass} 통과`);

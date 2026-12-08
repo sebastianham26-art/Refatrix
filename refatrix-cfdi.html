@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1208a</title>
+<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1208e</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -332,10 +332,9 @@
       +'<div class="card"><h3>입금 계좌 → REP FormaDePagoP</h3><div class="tw"><table><thead><tr><th>계좌</th><th>유형</th><th>FormaDePagoP</th></tr></thead><tbody>'
       +r.accounts.map(function(a){return '<tr><td>'+esc(a.name)+'</td><td class="muted">'+esc(a.type||'')+'</td><td><select data-acc="'+a.id+'"'+dis+'>'+fopt(a.cfdi_payment_form||'')+'</select></td></tr>';}).join('')
       +'</tbody></table></div></div>'
-      +'<div class="card"><h3>Clave SAT 없는 판매 제품 (최근 180일) <span class="muted">'+r.products_missing_satcode.length+'개</span></h3>'
-      +(r.products_missing_satcode.length?'<div class="note">이 제품이 들어간 매출은 발행이 막힙니다. 8자리 Clave SAT(예: 25174800 Partes de suspensión)를 넣으세요.</div><div class="tw"><table><thead><tr><th>코드</th><th>품명</th><th class="n">매출 건수</th><th>Clave SAT</th><th></th></tr></thead><tbody>'
-        +r.products_missing_satcode.map(function(p){return '<tr><td class="mono">'+esc(p.code)+'</td><td>'+esc(p.name||'')+'</td><td class="n">'+esc(p.invoices)+'</td><td><input type="text" maxlength="8" data-pc="'+p.id+'" placeholder="8자리" style="width:110px"></td><td><button class="btn gh sm" data-ps="'+p.id+'"'+(M.can_issue?'':' disabled')+'>저장</button></td></tr>';}).join('')
-        +'</tbody></table></div>':'<div class="note">없습니다 👍</div>')+'</div>';
+      +'<div class="card"><h3>Clave SAT 채우기 <span class="muted">최근 180일 판매 제품 중 없는 것 '+r.products_missing_satcode.length+'개 (PRO 판촉물 제외)</span></h3>'
+      +'<div class="note">Clave SAT 가 없는 제품에 <b>같은 앞자리 코드(예: CBKH-28 → CBKH)</b> 제품의 Clave SAT 를 넣습니다. 그 앞자리에 Clave SAT 가 하나도 없으면 <b>앞 2글자(CB)</b> 기준. 여러 개가 섞여 있으면 가장 많이 쓰인 값을 제안합니다 — 칸에서 바꿀 수 있습니다. 이미 Clave SAT 가 있는 제품은 바꾸지 않습니다.</div>'
+      +'<div id="satPlan" class="idle">계획을 만드는 중…</div></div>';
     api('GET','/api/cfdi/fiscalapi/me').then(function(me){
       $('meBox').innerHTML=me.ok?'<span class="x ok">✓</span> 연결됨 · '+esc(me.env)+' · '+esc(me.name||'')+' '+esc(me.rfc||'')+(me.balance!=null?' · 타임브레 '+esc(me.balance):''):'<span class="x no">✕</span> '+esc(me.note||'연결 실패')+' ('+esc(me.env||'')+')';
     });
@@ -357,10 +356,45 @@
       if(x.ok){ RfxCfdi.init({api:session.api,token:session.token}); M=await RfxCfdi.meta(); }
     });
     $('setBody').querySelectorAll('select[data-acc]').forEach(function(s){ s.addEventListener('change',async function(){ var x=await api('PUT','/api/cfdi/accounts/'+s.dataset.acc+'/payment-form',{form:s.value}); if(!x.ok) RfxCfdi.alertBox(x.note||x.error); }); });
-    $('setBody').querySelectorAll('button[data-ps]').forEach(function(b){ b.addEventListener('click',async function(){
-      var inp=$('setBody').querySelector('input[data-pc="'+b.dataset.ps+'"]'); var x=await api('PUT','/api/cfdi/products/'+b.dataset.ps+'/sat',{sat_code:inp.value.trim()});
-      if(x.ok){ b.textContent='✓'; b.disabled=true; } else RfxCfdi.alertBox(x.note||x.error);
-    }); });
+    loadSatPlan(dir);
+  }
+
+  // ── Clave SAT 일괄 채우기 (2026-12-08e) ──
+  async function loadSatPlan(dir){
+    var box=$('satPlan'); if(!box) return;
+    var r=await api('GET','/api/cfdi/products/satcode-plan');
+    if(r.error){ box.innerHTML='<div class="errbox">'+esc(r.note||r.error)+'</div>'; return; }
+    var G=r.groups||[];
+    if(!G.length){ box.className=''; box.innerHTML='<div class="note">Clave SAT 가 빠진 제품이 없습니다 👍</div>'; return; }
+    var BAS={alpha:'같은 앞자리',p2:'앞 2글자',none:'기준 없음 — 직접 입력'};
+    box.className='';
+    box.innerHTML='<div class="toolbar"><b>빈 제품 '+r.missing+'개 · '+G.length+'개 그룹</b><span class="sp"></span>'
+      +(dir?'<label class="note"><input type="checkbox" id="sp-all" checked> 제안 있는 그룹 모두 선택</label><button class="btn" id="sp-apply">선택한 그룹 적용</button>':'<span class="note">적용은 디렉터만</span>')+'</div>'
+      +'<div class="tw"><table><thead><tr><th></th><th>앞자리</th><th>기준</th><th>같은 앞자리 제품의 Clave SAT</th><th>넣을 Clave SAT</th><th class="n">대상</th><th>제품코드</th></tr></thead><tbody>'
+      +G.map(function(g,i){
+        var src=g.sources.length?g.sources.slice(0,4).map(function(x){return '<span class="mono">'+esc(x.sat_code)+'</span> ×'+x.n;}).join(' · ')+(g.conflict?' <span class="dl org">여러 개</span>':''):'<span class="muted">없음</span>';
+        var codes=g.products.slice(0,8).map(function(p){return esc(p.code);}).join(', ')+(g.products.length>8?' … 외 '+(g.products.length-8):'');
+        return '<tr><td><input type="checkbox" data-sg="'+i+'"'+(g.suggested?' checked':'')+(dir?'':' disabled')+'></td><td class="mono"><b>'+esc(g.prefix)+'</b></td><td>'+esc(BAS[g.basis]||g.basis)+'</td><td>'+src+'</td>'
+          +'<td><input type="text" maxlength="8" data-sc="'+i+'" value="'+esc(g.suggested)+'" placeholder="8자리" style="width:105px"'+(dir?'':' disabled')+'></td><td class="n">'+g.products.length+'</td><td class="muted" style="max-width:360px">'+codes+'</td></tr>';
+      }).join('')+'</tbody></table></div><div id="sp-msg"></div>';
+    if(!dir) return;
+    var all=$('sp-all');
+    all.addEventListener('change',function(){ box.querySelectorAll('input[data-sg]').forEach(function(c){ var i=Number(c.dataset.sg); if(G[i].suggested||!all.checked) c.checked=all.checked&&!!box.querySelector('input[data-sc="'+i+'"]').value.trim(); }); });
+    box.querySelectorAll('input[data-sc]').forEach(function(inp){ inp.addEventListener('input',function(){ var c=box.querySelector('input[data-sg="'+inp.dataset.sc+'"]'); if(/^\d{8}$/.test(inp.value.trim())) c.checked=true; }); });
+    $('sp-apply').addEventListener('click',async function(){
+      var items=[], bad=[];
+      box.querySelectorAll('input[data-sg]').forEach(function(c){ if(!c.checked) return; var i=Number(c.dataset.sg); var v=box.querySelector('input[data-sc="'+i+'"]').value.trim(); if(!/^\d{8}$/.test(v)) bad.push(G[i].prefix); else items.push({key:G[i].key,sat_code:v}); });
+      if(bad.length){ $('sp-msg').innerHTML='<div class="errbox">Clave SAT 8자리가 아닌 그룹: '+esc(bad.join(', '))+'</div>'; return; }
+      if(!items.length){ $('sp-msg').innerHTML='<div class="hl">선택한 그룹이 없습니다.</div>'; return; }
+      var n=items.reduce(function(t,it){ var g=G.filter(function(x){return x.key===it.key;})[0]; return t+(g?g.products.length:0); },0);
+      if(!confirm(items.length+'개 그룹 · 제품 '+n+'개에 Clave SAT 를 넣습니다. 진행할까요?')) return;
+      var b=$('sp-apply'); b.disabled=true; b.textContent='적용 중…';
+      var x=await api('POST','/api/cfdi/products/satcode-apply',{items:items});
+      b.disabled=false; b.textContent='선택한 그룹 적용';
+      if(!x.ok){ $('sp-msg').innerHTML='<div class="errbox">'+esc(x.note||x.error)+'</div>'; return; }
+      RfxCfdi.alertBox('제품 '+x.updated+'개에 Clave SAT 를 넣었습니다.');
+      loadSet();
+    });
   }
 
   boot();

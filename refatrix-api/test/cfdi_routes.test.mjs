@@ -107,5 +107,23 @@ r = await call(sal, 'GET', '/api/cfdi/customers?missing=0');
 assert.equal(r.code, 200); assert.ok(r.body.items.length >= 1);
 ok('고객 세무정보: 회사형태 경고 · CP 검사 · 열람');
 
+// Clave SAT 일괄 채우기 — PRO 제외 · 같은 앞자리 · 디렉터만
+await query(`INSERT INTO products (code, name, sat_code) VALUES ('X-2','b',NULL),('XQ-9','c',NULL),('PRO-TAZA','taza',NULL),('ZZ-1','z',NULL)`);
+r = await call(sup, 'GET', '/api/cfdi/products/satcode-plan');
+assert.equal(r.code, 200);
+const gx = r.body.groups.find((g) => g.prefix === 'X'); assert.ok(gx); assert.equal(gx.suggested, '25174800'); assert.equal(gx.basis, 'alpha');
+assert.ok(!r.body.groups.some((g) => g.products.some((p) => p.code.startsWith('PRO'))));
+const gz = r.body.groups.find((g) => g.prefix === 'ZZ'); assert.equal(gz.basis, 'none');
+r = await call(sup, 'POST', '/api/cfdi/products/satcode-apply', { items: [{ key: gx.key, sat_code: '25174800' }] });
+assert.equal(r.code, 403);
+r = await call(dir, 'POST', '/api/cfdi/products/satcode-apply', { items: [{ key: gz.key, sat_code: '123' }] });
+assert.equal(r.code, 400);
+r = await call(dir, 'POST', '/api/cfdi/products/satcode-apply', { items: [{ key: gx.key, sat_code: '25174800' }, { key: gz.key, sat_code: '25171900' }] });
+assert.equal(r.body.ok, true); assert.equal(r.body.updated, 2);   // X-2(X) · ZZ-1(ZZ) — XQ-9 는 앞자리 XQ 라 별도 그룹(기준 없음)
+assert.equal((await one(`SELECT sat_code FROM products WHERE code='X-2'`)).sat_code, '25174800');
+assert.equal((await one(`SELECT sat_code FROM products WHERE code='XQ-9'`)).sat_code, null);
+assert.equal((await one(`SELECT sat_code FROM products WHERE code='PRO-TAZA'`)).sat_code, null);
+ok('Clave SAT 일괄: 같은 앞자리 제안 · PRO 제외 · 디렉터만 · 8자리 검사 · 적용');
+
 console.log(`\nCFDI 라우트: ${pass} 통과`);
 await app.close(); await pool.end(); process.exit(0);

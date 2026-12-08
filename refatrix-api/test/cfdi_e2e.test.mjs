@@ -239,6 +239,26 @@ const cancelCall = calls.filter((c) => c.method === 'DELETE').pop().body;
 assert.equal(cancelCall.cancellationReasonCode, '01'); assert.equal(cancelCall.replacementUuid, n5.uuid);
 ok('대체 발행: 새 CFDI 에 04 연결 · SAT 번호 새 UUID · 원본 01 취소(대체 UUID 자동)');
 
+// 9b) PRO 판촉물 줄(0원)은 CFDI 품목에서 빠지고 · 금액이 있으면 차단 · Clave SAT 없어도 됨
+const pro = await one(`INSERT INTO products (code, name, list_price, sat_code) VALUES ('PRO-GORRA','Gorra CTR',NULL,NULL) RETURNING id`);
+const inv6 = await one(`INSERT INTO sales_invoices (customer_id, inv_date, credit_days, subtotal_mxn, iva_mxn, total_mxn, status) VALUES ($1, CURRENT_DATE, 0, 100, 16, 116, 'posted') RETURNING id`, [cust.id]);
+await query(`INSERT INTO sales_invoice_lines (invoice_id, product_id, qty, list_price, unit_price, line_amount_mxn) VALUES ($1,$2,1,100,100,100),($1,$3,2,0,0,0)`, [inv6.id, p1.id, pro.id]);
+pv = await S.previewIngreso(Number(inv6.id), { method: 'PUE', form: '01' });
+assert.equal(pv.blocking, false, JSON.stringify(pv.errors));
+assert.ok(pv.checks.some((c) => /판촉물\(PRO\) 1줄/.test(c.msg)));
+const s6 = await S.stampIngreso(Number(inv6.id), { method: 'PUE', form: '01' }, user);
+assert.equal(s6.ok, true);
+const b6 = calls.filter((c) => c.path === 'api/v4/invoices' && c.body.typeCode === 'I').pop().body;
+assert.equal(b6.items.length, 1); assert.equal(b6.items[0].itemSku, 'CBKH-28');
+const inv7 = await one(`INSERT INTO sales_invoices (customer_id, inv_date, credit_days, subtotal_mxn, iva_mxn, total_mxn, status) VALUES ($1, CURRENT_DATE, 0, 110, 17.6, 127.6, 'posted') RETURNING id`, [cust.id]);
+await query(`INSERT INTO sales_invoice_lines (invoice_id, product_id, qty, list_price, unit_price, line_amount_mxn) VALUES ($1,$2,1,100,100,100),($1,$3,1,10,10,10)`, [inv7.id, p1.id, pro.id]);
+pv = await S.previewIngreso(Number(inv7.id), { method: 'PUE', form: '01' });
+assert.ok(pv.blocking && pv.errors.some((e) => /PRO/.test(e)));
+const inv8 = await one(`INSERT INTO sales_invoices (customer_id, inv_date, credit_days, subtotal_mxn, iva_mxn, total_mxn, status) VALUES ($1, CURRENT_DATE, 0, 0, 0, 0, 'posted') RETURNING id`, [cust.id]);
+await query(`INSERT INTO sales_invoice_lines (invoice_id, product_id, qty, list_price, unit_price, line_amount_mxn) VALUES ($1,$2,3,0,0,0)`, [inv8.id, pro.id]);
+assert.equal((await S.pendingSales()).some((x) => Number(x.id) === Number(inv8.id)), false);
+ok('PRO 판촉물: 0원 줄은 CFDI 에서 제외 · 금액 있으면 차단 · PRO 만 있는 0원 매출은 미발행 목록 제외');
+
 // 10) 목록·KPI
 const list = await S.listDocs({});
 assert.ok(list.length >= 7);

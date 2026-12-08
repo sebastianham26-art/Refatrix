@@ -33,6 +33,7 @@ function routes(role, state) {
       : { blocking: false, errors: [], checks: [{ ok: true, level: 'error', msg: '금액 일치' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx' },
     'POST /api/cfdi/invoice/5/stamp': (b) => { state.stampBody = b; return { ok: true, cfdi_id: 9, uuid: 'AAAAAAAA-0000-4000-8000-000000000001', serie: 'R', folio: '1' }; },
     'GET /api/cfdi/settings': () => ({ settings: { serie_i: 'R', serie_e: 'NC', serie_p: 'P', next_folio_i: 2, next_folio_e: 1, next_folio_p: 1, default_unit: 'H87', nc_payment_form: '15', auto_email: true, expedition_zip: '64000', issuer_id: 'iss' }, accounts: [{ id: 1, name: 'BBVA', cfdi_payment_form: '03' }], products_missing_satcode: [{ id: 3, code: 'X-1', name: 'Pieza', invoices: 2 }] }),
+    'GET /api/cfdi/products/satcode-plan': () => ({ missing: 2, groups: [{ key: 'alpha:CBKH', basis: 'alpha', prefix: 'CBKH', sources: [{ sat_code: '25174800', n: 5 }], suggested: '25174800', conflict: false, products: [{ id: 3, code: 'CBKH-99' }] }, { key: 'none:ZZ', basis: 'none', prefix: 'ZZ', sources: [], suggested: '', conflict: false, products: [{ id: 4, code: 'ZZ-1' }] }] }),
     'GET /api/cfdi/invoice/5': () => ({ invoice: { id: 5, total_mxn: 116, sat_no: 'AAAA', credit_days: 30 }, docs: [{ id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', payment_form: '99', cfdi_use: 'G01', by_name: 'Maria', stamped: '2026-12-08' }], reps: [{ serie: 'P', folio: '1', partiality: 1, status: 'stamped', amount: 50, prev_balance: 116, remaining: 66 }], active: { id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', payment_form: '99', cfdi_use: 'G01' }, amount_differs: false, manual: false }),
   };
 }
@@ -89,8 +90,12 @@ let pass = 0; const ok = (m) => { pass++; console.log('  ✓', m); };
   d.querySelector('#tabs button[data-s="set"]').click(); await tick(60);
   assert.equal(d.getElementById('s-zip').disabled, true);
   assert.equal(d.getElementById('s-save'), null);
-  assert.ok(d.querySelector('#setBody input[data-pc="3"]'));
-  ok('설정: 비디렉터는 읽기 전용 · Clave SAT 없는 제품 목록');
+  await tick(60);
+  assert.match(d.getElementById('satPlan').textContent, /CBKH/);
+  assert.equal(d.querySelector('#satPlan input[data-sc="0"]').value, '25174800');
+  assert.equal(d.querySelector('#satPlan input[data-sc="0"]').disabled, true);
+  assert.equal(d.getElementById('sp-apply'), null);
+  ok('설정: 비디렉터는 읽기 전용 · Clave SAT 앞자리 그룹 제안(적용은 디렉터)');
   w.close();
 }
 { // 영업사원 — 발행 버튼 막힘 / 점검 실패 시 막힘

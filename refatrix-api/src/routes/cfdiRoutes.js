@@ -11,7 +11,7 @@ import { verifyPin } from '../auth.js';
 import { fa, faConfig, faReady, stampBalance } from '../fiscalapi.js';
 import { SONNET_NOW } from '../aiModelGuard.js';
 import {
-  PAYMENT_FORMS, CANCEL_REASONS, TAX_REGIMES, CFDI_USES, normRfc, isZip, isSatCode, cleanName, hasCompanySuffix,
+  PAYMENT_FORMS, CANCEL_REASONS, TAX_REGIMES, CFDI_USES, normRfc, isZip, isSatCode, cleanName, hasCompanySuffix, planSatCodes,
 } from '../cfdi.js';
 import {
   canIssue, ISSUER_ROLES, loadSettings, previewIngreso, stampIngreso, retryDoc, cancelDoc, refreshStatus, sendEmail, getFile,
@@ -99,6 +99,7 @@ export default async function cfdiRoutes(app) {
          FROM products p JOIN sales_invoice_lines l ON l.product_id=p.id JOIN sales_invoices s ON s.id=l.invoice_id
         WHERE s.deleted_at IS NULL AND s.inv_date >= (now() AT TIME ZONE 'America/Mexico_City')::date - 180
           AND (p.sat_code IS NULL OR p.sat_code !~ '^[0-9]{8}$')
+          AND upper(p.code) NOT LIKE 'PRO%'   -- 2026-12-08e · PRO 판촉물은 판매가 아니다(CFDI 품목에서 빠짐)
         GROUP BY p.id, p.code, p.name ORDER BY invoices DESC, p.code LIMIT 200`)).rows;
     return { settings: { ...s, go_live_date: s.go_live || null }, accounts, products_missing_satcode: missing };
   });
@@ -221,6 +222,32 @@ export default async function cfdiRoutes(app) {
     } catch (e) {
       return reply.code(502).send({ error: 'ai_failed', note: e && e.name === 'AbortError' ? 'AI 응답 시간 초과' : 'AI 판독 실패' });
     } finally { clearTimeout(t); }
+  });
+
+  // ── Clave SAT 일괄 채우기(디렉터) — 같은 앞자리 제품의 Clave SAT 를 빈 제품에 (2026-12-08e) ──
+  //   앞자리 = 첫 숫자·하이픈 앞 글자(CBKH-28 → CBKH). 그 앞자리에 Clave SAT 가 하나도 없으면 앞 2글자(CB) 기준.
+  //   PRO 판촉물 · 삭제된 제품은 대상 아님. 이미 Clave SAT 가 있는 제품은 건드리지 않는다.
+  const loadPlan = async () => planSatCodes((await query(`SELECT id, code, name, sat_code FROM products WHERE deleted_at IS NULL`)).rows);
+  app.get('/api/cfdi/products/satcode-plan', { preHandler: [authGuard, VIEW] }, async () => {
+    const groups = await loadPlan();
+    return { groups, missing: groups.reduce((n, g) => n + g.products.length, 0) };
+  });
+  app.post('/api/cfdi/products/satcode-apply', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
+    const items = Array.isArray(req.body && req.body.items) ? req.body.items : [];
+    if (!items.length) return reply.code(400).send({ error: 'no_items' });
+    const bad = items.find((x) => !isSatCode(x && x.sat_code));
+    if (bad) return reply.code(400).send({ error: 'bad_sat_code', note: `Clave SAT 는 숫자 8자리: ${bad && bad.key}` });
+    const groups = new Map((await loadPlan()).map((g) => [g.key, g]));
+    let updated = 0; const done = [];
+    for (const it of items) {
+      const g = groups.get(String(it.key)); if (!g) continue;
+      const ids = g.products.map((x) => x.id);
+      const r = await query(`UPDATE products SET sat_code=$1 WHERE id = ANY($2::bigint[]) AND deleted_at IS NULL AND upper(code) NOT LIKE 'PRO%'
+                               AND (sat_code IS NULL OR sat_code !~ '^[0-9]{8}$')`, [String(it.sat_code).trim(), ids]);
+      updated += r.rowCount; done.push({ key: g.key, sat_code: String(it.sat_code).trim(), n: r.rowCount });
+    }
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: 'products:sat_code_bulk', detail: { updated, groups: done.slice(0, 80) } });
+    return { ok: true, updated, groups: done };
   });
 
   // 제품 Clave SAT · 단위 입력(빠른 수정)

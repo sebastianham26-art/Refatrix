@@ -51,6 +51,44 @@ export function normRfc(s) { return String(s || '').toUpperCase().replace(/[^A-Z
 export function isValidRfc(s) { return /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(normRfc(s)); }
 export function isZip(s) { return /^\d{5}$/.test(String(s || '').trim()); }
 export function isSatCode(s) { return /^\d{8}$/.test(String(s || '').trim()); }
+// PRO… = 마케팅 판촉물(판매 아님 · 정가 없이 0원으로 나감) — CFDI 품목·Clave SAT 대상에서 뺀다 (2026-12-08e)
+export const isPromoCode = (code) => /^PRO/i.test(String(code == null ? '' : code).trim());
+export function billableLines(lines) { return (lines || []).filter((l) => !isPromoCode(l.code)); }
+// 제품코드 앞자리: 'alpha' = 첫 숫자·하이픈 앞 글자(CBKH-28 → CBKH) · 'p2' = 앞 2글자(CB)
+export function codePrefix(code, mode = 'alpha') {
+  const c = String(code || '').trim().toUpperCase();
+  if (mode === 'p2') { const m = c.match(/^[A-Z0-9]{2}/); return m ? m[0] : ''; }
+  const m = c.match(/^[A-Z]+/); return m ? m[0] : '';
+}
+// 같은 앞자리 제품의 Clave SAT 로 빈 칸 채우기 계획 — 먼저 'alpha' 앞자리, 없으면 앞 2글자
+//   products: [{id, code, name, sat_code}] (PRO 포함돼 있어도 여기서 뺀다)
+export function planSatCodes(products) {
+  const list = (products || []).filter((p) => !isPromoCode(p.code));
+  const src = { alpha: new Map(), p2: new Map() };
+  for (const p of list) {
+    if (!isSatCode(p.sat_code)) continue;
+    for (const mode of ['alpha', 'p2']) {
+      const k = codePrefix(p.code, mode); if (!k) continue;
+      const m = src[mode].get(k) || new Map();
+      m.set(p.sat_code.trim(), (m.get(p.sat_code.trim()) || 0) + 1);
+      src[mode].set(k, m);
+    }
+  }
+  const dist = (m) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([sat_code, n]) => ({ sat_code, n }));
+  const groups = new Map();
+  for (const p of list) {
+    if (isSatCode(p.sat_code)) continue;
+    let basis = 'none', prefix = codePrefix(p.code, 'alpha') || codePrefix(p.code, 'p2') || '(기타)', d = [];
+    const a = codePrefix(p.code, 'alpha'), b = codePrefix(p.code, 'p2');
+    if (a && src.alpha.has(a)) { basis = 'alpha'; prefix = a; d = dist(src.alpha.get(a)); }
+    else if (b && src.p2.has(b)) { basis = 'p2'; prefix = b; d = dist(src.p2.get(b)); }
+    const key = `${basis}:${prefix}`;
+    const g = groups.get(key) || { key, basis, prefix, sources: d, suggested: d.length ? d[0].sat_code : '', conflict: d.length > 1, products: [] };
+    g.products.push({ id: Number(p.id), code: p.code, name: p.name || '' });
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((x, y) => (x.basis === 'none') - (y.basis === 'none') || y.products.length - x.products.length || x.prefix.localeCompare(y.prefix));
+}
 export function cleanName(s) { return String(s || '').toUpperCase().replace(/\s+/g, ' ').trim(); }
 // 회사 형태(S.A. DE C.V. 등)가 붙어 있으면 SAT 등록명과 달라 타임브라도가 거부된다 — 점검에서 경고
 export function hasCompanySuffix(name) {
@@ -166,7 +204,12 @@ export function ingresoChecks({ invoice, lines, customer, settings, env, method,
   if (active) checks.push({ key: 'active', ok: false, level: 'error', msg: `이미 발행된 CFDI 가 있습니다 (${active.serie || ''}-${active.folio || ''} · ${active.status})` });
   if (invoice.status !== 'posted') checks.push({ key: 'status', ok: false, level: 'error', msg: `매출 상태가 「${invoice.status}」입니다 — 정상(posted) 매출만 발행` });
   checks.push(...recipientChecks(customer, settings, use));
-  if (!lines.length) checks.push({ key: 'lines', ok: false, level: 'error', msg: '품목이 없습니다' });
+  const promo = (lines || []).filter((l) => isPromoCode(l.code));
+  const promoPaid = promo.filter((l) => r2(Number(l.line_amount_mxn)) !== 0);
+  if (promoPaid.length) checks.push({ key: 'promo_paid', ok: false, level: 'error', msg: `판촉물(PRO) 줄에 금액이 있습니다: ${promoPaid.map((l) => l.code).join(', ')} — PRO 는 0원이어야 CFDI 에서 뺄 수 있습니다` });
+  else if (promo.length) checks.push({ key: 'promo', ok: true, level: 'info', msg: `판촉물(PRO) ${promo.length}줄은 판매가 아니라 CFDI 품목에서 뺍니다` });
+  lines = billableLines(lines);
+  if (!lines.length) checks.push({ key: 'lines', ok: false, level: 'error', msg: '판매 품목이 없습니다(PRO 판촉물만 있는 매출은 발행 대상 아님)' });
   const noCode = lines.filter((l) => !isSatCode(l.sat_code));
   checks.push({ key: 'satcode', ok: noCode.length === 0, level: 'error',
     msg: noCode.length ? `Clave SAT(8자리) 없는 제품 ${noCode.length}개: ${noCode.slice(0, 6).map((l) => l.code).join(', ')}${noCode.length > 6 ? '…' : ''} — 제품마스터에서 입력` : `품목 ${lines.length}줄 모두 Clave SAT 있음` });
@@ -198,7 +241,7 @@ export function buildIngreso({ invoice, lines, customer, settings, folio, method
     exportCode: '01',
     issuer: { id: settings.issuer_id },
     recipient,
-    items: lines.map((l) => ({
+    items: billableLines(lines).map((l) => ({
       itemCode: String(l.sat_code).trim(),
       itemSku: String(l.code || '').slice(0, 100) || undefined,
       quantity: Number(l.qty),
