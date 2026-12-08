@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Refatrix · 수입 입고 Recepción · build 20261208piso</title>
+<title>Refatrix · 수입 입고 Recepción · build 20261208auto</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -277,7 +277,7 @@
     try{ var h=location.hash.slice(1); if(h){ var p=new URLSearchParams(h); var t=p.get('token'); if(t) return {token:t,api:p.get('api')||'',user:JSON.parse(p.get('user')||'{}')}; } }catch(e){}
     return null;
   }
-  var BUILD='20261208piso';
+  var BUILD='20261208auto';
   var S=sess(); var API=(S&&S.api)||''; var AUTH=S?{Authorization:'Bearer '+S.token}:{};
   try{ console.log('[refatrix-inbound] build '+BUILD+' user="'+((S&&S.user&&S.user.name)||'')+'" role='+((S&&S.user&&S.user.role)||'')); }catch(e){}
   var LANG=(function(){ try{ var l=localStorage.getItem('wh_lang'); if(l==='es'||l==='ko') return l; }catch(e){} return (S&&S.user&&S.user.role==='warehouse')?'es':'ko'; })();
@@ -607,7 +607,7 @@
         if(!o.ok||o.body.error){
           toast(o.body.error==='bad_pin'?L('PIN이 올바르지 않습니다','PIN incorrecto')
                :o.body.error==='director_only'?L('디렉터만 가능합니다','Solo director')
-               :o.body.error==='bad_state'?L('마감된 선적은 삭제할 수 없습니다','No se puede eliminar un embarque cerrado')
+               :o.body.error==='bad_state'?L('마감됐거나 재고 등재된 팔렛이 있는 선적은 삭제할 수 없습니다','No se puede eliminar: ya hay inventario recibido')
                :L('삭제 실패','Error')+': '+(o.body.error||o.status));
           row.querySelector('.delok').disabled=false; return;
         }
@@ -986,7 +986,9 @@
     api('/api/inbound/'+SHIP+'/reset-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})}).then(function(o){
       if(!o.ok||o.body.error){
         sndErr();
-        toast('⚠ '+L('리셋 실패','Error')+': '+(o.body.error==='director_only'?L('디렉터만 가능합니다','Solo director'):(o.body.error||o.status)));
+        toast('⚠ '+L('리셋 실패','Error')+': '+(o.body.error==='director_only'?L('디렉터만 가능합니다','Solo director')
+          :o.body.error==='received'?L('이미 재고에 등재된 팔렛이 있어 리셋할 수 없습니다 — 다시 스캔하고 [입고 확정]을 누르면 차이만 재고에 반영됩니다','Hay pallets ya en inventario — re-escanee y confirme de nuevo')
+          :(o.body.error||o.status)));
         return;
       }
       // 이 선적의 미전송 스캔 큐도 비운다 — 리셋 후 옛 스캔이 되살아나지 않게
@@ -1812,9 +1814,9 @@
       +'<thead><tr style="background:#F0F0F0;font-size:11px;color:var(--muted)"><th style="text-align:left;padding:6px 8px">'+L('라인','Línea')+'</th><th style="text-align:right;padding:6px 8px">'+L('예상','Esp.')+'</th><th style="text-align:right;padding:6px 8px">'+L('스캔','Leído')+'</th><th style="text-align:right;padding:6px 8px">'+L('차이','Dif.')+'</th></tr></thead>'
       +'<tbody>'+rows+unRows+'</tbody></table>'
       +'<div class="row" style="margin-top:12px">'
-      +'<button class="btn" id="btnConfirm">✔ '+L('입고 확정 (실측 스캔 기준)','Confirmar recepción')+'</button>'
+      +'<button class="btn" id="btnConfirm">✔ '+L('입고 확정 → 재고 등재 (실측 스캔 기준)','Confirmar → inventario')+'</button>'
       +'<button class="btn ghost" id="btnReconBack">← '+L('계속 스캔','Seguir escaneando')+'</button></div>'
-      +(okAll?'':'<p class="hint" style="margin-top:8px">'+L('차이가 있어도 확정할 수 있습니다 — 실제 스캔한 수가 그대로 저장되고, 차이는 기록으로 남습니다. 부족분은 나중에 더 스캔하고 다시 확정하면 됩니다.','Puede confirmar con diferencias — se guarda lo realmente leído; puede escanear más y reconfirmar.')+'</p>');
+      +(okAll?'':'<p class="hint" style="margin-top:8px">'+L('차이가 있어도 확정할 수 있습니다 — 실제 스캔한 수가 그대로 <b>재고에 바로 등재</b>되고(위치 PISO), 차이는 기록으로 남습니다. 부족분은 나중에 더 스캔하고 다시 확정하면 차이만 재고에 반영됩니다.','Puede confirmar con diferencias — se guarda lo realmente leído; puede escanear más y reconfirmar.')+'</p>');
     $('btnReconBack').addEventListener('click',function(){ reconOn=false; renderCheck(); });
     $('btnConfirm').addEventListener('click',doConfirm);
   }
@@ -1823,15 +1825,18 @@
     api('/api/inbound/'+SHIP+'/pallets/'+pal.id+'/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})})
       .then(function(o){
         if(!o.ok||o.body.error){ sndErr(); toast(L('확정 실패','Error')+': '+(o.body.error||o.status)); return; }
-        sndSaved(); toast('✔ '+L('검수 확정 — 실측 '+fmt(o.body.total_scanned)+'박스 저장','Confirmado — '+fmt(o.body.total_scanned)+' cajas'));
+        var rc=o.body.receipt||{};
+        sndSaved(); toast('✔ '+L('검수 확정 — 실측 '+fmt(o.body.total_scanned)+'박스 · 재고 '+(rc.stock_applied>=0?'+':'')+fmt(rc.stock_applied||0)+'EA 등재'+(rc.piso_applied?' (위치 PISO '+fmt(rc.piso_applied)+'EA — 적치하면 랙번호로)':''),
+          'Confirmado — '+fmt(o.body.total_scanned)+' cajas · stock '+fmt(rc.stock_applied||0)+(rc.piso_applied?' (PISO '+fmt(rc.piso_applied)+')':'')));
+        if((rc.unmatched||[]).length||(rc.unregistered||[]).length){ lastCloseRes=rc; sndWarn(); toast('⚠ '+L('일부 SKU 구매 연동/등록 확인 필요 — [마감] 탭 경고를 보세요','Algunos SKU requieren revisión — vea [Cierre]')); }
         try{ localStorage.removeItem(qKey()); }catch(e){}
         clearWorking(); scanReset();
         refreshDetail(function(){
           renderDetail();
-          // 마지막 팔렛 검수가 끝났으면 바로 입고(마감)로 안내 — 적치를 기다릴 필요 없음(2026-08-17)
+          // 마지막 팔렛까지 검수 확정 = 전량 재고 등재 완료(2026-12-08 자동) — 이제 적치만 남음
           var all=DETAIL&&DETAIL.pallets.length&&DETAIL.pallets.every(palConfirmed);
-          if(all&&DETAIL.shipment.status!=='closed'){
-            toast('🎉 '+L('모든 팔렛 검수 완료 — [마감] 탭에서 지금 바로 입고할 수 있습니다 (적치는 그 후 계속)','Todo verificado — cierre la recepción en [Cierre]'));
+          if(all){
+            toast('🎉 '+L('모든 팔렛 검수·재고 등재 완료 — 판매 가능합니다. 이제 [적치]로 랙번호를 지정하세요','Todo verificado y en inventario — continúe con el acomodo'));
           }
         });
       })
@@ -2229,7 +2234,7 @@
       b.innerHTML+='<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnRematch">🔧 '+L('구매 재매칭 (마감분 구매 연동 점검·복구)','Reconciliar compras')+'</button></div>';
       var brm2=$('btnRematch'); if(brm2) brm2.addEventListener('click',doPoRematch);
     }
-    var noteChain='<div class="note">'+L('입고(마감)하면: ① 실재고(stock)가 <b>실측 스캔 수량</b>만큼 즉시 늘어나 판매 대응 가능 ② 구매 received_qty 갱신(Back Order 감소) ③ 원가는 이후 수입원가 승인에서 반영(수량은 이중 반영되지 않음). 적치는 마감과 무관하게 계속 가능합니다.','Al cerrar: stock sube de inmediato con lo escaneado; compras se actualiza; el costo se aprueba después (sin duplicar cantidades).')+'</div>';
+    var noteChain='<div class="note">'+L('아래 팔렛은 검수 확정은 됐지만 재고 등재가 안 됐습니다(자동 등재 도입 전 확정분 등). 디렉터 PIN으로 등재하세요 — 실측 수량이 재고(위치 PISO)·구매에 반영됩니다.','Pallets verificados sin inventario (anteriores al registro automático). Regístrelos con PIN.')+'</div>';
     /* 구매 재매칭(0177) — 마감 때 구매 연동에서 빠진 수량을 부족분만 안전하게 추가 반영 */
     function doPoRematch(){
       api('/api/inbound/'+SHIP+'/po-rematch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})}).then(function(o){
@@ -2261,15 +2266,17 @@
         }).catch(function(){ sndErr(); toast(L('마감 실패 — 네트워크를 확인하세요','Error de red')); var bc=$('btnClose'); if(bc) bc.disabled=false; });
       });
     }
+    // 2026-12-08: 검수 확정 = 자동 재고 등재(위치 PISO → 적치하면 랙번호). PIN 마감은 미반영분이 있을 때만.
+    var recvN=DETAIL.pallets.filter(function(p){return !!p.received_at;}).length;
     if(closed){
-      b.innerHTML+='<div class="note green" style="margin-top:12px">✔ '+L('입고 완료 — 실재고·구매 반영됨. 원가는 수입원가 승인에서(수량 이중 반영 없음). <b>적치는 계속 진행할 수 있습니다</b>.','Cerrado — stock y compras aplicados. <b>El acomodo puede continuar</b>.')+'</div>';
-      if(pend.length) wireCloseBtn('➕ '+L('추가 입고 반영','Recibir adicionales')+' ('+pend.length+L('팔렛',' pallets')+')');
+      b.innerHTML+='<div class="note green" style="margin-top:12px">✔ '+L('전 팔렛 재고 등재 완료 — 실재고·구매 반영됨, 판매 가능. 원가는 수입원가 승인에서(수량 이중 반영 없음). 랙에 안 올린 분량은 위치 <b>PISO</b> — <b>적치하면 랙번호로 바뀝니다</b>.','Todo en inventario — vendible. Lo no acomodado figura en <b>PISO</b>.')+'</div>';
     } else {
-      b.innerHTML+=(allChecked
-          ?'<div class="note green" style="margin-top:12px">✔ '+L('<b>모든 팔렛 검수 완료 — 지금 바로 입고할 수 있습니다.</b> 적치를 기다릴 필요 없습니다: 입고하면 실재고가 바로 늘어나 판매 대응이 가능하고, 적치는 그대로 계속하면 됩니다.','<b>Todo verificado — puede cerrar ahora.</b> El acomodo continúa después.')+'</div>'
-          :'<div class="note" style="margin-top:12px">⚠ '+L('미검수 팔렛 '+(st.N-ck.length)+'개는 이번 입고에서 <b>제외</b>됩니다. 나중에 검수를 마치면 [추가 입고 반영]으로 이어서 반영할 수 있습니다.','Los pallets sin verificar quedan <b>fuera</b>; podrá recibirlos después.')+'</div>');
-      wireCloseBtn('🔒 '+L('입고 확정 (마감)','Cerrar recepción'));
+      b.innerHTML+='<div class="note'+(recvN?' green':'')+'" style="margin-top:12px">'+(recvN?'✔ ':'ℹ ')
+        +L('검수 확정한 팔렛은 <b>자동으로 재고 등재</b>됩니다(PIN 불필요) — 등재 '+recvN+' / '+st.N+'팔렛. 랙에 안 올린 분량은 위치 <b>PISO</b>, 적치하면 랙번호로 바뀝니다.'
+            +(st.N-ck.length?' 미검수 '+(st.N-ck.length)+'팔렛은 검수 확정 때 등재됩니다.':''),
+           'Cada pallet confirmado entra solo al inventario (sin PIN) — '+recvN+' / '+st.N+'. Sin acomodar = <b>PISO</b>.')+'</div>';
     }
+    if(pend.length) wireCloseBtn('➕ '+L('미등재 팔렛 재고 등재','Registrar pendientes')+' ('+pend.length+L('팔렛',' pallets')+')');
     renderWhFinish(b);
   }
 
@@ -2303,7 +2310,7 @@
     if(!chk.ready){
       var why=chk.reason==='no_pallets'?L('팔렛이 없습니다','Sin pallets')
              :chk.reason==='put_pending'?L('적치 미완료 '+chk.put_pending+'팔렛 — [적치] 탭에서 마저 끝내세요','Acomodo pendiente: '+chk.put_pending+' pallets')
-             :L('입고 미반영 '+chk.recv_pending+'팔렛 — 위에서 먼저 입고(마감)하세요','Sin recibir: '+chk.recv_pending+' pallets');
+             :L('재고 미등재 '+chk.recv_pending+'팔렛 — [검수]에서 입고 확정하세요','Sin recibir: '+chk.recv_pending+' pallets');
       b.innerHTML+=head+'<div class="note">⚠ '+L('아직 종료할 수 없습니다','Aún no se puede cerrar')+' — '+why+'</div>';
       return;
     }
@@ -2350,7 +2357,7 @@
                 already_locked:L('이미 창고 종료된 선적입니다','Ya está cerrado'),
                 no_pallets:L('팔렛이 없습니다','Sin pallets'),
                 put_pending:L('적치가 끝나지 않은 팔렛이 있습니다','Acomodo pendiente'),
-                recv_pending:L('입고 반영이 안 된 팔렛이 있습니다 — 먼저 마감하세요','Faltan pallets por recibir')}[e];
+                recv_pending:L('재고 등재가 안 된 팔렛이 있습니다 — 먼저 검수 확정하세요','Faltan pallets por recibir')}[e];
         sndErr(); toast('⚠ '+(em||whErrMsg(e)||(L('처리 실패','Error')+': '+(e||o.status))));
         refreshDetail(renderDetail); return;                 // 화면을 서버 기준으로 다시 맞춘다
       }

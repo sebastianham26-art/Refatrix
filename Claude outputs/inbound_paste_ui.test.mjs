@@ -97,7 +97,7 @@ t('오더번호 없음 → 오류 · 확인 버튼 없음', d.querySelectorAll('
 // 7) 파일 탭으로 돌아가기
 d.querySelector('.umode button[data-m="file"]').click(); await sleep(30);
 t('패킹리스트 엑셀 탭 복귀(drop 영역)', !!d.getElementById('drop'));
-t('빌드 토큰', /build 20261208piso<\/title>/.test(HTML) && /var BUILD='20261208piso'/.test(HTML));
+t('빌드 토큰', /build 20261208auto<\/title>/.test(HTML) && /var BUILD='20261208auto'/.test(HTML));
 
 console.log(`\n결과: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

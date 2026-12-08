@@ -654,6 +654,10 @@ export default async function inboundRoutes(app) {
     if (await whLockedAt(query, id)) return WH_LOCKED;                       // 창고 종료됨(0187)
     const out = await withTx(async (c) => {
       const q = c.query.bind(c);
+      // 선적 → 팔렛 순서로 잠근다(마감 경로와 같은 순서 — 교착 방지)
+      const sh = dry ? null : (await q(
+        `SELECT id, status FROM inbound_shipments WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, [id])).rows[0];
+      if (!dry && (!sh || sh.status === 'cancelled')) return { error: 'not_found' };
       const pal = (await q(
         `SELECT id, status FROM inbound_pallets WHERE id=$1 AND shipment_id=$2 FOR UPDATE`, [pid, id])).rows[0];
       if (!pal) return { error: 'not_found' };
@@ -669,8 +673,10 @@ export default async function inboundRoutes(app) {
         }
         await q(`UPDATE inbound_pallets SET status='checked', checked_by=$1, checked_at=now() WHERE id=$2`, [uid, pid]);
       }
+      // 2026-12-08 디렉터 결정: 검수 확정 = 자동 재고 등재(PIN 마감 없이) · 위치 PISO. 재확정이면 차이만 반영.
+      const receipt = dry ? null : await applyReceipt(c, id, uid, [pid], sh.status);
       return {
-        ok: true, dry,
+        ok: true, dry, receipt,
         lines: items.map((it) => ({
           id: Number(it.id), code: it.input_code, cartons: it.cartons, qty: num(it.qty),
           scanned: alloc[it.id] || 0, diff: (alloc[it.id] || 0) - it.cartons,
@@ -682,7 +688,8 @@ export default async function inboundRoutes(app) {
     });
     if (out && out.ok && !dry) {
       await logEvent({ userId: uid, deviceId: req.ctx.deviceId, action: 'update', target: 'inbound_pallet:' + pid,
-        detail: { shipment: id, confirm: true, scanned: out.total_scanned, expected: out.total_expected } });
+        detail: { shipment: id, confirm: true, scanned: out.total_scanned, expected: out.total_expected,
+                  stock_applied: out.receipt?.stock_applied, piso_applied: out.receipt?.piso_applied } });
     }
     return out;
   });
@@ -707,6 +714,10 @@ export default async function inboundRoutes(app) {
           WHERE shipment_id=$1` + (ids && ids.length ? ` AND id = ANY($2)` : ``) + ` ORDER BY order_no, pl_no FOR UPDATE`,
         ids && ids.length ? [id, ids] : [id])).rows;
       if (!pals.length) return { error: 'not_found' };
+      // 2026-12-08: 검수 확정 = 재고 등재 — 이미 재고에 들어간 팔렛은 리셋 불가(수량 정정은 다시 스캔 후 재확정)
+      const recvd = (await q(`SELECT COUNT(*) AS n FROM inbound_pallets WHERE id = ANY($1) AND received_at IS NOT NULL`,
+        [pals.map((p) => p.id)])).rows[0];
+      if (Number(recvd.n) > 0) return { error: 'received' };
       const reset = [];
       for (const p of pals) {
         const had = (await q(
@@ -802,6 +813,124 @@ export default async function inboundRoutes(app) {
     return { bal: Math.max(0, r3(r.bal)), added: r3(r.added) };
   }
 
+  // ---- 입고 반영(재고 등재) 공통 · 2026-12-08 ------------------------------------------
+  //   디렉터 결정: 하차 → 검수 확정만 하면 자동으로 재고 등재(PIN 마감 불필요). 위치는 PISO → 적치하면 랙번호.
+  //   항목별 recv_ea(0370) = 이미 재고에 넣은 EA. 목표 = 스캔 카톤 × 소입수(카톤 0 라인은 수량).
+  //   차이(목표 − recv_ea)만 반영 → 재확정(빠진 박스 추가 스캔)·부족 정정도 이중 계산 없이 따라간다.
+  //   반영 대상: 실재고 stock_qty · 선반영 풀 inbound_prestock(원가 승인 시 차감) · 구매 received_qty(+inbound_po_applied) · PISO.
+  //   호출자가 선적 행을 FOR UPDATE 로 잡은 트랜잭션(c) 안에서 부른다.
+  async function applyReceipt(c, id, uid, palIds, shipStatus) {
+    const q = c.query.bind(c);
+    const items = (await q(
+      `SELECT pi.id, pi.product_id, pi.input_code, pl.order_no, pl.received_at, pi.recv_ea,
+              (CASE WHEN pi.cartons > 0 THEN ROUND(pi.qty / pi.cartons) * pi.scanned_cartons ELSE pi.qty END) AS tgt,
+              (CASE WHEN pi.cartons > 0 THEN pi.put_cartons * pi.qty / pi.cartons ELSE 0 END) AS put
+         FROM inbound_pallet_items pi
+         JOIN inbound_pallets pl ON pl.id = pi.pallet_id
+        WHERE pl.id = ANY($1) AND pi.product_id IS NOT NULL
+        ORDER BY pl.order_no, pi.product_id, pi.id
+        FOR UPDATE OF pi`, [palIds])).rows;
+    // 미등록 SKU(제품 매칭 실패) — 재고·구매 어디에도 못 들어가므로 경고로 보고
+    const unregistered = (await q(
+      `SELECT DISTINCT pi.input_code FROM inbound_pallet_items pi
+        WHERE pi.pallet_id = ANY($1) AND pi.product_id IS NULL`, [palIds])).rows.map((r) => r.input_code);
+
+    const groups = new Map();                       // order_no|product → {order_no, product_id, code, d, tgt, fresh}
+    const stockByProduct = {};
+    let pisoApplied = 0;
+    for (const it of items) {
+      const tgt = num(it.tgt), old = num(it.recv_ea), put = num(it.put);
+      const d = r3(tgt - old);
+      const k = it.order_no + '|' + it.product_id;
+      const g0 = groups.get(k) || { order_no: it.order_no, product_id: Number(it.product_id), code: it.input_code, d: 0, tgt: 0, fresh: false };
+      g0.d = r3(g0.d + d); g0.tgt = r3(g0.tgt + tgt); if (!it.received_at) g0.fresh = true;
+      if (String(it.input_code) < String(g0.code)) g0.code = it.input_code;
+      groups.set(k, g0);
+      if (d) stockByProduct[it.product_id] = r3((stockByProduct[it.product_id] || 0) + d);
+      // PISO = 재고에 넣었지만 아직 랙에 안 올린 분량. 반영 전·후 차이만 PISO 에 더하거나 뺀다.
+      const pd = r3(Math.max(0, tgt - put) - Math.max(0, old - put));
+      if (pd) {
+        const meta = { reason: 'putaway', ref: 'inbound_piso_in:' + it.id, userId: uid,
+          note: pd > 0 ? `수입입고 #${id} 검수 → 재고 등재 · 랙 적치 전 바닥(PISO)` : `수입입고 #${id} 검수 재확정 · 수량 정정` };
+        const ok = await rackSafe(c, 'inbound_piso', (run) => (pd > 0
+          ? addToRack(run, Number(it.product_id), PISO_RACK, pd, meta)
+          : takeFromRack(run, Number(it.product_id), PISO_RACK, -pd, meta)));
+        if (ok != null) pisoApplied = r3(pisoApplied + pd);
+      }
+      if (d) await q(`UPDATE inbound_pallet_items SET recv_ea = $1 WHERE id=$2`, [tgt, it.id]);
+    }
+
+    let updated = 0, stockApplied = 0;
+    const perOrder = {}, unmatched = [];
+    for (const g1 of groups.values()) {
+      if (g1.fresh && g1.tgt <= 0) { unmatched.push({ order_no: g1.order_no, code: g1.code, reason: 'zero_scanned' }); }
+      if (!g1.d) continue;
+      perOrder[g1.order_no] = r3((perOrder[g1.order_no] || 0) + g1.d);
+      // 구매 라인 반영 — 4단계 관대한 매칭(findPoLine) + 반영량 기록(0177, 재매칭 이중 방지)
+      const { line, mode } = await findPoLine(q, g1.order_no, g1.product_id, g1.code);
+      if (g1.d > 0) {
+        if (line) {
+          const room = num(line.qty) - num(line.received_qty);
+          const add = Math.max(0, Math.min(g1.d, room));
+          if (add > 0) {
+            await q(`UPDATE purchase_order_lines SET received_qty = received_qty + $1 WHERE id=$2`, [add, line.id]);
+            await q(
+              `INSERT INTO inbound_po_applied (shipment_id, order_no, product_id, qty) VALUES ($1,$2,$3,$4)
+               ON CONFLICT (shipment_id, order_no, product_id) DO UPDATE SET qty = inbound_po_applied.qty + $4, updated_at = now()`,
+              [id, g1.order_no, g1.product_id, add]);
+            updated += 1;
+          }
+          if (mode === 'any_po' && String(line.ref_no) !== String(g1.order_no)) {
+            unmatched.push({ order_no: g1.order_no, code: g1.code, reason: 'other_po', po_ref: line.ref_no });
+          }
+        } else {
+          unmatched.push({ order_no: g1.order_no, code: g1.code, reason: 'no_po_line' });
+        }
+      } else {
+        // 재확정으로 줄어든 분량 — 이 선적이 그 발주에 반영했던 만큼까지만 되돌린다
+        const ap = (await q(
+          `SELECT qty FROM inbound_po_applied WHERE shipment_id=$1 AND order_no=$2 AND product_id=$3 FOR UPDATE`,
+          [id, g1.order_no, g1.product_id])).rows[0];
+        const back = Math.min(-g1.d, ap ? num(ap.qty) : 0);
+        if (back > 0 && line) {
+          await q(`UPDATE purchase_order_lines SET received_qty = GREATEST(0, received_qty - $1) WHERE id=$2`, [back, line.id]);
+          await q(`UPDATE inbound_po_applied SET qty = qty - $1, updated_at = now()
+                    WHERE shipment_id=$2 AND order_no=$3 AND product_id=$4`, [back, id, g1.order_no, g1.product_id]);
+          updated += 1;
+        }
+      }
+    }
+    // 실재고 즉시 반영 + 선반영 풀(수입원가 승인 시 차감 — 수량 이중 증가 방지)
+    for (const [pidKey, qv] of Object.entries(stockByProduct)) {
+      if (!qv) continue;
+      await q(`UPDATE products SET stock_qty = stock_qty + $1, updated_by=$2 WHERE id=$3`, [qv, uid, Number(pidKey)]);
+      if (qv > 0) {
+        await q(
+          `INSERT INTO inbound_prestock (product_id, qty) VALUES ($1,$2)
+           ON CONFLICT (product_id) DO UPDATE SET qty = inbound_prestock.qty + $2, updated_at = now()`,
+          [Number(pidKey), qv]);
+      } else {
+        await q(`UPDATE inbound_prestock SET qty = GREATEST(0, qty + $1), updated_at = now() WHERE product_id=$2`, [qv, Number(pidKey)]);
+      }
+      stockApplied = r3(stockApplied + qv);
+    }
+    const fresh = (await q(
+      `UPDATE inbound_pallets SET received_at = now() WHERE id = ANY($1) AND received_at IS NULL RETURNING id`, [palIds])).rows.length;
+    // 선적 상태: 전 팔렛이 입고 반영되면 'closed'(마감). 일부만이면 입고중 그대로.
+    let first = false;
+    if (shipStatus !== 'closed') {
+      const left = Number((await q(
+        `SELECT COUNT(*) AS n FROM inbound_pallets WHERE shipment_id=$1 AND received_at IS NULL`, [id])).rows[0].n);
+      if (!left) {
+        await q(`UPDATE inbound_shipments SET status='closed', closed_by=$1, closed_at=now() WHERE id=$2`, [uid, id]);
+        first = true;
+      }
+    }
+    return { ok: true, first, po_lines_updated: updated, orders: perOrder,
+             pallets_received: fresh, stock_applied: stockApplied, piso_applied: pisoApplied,
+             unmatched, unregistered };
+  }
+
   app.post('/api/inbound/:id/pallets/:pid/putaway', g, async (req) => {
     const uid = req.ctx.perm.userId;
     const id = Number(req.params.id), pid = Number(req.params.pid);
@@ -888,89 +1017,14 @@ export default async function inboundRoutes(app) {
       if (s.status === 'cancelled') return { error: 'bad_state' };
 
       // 이번에 반영할 팔렛: 검수 확정(checked_at 또는 checked/done) + 아직 미반영(received_at NULL)
+      //   2026-12-08 이후엔 검수 확정 때 자동 반영되므로, 여기는 그 이전에 확정된 팔렛·실패분을 넣는 보조 경로.
       const pals = (await q(
         `SELECT id FROM inbound_pallets
           WHERE shipment_id=$1 AND received_at IS NULL
             AND (checked_at IS NOT NULL OR status IN ('checked','done'))
           FOR UPDATE`, [id])).rows;
       if (!pals.length) return { error: s.status === 'closed' ? 'nothing_new' : 'no_checked' };
-      const palIds = pals.map((p) => Number(p.id));
-
-      // 실측 집계: 스캔 카톤 × 라인 소입수(카톤 0 라인은 예상 수량 그대로)
-      const recv = (await q(
-        `SELECT pl.order_no, pi.product_id, MIN(pi.input_code) AS code,
-                SUM(CASE WHEN pi.cartons > 0
-                         THEN ROUND(pi.qty / pi.cartons) * pi.scanned_cartons
-                         ELSE pi.qty END) AS qty
-           FROM inbound_pallets pl
-           JOIN inbound_pallet_items pi ON pi.pallet_id = pl.id
-          WHERE pl.id = ANY($1) AND pi.product_id IS NOT NULL
-          GROUP BY pl.order_no, pi.product_id`, [palIds])).rows;
-      // 미등록 SKU(제품 매칭 실패) — 재고·구매 어디에도 못 들어가므로 경고로 보고
-      const unregistered = (await q(
-        `SELECT DISTINCT pi.input_code FROM inbound_pallet_items pi
-          WHERE pi.pallet_id = ANY($1) AND pi.product_id IS NULL`, [palIds])).rows.map((r) => r.input_code);
-
-      let updated = 0, stockApplied = 0;
-      const perOrder = {}, unmatched = [], stockByProduct = {};
-      for (const r of recv) {
-        const qty = num(r.qty);
-        if (qty <= 0) { unmatched.push({ order_no: r.order_no, code: r.code, reason: 'zero_scanned' }); continue; }
-        perOrder[r.order_no] = (perOrder[r.order_no] || 0) + qty;
-        stockByProduct[r.product_id] = (stockByProduct[r.product_id] || 0) + qty;
-        // 구매 라인 반영 — 4단계 관대한 매칭(findPoLine) + 반영량 기록(0177, 재매칭 이중 방지)
-        const { line, mode } = await findPoLine(q, r.order_no, r.product_id, r.code);
-        if (line) {
-          const room = num(line.qty) - num(line.received_qty);
-          const add = Math.max(0, Math.min(qty, room));
-          if (add > 0) {
-            await q(`UPDATE purchase_order_lines SET received_qty = received_qty + $1 WHERE id=$2`, [add, line.id]);
-            await q(
-              `INSERT INTO inbound_po_applied (shipment_id, order_no, product_id, qty) VALUES ($1,$2,$3,$4)
-               ON CONFLICT (shipment_id, order_no, product_id) DO UPDATE SET qty = inbound_po_applied.qty + $4, updated_at = now()`,
-              [id, r.order_no, r.product_id, add]);
-            updated += 1;
-          }
-          if (mode === 'any_po' && String(line.ref_no) !== String(r.order_no)) {
-            unmatched.push({ order_no: r.order_no, code: r.code, reason: 'other_po', po_ref: line.ref_no });
-          }
-        } else {
-          unmatched.push({ order_no: r.order_no, code: r.code, reason: 'no_po_line' });
-        }
-      }
-      // 실재고 즉시 반영 + 선반영 풀 기록(수입원가 승인 시 차감)
-      for (const [pidKey, qv] of Object.entries(stockByProduct)) {
-        await q(`UPDATE products SET stock_qty = stock_qty + $1, updated_by=$2 WHERE id=$3`, [qv, uid, Number(pidKey)]);
-        await q(
-          `INSERT INTO inbound_prestock (product_id, qty) VALUES ($1,$2)
-           ON CONFLICT (product_id) DO UPDATE SET qty = inbound_prestock.qty + $2, updated_at = now()`,
-          [Number(pidKey), qv]);
-        stockApplied += qv;
-      }
-      // PISO(디렉터 결정 2026-12-08): 재고에 등재한 수량 중 아직 랙에 안 올린 분량은 바닥(PISO) 위치로 등록 →
-      //   포장지시서·제품찾기에 「PISO」로 보이고 피킹은 랙 다음 순서(선입선출). 적치 스캔 때 PISO → 랙으로 옮겨진다.
-      //   항목별: 입고 반영 EA(위 집계와 같은 식) − 이미 적치한 EA. 실패해도 마감은 막지 않는다(rackSafe).
-      let pisoApplied = 0;
-      const pisoItems = (await q(
-        `SELECT pi.id, pi.product_id,
-                (CASE WHEN pi.cartons > 0 THEN ROUND(pi.qty / pi.cartons) * pi.scanned_cartons ELSE pi.qty END) AS recv,
-                (CASE WHEN pi.cartons > 0 THEN pi.put_cartons * pi.qty / pi.cartons ELSE 0 END) AS put
-           FROM inbound_pallet_items pi
-          WHERE pi.pallet_id = ANY($1) AND pi.product_id IS NOT NULL
-          ORDER BY pi.product_id, pi.id`, [palIds])).rows;
-      for (const it of pisoItems) {
-        const ea = r3(num(it.recv) - num(it.put));
-        if (ea <= 0) continue;
-        const ok = await rackSafe(c, 'inbound_piso', (run) => addToRack(run, Number(it.product_id), PISO_RACK, ea,
-          { reason: 'putaway', ref: 'inbound_piso_in:' + it.id, userId: uid, note: `수입입고 마감 #${id} · 랙 적치 전 바닥(PISO)` }));
-        if (ok != null) pisoApplied = r3(pisoApplied + ea);
-      }
-      await q(`UPDATE inbound_pallets SET received_at = now() WHERE id = ANY($1)`, [palIds]);
-      const first = s.status !== 'closed';
-      if (first) await q(`UPDATE inbound_shipments SET status='closed', closed_by=$1, closed_at=now() WHERE id=$2`, [uid, id]);
-      return { ok: true, first, po_lines_updated: updated, orders: perOrder,
-               pallets_received: palIds.length, stock_applied: stockApplied, piso_applied: pisoApplied,
-               unmatched, unregistered };
+      return await applyReceipt(c, id, uid, pals.map((p) => Number(p.id)), s.status);
     });
     if (out && out.ok) {
       await logEvent({ userId: uid, deviceId: req.ctx.deviceId, action: 'update', target: 'inbound:' + id,
@@ -1208,7 +1262,9 @@ export default async function inboundRoutes(app) {
     if (await whLockedAt(query, id)) return WH_LOCKED;                        // 창고 종료됨(0187) — 먼저 해제
     const r = await query(
       `UPDATE inbound_shipments SET status='cancelled', deleted_at=now()
-        WHERE id=$1 AND status<>'closed' AND deleted_at IS NULL RETURNING id`, [id]);
+        WHERE id=$1 AND status<>'closed' AND deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM inbound_pallets WHERE shipment_id=$1 AND received_at IS NOT NULL)
+        RETURNING id`, [id]);
     if (!r.rows.length) return { error: 'bad_state' };
     return { ok: true };
   });

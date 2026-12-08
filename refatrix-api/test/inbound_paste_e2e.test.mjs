@@ -36,14 +36,15 @@ const id = cr.id;
 const pals = (await query(`SELECT id, order_no, cartons_expected, qty_expected FROM inbound_pallets WHERE shipment_id=$1 ORDER BY order_no`, [id])).rows;
 ok('팔렛 2개 · PO-T-01 수량 1224', pals.length === 2 && Number(pals[0].qty_expected) === 1224 && Number(pals[0].cartons_expected) === 0, pals);
 
-console.log('\n② 하차 → 검수 확정(스캔 0) → 마감');
+console.log('\n② 하차 → 검수 확정(스캔 0) = 자동 재고 등재(2026-12-08) · 마감 버튼은 반영할 게 없음');
 for (const p of pals) {
   const u = await call('POST /api/inbound/:id/pallets/:pid/unload', { params: { id, pid: p.id } });
   const c = await call('POST /api/inbound/:id/pallets/:pid/confirm', { params: { id, pid: p.id }, body: {} });
   ok(`${p.order_no} 하차·검수 확정`, u.ok && c.ok, { u, c });
 }
 const cl = await call('POST /api/inbound/:id/close', { params: { id }, body: { pin: '1234' } });
-ok('마감 성공', cl && cl.ok, cl);
+ok('검수 확정으로 이미 등재 — 마감은 nothing_new', cl && cl.error === 'nothing_new', cl);
+ok('선적 자동 마감(closed)', (await query(`SELECT status FROM inbound_shipments WHERE id=$1`, [id])).rows[0].status === 'closed');
 const st = Object.fromEntries((await query(`SELECT code, stock_qty FROM products WHERE id = ANY($1)`, [[A, B]])).rows.map((r) => [r.code, Number(r.stock_qty)]));
 ok('재고 A 5 + 1200 + 10 = 1215', st[TAG + 'A'] === 1215, st);
 ok('재고 B 0 + 24 = 24', st[TAG + 'B'] === 24, st);
