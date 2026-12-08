@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<!-- __sessbridge --><script>(function(){try{var k="refatrix_session";if(!sessionStorage.getItem(k)){var v=localStorage.getItem(k);if(v)sessionStorage.setItem(k,v);}var _s=sessionStorage.setItem.bind(sessionStorage);sessionStorage.setItem=function(key,val){_s(key,val);if(key===k){try{localStorage.setItem(k,val);}catch(e){}}};}catch(e){}})();</script>
+<!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refatrix ERP · 화면 번역 · i18n-1201a</title>
+<style>
+  :root{--paper:#FFFFFF;--card:#FFFFFF;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;
+    --ok:#0A6B3A;--ok-bg:#E6F2EA;--bad:#CC0008;--bad-bg:#FDECEB;--yel:#FFDB00;--yel-bg:#FFF8CC;--radius:4px}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:#fff;color:var(--ink);font-family:'Noto Sans KR','IBM Plex Sans KR',system-ui,sans-serif;padding:20px}
+  .wrap{max-width:min(100%,1500px);margin:0 auto}
+  .topbar{display:none}
+  .card{background:#fff;border:1px solid var(--line);border-radius:4px;padding:20px;margin-top:16px}
+  h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.4px}
+  .sub{color:var(--muted);font-size:13px;line-height:1.6;margin-top:6px;max-width:900px}
+  label{display:block;font-size:12px;color:var(--muted);margin:0 0 5px;font-weight:700}
+  input,select{font-family:inherit;font-size:14px;border:1px solid #929292;border-radius:4px;padding:8px 10px;background:#fff;min-height:40px;max-width:100%}
+  .btn{border:0;border-radius:64px;background:var(--brand);color:#fff;font-weight:700;font-size:14px;padding:10px 20px;min-height:40px;cursor:pointer;font-family:inherit}
+  .btn.ghost{background:#fff;color:#111;border:1px solid #111}
+  .btn.yel{background:var(--yel);color:#111}
+  .btn.sm{padding:6px 14px;min-height:32px;font-size:12.5px}
+  .btn:disabled{opacity:.45;cursor:default}
+  .hidden{display:none!important}
+  .msg{margin-top:10px;font-size:13px;border-radius:4px;padding:9px 12px;display:none}
+  .msg.err{display:block;background:var(--bad-bg);color:var(--bad)}.msg.ok{display:block;background:var(--ok-bg);color:var(--ok)}
+  .api{margin-top:12px;font-size:11px;color:var(--muted)}.api input{width:100%;font-size:12px}
+  .cnts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .cnt{display:inline-flex;align-items:center;gap:8px;background:#F5F5F5;border-radius:64px;padding:8px 16px;font-size:13px}
+  .cnt b{font-size:17px}.cnt.todo{background:var(--yel)}
+  .bar{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:4px}
+  .bar>div{min-width:0}
+  .seg{display:inline-flex;gap:4px;background:#fff;border:1px solid var(--line);border-radius:64px;padding:4px;flex-wrap:wrap}
+  .seg button{border:0;background:transparent;border-radius:64px;padding:8px 16px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:#111}
+  .seg button.on{background:var(--brand);color:#fff}
+  .chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--muted);min-height:40px;cursor:pointer}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+  .note{font-size:12px;color:var(--muted);line-height:1.5}
+  table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+  th{text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:10px;border-bottom:2px solid #111;background:#F5F5F5;white-space:nowrap}
+  td{padding:10px;border-bottom:1px solid #F0F0F0;vertical-align:top}
+  td.ko{width:38%;font-weight:700;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+  td.es{width:42%}
+  td.es input{width:100%;font-size:15px}
+  td.es input.dirty{border-color:#B26A00;background:#FFFBF0}
+  td.es input.saved{border-color:var(--ok)}
+  td.es input.bad{border-color:var(--bad);background:var(--bad-bg)}
+  td.st{white-space:nowrap;width:150px}
+  .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;font-weight:400}
+  .chip{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:64px;background:#F5F5F5;color:var(--muted);text-decoration:none;white-space:nowrap}
+  a.chip:hover{background:#E6F0F8;color:var(--brand)}
+  .chip.hit{background:#111;color:#fff}
+  .mk{font-size:11.5px;color:#8A4A00;margin-top:5px}
+  .ai{display:inline-block;margin-top:6px;font-size:12.5px;background:var(--yel-bg);border:1px dashed #E5C200;border-radius:4px;padding:4px 9px;cursor:pointer}
+  .ai:hover{background:var(--yel)}
+  .rmsg{font-size:12px;margin-top:4px;min-height:1em}
+  .rmsg.ok{color:var(--ok)}.rmsg.err{color:var(--bad)}
+  .stl{font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:64px;display:inline-block}
+  .stl.new{background:var(--yel-bg);color:#6B4F00}.stl.done{background:var(--ok-bg);color:var(--ok)}.stl.ignore{background:#F0F0F0;color:#767676}
+  .pg{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  .add{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-top:12px}
+  .add input{width:100%}
+  @media (max-width:760px){
+    body{padding:10px}
+    table,thead,tbody,tr,td{display:block;width:100%!important}
+    thead{display:none}
+    tr{border:1px solid var(--line);border-radius:4px;margin-bottom:10px;padding:4px}
+    td{border:0}
+    .add{grid-template-columns:1fr}
+  }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="refatrix-theme.css?v=20261127k" id="rfx-theme">
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar"><div><h1>Refatrix ERP</h1><div class="sub">화면 번역</div></div><a href="refatrix-portal.html" class="portalBtn">← 포털</a><div class="who" id="who"></div></div>
+
+  <div class="card" id="loginCard">
+    <h2 style="margin:0 0 12px">로그인</h2>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><div><label>아이디</label><input id="lid" type="text" value="admin" style="width:160px"></div><div><label>PIN</label><input id="pin" type="password" inputmode="numeric" placeholder="••••" style="width:120px"></div></div>
+    <button class="btn" id="go" style="margin-top:14px">로그인</button>
+    <div class="msg" id="loginMsg"></div>
+    <div class="api">서버 주소(API)<input id="api" type="text" value="https://refatrix-production.up.railway.app"></div>
+  </div>
+
+  <div class="hidden" id="app">
+    <div class="card">
+      <h1>🌐 화면 번역 · 한국어 → Español</h1>
+      <div class="sub">
+        누군가 ERP 화면을 열 때마다 그 화면의 <b>한국어 문구</b>가 여기 자동으로 모입니다. 오른쪽 칸에 스페인어를 적고 <b>Enter</b>(또는 칸 밖을 누르면) 바로 저장되고,
+        <b>화면 언어가 Español 인 사람의 ERP 에 1~2분 안에 그 문구로 바뀌어 나옵니다</b>(새로고침 없이). 아직 번역하지 않은 문구만 크롬 자동번역이 옮깁니다.<br>
+        숫자는 <b>{0}</b> {1} …, 굵은 글씨 부분은 <b>[1]</b>…<b>[/1]</b> 로 표시됩니다 — 이 표시는 번역에도 그대로 넣어 주세요(위치는 바꿔도 됩니다).
+        각자 화면 언어는 맨 위 메뉴의 <b>🌐</b> 단추로 바꿉니다(사용자 언어가 Español 인 직원은 처음부터 Español).
+      </div>
+      <div class="cnts" id="cnts"></div>
+    </div>
+
+    <div class="card">
+      <div class="bar">
+        <div><label>상태</label>
+          <div class="seg" id="stSeg">
+            <button type="button" data-st="new" class="on">미번역</button>
+            <button type="button" data-st="done">번역 완료</button>
+            <button type="button" data-st="ignore">번역 안 함</button>
+            <button type="button" data-st="all">전체</button>
+          </div></div>
+        <div><label for="fScreen">화면</label><select id="fScreen" style="min-width:220px"><option value="">전체 화면</option></select></div>
+        <div style="flex:1;min-width:200px"><label for="fQ">찾기 (한국어 · 스페인어)</label><input id="fQ" type="search" style="width:100%" placeholder="예: 견적, 저장, Cotización"></div>
+        <div><label for="fSort">정렬</label><select id="fSort"><option value="hits">많이 본 순</option><option value="recent">최근 본 순</option><option value="ko">가나다순</option></select></div>
+        <div><label class="chk"><input type="checkbox" id="fMin"> 2번 이상 본 문구만</label></div>
+      </div>
+      <div class="acts">
+        <button class="btn yel" id="btnAi" type="button">🤖 이 페이지 AI 번역 추천 받기</button>
+        <button class="btn" id="btnSaveAll" type="button">💾 적어 둔 번역 모두 저장</button>
+        <button class="btn ghost sm" id="btnAdd" type="button">＋ 문구 직접 추가</button>
+        <span class="note" id="aiNote"></span>
+      </div>
+      <div class="add hidden" id="addBox">
+        <div><label for="addKo">한국어 (화면에 보이는 그대로, 숫자는 {0})</label><input id="addKo" type="text" placeholder="예: 견적 저장"></div>
+        <div><label for="addEs">Español</label><input id="addEs" type="text" placeholder="Ej.: Guardar cotización"></div>
+        <div><button class="btn" id="addGo" type="button">추가</button></div>
+      </div>
+      <div class="msg" id="listMsg"></div>
+      <div data-i18n-skip="1" id="tblWrap"></div>
+      <div class="pg" id="pager"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  let session={token:null,user:null,api:''};
+  const $=(id)=>document.getElementById(id);
+  const esc=(s)=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const auth=()=>({'Authorization':'Bearer '+session.token,'Content-Type':'application/json'});
+  const PAGE=100;
+  const st={status:'new',screen:'',q:'',sort:'hits',min:false,offset:0,rows:[],total:0};
+  const ERR={marker_mismatch:'숫자 {0} · 굵은글씨 [1]…[/1] 표시가 원문과 달라요',hangul_left:'한국어 글자가 남아 있어요',too_long:'너무 길어요(800자)',
+    empty_translation:'번역이 비어 있어요',migration_required:'서버에 0361 마이그레이션이 필요합니다(npm run migrate)',director_only:'디렉터만 쓸 수 있습니다',no_ai_key:'서버에 AI 키가 없습니다'};
+  const errText=(j,code)=>ERR[j&&j.error]||((j&&j.error)||('HTTP '+code));
+  const MARK=/\{\d+\}|\[\/?\d+\]/g;
+  const markers=(s)=>(String(s||'').match(MARK)||[]).sort().join(',');
+
+  function portalSession(){
+    try{ const raw=sessionStorage.getItem('refatrix_session'); if(raw){ const o=JSON.parse(raw); if(o&&o.token) return o; } }catch(e){}
+    try{ const h=location.hash.slice(1); if(h){ const p=new URLSearchParams(h); const token=p.get('token'); if(token){ const o={token,api:p.get('api')||'',user:JSON.parse(p.get('user')||'{}')}; try{sessionStorage.setItem('refatrix_session',JSON.stringify(o));}catch(e){} return o; } } }catch(e){}
+    return null;
+  }
+  async function login(){
+    const api=$('api').value.replace(/\/+$/,''); const login_id=$('lid').value.trim(), pin=$('pin').value.trim();
+    const m=$('loginMsg'); m.className='msg';
+    try{
+      let d,res={ok:true}; const ps=portalSession();
+      if(ps&&ps.token){ d={token:ps.token,user:ps.user}; }
+      else{
+        if(!login_id||!pin){ m.className='msg err'; m.textContent='아이디와 PIN을 입력하세요.'; return; }
+        res=await fetch(api+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login_id,pin})}); d=await res.json();
+      }
+      if(!res.ok||d.error){ m.className='msg err'; m.textContent='로그인 실패: '+(d.error||res.status); return; }
+      session={token:d.token,user:d.user,api:(ps&&ps.api)||api};
+      try{ sessionStorage.setItem('refatrix_session',JSON.stringify({token:session.token,api:session.api,user:session.user||{}})); }catch(e){}
+      $('loginCard').classList.add('hidden'); $('app').classList.remove('hidden');
+      load();
+    }catch(e){ m.className='msg err'; m.textContent='서버에 연결할 수 없습니다.'; }
+  }
+  $('go').addEventListener('click',login);
+
+  async function load(){
+    const p=new URLSearchParams({status:st.status,limit:PAGE,offset:st.offset,sort:st.sort});
+    if(st.screen) p.set('screen',st.screen); if(st.q) p.set('q',st.q); if(st.min) p.set('min_hits','2');
+    const lm=$('listMsg'); lm.className='msg';
+    let r,j;
+    try{ r=await fetch(session.api+'/api/i18n/strings?'+p,{headers:auth()}); j=await r.json(); }
+    catch(e){ lm.className='msg err'; lm.textContent='서버에 연결할 수 없습니다.'; return; }
+    if(!r.ok){ lm.className='msg err'; lm.textContent=errText(j,r.status); $('tblWrap').innerHTML=''; return; }
+    st.rows=j.rows; st.total=j.total;
+    const c=j.counts||{};
+    $('cnts').innerHTML='<span class="cnt todo">미번역 <b>'+(c.new||0)+'</b></span><span class="cnt">번역 완료 <b>'+(c.done||0)+'</b></span>'
+      +'<span class="cnt">번역 안 함 <b>'+(c.ignore||0)+'</b></span><span class="cnt" title="사전 버전">사전 v '+esc(j.v||'')+'</span>';
+    const sel=$('fScreen'), cur=st.screen;
+    sel.innerHTML='<option value="">전체 화면</option>'+(j.screens||[]).map(s=>'<option value="'+esc(s.screen)+'"'+(s.screen===cur?' selected':'')+'>'+esc(s.screen)+' — 미번역 '+s.todo+' / '+s.n+'</option>').join('');
+    draw();
+  }
+  function rowHtml(r){
+    const hasMk=MARK.test(r.ko); MARK.lastIndex=0;
+    const scr=(r.screens||[]).slice(0,6).map(s=>'<a class="chip" target="_blank" rel="noopener" href="'+esc(s.split('#')[0])+'.html'+(s.indexOf('#')>0?'#tab='+esc(s.split('#')[1]):'')+'">'+esc(s)+'</a>').join('');
+    return '<tr data-id="'+r.id+'">'
+      +'<td class="ko">'+esc(r.ko)+'<div class="meta"><span class="chip hit" title="이 문구가 화면에 나온 횟수(기기·하루 단위)">👁 '+r.hits+'</span>'+scr+'</div>'
+      +(hasMk?'<div class="mk">⚠ '+esc(markers(r.ko).replace(/,/g,' '))+' 표시를 번역에도 넣으세요</div>':'')+'</td>'
+      +'<td class="es"><input type="text" data-id="'+r.id+'" value="'+esc(r.es||'')+'" data-orig="'+esc(r.es||'')+'" placeholder="Español…" autocomplete="off">'
+      +(r.ai_es&&r.ai_es!==r.es?'<span class="ai" data-ai="'+r.id+'" title="눌러서 칸에 넣기(저장은 Enter)">🤖 '+esc(r.ai_es)+'</span>':'')
+      +'<div class="rmsg" id="rm'+r.id+'"></div></td>'
+      +'<td class="st"><span class="stl '+r.status+'">'+({new:'미번역',done:'번역 완료',ignore:'번역 안 함'}[r.status]||r.status)+'</span><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">'
+      +(r.status==='ignore'?'<button class="btn ghost sm" data-act="unignore" type="button">되살리기</button>':'<button class="btn ghost sm" data-act="ignore" type="button" title="사람 이름·메모처럼 번역할 필요 없는 문구">번역 안 함</button>')
+      +'</div></td></tr>';
+  }
+  function draw(){
+    if(!st.rows.length){ $('tblWrap').innerHTML='<p class="note" style="margin-top:14px">'+(st.status==='new'?'미번역 문구가 없습니다. 화면을 열어 보면 새 문구가 모입니다.':'해당하는 문구가 없습니다.')+'</p>'; $('pager').innerHTML=''; return; }
+    $('tblWrap').innerHTML='<table><thead><tr><th>한국어 (화면 문구)</th><th>Español</th><th>상태</th></tr></thead><tbody>'+st.rows.map(rowHtml).join('')+'</tbody></table>';
+    const from=st.offset+1, to=st.offset+st.rows.length;
+    $('pager').innerHTML='<span class="note">'+from+'–'+to+' / '+st.total+'</span>'
+      +'<button class="btn ghost sm" id="pgPrev" type="button"'+(st.offset<=0?' disabled':'')+'>← 이전</button>'
+      +'<button class="btn ghost sm" id="pgNext" type="button"'+(to>=st.total?' disabled':'')+'>다음 →</button>';
+    $('pgPrev').addEventListener('click',()=>{ st.offset=Math.max(0,st.offset-PAGE); load(); });
+    $('pgNext').addEventListener('click',()=>{ st.offset+=PAGE; load(); });
+  }
+  function rowOf(id){ return st.rows.find(x=>Number(x.id)===Number(id)); }
+  function check(inp){
+    const r=rowOf(inp.dataset.id), v=inp.value.trim();
+    if(!v) return '';
+    if(markers(r.ko)!==markers(v)) return ERR.marker_mismatch+' — 필요: '+(markers(r.ko).replace(/,/g,' ')||'없음');
+    if(/[가-힣]/.test(v)) return ERR.hangul_left;
+    return '';
+  }
+  async function saveRow(inp, body){
+    const id=inp?inp.dataset.id:body.id; const rm=$('rm'+id);
+    const payload=body||{es:inp.value.trim()};
+    if(inp){ const bad=check(inp); if(bad){ inp.classList.add('bad'); if(rm){ rm.className='rmsg err'; rm.textContent=bad; } return false; } }
+    let r,j; try{ r=await fetch(session.api+'/api/i18n/strings/'+id,{method:'PUT',headers:auth(),body:JSON.stringify(payload)}); j=await r.json(); }catch(e){ if(rm){ rm.className='rmsg err'; rm.textContent='서버 연결 실패'; } return false; }
+    if(!r.ok){ if(inp) inp.classList.add('bad'); if(rm){ rm.className='rmsg err'; rm.textContent=errText(j,r.status); } return false; }
+    const row=rowOf(id); if(row) Object.assign(row,j.row);
+    if(inp){ inp.dataset.orig=j.row.es||''; inp.classList.remove('dirty','bad'); inp.classList.add('saved'); }
+    if(rm){ rm.className='rmsg ok'; rm.textContent=j.row.status==='done'?'✓ 저장 — Español 화면에 곧 반영':(j.row.status==='ignore'?'번역 안 함으로 표시':'비움 — 미번역으로 되돌림'); }
+    const tr=document.querySelector('tr[data-id="'+id+'"] .stl'); if(tr){ tr.className='stl '+j.row.status; tr.textContent={new:'미번역',done:'번역 완료',ignore:'번역 안 함'}[j.row.status]; }
+    return true;
+  }
+  $('tblWrap').addEventListener('input',e=>{ const i=e.target; if(i.tagName!=='INPUT') return; i.classList.toggle('dirty', i.value!==i.dataset.orig); i.classList.remove('saved','bad'); });
+  $('tblWrap').addEventListener('keydown',e=>{
+    const i=e.target; if(i.tagName!=='INPUT') return;
+    if(e.key==='Enter'){ e.preventDefault(); const ins=[...document.querySelectorAll('#tblWrap td.es input')]; const k=ins.indexOf(i);
+      (i.value!==i.dataset.orig?saveRow(i):Promise.resolve(true)).then(ok=>{ if(ok&&ins[k+1]) ins[k+1].focus(); }); }
+  });
+  $('tblWrap').addEventListener('focusout',e=>{ const i=e.target; if(i.tagName==='INPUT' && i.value!==i.dataset.orig) saveRow(i); });
+  $('tblWrap').addEventListener('click',async e=>{
+    const ai=e.target.closest('.ai');
+    if(ai){ const inp=document.querySelector('#tblWrap input[data-id="'+ai.dataset.ai+'"]'); if(inp){ inp.value=rowOf(ai.dataset.ai).ai_es; inp.classList.remove('bad','saved'); inp.classList.add('dirty'); const rm=$('rm'+ai.dataset.ai); if(rm){ rm.textContent=''; } inp.focus(); } return; }
+    const b=e.target.closest('button[data-act]'); if(!b) return;
+    const id=b.closest('tr').dataset.id;
+    if(b.dataset.act==='ignore') await saveRow(null,{id,status:'ignore'});
+    else await saveRow(null,{id,status:(rowOf(id).es?'done':'new')});
+  });
+  $('stSeg').addEventListener('click',e=>{ const b=e.target.closest('button[data-st]'); if(!b) return;
+    [...$('stSeg').children].forEach(x=>x.classList.toggle('on',x===b)); st.status=b.dataset.st; st.offset=0; load(); });
+  $('fScreen').addEventListener('change',e=>{ st.screen=e.target.value; st.offset=0; load(); });
+  $('fSort').addEventListener('change',e=>{ st.sort=e.target.value; st.offset=0; load(); });
+  $('fMin').addEventListener('change',e=>{ st.min=e.target.checked; st.offset=0; load(); });
+  let qT=null; $('fQ').addEventListener('input',e=>{ clearTimeout(qT); qT=setTimeout(()=>{ st.q=e.target.value.trim(); st.offset=0; load(); },350); });
+
+  $('btnAi').addEventListener('click',async()=>{
+    const ids=st.rows.filter(r=>!r.es && r.status!=='ignore').map(r=>r.id).slice(0,60);
+    const n=$('aiNote'); if(!ids.length){ n.textContent='이 페이지에 번역이 빈 문구가 없습니다.'; return; }
+    $('btnAi').disabled=true; n.textContent='🤖 '+ids.length+'개 번역 추천 중… (30초 안팎)';
+    try{
+      const r=await fetch(session.api+'/api/i18n/ai-suggest',{method:'POST',headers:auth(),body:JSON.stringify({ids})}); const j=await r.json();
+      if(!r.ok){ n.textContent='⚠ '+errText(j,r.status); return; }
+      let k=0;
+      j.items.forEach(it=>{ const row=rowOf(it.id); if(row) row.ai_es=it.es; const inp=document.querySelector('#tblWrap input[data-id="'+it.id+'"]');
+        if(inp && !inp.value.trim()){ inp.value=it.es; inp.classList.remove('bad','saved'); inp.classList.add('dirty'); k++; } });
+      n.textContent='🤖 '+k+'개를 칸에 채웠습니다(노란 테두리 = 아직 저장 안 됨). 고칠 것은 고치고 「💾 적어 둔 번역 모두 저장」을 누르세요.';
+    }catch(e){ n.textContent='⚠ 서버 연결 실패'; }
+    finally{ $('btnAi').disabled=false; }
+  });
+  $('btnSaveAll').addEventListener('click',async()=>{
+    const ins=[...document.querySelectorAll('#tblWrap td.es input')].filter(i=>i.value!==i.dataset.orig);
+    const n=$('aiNote'); if(!ins.length){ n.textContent='저장할 새 번역이 없습니다.'; return; }
+    $('btnSaveAll').disabled=true; let ok=0, bad=0;
+    for(const i of ins){ (await saveRow(i))?ok++:bad++; }
+    $('btnSaveAll').disabled=false;
+    n.textContent='💾 '+ok+'개 저장'+(bad?' · ⚠ '+bad+'개는 빨간 칸을 확인하세요':'')+' — Español 화면에 1~2분 안에 반영됩니다.';
+  });
+  $('btnAdd').addEventListener('click',()=>$('addBox').classList.toggle('hidden'));
+  $('addGo').addEventListener('click',async()=>{
+    const ko=$('addKo').value.trim(), es=$('addEs').value.trim(); const lm=$('listMsg');
+    if(!ko){ lm.className='msg err'; lm.textContent='한국어 문구를 적어 주세요.'; return; }
+    const r=await fetch(session.api+'/api/i18n/strings',{method:'POST',headers:auth(),body:JSON.stringify({ko,es})}); const j=await r.json();
+    if(!r.ok){ lm.className='msg err'; lm.textContent=errText(j,r.status); return; }
+    lm.className='msg ok'; lm.textContent='추가했습니다: '+j.row.ko+(j.row.es?' → '+j.row.es:'');
+    $('addKo').value=''; $('addEs').value=''; load();
+  });
+
+  const ps=portalSession(); if(ps&&ps.token){ $('api').value=ps.api||$('api').value; setTimeout(login,30); }
+})();
+</script>
+<script src="refatrix-nav.js?v=20261208a"></script>
+</body>
+</html>

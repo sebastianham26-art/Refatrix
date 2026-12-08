@@ -86,6 +86,21 @@ export const SERVICES = [
     ],
   },
   {
+    key: 'fiscalapi',
+    label: 'FiscalAPI (CFDI · SAT 인보이스)',
+    desc: '판매 인보이스 · Nota de crédito · REP 타임브라도와 SAT 취소(0371)',
+    console: 'https://test.fiscalapi.com/profile',
+    fields: [
+      { name: 'FISCALAPI_API_KEY', label: 'API Key', secret: true, required: true, hint: 'FiscalAPI 대시보드 Developers › Api Keys 에서 Refatrix 를 지정해 만든 키' },
+      { name: 'FISCALAPI_TENANT', label: 'Tenant (TID)', secret: true, required: true, hint: '대시보드 프로필의 TID(Tenant ID)' },
+      { name: 'FISCALAPI_ENV', label: '환경', secret: false, hint: 'test(기본 · SAT 신고 안 됨) 또는 live(운영). 키도 그 환경 것이어야 합니다' },
+    ],
+    uses: [
+      '재무 › CFDI 발행 — 판매 인보이스(I) · Nota de crédito(E) · REP(P)',
+      'SAT 취소 요청 · 상태 조회 · XML/PDF · 고객 메일 발송',
+    ],
+  },
+  {
     key: 'whatsapp',
     label: 'WhatsApp Business Cloud (Meta)',
     desc: '자동 발송(브리핑 · 일일요약 · 오퍼시트)',
@@ -416,6 +431,16 @@ export async function testService(key) {
         { headers: { authorization: 'Bearer ' + tok } });
       const body = await r.text();
       return { ok: r.ok, status: r.status, note: r.ok ? '토큰·전화번호 ID 가 유효합니다.' : httpNote(r.status), body: clip(body) };
+    }
+    if (key === 'fiscalapi') {
+      const k = val('FISCALAPI_API_KEY'), t = val('FISCALAPI_TENANT');
+      if (!k || !t) return { ok: false, reason: 'no_key', note: 'API Key 와 Tenant 가 둘 다 필요합니다.' };
+      const env = (val('FISCALAPI_ENV') || 'test').toLowerCase() === 'live' ? 'live' : 'test';
+      const r = await fetchWithTimeout(`https://${env}.fiscalapi.com/api/v4/me`, {
+        headers: { 'X-API-KEY': k, 'X-TENANT-KEY': t, 'X-TIME-ZONE': 'America/Mexico_City' },
+      });
+      const body = await r.text();
+      return { ok: r.ok, status: r.status, note: r.ok ? `키가 유효합니다 (${env}).` : httpNote(r.status) + ` — 환경(${env})과 키가 맞는지 확인`, body: clip(body) };
     }
     if (key === 'refatrixplatform') {
       if (!val('REFATRIX_DEVREQ_KEY')) return { ok: false, reason: 'no_key', note: '개발요청 전송 키(REFATRIX_DEVREQ_KEY)가 설정돼 있지 않습니다.' };

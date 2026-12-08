@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 수금/정산 · build 20261002adv</title>
+<title>Refatrix ERP · 수금/정산 · build 20261208cf</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;
     --income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;
@@ -909,7 +909,7 @@
       const d=await r.json();
       if(!r.ok||d.error){
         const map={multi_allocation:'여러 인보이스에 배분된 입금이라 건별 수정이 불가합니다. 삭제 후 다시 입력하세요.',amount_exceeds_outstanding:'금액이 인보이스 한도를 초과합니다'+(d.max!=null?(' (최대 MX$'+fmt(d.max)+')'):'')+'.',not_found:'대상을 찾을 수 없습니다.'};
-        m.className='msg err'; m.textContent='수정 실패: '+(map[d.error]||d.error||r.status); return;
+        m.className='msg err'; m.textContent='수정 실패: '+(map[d.error]||d.note||d.error||r.status); return;
       }
       m.className='msg ok'; m.textContent='수금 건 수정 완료 · MX$'+fmt(d.amount);
       arEditAlloc=null; arHistData={};
@@ -924,7 +924,7 @@
     try{
       const r=await fetch(session.api+'/api/ar/allocations/'+allocId,{method:'DELETE',headers:auth()});
       const d=await r.json();
-      if(!r.ok||d.error){ m.className='msg err'; m.textContent='삭제 실패: '+(d.error==='not_found'?'대상을 찾을 수 없음':(d.error||r.status)); return; }
+      if(!r.ok||d.error){ m.className='msg err'; m.textContent='삭제 실패: '+(d.error==='not_found'?'대상을 찾을 수 없음':(d.note||d.error||r.status)); return; }
       m.className='msg ok'; m.textContent='수금 건 삭제 완료 · 미수 복구 MX$'+fmt(d.amount)
         +(d.payment_deleted?'':' · 이 입금건에 선수금이 남아 있으면 위 「선수금(과입금)」 카드에서 처리하세요')
         +(d.deposit_reopened?' · 입금통지가 인박스로 복귀했습니다':'');
@@ -1246,14 +1246,14 @@
   async function voidNc(id){
     if(!confirm('이 Nota de crédito를 취소합니다(기록은 남김). 이미 적용된 경우 인보이스 잔액이 원복됩니다. 진행할까요?'))return;
     try{ const res=await fetch(session.api+'/api/nc/'+id+'/void',{method:'POST',headers:auth()}); const d=await res.json();
-      if(!res.ok||d.error){ ncShowMsg('err','취소 실패: '+(d.error||res.status)); return; }
+      if(!res.ok||d.error){ ncShowMsg('err','취소 실패: '+(d.note||d.error||res.status)); return; }
       ncShowMsg('ok','취소 완료 · 인보이스 잔액 MX$'+fmt(d.invoice_outstanding)); loadNc(); loadAr();
     }catch(e){ ncShowMsg('err','서버 연결 실패'); }
   }
   async function deleteNc(id){
     if(!confirm('이 Nota de crédito를 완전히 삭제합니다(증빙 포함). 이미 적용된 경우 인보이스 잔액이 원복됩니다. 되돌릴 수 없습니다. 진행할까요?'))return;
     try{ const res=await fetch(session.api+'/api/nc/'+id,{method:'DELETE',headers:auth()}); const d=await res.json();
-      if(!res.ok||d.error){ ncShowMsg('err','삭제 실패: '+(d.error||res.status)); return; }
+      if(!res.ok||d.error){ ncShowMsg('err','삭제 실패: '+(d.note||d.error||res.status)); return; }
       ncShowMsg('ok','삭제 완료 · 인보이스 잔액 MX$'+fmt(d.invoice_outstanding)); loadNc(); loadAr();
     }catch(e){ ncShowMsg('err','서버 연결 실패'); }
   }
@@ -1468,7 +1468,7 @@
     try{
       const res=await fetch(session.api+'/api/ar/payments/'+pid,{method:'DELETE',headers:auth()});
       const d=await res.json();
-      if(!res.ok||d.error){ m.className='msg err'; m.textContent='취소 실패: '+(d.error||res.status); return; }
+      if(!res.ok||d.error){ m.className='msg err'; m.textContent='취소 실패: '+(d.note||d.error||res.status); return; }
       m.className='msg ok'; m.textContent='입금 취소 완료 · MX$'+fmt(d.amount)+(d.deposit_reopened?' · 입금통지가 인박스로 복귀했습니다':'');
       advOpen=null; delete advInv[pid];
       await loadAdvances(); await loadBdInbox();
@@ -1568,6 +1568,6 @@
   (function(){ const ps=portalSession(); if(ps&&ps.token){ $('api').value=ps.api||$('api').value; $('lid').value='-';$('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="refatrix-nav.js?v=20261201M"></script>
+<script src="refatrix-nav.js?v=20261208a"></script>
 </body>
 </html>

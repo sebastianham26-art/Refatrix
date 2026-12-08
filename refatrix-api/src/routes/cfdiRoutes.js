@@ -1,0 +1,229 @@
+// =====================================================================
+// Refatrix ERP · cfdiRoutes.js — /api/cfdi/* (2026-12-08 · 0371)
+//   재무 › CFDI 발행(SAT) — 판매(I) · 취소 · Nota de crédito(E) · REP(P) · 고객 세무정보 · 설정
+//   발행·취소요청: director · sales_support · treasury · hr_admin  (화면 열람: 수금/정산 또는 매출 화면 권한)
+//   SAT 취소: 디렉터 + 본인 PIN · 설정: 디렉터
+// =====================================================================
+import { query } from '../db.js';
+import { authGuard, requirePageAny, requireDirector } from '../middleware/authGuard.js';
+import { logEvent } from '../audit.js';
+import { verifyPin } from '../auth.js';
+import { fa, faConfig, faReady, stampBalance } from '../fiscalapi.js';
+import { SONNET_NOW } from '../aiModelGuard.js';
+import {
+  PAYMENT_FORMS, CANCEL_REASONS, TAX_REGIMES, CFDI_USES, normRfc, isZip, isSatCode, cleanName, hasCompanySuffix,
+} from '../cfdi.js';
+import {
+  canIssue, ISSUER_ROLES, loadSettings, previewIngreso, stampIngreso, retryDoc, cancelDoc, refreshStatus, sendEmail, getFile,
+  previewEgreso, stampEgreso, previewRep, stampRep, pendingSales, pendingNc, pendingRep, listDocs, invoiceDocs, kpis,
+} from '../cfdiService.js';
+
+const VIEW = requirePageAny(['settlement', 'sales', 'transactions']);
+function needIssuer(req, reply, done) {
+  if (!canIssue(req.ctx.perm)) return reply.code(403).send({ error: 'cfdi_role', note: 'CFDI 발행은 디렉터·영업지원·재무 담당만 할 수 있습니다' });
+  done();
+}
+const uid = (req) => ({ userId: req.ctx.perm.userId });
+const send = (reply, out) => {
+  if (out && out.error) {
+    const code = out.error === 'not_found' ? 404 : out.error === 'not_configured' ? 409 : ['unknown_result'].includes(out.error) ? 202 : 409;
+    return reply.code(code).send(out);
+  }
+  return out;
+};
+
+export default async function cfdiRoutes(app) {
+  // ── 메타 ──────────────────────────────────────────────────────────
+  app.get('/api/cfdi/meta', { preHandler: [authGuard, VIEW] }, async (req) => {
+    let s = null; try { s = await loadSettings(); } catch (_) { s = null; }
+    const cfg = faConfig();
+    return {
+      ready: faReady(), env: cfg.env, migrated: !!s && s.id === 1 && 'next_folio_i' in s,
+      can_issue: canIssue(req.ctx.perm), is_director: req.ctx.perm.role === 'director', issuer_roles: ISSUER_ROLES,
+      settings: s ? { issuer_id: s.issuer_id, issuer_name: s.issuer_name, issuer_rfc: s.issuer_rfc, expedition_zip: s.expedition_zip,
+        serie_i: s.serie_i, serie_e: s.serie_e, serie_p: s.serie_p, auto_email: s.auto_email, go_live: s.go_live || null } : null,
+      catalogs: { payment_forms: PAYMENT_FORMS, cancel_reasons: CANCEL_REASONS, tax_regimes: TAX_REGIMES, cfdi_uses: CFDI_USES },
+    };
+  });
+
+  app.get('/api/cfdi/kpis', { preHandler: [authGuard, VIEW] }, async () => {
+    const k = await kpis();
+    const [ps, pn, pr] = await Promise.all([pendingSales(), pendingNc(), pendingRep()]);
+    return { ...k, unstamped_sales: ps.length, pending_nc: pn.length, pending_rep: pr.length, rep_urgent: pr.filter((x) => x.days_left != null && x.days_left <= 3).length };
+  });
+
+  // ── 판매 인보이스 ─────────────────────────────────────────────────
+  app.get('/api/cfdi/invoice/:id', { preHandler: [authGuard, VIEW] }, async (req, reply) => send(reply, await invoiceDocs(Number(req.params.id))));
+  app.post('/api/cfdi/invoice/:id/preview', { preHandler: [authGuard, VIEW] }, async (req, reply) => send(reply, await previewIngreso(Number(req.params.id), req.body || {})));
+  app.post('/api/cfdi/invoice/:id/stamp', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => send(reply, await stampIngreso(Number(req.params.id), req.body || {}, uid(req))));
+
+  // ── 문서 공통 ─────────────────────────────────────────────────────
+  app.get('/api/cfdi/docs', { preHandler: [authGuard, VIEW] }, async (req) => ({ items: await listDocs(req.query || {}) }));
+  app.post('/api/cfdi/docs/:id/retry', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => send(reply, await retryDoc(Number(req.params.id), uid(req))));
+  app.post('/api/cfdi/docs/:id/status', { preHandler: [authGuard, VIEW] }, async (req, reply) => send(reply, await refreshStatus(Number(req.params.id))));
+  app.post('/api/cfdi/docs/:id/send', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => {
+    const d = (await query(`SELECT * FROM cfdi_documents WHERE id=$1`, [Number(req.params.id)])).rows[0];
+    if (!d) return reply.code(404).send({ error: 'not_found' });
+    return send(reply, await sendEmail(d, (req.body && req.body.email) || d.email_to));
+  });
+  app.get('/api/cfdi/docs/:id/file/:kind', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
+    const kind = String(req.params.kind);
+    if (!['xml', 'pdf', 'ack'].includes(kind)) return reply.code(400).send({ error: 'bad_kind' });
+    return send(reply, await getFile(Number(req.params.id), kind));
+  });
+  // SAT 취소 — 디렉터 + 본인 PIN
+  app.post('/api/cfdi/docs/:id/cancel', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
+    const b = req.body || {};
+    const me = (await query(`SELECT pin_hash FROM users WHERE id=$1 AND deleted_at IS NULL`, [req.ctx.perm.userId])).rows[0];
+    if (!me || !verifyPin(String(b.pin || ''), me.pin_hash)) return reply.code(403).send({ error: 'bad_pin', note: 'PIN 이 올바르지 않습니다' });
+    return send(reply, await cancelDoc(Number(req.params.id), { reason: String(b.reason || ''), replacementUuid: b.replacement_uuid }, uid(req)));
+  });
+
+  // ── 대기 목록 ─────────────────────────────────────────────────────
+  app.get('/api/cfdi/pending/sales', { preHandler: [authGuard, VIEW] }, async () => ({ items: await pendingSales() }));
+  app.get('/api/cfdi/pending/nc', { preHandler: [authGuard, VIEW] }, async () => ({ items: await pendingNc() }));
+  app.get('/api/cfdi/pending/rep', { preHandler: [authGuard, VIEW] }, async () => ({ items: await pendingRep() }));
+
+  // ── Egreso · REP ──────────────────────────────────────────────────
+  app.post('/api/cfdi/nc/:id/preview', { preHandler: [authGuard, VIEW] }, async (req, reply) => send(reply, await previewEgreso(Number(req.params.id), req.body || {})));
+  app.post('/api/cfdi/nc/:id/stamp', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => send(reply, await stampEgreso(Number(req.params.id), req.body || {}, uid(req))));
+  app.post('/api/cfdi/rep/:paymentId/preview', { preHandler: [authGuard, VIEW] }, async (req, reply) => send(reply, await previewRep(Number(req.params.paymentId), req.body || {})));
+  app.post('/api/cfdi/rep/:paymentId/stamp', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => send(reply, await stampRep(Number(req.params.paymentId), req.body || {}, uid(req))));
+
+  // ── 설정(디렉터) ──────────────────────────────────────────────────
+  app.get('/api/cfdi/settings', { preHandler: [authGuard, VIEW] }, async () => {
+    const s = await loadSettings();
+    const accounts = (await query(`SELECT id, name, type, currency, cfdi_payment_form FROM accounts WHERE deleted_at IS NULL AND currency='MXN' ORDER BY name`)).rows;
+    const missing = (await query(
+      `SELECT p.id, p.code, p.name, COUNT(DISTINCT l.invoice_id)::int AS invoices
+         FROM products p JOIN sales_invoice_lines l ON l.product_id=p.id JOIN sales_invoices s ON s.id=l.invoice_id
+        WHERE s.deleted_at IS NULL AND s.inv_date >= (now() AT TIME ZONE 'America/Mexico_City')::date - 180
+          AND (p.sat_code IS NULL OR p.sat_code !~ '^[0-9]{8}$')
+        GROUP BY p.id, p.code, p.name ORDER BY invoices DESC, p.code LIMIT 200`)).rows;
+    return { settings: { ...s, go_live_date: s.go_live || null }, accounts, products_missing_satcode: missing };
+  });
+  app.put('/api/cfdi/settings', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
+    const b = req.body || {};
+    const zip = String(b.expedition_zip || '').trim();
+    if (zip && !isZip(zip)) return reply.code(400).send({ error: 'bad_zip', note: '발행지 CP 는 숫자 5자리' });
+    const ser = (v, d) => (String(v || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || d);
+    const golive = /^\d{4}-\d{2}-\d{2}$/.test(String(b.go_live_date || '')) ? b.go_live_date : null;
+    await query(
+      `UPDATE cfdi_settings SET issuer_id=COALESCE($1,issuer_id), issuer_rfc=COALESCE($2,issuer_rfc), issuer_name=COALESCE($3,issuer_name), issuer_regime=COALESCE($4,issuer_regime),
+              expedition_zip=$5, serie_i=$6, serie_e=$7, serie_p=$8, default_unit=$9, nc_payment_form=$10, auto_email=$11, go_live_date=$12,
+              updated_by=$13, updated_at=now() WHERE id=1`,
+      [b.issuer_id || null, b.issuer_rfc || null, b.issuer_name || null, b.issuer_regime || null, zip || null,
+        ser(b.serie_i, 'R'), ser(b.serie_e, 'NC'), ser(b.serie_p, 'P'), String(b.default_unit || 'H87').trim().toUpperCase().slice(0, 5) || 'H87',
+        PAYMENT_FORMS[b.nc_payment_form] && b.nc_payment_form !== '99' ? b.nc_payment_form : '15', b.auto_email !== false, golive, req.ctx.perm.userId]);
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: 'cfdi_settings', detail: { expedition_zip: zip, issuer_id: b.issuer_id || undefined } });
+    return { ok: true, settings: await loadSettings() };
+  });
+  app.put('/api/cfdi/accounts/:id/payment-form', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
+    const f = String((req.body && req.body.form) || '').trim();
+    if (f && (!PAYMENT_FORMS[f] || f === '99')) return reply.code(400).send({ error: 'bad_form' });
+    await query(`UPDATE accounts SET cfdi_payment_form=$1 WHERE id=$2`, [f || null, Number(req.params.id)]);
+    return { ok: true };
+  });
+  // FiscalAPI 연결 확인 · 발행자 목록
+  app.get('/api/cfdi/fiscalapi/me', { preHandler: [authGuard, VIEW] }, async () => {
+    const cfg = faConfig();
+    if (!faReady()) return { ok: false, env: cfg.env, note: 'FiscalAPI 키가 없습니다 — 관리 › 외부 서비스 키에서 FiscalAPI API Key · Tenant 입력' };
+    const r = await fa.me();
+    if (!r.ok) return { ok: false, env: cfg.env, note: r.message || '연결 실패', status: r.status };
+    return { ok: true, env: cfg.env, name: r.data && r.data.legalName, rfc: r.data && r.data.tin, environment: r.data && r.data.environment, balance: stampBalance(r.data) };
+  });
+  app.get('/api/cfdi/fiscalapi/people', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
+    if (!faReady()) return reply.code(409).send({ error: 'not_configured', note: 'FiscalAPI 키가 없습니다' });
+    const r = await fa.people(1, 100);
+    if (!r.ok) return reply.code(502).send({ error: 'fiscalapi', note: r.message });
+    const items = ((r.data && r.data.items) || []).map((p) => ({
+      id: p.id, legalName: p.legalName, tin: p.tin, zipCode: p.zipCode, taxRegime: p.satTaxRegimeId || (p.satTaxRegime && p.satTaxRegime.code) || null,
+      userType: (p.userType && (p.userType.description || p.userType.code)) || p.userTypeId || null,
+    }));
+    return { items };
+  });
+
+  // ── 고객 세무정보 ──────────────────────────────────────────────────
+  app.get('/api/cfdi/customers', { preHandler: [authGuard, VIEW] }, async (req) => {
+    const kw = String((req.query && req.query.q) || '').trim();
+    const missing = String((req.query && req.query.missing) || '') === '1';
+    const args = []; const where = ['c.deleted_at IS NULL'];
+    if (kw) { args.push('%' + kw + '%'); where.push(`(c.name ILIKE $1 OR c.code ILIKE $1 OR c.rfc ILIKE $1 OR c.fiscal_name ILIKE $1)`); }
+    if (missing) where.push(`(c.fiscal_name IS NULL OR c.tax_regime IS NULL OR c.fiscal_zip IS NULL)`);
+    const rows = (await query(
+      `SELECT c.id, c.code, c.name, c.rfc, c.fiscal_name, c.tax_regime, c.fiscal_zip, c.cfdi_use, c.cfdi_email,
+              (c.constancia_fiscal IS NOT NULL AND btrim(c.constancia_fiscal) <> '') AS has_csf,
+              (SELECT to_char(MAX(s.inv_date),'YYYY-MM-DD') FROM sales_invoices s WHERE s.customer_id=c.id AND s.deleted_at IS NULL) AS last_sale
+         FROM customers c WHERE ${where.join(' AND ')}
+        ORDER BY (SELECT MAX(s.inv_date) FROM sales_invoices s WHERE s.customer_id=c.id AND s.deleted_at IS NULL) DESC NULLS LAST, c.code
+        LIMIT 300`, args)).rows;
+    return { items: rows.map((r) => ({ ...r, complete: !!(r.fiscal_name && r.tax_regime && isZip(r.fiscal_zip)) || !normRfc(r.rfc) })) };
+  });
+  app.put('/api/cfdi/customers/:id/fiscal', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => {
+    const b = req.body || {}; const id = Number(req.params.id);
+    const name = cleanName(b.fiscal_name);
+    const regime = String(b.tax_regime || '').trim();
+    const zip = String(b.fiscal_zip || '').trim();
+    const use = String(b.cfdi_use || '').trim().toUpperCase();
+    const email = String(b.cfdi_email || '').trim();
+    if (zip && !isZip(zip)) return reply.code(400).send({ error: 'bad_zip', note: 'CP 는 숫자 5자리' });
+    if (regime && !/^\d{3}$/.test(regime)) return reply.code(400).send({ error: 'bad_regime' });
+    if (use && !CFDI_USES[use]) return reply.code(400).send({ error: 'bad_use' });
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply.code(400).send({ error: 'bad_email', note: '메일 형식이 틀렸습니다' });
+    const r = await query(
+      `UPDATE customers SET fiscal_name=$1, tax_regime=$2, fiscal_zip=$3, cfdi_use=$4, cfdi_email=$5, fiscal_updated_at=now(), fiscal_updated_by=$6
+        WHERE id=$7 AND deleted_at IS NULL RETURNING id`, [name || null, regime || null, zip || null, use || null, email || null, req.ctx.perm.userId, id]);
+    if (!r.rows[0]) return reply.code(404).send({ error: 'not_found' });
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `customer:${id}`, detail: { fiscal: { fiscal_name: name, tax_regime: regime, fiscal_zip: zip, cfdi_use: use } } });
+    return { ok: true, warn: name && hasCompanySuffix(name) ? 'Razón social 끝에 회사 형태(S.A. DE C.V. 등)가 있습니다 — CFDI 4.0 은 회사 형태를 빼고 씁니다' : null };
+  });
+  // Constancia(CSF) AI 판독 — 저장하지 않고 제안만 돌려준다(사람이 확인 후 저장)
+  app.post('/api/cfdi/customers/:id/read-csf', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => {
+    const c = (await query(`SELECT id, rfc, constancia_fiscal FROM customers WHERE id=$1`, [Number(req.params.id)])).rows[0];
+    if (!c) return reply.code(404).send({ error: 'not_found' });
+    const m = String(c.constancia_fiscal || '').match(/^data:([^;,]+);base64,(.+)$/s);
+    if (!m) return reply.code(409).send({ error: 'no_csf', note: '이 고객에 Constancia 파일이 첨부돼 있지 않습니다(고객 화면에서 첨부)' });
+    if (!process.env.ANTHROPIC_API_KEY) return reply.code(409).send({ error: 'no_ai_key', note: 'Anthropic 키가 없습니다' });
+    const mime = m[1].toLowerCase(); const data = m[2].replace(/\s+/g, '');
+    const block = mime === 'application/pdf'
+      ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } }
+      : { type: 'image', source: { type: 'base64', media_type: /png/.test(mime) ? 'image/png' : /webp/.test(mime) ? 'image/webp' : 'image/jpeg', data } };
+    const prompt = 'Este documento es una Constancia de Situación Fiscal del SAT (México). Devuelve SOLO un JSON con: '
+      + '{"rfc":"","razon_social":"(Denominación/Razón Social o Nombre completo, en MAYÚSCULAS, SIN el régimen de capital como S.A. DE C.V.)",'
+      + '"regimen_codes":["código SAT de 3 dígitos de cada régimen vigente, p.ej. 601, 612, 626"],"codigo_postal":"5 dígitos del domicilio fiscal"}. '
+      + 'Si un dato no aparece, deja "". No agregues texto fuera del JSON.';
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 90000);
+    try {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', signal: ac.signal,
+        headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: process.env.CFDI_AI_MODEL || SONNET_NOW(), max_tokens: 600, messages: [{ role: 'user', content: [block, { type: 'text', text: prompt }] }] }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) return reply.code(502).send({ error: 'ai_failed', note: (j.error && j.error.message) || `AI ${r.status}` });
+      const text = (j.content || []).filter((x) => x.type === 'text').map((x) => x.text).join('\n');
+      const js = JSON.parse((text.match(/\{[\s\S]*\}/) || ['{}'])[0]);
+      const rfc = normRfc(js.rfc);
+      const regimes = (Array.isArray(js.regimen_codes) ? js.regimen_codes : []).map((x) => String(x).match(/\d{3}/)).filter(Boolean).map((x) => x[0]);
+      return {
+        ok: true,
+        suggestion: { rfc, fiscal_name: cleanName(js.razon_social), tax_regime: regimes[0] || '', regimes, fiscal_zip: String(js.codigo_postal || '').replace(/\D/g, '').slice(0, 5) },
+        rfc_matches: !normRfc(c.rfc) || !rfc || rfc === normRfc(c.rfc),
+        customer_rfc: normRfc(c.rfc) || null,
+      };
+    } catch (e) {
+      return reply.code(502).send({ error: 'ai_failed', note: e && e.name === 'AbortError' ? 'AI 응답 시간 초과' : 'AI 판독 실패' });
+    } finally { clearTimeout(t); }
+  });
+
+  // 제품 Clave SAT · 단위 입력(빠른 수정)
+  app.put('/api/cfdi/products/:id/sat', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => {
+    const code = String((req.body && req.body.sat_code) || '').trim();
+    const unit = String((req.body && req.body.sat_unit) || '').trim().toUpperCase();
+    if (code && !isSatCode(code)) return reply.code(400).send({ error: 'bad_sat_code', note: 'Clave SAT 는 숫자 8자리' });
+    const r = await query(`UPDATE products SET sat_code=COALESCE(NULLIF($1,''),sat_code), sat_unit=NULLIF($2,'') WHERE id=$3 RETURNING id`, [code, unit, Number(req.params.id)]);
+    if (!r.rows[0]) return reply.code(404).send({ error: 'not_found' });
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `product:${req.params.id}`, detail: { sat_code: code || undefined, sat_unit: unit || undefined } });
+    return { ok: true };
+  });
+}

@@ -120,6 +120,7 @@ export async function syncFreightTag(q, txnId, { categoryCode, prevCategoryCode,
 import { validateReceiptDataUrl, AR_PAID_EPS, arIsPaid, arIsOpen, AR_SETTLED_SQL } from '../ar.js';
 import { expandRule, expandBetween, occurrenceExists, occurrenceDuplicated, sigKey, runningRuleIds, isSupersededRecurringPlan } from '../recurring.js';
 import { aggregateCashflow, planVsActual, planVsActualByCategory, computeOverdue, latePaymentHistory, monthBreakdown, calendarArApByDay, bucketKey, planNetBefore, monthForecastByCategory, accountFundingPlan } from '../cashflow.js';
+import { repGuardForPayment, repGuardForAllocation } from '../cfdiService.js';   // 0371 · REP 가 나간 입금·반제는 REP 취소 전 삭제 불가
 
 const RECUR_HORIZON_MONTHS = 12;     // 최초 생성 기본 개월수
 const RECUR_MAX_MONTHS = 24;         // 오늘 기준 생성 가능한 최대 미래(상한)
@@ -1968,6 +1969,7 @@ export default async function financeRoutes(app) {
     const out = await withTx(async (c) => {
       const pay = (await c.query(`SELECT id, customer_id, amount, advance_amount, advance_txn_id FROM sales_payments WHERE id=$1`, [pid])).rows[0];
       if (!pay) return { error: 'not_found' };
+      { const g = await repGuardForPayment(c.query.bind(c), pid); if (g) return g; }   // 0371
       const allocs = (await c.query(`SELECT id, invoice_id, amount, txn_id FROM sales_payment_allocations WHERE payment_id=$1`, [pid])).rows;
       for (const a of allocs) {
         if (a.txn_id) await c.query(`UPDATE transactions SET deleted_at=now(), updated_by=$1 WHERE id=$2 AND deleted_at IS NULL`, [userId, a.txn_id]);
@@ -2009,6 +2011,7 @@ export default async function financeRoutes(app) {
            FROM sales_payment_allocations al JOIN sales_payments p ON p.id=al.payment_id
           WHERE al.id=$1`, [aid])).rows[0];
       if (!al) return { error: 'not_found' };
+      { const g = await repGuardForAllocation(c.query.bind(c), aid); if (g) return g; }   // 0371
       if (al.txn_id) await c.query(`UPDATE transactions SET deleted_at=now(), updated_by=$1 WHERE id=$2 AND deleted_at IS NULL`, [userId, al.txn_id]);
       await c.query(`DELETE FROM sales_payment_allocations WHERE id=$1`, [aid]);
       const remain = Number((await c.query(`SELECT COUNT(*) AS n FROM sales_payment_allocations WHERE payment_id=$1`, [al.payment_id])).rows[0].n);
@@ -2052,6 +2055,7 @@ export default async function financeRoutes(app) {
            JOIN sales_invoices s ON s.id=al.invoice_id
           WHERE al.id=$1`, [aid])).rows[0];
       if (!al) return { error: 'not_found' };
+      { const g = await repGuardForAllocation(c.query.bind(c), aid); if (g) return g; }   // 0371 · REP 나간 반제는 금액·날짜·계좌 수정 불가
       if (Number(al.cnt) !== 1 || r2(Number(al.advance_amount || 0)) !== 0) return { error: 'multi_allocation' };
       // 새 값(미지정이면 기존 유지)
       const newAmount = b.amount != null ? r2(b.amount) : r2(Number(al.amount));

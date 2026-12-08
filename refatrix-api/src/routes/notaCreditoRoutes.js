@@ -3,6 +3,7 @@ import { authGuard, requirePage, requireDirector } from '../middleware/authGuard
 import { logEvent } from '../audit.js';
 import { validateReceiptDataUrl, arIsPaid } from '../ar.js';
 import { syncArPlanTxn } from './financeRoutes.js';
+import { egresoGuardForNc } from '../cfdiService.js';   // 0371 · CFDI de Egreso 가 나간 NC 는 SAT 취소 전 취소·삭제 불가
 
 const IVA = 0.16;
 function r2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
@@ -212,6 +213,7 @@ export default async function notaCreditoRoutes(app) {
       const nc = (await c.query(`SELECT id, invoice_id, status FROM notas_credito WHERE id=$1 FOR UPDATE`, [id])).rows[0];
       if (!nc) return { error: 'not_found' };
       if (nc.status === 'void') return { error: 'already_void' };
+      { const g = await egresoGuardForNc(c.query.bind(c), id); if (g) return g; }   // 0371
       // 적용된 경우: 비현금 배분 제거 → 잔액 복원(완납이었으면 다시 미수로)
       await c.query(`DELETE FROM sales_payment_allocations WHERE nc_id=$1`, [id]);
       await c.query(`UPDATE notas_credito SET status='void', voided_by=$2, voided_at=now() WHERE id=$1`, [id, userId]);
@@ -231,6 +233,12 @@ export default async function notaCreditoRoutes(app) {
     const out = await withTx(async (c) => {
       const nc = (await c.query(`SELECT id, invoice_id FROM notas_credito WHERE id=$1 FOR UPDATE`, [id])).rows[0];
       if (!nc) return { error: 'not_found' };
+      { const g = await egresoGuardForNc(c.query.bind(c), id); if (g) return g; }   // 0371
+      // 0371 · SAT 기록(취소된 Egreso 포함)이 남은 NC 는 지우지 않는다(이력 보존) — 「취소(void)」를 쓰세요
+      if ((await c.query(`SELECT to_regclass('public.cfdi_documents') IS NOT NULL AS ok`)).rows[0].ok) {
+        const h = (await c.query(`SELECT 1 FROM cfdi_documents WHERE nota_credito_id=$1 LIMIT 1`, [id])).rows[0];
+        if (h) return { error: 'has_cfdi', note: 'SAT 발행 기록이 있는 NC 는 삭제할 수 없습니다 — 「취소(void)」를 쓰세요' };
+      }
       // 적용된 비현금 배분 제거 → 인보이스 잔액 복원
       await c.query(`DELETE FROM sales_payment_allocations WHERE nc_id=$1`, [id]);
       // 증빙 문서(nota_credito_docs는 ON DELETE CASCADE) + NC 헤더 삭제
@@ -239,7 +247,7 @@ export default async function notaCreditoRoutes(app) {
       const after = await outstandingOf(c, Number(nc.invoice_id));
       return { id, invoice_outstanding: after.outstanding };
     });
-    if (out.error) return reply.code(404).send(out);
+    if (out.error) return reply.code(out.error === 'not_found' ? 404 : 409).send(out);   // 0371 · has_cfdi·egreso_active = 409
     await logEvent({ userId, action: 'delete', target: `nota_credito:${id}` });
     return { ok: true, ...out };
   });

@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 매출 등록 · sl1015sr</title>
+<title>Refatrix ERP · 매출 등록 · sl1208cf</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -663,9 +663,10 @@
         <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <span style="font-size:13px">SAT 번호: <b>${esc(inv.sat_no||'—')}</b> ${inv.sat_no&&String(inv.sat_no).startsWith('TMP-')?'<span class="badge" style="background:#fde7c9;color:#9a6512">임시</span>':''}</span>
           <input class="sat-input" type="text" placeholder="SAT 번호 입력/수정" style="width:170px" value="${inv.sat_no&&!String(inv.sat_no).startsWith('TMP-')?esc(inv.sat_no):''}">
-          <button class="btn ghost sm sat-save" data-id="${id}">SAT 번호 저장</button>
+          <button class="btn ghost sm sat-save" data-id="${id}">SAT 번호 저장 (수기 · Contpaqi 발행분)</button>
           <span class="sat-msg" style="font-size:12px"></span>
         </div>
+        <div class="cfdi-box"></div>
         <div class="issues-box" style="margin-top:8px"></div>`;
       if(inv.status==='posted'){
         html+=`<div style="margin-top:12px;display:flex;gap:8px">
@@ -680,6 +681,8 @@
       if(ed)ed.onclick=()=>renderEdit(id,container,inv,lines);
       if(dl)dl.onclick=()=>deleteRequest(id);
       loadIssues(id,container.querySelector('.issues-box'));
+      // 0371 · CFDI(SAT) 발행 패널 — FiscalAPI
+      if(window.RfxCfdi){ if(window.__rcfTok!==session.token){ RfxCfdi.init({api:session.api,token:session.token}); window.__rcfTok=session.token; } RfxCfdi.mountInvoicePanel(container.querySelector('.cfdi-box'),id); }
       const ss=container.querySelector('.sat-save');
       const dlb=container.querySelector('.inv-dl');
       if(dlb)dlb.onclick=()=>downloadInvoice();
@@ -690,7 +693,7 @@
         try{
           const r=await fetch(session.api+'/api/sales/'+id+'/sat-no',{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify({sat_no:val})});
           const dd=await r.json();
-          if(!r.ok||dd.error){sm.style.color='var(--expense)';sm.textContent=dd.error==='sat_no_duplicate'?'이미 쓰인 번호입니다.':'저장 실패';return;}
+          if(!r.ok||dd.error){sm.style.color='var(--expense)';sm.textContent=dd.error==='sat_no_duplicate'?'이미 쓰인 번호입니다.':(dd.error==='cfdi_active'?(dd.note||'ERP 에서 SAT 발행한 매출입니다.'):'저장 실패');return;}
           showTab('list');
         }catch(e){sm.style.color='var(--expense)';sm.textContent='서버 연결 실패';}
       };
@@ -727,7 +730,7 @@
     try{
       const res=await fetch(session.api+'/api/sales/'+id+'/delete-request',{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify({reason})});
       const d=await res.json();
-      if(!res.ok||d.error){alert('삭제요청 실패: '+(d.error||res.status));return;}
+      if(!res.ok||d.error){alert('삭제요청 실패: '+(d.note||d.error||res.status));return;}   // 0371 · CFDI 안내(note) 표시
       showTab('list');
     }catch(e){alert('서버에 연결할 수 없습니다.');}
   }
@@ -944,7 +947,7 @@
       const res=await fetch(session.api+'/api/sales/change-requests/'+reqId+'/'+action,{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:'{}'});
       const d=await res.json();
       if(!res.ok||d.error){
-        let msg=d.error||res.status;
+        let msg=d.note||d.error||res.status;   // 0371 · CFDI 안내(note)
         if(d.error==='stock_short'&&d.shortages)msg='재고 부족으로 승인 불가: '+d.shortages.map(s=>s.code+' 부족 '+s.shortage).join(', ');
         m.className='msg err';m.textContent='처리 실패: '+msg;return;
       }
@@ -976,6 +979,7 @@
   // 포털 자동 로그인
   (function(){ const ps=portalSession(); if(ps&&ps.token){ if(ps.api)$('api').value=ps.api; $('lid').value='-'; $('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
-<script src="refatrix-nav.js?v=20261201M"></script>
+<script src="refatrix-cfdi-ui.js?v=cfdi1208a"></script>
+<script src="refatrix-nav.js?v=20261208a"></script>
 </body>
 </html>

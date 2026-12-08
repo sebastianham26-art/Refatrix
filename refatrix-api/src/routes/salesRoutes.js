@@ -15,6 +15,7 @@ import { kickOrderStatusByInvoice } from '../orderStatusSync.js';   // 0227 · S
 import { resolveSeller, recomputeCustomer, exclusivityReady } from '../exclusivity.js';   // 0235 · 고객 독점 정책
 import { rackSafe, deductForSale, restoreForSale } from '../rackStock.js';   // 0245 · 랙별 재고(지시서 위치에서 자동 차감)
 import { loadSupply, parseIds } from '../shortageSupply.js';   // 2026-11-11 · 부족분 세부기록 SKU별 구매·운송·백오더
+import { invoiceCfdiGuard } from '../cfdiService.js';   // 0371 · SAT(CFDI) 발행된 매출은 취소 확정 전 삭제·SAT 번호 수기 변경 불가
 
 export default async function salesRoutes(app) {
   // 고객 CRUD는 customerRoutes로 일원화됨(팀 가시성 적용).
@@ -248,6 +249,7 @@ export default async function salesRoutes(app) {
     const hasFolio = !!(req.body && Object.prototype.hasOwnProperty.call(req.body, 'folio_no'));
     const folio = hasFolio ? ((String(req.body.folio_no == null ? '' : req.body.folio_no).trim()) || null) : null;
     if (!sat && !hasFolio) return reply.code(400).send({ error: 'sat_no_required' });
+    { const g = await invoiceCfdiGuard(query, id); if (g) return reply.code(409).send({ ...g, note: 'ERP 에서 SAT 발행한 매출은 SAT 번호·Folio 가 자동으로 관리됩니다 — 수기로 바꿀 수 없습니다.' }); }   // 0371
     try {
       const r = await query(`UPDATE sales_invoices
            SET sat_no = COALESCE($1, sat_no),
@@ -922,6 +924,7 @@ export default async function salesRoutes(app) {
     const inv = (await query(`SELECT id, status FROM sales_invoices WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!inv) return reply.code(404).send({ error: 'not_found' });
     if (inv.status !== 'posted') return reply.code(409).send({ error: 'not_posted' });
+    { const g = await invoiceCfdiGuard(query, id); if (g) return reply.code(409).send(g); }   // 0371 · SAT 취소 확정 후 삭제요청
     const r = await query(
       `INSERT INTO sales_change_requests (invoice_id, req_type, payload, reason, requested_by)
        VALUES ($1,'delete',NULL,$2,$3) RETURNING id`, [id, reason || null, req.ctx.perm.userId]);
@@ -939,6 +942,7 @@ export default async function salesRoutes(app) {
       const inv = await loadInvoiceForChange(c, id);
       if (!inv) return { error: 'not_found', code: 404 };
       if (inv.status !== 'posted') return { error: 'not_posted', code: 409 };
+      { const g = await invoiceCfdiGuard(c.query.bind(c), id); if (g) return { ...g, code: 409 }; }   // 0371 · SAT 취소 확정 전 삭제 불가
 
       // 가드 ① 수금(반제)이 잡혀 있으면 삭제 불가
       const paid = Number((await c.query(
@@ -987,7 +991,7 @@ export default async function salesRoutes(app) {
       }
       return { ok: true, id, restored: inv._lines.length };
     });
-    if (out.error) return reply.code(out.code || 400).send({ error: out.error, paid: out.paid });
+    if (out.error) return reply.code(out.code || 400).send({ error: out.error, paid: out.paid, note: out.note });   // 0371 · note(CFDI 안내) 전달
     await logEvent({ userId, deviceId: req.ctx.deviceId, action: 'delete', target: `sales_invoice:${id}`, detail: { restored: out.restored } });
     return out;
   });
@@ -1094,6 +1098,9 @@ export default async function salesRoutes(app) {
       const inv = await loadInvoiceForChange(c, cr.invoice_id);
       if (!inv) return { error: 'invoice_not_found' };
       const closed = inv._closedMonth;
+      // 0371 · SAT(CFDI) 가 살아 있으면 삭제 승인 불가 · 수정 승인은 가능하되 SAT 번호는 그대로(대체 발행 01 흐름)
+      const cfdiG = await invoiceCfdiGuard(c.query.bind(c), inv.id);
+      if (cfdiG && cr.req_type === 'delete') return cfdiG;
 
       // 원본 효과 되돌림: 재고 복원(원가 스냅샷으로 'in' 이동), AR 취소
       async function reverseOriginalStock() {
@@ -1131,6 +1138,7 @@ export default async function salesRoutes(app) {
 
       // 수정: 원본 되돌림 + 새 내용 재적용
       const payload = typeof cr.payload === 'string' ? JSON.parse(cr.payload) : cr.payload;
+      if (cfdiG) payload.sat_no = null;   // 0371 · CFDI 발행 매출은 SAT 번호를 바꾸지 않는다
       const cust = (await c.query(`SELECT discount, credit_days FROM customers WHERE id=$1`, [inv.customer_id])).rows[0];
       const custDiscount = Number(cust.discount) || 0;
       const baseDays = Number(cust.credit_days) || 0;

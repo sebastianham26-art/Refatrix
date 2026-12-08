@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CFDI 발행 (목업) · Refatrix ERP · build cfdimock2</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* refatrix-theme.css (th20261127k, IKEA 톤) 토큰 그대로 */
+:root{--blue:#0058A3;--blue-d:#004F93;--blue-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--mute:#767676;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--field:#929292;
+ --ok:#0A8A00;--warn:#C77700;--bad:#CC0008;--na:#929292}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Noto Sans KR',system-ui,sans-serif;background:#fff;color:var(--ink);font-size:14px;-webkit-font-smoothing:antialiased}
+.topnav{background:#C8102E;color:#fff;font-size:12px;padding:8px 22px}
+header{padding:22px 22px 8px;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+header h1{font-size:28px;margin:0;font-weight:800;letter-spacing:-.5px}
+header .sub{color:var(--ink2);font-size:13px}
+.mock{background:var(--yel);font-size:12px;font-weight:700;padding:3px 12px;border-radius:64px}
+nav.tabs{display:flex;gap:8px;padding:12px 22px 16px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+nav.tabs button{font:inherit;font-weight:700;border:1px solid var(--line);background:#fff;padding:9px 18px;cursor:pointer;border-radius:64px;white-space:normal}
+nav.tabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+main{padding:22px;max-width:1280px}
+.sec{display:none}.sec.on{display:block}
+.card{border:1px solid var(--line);border-radius:4px;padding:20px;margin-bottom:18px;min-width:0}
+.card h3{margin:0 0 12px;font-size:17px}
+.row{display:flex;gap:18px;flex-wrap:wrap}.row>.card{flex:1;min-width:300px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line2);text-align:left}
+th{background:var(--surf);color:var(--ink2);font-weight:700;font-size:12px;border-bottom:2px solid var(--ink)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.code{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 10px;border-radius:64px;color:#fff;white-space:nowrap}
+.b-ok{background:var(--ok)}.b-warn{background:var(--warn)}.b-bad{background:var(--bad)}.b-na{background:var(--na)}.b-brand{background:var(--blue)}.b-gold{background:var(--yel);color:var(--ink)}
+.btn{font:inherit;font-size:14px;font-weight:700;border:1px solid var(--blue);background:var(--blue);color:#fff;padding:10px 20px;min-height:40px;border-radius:64px;cursor:pointer;white-space:normal}
+.btn:hover{background:var(--blue-d)}
+.btn.sm{padding:6px 14px;min-height:32px;font-size:13px}
+.btn.ghost{background:#fff;color:var(--ink);border-color:var(--ink)}.btn.ghost:hover{background:var(--surf)}
+.btn.gold{background:var(--yel);color:var(--ink);border-color:var(--yel)}
+.btn.danger{background:#fff;color:var(--bad);border-color:var(--bad)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.note{font-size:12px;color:var(--ink2);line-height:1.7}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13px}
+.kv b{font-weight:700}.kv span{color:var(--ink2)}
+.chk{list-style:none;padding:0;margin:0}
+.chk li{padding:7px 0;border-bottom:1px solid var(--line2);display:flex;gap:10px;align-items:flex-start;font-size:13px}
+.chk li i{font-style:normal;font-weight:800;width:18px;flex:none}
+.chk li.ok i{color:var(--ok)}.chk li.bad i{color:var(--bad)}.chk li.warn i{color:var(--warn)}
+.flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:500;margin-bottom:14px}
+.flow span{padding:5px 12px;border-radius:64px;background:var(--surf)}
+.flow span.on{background:var(--yel);font-weight:700}.flow span.done{background:var(--blue-bg);color:var(--blue)}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2);min-width:0}
+.fld input,.fld select{font:inherit;font-size:14px;color:var(--ink);border:1px solid var(--field);border-radius:4px;padding:8px 10px;background:#fff;width:100%}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 16px}
+.hl{background:var(--yel-bg);border-left:4px solid var(--yel);padding:10px 14px;font-size:13px;line-height:1.7;margin:10px 0}
+.err{background:#FDECEC;border-left:4px solid var(--bad);padding:10px 14px;font-size:13px;line-height:1.7;margin:10px 0}
+.modal{position:fixed;inset:0;background:rgba(17,17,17,.5);display:none;align-items:center;justify-content:center;z-index:9;padding:14px}
+.modal.on{display:flex}
+.modal .box{background:#fff;border-radius:4px;padding:24px;width:760px;max-width:100%;max-height:92vh;overflow:auto}
+.kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.kpi{background:var(--surf);border-radius:4px;padding:12px 16px;min-width:150px}
+.kpi b{display:block;font-size:24px;font-weight:800}.kpi span{font-size:12px;color:var(--ink2)}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.uuid{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:var(--surf);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div class="topnav">Refatrix ERP · 재무 › 매출 · CFDI(SAT 인보이스) 발행 — FiscalAPI 연동</div>
+<header>
+  <h1>CFDI 발행</h1><span class="mock">목업 · 실제 발행 안 됨</span>
+  <div class="sub">매출확정 인보이스 → SAT 타임브라도 · 취소 · Nota de crédito(Egreso) · Complemento de pago(REP) — 1단계 범위</div>
+</header>
+<nav class="tabs" id="tabs">
+  <button data-s="s1" class="on">① 매출 세부 · CFDI 발행</button>
+  <button data-s="s2">② 취소</button>
+  <button data-s="s3">③ Nota de crédito → Egreso</button>
+  <button data-s="s7">④ 입금 → REP</button>
+  <button data-s="s4">⑤ 고객 세무정보</button>
+  <button data-s="s5">⑥ CFDI 발행 내역</button>
+  <button data-s="s6">⑦ CFDI 설정 (디렉터)</button>
+</nav>
+<main>
+
+<!-- ① 매출 세부 -->
+<section class="sec on" id="s1">
+  <div class="flow"><span class="done">매출 등록 (TMP-번호)</span>▶<span class="on">발행 전 점검</span>▶<span>SAT 타임브라도</span>▶<span>UUID·XML·PDF 저장 · 메일 발송</span></div>
+  <div class="card">
+    <h3>인보이스 #1842 · C-0312 · Refaccionaria El Sol del Norte <span class="badge b-warn" id="st-badge">CFDI 미발행</span></h3>
+    <table>
+      <thead><tr><th>CTR Code</th><th>품명</th><th class="n">수량</th><th class="n">단가</th><th class="n">총계</th><th class="n">IVA</th><th class="n">IVA 포함</th></tr></thead>
+      <tbody>
+        <tr><td class="code">CBKH-28</td><td>Rótula inferior · Versa 12-19</td><td class="n">10</td><td class="n">212.30</td><td class="n">2,123.00</td><td class="n">339.68</td><td class="n">2,462.68</td></tr>
+        <tr><td class="code">CLKH-36L</td><td>Terminal de dirección izq. · Aveo 08-17</td><td class="n">6</td><td class="n">148.50</td><td class="n">891.00</td><td class="n">142.56</td><td class="n">1,033.56</td></tr>
+        <tr><td class="code">CLKH-36R</td><td>Terminal de dirección der. · Aveo 08-17</td><td class="n">6</td><td class="n">148.50</td><td class="n">891.00</td><td class="n">142.56</td><td class="n">1,033.56</td></tr>
+      </tbody>
+    </table>
+    <div style="display:flex;justify-content:flex-end;gap:18px;margin-top:10px;font-size:13px;flex-wrap:wrap">
+      <div>총계(IVA 미포함) <b>3,905.00</b></div><div>IVA 16% <b>624.80</b></div><div>총계 <b>4,529.80</b></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card" id="cfdi-box">
+      <h3>CFDI (SAT 인보이스)</h3>
+      <div id="cfdi-before">
+        <div class="kv">
+          <span>SAT 번호</span><b class="code">TMP-0217 <span class="badge b-gold">임시</span></b>
+          <span>Serie · Folio</span><b>R · 다음 번호 R-1001 (발행 시 확정)</b>
+          <span>Método de pago</span><b>PPD — 외상 30일</b>
+          <span>Forma de pago</span><b>99 Por definir</b>
+          <span>Uso CFDI</span><b>G01 Adquisición de mercancías</b>
+          <span>받는 메일</span><b>compras@elsoldelnorte.mx</b>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+          <button class="btn" id="btn-preview">발행 전 점검 · 미리보기</button>
+          <button class="btn ghost sm" id="btn-manual">Contpaqi에서 이미 발행함 (수기 입력)</button>
+        </div>
+        <p class="note">수기 입력은 지금처럼 SAT 번호(UUID)·Folio 입력 + XML/PDF 첨부. 전환 기간 동안 유지.</p>
+      </div>
+      <div id="cfdi-after" style="display:none">
+        <div class="kv">
+          <span>상태</span><b><span class="badge b-ok">SAT 발행 완료 · Vigente</span></b>
+          <span>UUID (Folio fiscal)</span><b class="uuid">6F1E2C4A-93B7-4D0E-A1C5-7E3B9D2F8A14</b>
+          <span>Serie · Folio</span><b>R-1001</b>
+          <span>타임브라도 일시</span><b>2026-12-08 13:42 (CDMX)</b>
+          <span>발행자</span><b>Maria</b>
+          <span>메일</span><b>compras@elsoldelnorte.mx · 발송됨 13:42</b>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+          <button class="btn ghost sm">⬇ XML</button><button class="btn ghost sm">⬇ PDF</button>
+          <button class="btn ghost sm">✉ 메일 재발송</button><button class="btn ghost sm">SAT 상태 조회</button>
+          <button class="btn danger sm" id="btn-go-cancel">취소…</button>
+        </div>
+        <p class="note">XML·PDF는 매출 첨부파일(sales_invoice_files)에 자동 저장. SAT 번호 칸은 UUID로 자동 채움·잠금(수기 수정 불가).</p>
+      </div>
+    </div>
+    <div class="card">
+      <h3>규칙 (제안)</h3>
+      <ul class="chk">
+        <li class="ok"><i>•</i><div><b>발행 권한</b> — 영업지원(Maria)·재무·디렉터. 영업사원은 버튼 안 보임.</div></li>
+        <li class="ok"><i>•</i><div><b>외상(credit_days&gt;0)</b> → PPD + Forma 99 · <b>즉시결제</b> → PUE + 실제 결제수단(01 현금 / 03 이체 / 04 카드)</div></li>
+        <li class="ok"><i>•</i><div><b>품목</b> — ClaveProdServ = 제품 Clave SAT · ClaveUnidad = H87(Pieza) · ObjetoImp 02 · IVA 16% Tasa</div></li>
+        <li class="ok"><i>•</i><div><b>금액 일치 검사</b> — PAC가 계산한 총액이 ERP 총액과 0.01 넘게 다르면 발행 중단</div></li>
+        <li class="ok"><i>•</i><div><b>중복 방지</b> — 같은 인보이스는 Idempotency-Key로 두 번 타임브라도 안 됨</div></li>
+        <li class="warn"><i>!</i><div><b>Serie 분리</b> — Contpaqi 번호와 겹치지 않게 ERP 전용 Serie(예: R / NC) 사용</div></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ② 취소 -->
+<section class="sec" id="s2">
+  <div class="card" style="max-width:820px">
+    <h3>CFDI 취소 · R-1001 · 4,529.80 MXN</h3>
+    <div class="grid2">
+      <label class="fld">취소 사유 (SAT Motivo)
+        <select id="motivo">
+          <option value="02">02 — 오류 있음, 대체 인보이스 없음</option>
+          <option value="01">01 — 오류 있음, 대체 인보이스로 교체 (재발행)</option>
+          <option value="03">03 — 거래 미실행</option>
+          <option value="04">04 — 공시 인보이스(Factura global) 관련</option>
+        </select></label>
+      <label class="fld" id="repl-wrap" style="display:none">대체 CFDI (먼저 발행된 새 인보이스)
+        <select><option>R-1007 · 6A2B…F91C · 2026-12-09 · 4,529.80</option></select></label>
+    </div>
+    <div class="hl">총액 <b>$1,000 초과</b> · 발행 월 이후 → <b>고객(수신자) 수락이 필요</b>할 수 있습니다. 결과는 「취소 요청 중 → 취소됨 / 거절됨」으로 표시되고, ERP가 하루 2번 SAT 상태를 조회해 갱신합니다.</div>
+    <div class="err"><b>ERP 연동</b> — SAT 취소가 확정되어도 <b>매출·재고·AR은 자동으로 되돌리지 않습니다.</b> 매출 삭제/수정은 기존 「삭제요청 → 디렉터 승인」 절차를 그대로 탑니다. (사유 01은 새 인보이스로 매출을 옮기는 흐름)</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn danger">PIN 확인 후 SAT 취소 요청</button><button class="btn ghost">닫기</button></div>
+  </div>
+</section>
+
+<!-- ③ NC → Egreso -->
+<section class="sec" id="s3">
+  <div class="card" style="max-width:900px">
+    <h3>Nota de crédito NC-0088 · 인보이스 R-1001 · Pronto pago 3%</h3>
+    <div class="flow"><span class="done">NC 작성</span>▶<span class="done">디렉터 승인</span>▶<span class="on">CFDI de Egreso 발행</span>▶<span>비현금 반제 (기존)</span></div>
+    <div class="kv">
+      <span>TipoDeComprobante</span><b>E (Egreso) · Serie NC</b>
+      <span>관련 CFDI</span><b>01 Nota de crédito · <span class="uuid">6F1E2C4A-…-7E3B9D2F8A14</span> (R-1001)</b>
+      <span>품목</span><b>84111506 · ACT · "Descuento por pronto pago" · 117.15 + IVA 18.74 = <b>135.89</b></b>
+      <span>Forma de pago</span><b>원 인보이스 결제수단 (PPD 원본이면 99 대신 입금 수단) · Método PUE</b>
+    </div>
+    <div class="hl">NC 승인 후 버튼 하나로 Egreso 발행 → <code>notas_credito.cfdi_uuid</code> 자동 기록 · XML/PDF를 NC 증빙에 첨부. 반제(잔액 0 마감)는 지금 로직 그대로.</div>
+    <button class="btn">CFDI de Egreso 발행</button>
+  </div>
+</section>
+
+<!-- ④ REP -->
+<section class="sec" id="s7">
+  <div class="flow"><span class="done">입금 등록 · 반제 (기존 수금 화면)</span>▶<span class="on">REP 미리보기</span>▶<span>SAT 타임브라도 (Tipo P)</span>▶<span>XML·PDF 저장 · 고객 메일</span></div>
+  <div class="card">
+    <h3>입금 #PAY-0731 · 2026-12-08 · C-0312 El Sol del Norte · 10,000.00 MXN · BBVA 이체 <span class="badge b-warn">REP 미발행 · 마감 2027-01-05 (D-28)</span></h3>
+    <table>
+      <thead><tr><th>인보이스</th><th>UUID</th><th>발행처</th><th class="n">Parcialidad</th><th class="n">이전 잔액</th><th class="n">이번 입금</th><th class="n">남은 잔액</th><th>REP</th></tr></thead>
+      <tbody>
+        <tr><td>R-1001 (#1842)</td><td class="code">6F1E2C4A…8A14</td><td>ERP · PPD</td><td class="n">1</td><td class="n">4,393.91</td><td class="n">4,393.91</td><td class="n">0.00</td><td><span class="badge b-brand">포함</span></td></tr>
+        <tr><td>R-0995 (#1820)</td><td class="code">0D44A1B9…7E02</td><td>ERP · PPD</td><td class="n">2</td><td class="n">8,120.00</td><td class="n">5,606.09</td><td class="n">2,513.91</td><td><span class="badge b-brand">포함</span></td></tr>
+        <tr><td>A-5521 (#1701)</td><td class="code">C19F…33AA</td><td>Contpaqi (수기)</td><td class="n">—</td><td class="n">—</td><td class="n">0.00</td><td class="n">—</td><td><span class="badge b-na">제외 — Contpaqi에서 REP</span></td></tr>
+      </tbody>
+    </table>
+    <div class="kv" style="margin-top:14px">
+      <span>FechaPago</span><b>2026-12-08 12:00 (입금일)</b>
+      <span>FormaDePagoP</span><b>03 Transferencia — 입금 계좌 BBVA 설정값 (발행 시 변경 가능)</b>
+      <span>Monto</span><b>10,000.00 MXN = 이 REP에 포함된 반제 합계</b>
+      <span>이전 잔액 계산</span><b>CFDI 총액 − 이전 REP 입금 − Egreso(NC) 금액</b>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn">REP 발행 (타임브라도)</button><button class="btn ghost">닫기</button></div>
+  </div>
+  <div class="row">
+    <div class="card">
+      <h3>REP 규칙 (제안)</h3>
+      <ul class="chk">
+        <li class="ok"><i>•</i><div><b>대상</b> — ERP에서 발행한 <b>PPD</b> 인보이스에 대한 <b>현금 반제</b>만. PUE·NC 반제·선수금은 REP 없음.</div></li>
+        <li class="ok"><i>•</i><div><b>단위</b> — 입금 1건 = REP 1건 (여러 인보이스 동시 반제 시 한 REP에 묶음)</div></li>
+        <li class="ok"><i>•</i><div><b>Parcialidad</b> — 같은 UUID의 이전 REP 수 + 1 · 잔액은 ERP가 계산해 PAC 응답과 대조</div></li>
+        <li class="warn"><i>!</i><div><b>마감</b> — 입금 다음 달 5일. 미발행 REP는 수금 화면·CFDI 내역에 D-day로 표시, 3일 전부터 빨강</div></li>
+        <li class="warn"><i>!</i><div><b>반제 취소·수정</b> — 이미 REP가 나간 입금을 지우거나 바꾸면 「REP 취소(02) 후 재발행 필요」 경고, 디렉터 승인 흐름</div></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>수금 화면 연동</h3>
+      <p class="note">반제 저장 직후 「이 입금의 REP 발행」 버튼이 뜸 (영업지원·재무). 바로 안 눌러도 「REP 미발행」 목록에 남음. 인보이스 세부에는 그 UUID에 연결된 REP 목록(Parcialidad·금액·UUID) 표시.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ⑤ 고객 세무정보 -->
+<section class="sec" id="s4">
+  <div class="card" style="max-width:900px">
+    <h3>고객 C-0312 · 세무정보 (CFDI 4.0 필수)</h3>
+    <div class="toolbar"><button class="btn gold sm">📄 Constancia(CSF)에서 자동 읽기 (AI)</button><span class="note">이미 첨부된 Constancia de Situación Fiscal을 읽어 아래 칸을 채움 → 사람이 확인 후 저장</span></div>
+    <div class="grid2">
+      <label class="fld">RFC<input value="SON120515AB3"></label>
+      <label class="fld">Razón social (SAT 등록명 그대로, S.A. de C.V. 제외)<input value="REFACCIONARIA EL SOL DEL NORTE"></label>
+      <label class="fld">Régimen fiscal<select><option>601 General de Ley Personas Morales</option><option>612 Personas Físicas con Actividades Empresariales</option><option>626 Régimen Simplificado de Confianza</option></select></label>
+      <label class="fld">CP fiscal (domicilio fiscal)<input value="64000"></label>
+      <label class="fld">Uso CFDI 기본값<select><option>G01 Adquisición de mercancías</option><option>G03 Gastos en general</option><option>S01 Sin efectos fiscales</option></select></label>
+      <label class="fld">CFDI 받는 메일<input value="compras@elsoldelnorte.mx"></label>
+    </div>
+    <div class="hl"><b>발행 전 점검이 막는 경우</b> — RFC·Razón social·Régimen·CP 중 하나라도 비었거나, <b>FiscalAPI RFC 검증</b>에서 이름/CP가 SAT와 다르면 발행 버튼 비활성. RFC 없는 일반 고객은 <code>XAXX010101000</code> · "PUBLICO EN GENERAL" · 616 · S01 · CP=발행지 CP.</div>
+    <button class="btn">저장</button>
+  </div>
+</section>
+
+<!-- ⑥ 내역 -->
+<section class="sec" id="s5">
+  <div class="kpis">
+    <div class="kpi"><span>이번 달 발행</span><b>148</b></div>
+    <div class="kpi"><span>취소 요청 중</span><b>2</b></div>
+    <div class="kpi"><span>미발행 매출 (TMP)</span><b>9</b></div>
+    <div class="kpi"><span>REP 미발행 (마감 1/5)</span><b>4</b></div>
+    <div class="kpi"><span>FiscalAPI 타임브레 잔액</span><b>1,762</b></div>
+  </div>
+  <div class="toolbar"><select><option>2026-12</option></select><select><option>전체 유형</option><option>I 판매</option><option>E 나타 크레디토</option><option>P REP</option></select><select><option>전체 상태</option><option>Vigente</option><option>취소 요청 중</option><option>취소됨</option><option>오류</option></select><button class="btn ghost sm">⬇ 엑셀</button><button class="btn ghost sm">⬇ XML 일괄 zip</button></div>
+  <div class="card" style="padding:0;overflow:auto">
+  <table>
+    <thead><tr><th>발행일</th><th>Serie-Folio</th><th>유형</th><th>고객</th><th>UUID</th><th class="n">총액</th><th>상태</th><th>매출</th><th>발행자</th></tr></thead>
+    <tbody>
+      <tr><td>12-08 13:42</td><td>R-1001</td><td>I · PPD</td><td>C-0312 El Sol del Norte</td><td class="code">6F1E2C4A…8A14</td><td class="n">4,529.80</td><td><span class="badge b-ok">Vigente</span></td><td>#1842</td><td>Maria</td></tr>
+      <tr><td>12-08 14:10</td><td>P-0042</td><td>P · REP</td><td>C-0312 El Sol del Norte</td><td class="code">E7C0…19D3</td><td class="n">10,000.00</td><td><span class="badge b-ok">Vigente</span></td><td>입금 PAY-0731</td><td>Maria</td></tr>
+      <tr><td>12-08 11:05</td><td>NC-0088</td><td>E</td><td>C-0207 Autopartes Cumbres</td><td class="code">B3D901AA…0C2E</td><td class="n">135.89</td><td><span class="badge b-ok">Vigente</span></td><td>NC→#1790</td><td>Christopher</td></tr>
+      <tr><td>12-07 17:20</td><td>R-0998</td><td>I · PUE</td><td>C-0451 Refacciones Linda Vista</td><td class="code">91AE77D0…54B1</td><td class="n">12,880.00</td><td><span class="badge b-warn">취소 요청 중 (고객 수락 대기)</span></td><td>#1835</td><td>Maria</td></tr>
+      <tr><td>12-07 10:02</td><td>—</td><td>I</td><td>C-0119 Taller Hnos. Garza</td><td>—</td><td class="n">3,210.40</td><td><span class="badge b-bad">오류 · CFDI40147 CP 불일치</span></td><td>#1829</td><td>Maria</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">오류 행은 SAT/PAC 오류 코드를 한국어 설명으로 보여주고 「고객 세무정보 고치기」 링크 제공. 오류 시 타임브레는 차감되지 않음.</p>
+</section>
+
+<!-- ⑦ 설정 -->
+<section class="sec" id="s6">
+  <div class="row">
+    <div class="card">
+      <h3>FiscalAPI 연결</h3>
+      <div class="grid2">
+        <label class="fld">환경<select><option>테스트 (test.fiscalapi.com)</option><option>운영 (live.fiscalapi.com)</option></select></label>
+        <label class="fld">발행자(Emisor) — FiscalAPI에 등록된 Refatrix<input value="REFATRIX … · RFC RXX…  (id: 3f9c…)" disabled></label>
+      </div>
+      <p class="note">API Key · Tenant Key는 기존 「관리 › 외부 서비스 키」 화면에 저장 (FISCALAPI_API_KEY / FISCALAPI_TENANT). <b>CSD(.cer/.key)와 비밀번호는 ERP에 저장하지 않고 FiscalAPI 대시보드에 직접 업로드</b>.</p>
+      <button class="btn ghost sm">연결 테스트 · 타임브레 잔액 조회</button>
+    </div>
+    <div class="card">
+      <h3>발행 기본값</h3>
+      <div class="grid2">
+        <label class="fld">Serie (판매 Ingreso)<input value="R"></label>
+        <label class="fld">Serie (Nota de crédito Egreso)<input value="NC"></label>
+        <label class="fld">Serie (REP Pago)<input value="P"></label>
+        <label class="fld">발행지 CP (LugarExpedición) — 몬테레이 본사<input placeholder="본사 CP 5자리 (회사정보 주소에서 자동 제안)"></label>
+        <label class="fld">기본 ClaveUnidad<input value="H87 — Pieza"></label>
+        <label class="fld">Clave SAT 없는 제품 기본값<input value="(발행 차단 — 제품마스터에서 입력)"></label>
+        <label class="fld">발행 후 고객에게 메일<select><option>자동 발송</option><option>수동</option></select></label>
+      </div>
+      <h3 style="margin-top:16px">입금 계좌 → REP Forma de pago</h3>
+      <table><thead><tr><th>계좌</th><th>FormaDePagoP</th></tr></thead><tbody>
+        <tr><td>BBVA 0123</td><td>03 Transferencia</td></tr><tr><td>Banorte 4455</td><td>03 Transferencia</td></tr><tr><td>Caja Monterrey</td><td>01 Efectivo</td></tr></tbody></table>
+      <button class="btn" style="margin-top:12px">저장</button>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- 미리보기 모달 -->
+<div class="modal" id="m-prev"><div class="box">
+  <h3 style="margin-top:0">발행 전 점검 · 인보이스 #1842 → Serie R</h3>
+  <ul class="chk">
+    <li class="ok"><i>✓</i><div>고객 RFC <b>SON120515AB3</b> · Razón social · Régimen 601 · CP 64000 — <b>SAT RFC 검증 통과</b></div></li>
+    <li class="ok"><i>✓</i><div>품목 3줄 모두 Clave SAT 있음 (25174800) · Unidad H87</div></li>
+    <li class="ok"><i>✓</i><div>금액: Subtotal 3,905.00 · IVA 624.80 · Total <b>4,529.80</b> = ERP 총액</div></li>
+    <li class="ok"><i>✓</i><div>PPD / 99 / G01 · Exportación 01 · Moneda MXN</div></li>
+    <li class="warn"><i>!</i><div>타임브레 1개 사용 (잔액 1,762)</div></li>
+  </ul>
+  <div class="hl" id="prev-test">지금 환경: <b>테스트</b> — SAT에 실제로 신고되지 않는 연습 발행입니다.</div>
+  <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" checked> 발행 후 compras@elsoldelnorte.mx 로 XML·PDF 발송</label>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="btn-stamp">SAT 발행 (타임브라도)</button><button class="btn ghost" id="btn-close">닫기</button></div>
+</div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id===b.dataset.s));
+}));
+$('btn-preview').addEventListener('click',()=>$('m-prev').classList.add('on'));
+$('btn-close').addEventListener('click',()=>$('m-prev').classList.remove('on'));
+$('btn-stamp').addEventListener('click',()=>{
+  $('m-prev').classList.remove('on');
+  $('cfdi-before').style.display='none';$('cfdi-after').style.display='block';
+  $('st-badge').className='badge b-ok';$('st-badge').textContent='CFDI 발행 · R-1001';
+});
+$('btn-go-cancel').addEventListener('click',()=>document.querySelector('#tabs button[data-s="s2"]').click());
+$('motivo').addEventListener('change',e=>{$('repl-wrap').style.display=e.target.value==='01'?'flex':'none';});
+$('btn-manual').addEventListener('click',()=>alert('목업: 기존 SAT 번호·Folio 수기 입력 칸이 열립니다.'));
+</script>
+</body>
+</html>

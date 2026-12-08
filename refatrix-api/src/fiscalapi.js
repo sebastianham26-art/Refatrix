@@ -1,0 +1,88 @@
+// =====================================================================
+// Refatrix ERP · fiscalapi.js — FiscalAPI(PAC) REST 호출 (2026-12-08 · 0371)
+//
+//   npm 패키지 없이 fetch 로 직접 부른다(Railpack 빌드에 새 의존성 없음).
+//   · 기본 주소: test → https://test.fiscalapi.com · live → https://live.fiscalapi.com
+//   · 헤더: X-API-KEY · X-TENANT-KEY · X-TIME-ZONE(America/Mexico_City) · Idempotency-Key(발행만)
+//   · 응답 껍데기: { succeeded, data, message, details, httpStatusCode }
+//   · 키는 관리 › 외부 서비스 키(FISCALAPI_API_KEY · FISCALAPI_TENANT · FISCALAPI_ENV)
+//     — secrets.js 가 process.env 에 심어 준다.
+// =====================================================================
+
+let fetchImpl = (...a) => fetch(...a);
+export function _setFetch(fn) { fetchImpl = fn || ((...a) => fetch(...a)); }   // 테스트용
+
+export function faEnv() {
+  const e = String(process.env.FISCALAPI_ENV || 'test').trim().toLowerCase();
+  return e === 'live' ? 'live' : 'test';
+}
+export function faConfig() {
+  const env = faEnv();
+  return {
+    env,
+    base: String(process.env.FISCALAPI_URL || (env === 'live' ? 'https://live.fiscalapi.com' : 'https://test.fiscalapi.com')).replace(/\/+$/, ''),
+    apiKey: String(process.env.FISCALAPI_API_KEY || '').trim(),
+    tenant: String(process.env.FISCALAPI_TENANT || '').trim(),
+  };
+}
+export function faReady() { const c = faConfig(); return !!(c.apiKey && c.tenant); }
+
+// 반환: { ok, status, data, message, details, network, timeout }
+//   ok = HTTP 2xx 이고 succeeded !== false
+//   network/timeout = 결과를 모름(발행됐을 수도 있음) → 같은 Idempotency-Key 로 재시도해야 함
+export async function faRequest(method, path, body, { idemKey, timeoutMs = 45000 } = {}) {
+  const cfg = faConfig();
+  if (!cfg.apiKey || !cfg.tenant) return { ok: false, status: 0, message: 'FiscalAPI 키가 설정돼 있지 않습니다(관리 › 외부 서비스 키)', notConfigured: true };
+  const headers = {
+    'X-API-KEY': cfg.apiKey,
+    'X-TENANT-KEY': cfg.tenant,
+    'X-TIME-ZONE': 'America/Mexico_City',
+    Accept: 'application/json',
+  };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (idemKey) headers['Idempotency-Key'] = String(idemKey).slice(0, 64);
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), timeoutMs);
+  let r;
+  try {
+    r = await fetchImpl(`${cfg.base}/${String(path).replace(/^\/+/, '')}`, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ac.signal,
+    });
+  } catch (e) {
+    const timeout = e && (e.name === 'AbortError' || /abort/i.test(String(e.message || '')));
+    return { ok: false, status: 0, network: true, timeout, message: timeout ? `FiscalAPI 응답이 ${Math.round(timeoutMs / 1000)}초 안에 오지 않았습니다` : `FiscalAPI 에 연결하지 못했습니다: ${String((e && e.message) || e)}` };
+  } finally { clearTimeout(t); }
+  const text = await r.text().catch(() => '');
+  let j = null;
+  try { j = text ? JSON.parse(text) : null; } catch (_) { j = null; }
+  const succeeded = j && typeof j === 'object' && 'succeeded' in j ? j.succeeded !== false : r.ok;
+  const out = {
+    ok: r.ok && succeeded,
+    status: r.status,
+    data: j && typeof j === 'object' && 'data' in j ? j.data : j,
+    message: (j && (j.message || j.title)) || (r.ok ? '' : `HTTP ${r.status}`),
+    details: j ? (typeof j.details === 'string' ? j.details : (j.details || j.errors ? JSON.stringify(j.details || j.errors) : '')) : String(text || '').slice(0, 2000),
+  };
+  // 5xx·429 는 결과를 모르는 실패로 본다(같은 키로 재시도)
+  if (!out.ok && (r.status >= 500 || r.status === 429)) out.network = true;
+  return out;
+}
+
+export const fa = {
+  me: () => faRequest('GET', 'api/v4/me'),
+  people: (page = 1, size = 50) => faRequest('GET', `api/v4/people?PageNumber=${page}&PageSize=${size}`),
+  person: (id) => faRequest('GET', `api/v4/people/${encodeURIComponent(id)}`),
+  createInvoice: (inv, idemKey) => faRequest('POST', 'api/v4/invoices', inv, { idemKey, timeoutMs: 60000 }),
+  cancel: (req) => faRequest('DELETE', 'api/v4/invoices', req, { timeoutMs: 60000 }),
+  status: (id) => faRequest('POST', 'api/v4/invoices/status', { id }),
+  pdf: (invoiceId) => faRequest('POST', 'api/v4/invoices/pdf', { invoiceId }),
+  xml: (id) => faRequest('GET', `api/v4/invoices/${encodeURIComponent(id)}/xml`),
+  send: (invoiceId, toEmail) => faRequest('POST', 'api/v4/invoices/send', { invoiceId, toEmail }),
+};
+
+// 잔액(타임브레) — /me 응답의 balances[] 에서 타임브라도 크레딧
+export function stampBalance(me) {
+  const b = (me && Array.isArray(me.balances)) ? me.balances : [];
+  const hit = b.find((x) => /invoice|stamp|timbr|cfdi/i.test(String(x.creditType))) || b[0];
+  return hit ? Number(hit.available) : null;
+}
