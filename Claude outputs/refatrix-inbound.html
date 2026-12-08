@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Refatrix · 수입 입고 Recepción · build 20261208auto</title>
+<title>Refatrix · 수입 입고 Recepción · build 20261208auto2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -277,7 +277,7 @@
     try{ var h=location.hash.slice(1); if(h){ var p=new URLSearchParams(h); var t=p.get('token'); if(t) return {token:t,api:p.get('api')||'',user:JSON.parse(p.get('user')||'{}')}; } }catch(e){}
     return null;
   }
-  var BUILD='20261208auto';
+  var BUILD='20261208auto2';
   var S=sess(); var API=(S&&S.api)||''; var AUTH=S?{Authorization:'Bearer '+S.token}:{};
   try{ console.log('[refatrix-inbound] build '+BUILD+' user="'+((S&&S.user&&S.user.name)||'')+'" role='+((S&&S.user&&S.user.role)||'')); }catch(e){}
   var LANG=(function(){ try{ var l=localStorage.getItem('wh_lang'); if(l==='es'||l==='ko') return l; }catch(e){} return (S&&S.user&&S.user.role==='warehouse')?'es':'ko'; })();
@@ -2225,13 +2225,13 @@
            :L('실측 스캔 0 — 검수 기록 확인','0 escaneado')); });
       if(unm.length>15) rowsW.push('… '+L('외','y')+' '+(unm.length-15)+L('건',''));
       (lastCloseRes.unregistered||[]).forEach(function(c){ rowsW.push('· <b class="mono">'+esc(c)+'</b> — '+L('미등록 SKU(제품 마스터에 없음) — 재고·구매 미반영','SKU no registrado')); });
-      b.innerHTML+='<div class="note" style="margin-top:10px;border-color:var(--red)"><b style="color:var(--red)">⚠ '+L('구매 연동에서 빠진 항목','No aplicado a compras')+' ('+unm.length+L('건','')+')</b>'
+      b.insertAdjacentHTML('beforeend','<div class="note" style="margin-top:10px;border-color:var(--red)"><b style="color:var(--red)">⚠ '+L('구매 연동에서 빠진 항목','No aplicado a compras')+' ('+unm.length+L('건','')+')</b>'
         +' — <span style="color:var(--muted)">'+L('재고는 정상 반영됨. 발주번호 표기 차이/발주 라인 제품 미매칭이 원인일 수 있음','el stock sí se aplicó')+'</span><br>'+rowsW.join('<br>')
-        +(isDir&&nPo?'<div class="row" style="margin-top:8px"><button class="btn o sm" id="btnRematch">🔧 '+L('구매 재매칭 (부족분만 안전 반영)','Reconciliar compras')+'</button></div>':'')+'</div>';
+        +(isDir&&nPo?'<div class="row" style="margin-top:8px"><button class="btn o sm" id="btnRematch">🔧 '+L('구매 재매칭 (부족분만 안전 반영)','Reconciliar compras')+'</button></div>':'')+'</div>');
       var brm=$('btnRematch'); if(brm) brm.addEventListener('click',doPoRematch);
     } else if(isDir&&DETAIL.pallets.some(function(p){return p.received_at;})){
       // 마감 이력이 있으면 언제든 재매칭 가능(새로고침으로 경고를 잃어도)
-      b.innerHTML+='<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnRematch">🔧 '+L('구매 재매칭 (마감분 구매 연동 점검·복구)','Reconciliar compras')+'</button></div>';
+      b.insertAdjacentHTML('beforeend','<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnRematch">🔧 '+L('구매 재매칭 (마감분 구매 연동 점검·복구)','Reconciliar compras')+'</button></div>');
       var brm2=$('btnRematch'); if(brm2) brm2.addEventListener('click',doPoRematch);
     }
     var noteChain='<div class="note">'+L('아래 팔렛은 검수 확정은 됐지만 재고 등재가 안 됐습니다(자동 등재 도입 전 확정분 등). 디렉터 PIN으로 등재하세요 — 실측 수량이 재고(위치 PISO)·구매에 반영됩니다.','Pallets verificados sin inventario (anteriores al registro automático). Regístrelos con PIN.')+'</div>';
@@ -2249,8 +2249,8 @@
       }).catch(function(){ sndErr(); toast(L('재매칭 실패 — 네트워크를 확인하세요','Error de red')); });
     }
     function wireCloseBtn(label){
-      b.innerHTML+=noteChain
-        +'<div class="row"><input type="password" id="pin" placeholder="'+L('디렉터 PIN','PIN director')+'" style="width:130px"><button class="btn o" id="btnClose">'+label+'</button></div>';
+      b.insertAdjacentHTML('beforeend',noteChain
+        +'<div class="row"><input type="password" id="pin" placeholder="'+L('디렉터 PIN','PIN director')+'" style="width:130px"><button class="btn o" id="btnClose">'+label+'</button></div>');
       $('btnClose').addEventListener('click',function(){
         if(!$('pin').value){ toast(L('디렉터 PIN을 입력하세요','Ingrese el PIN del director')); return; }
         $('btnClose').disabled=true;
@@ -2269,12 +2269,12 @@
     // 2026-12-08: 검수 확정 = 자동 재고 등재(위치 PISO → 적치하면 랙번호). PIN 마감은 미반영분이 있을 때만.
     var recvN=DETAIL.pallets.filter(function(p){return !!p.received_at;}).length;
     if(closed){
-      b.innerHTML+='<div class="note green" style="margin-top:12px">✔ '+L('전 팔렛 재고 등재 완료 — 실재고·구매 반영됨, 판매 가능. 원가는 수입원가 승인에서(수량 이중 반영 없음). 랙에 안 올린 분량은 위치 <b>PISO</b> — <b>적치하면 랙번호로 바뀝니다</b>.','Todo en inventario — vendible. Lo no acomodado figura en <b>PISO</b>.')+'</div>';
+      b.insertAdjacentHTML('beforeend','<div class="note green" style="margin-top:12px">✔ '+L('전 팔렛 재고 등재 완료 — 실재고·구매 반영됨, 판매 가능. 원가는 수입원가 승인에서(수량 이중 반영 없음). 랙에 안 올린 분량은 위치 <b>PISO</b> — <b>적치하면 랙번호로 바뀝니다</b>.','Todo en inventario — vendible. Lo no acomodado figura en <b>PISO</b>.')+'</div>');
     } else {
-      b.innerHTML+='<div class="note'+(recvN?' green':'')+'" style="margin-top:12px">'+(recvN?'✔ ':'ℹ ')
+      b.insertAdjacentHTML('beforeend','<div class="note'+(recvN?' green':'')+'" style="margin-top:12px">'+(recvN?'✔ ':'ℹ ')
         +L('검수 확정한 팔렛은 <b>자동으로 재고 등재</b>됩니다(PIN 불필요) — 등재 '+recvN+' / '+st.N+'팔렛. 랙에 안 올린 분량은 위치 <b>PISO</b>, 적치하면 랙번호로 바뀝니다.'
             +(st.N-ck.length?' 미검수 '+(st.N-ck.length)+'팔렛은 검수 확정 때 등재됩니다.':''),
-           'Cada pallet confirmado entra solo al inventario (sin PIN) — '+recvN+' / '+st.N+'. Sin acomodar = <b>PISO</b>.')+'</div>';
+           'Cada pallet confirmado entra solo al inventario (sin PIN) — '+recvN+' / '+st.N+'. Sin acomodar = <b>PISO</b>.')+'</div>');
     }
     if(pend.length) wireCloseBtn('➕ '+L('미등재 팔렛 재고 등재','Registrar pendientes')+' ('+pend.length+L('팔렛',' pallets')+')');
     renderWhFinish(b);
@@ -2290,14 +2290,14 @@
       +'<span class="hint" style="margin:0">'+L('적치까지 끝난 선적을 잠가 이후 창고 수정을 막습니다.','Bloquea el embarque tras completar el acomodo.')+'</span></div>';
 
     if(locked){
-      b.innerHTML+=head
+      b.insertAdjacentHTML('beforeend',head
         +'<div class="note lockbar">🔒 <b>'+L('창고 종료됨','Almacén cerrado')+'</b> — '+esc(dt(s.wh_locked_at))
         +(s.wh_locked_by_name?' · '+L('승인','Aprobó')+' '+esc(s.wh_locked_by_name):'')
         +(s.wh_req_by_name?' · '+L('신청','Solicitó')+' '+esc(s.wh_req_by_name):'')+'</div>'
         +(isDir
           ?'<div class="row"><input type="password" id="whPin" placeholder="'+L('디렉터 PIN','PIN director')+'" style="width:130px" data-lockok>'
             +'<button class="btn ghost sm" id="btnWhUnlock" data-lockok>🔓 '+L('잠금 해제','Desbloquear')+'</button></div>'
-          :'<div class="hint">'+L('수정이 필요하면 디렉터에게 잠금 해제를 요청하세요.','Pida al director desbloquear.')+'</div>');
+          :'<div class="hint">'+L('수정이 필요하면 디렉터에게 잠금 해제를 요청하세요.','Pida al director desbloquear.')+'</div>'));
       var bu=$('btnWhUnlock');
       if(bu) bu.addEventListener('click',function(){
         if(!$('whPin').value){ toast(L('디렉터 PIN을 입력하세요','Ingrese el PIN del director')); return; }
@@ -2311,22 +2311,22 @@
       var why=chk.reason==='no_pallets'?L('팔렛이 없습니다','Sin pallets')
              :chk.reason==='put_pending'?L('적치 미완료 '+chk.put_pending+'팔렛 — [적치] 탭에서 마저 끝내세요','Acomodo pendiente: '+chk.put_pending+' pallets')
              :L('재고 미등재 '+chk.recv_pending+'팔렛 — [검수]에서 입고 확정하세요','Sin recibir: '+chk.recv_pending+' pallets');
-      b.innerHTML+=head+'<div class="note">⚠ '+L('아직 종료할 수 없습니다','Aún no se puede cerrar')+' — '+why+'</div>';
+      b.insertAdjacentHTML('beforeend',head+'<div class="note">⚠ '+L('아직 종료할 수 없습니다','Aún no se puede cerrar')+' — '+why+'</div>');
       return;
     }
 
     if(!req){
-      b.innerHTML+=head
+      b.insertAdjacentHTML('beforeend',head
         +'<div class="note green">✔ '+L('전 팔렛 적치·입고 완료 — 종료할 수 있습니다.','Todo acomodado y recibido — puede cerrarse.')+'</div>'
         +'<div class="row"><button class="btn" id="btnWhReq">🏁 '+L('창고 종료 신청','Solicitar cierre')+'</button>'
-        +'<span class="hint" style="margin:0">'+L('신청 후 디렉터가 PIN으로 승인하면 잠깁니다.','Tras solicitar, el director aprueba con PIN.')+'</span></div>';
+        +'<span class="hint" style="margin:0">'+L('신청 후 디렉터가 PIN으로 승인하면 잠깁니다.','Tras solicitar, el director aprueba con PIN.')+'</span></div>');
       $('btnWhReq').addEventListener('click',function(){
         whPost('request',{},L('종료 신청됨 — 디렉터 승인을 기다립니다','Solicitado — esperando al director'));
       });
       return;
     }
 
-    b.innerHTML+=head
+    b.insertAdjacentHTML('beforeend',head
       +'<div class="note">⏳ <b>'+L('디렉터 승인 대기','Por aprobar')+'</b> — '
       +esc(s.wh_req_by_name||'')+' '+esc(dt(req))+' '+L('신청','solicitó')+'</div>'
       +(isDir
@@ -2335,7 +2335,7 @@
         :'')
       +((isDir||whIsRequester())
         ?'<div class="row" style="margin-top:6px"><button class="btn ghost sm" id="btnWhCancel">✖ '+L('신청 취소','Cancelar solicitud')+'</button></div>'
-        :'');
+        :''));
     var ba=$('btnWhAppr');
     if(ba) ba.addEventListener('click',function(){
       if(!$('whPin').value){ toast(L('디렉터 PIN을 입력하세요','Ingrese el PIN del director')); return; }
