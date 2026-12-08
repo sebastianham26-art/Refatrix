@@ -4,14 +4,14 @@
 //   발행·취소요청: director · sales_support · treasury · hr_admin  (화면 열람: 수금/정산 또는 매출 화면 권한)
 //   SAT 취소: 디렉터 + 본인 PIN · 설정: 디렉터
 // =====================================================================
-import { query } from '../db.js';
+import { query, withTx } from '../db.js';
 import { authGuard, requirePageAny, requireDirector } from '../middleware/authGuard.js';
 import { logEvent } from '../audit.js';
 import { verifyPin } from '../auth.js';
 import { fa, faConfig, faReady, stampBalance } from '../fiscalapi.js';
 import { SONNET_NOW } from '../aiModelGuard.js';
 import {
-  PAYMENT_FORMS, CANCEL_REASONS, TAX_REGIMES, CFDI_USES, normRfc, isZip, isSatCode, cleanName, hasCompanySuffix, planSatCodes,
+  PAYMENT_FORMS, CANCEL_REASONS, TAX_REGIMES, CFDI_USES, normRfc, isZip, isSatCode, cleanName, hasCompanySuffix, planSatCodes, planSatPaste,
 } from '../cfdi.js';
 import {
   canIssue, ISSUER_ROLES, loadSettings, previewIngreso, stampIngreso, retryDoc, cancelDoc, refreshStatus, sendEmail, getFile,
@@ -248,6 +248,32 @@ export default async function cfdiRoutes(app) {
     }
     await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: 'products:sat_code_bulk', detail: { updated, groups: done.slice(0, 80) } });
     return { ok: true, updated, groups: done };
+  });
+
+  // ── Clave SAT 붙여넣기 업로드 (2026-12-08f) — 미리보기(dry_run) 는 발행 담당 · 적용은 디렉터 ──
+  //   body: { rows:[{key, sat_code, unit?}], overwrite?:bool, dry_run?:bool }
+  app.post('/api/cfdi/products/satcode-paste', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => {
+    const b = req.body || {};
+    const rows = Array.isArray(b.rows) ? b.rows.slice(0, 20000) : [];
+    if (!rows.length) return reply.code(400).send({ error: 'no_rows', note: '붙여 넣은 줄이 없습니다' });
+    const dry = b.dry_run !== false;
+    if (!dry && req.ctx.perm.role !== 'director') return reply.code(403).send({ error: 'director_only', note: '적용은 디렉터만 할 수 있습니다' });
+    const products = (await query(`SELECT id, code, sat_code, sat_unit FROM products WHERE deleted_at IS NULL`)).rows;
+    const plan = planSatPaste(rows, products, { overwrite: !!b.overwrite });
+    const summary = { rows: plan.rows.length, invalid: plan.invalid.length, unmatched: plan.unmatched.length, change: plan.changes.length, promo_skipped: plan.promoSkipped };
+    if (dry) return { ok: true, dry_run: true, summary, rows: plan.rows, invalid: plan.invalid.slice(0, 200), unmatched: plan.unmatched.slice(0, 300), sample: plan.changes.slice(0, 300) };
+    // 적용 — 같은 (Clave SAT, 단위) 끼리 묶어서 UPDATE
+    const groups = new Map();
+    for (const ch of plan.changes) { const k = `${ch.to}|${ch.unit || ''}`; const g = groups.get(k) || { to: ch.to, unit: ch.unit, ids: [] }; g.ids.push(ch.id); groups.set(k, g); }
+    let updated = 0;
+    await withTx(async (c) => {
+      for (const g of groups.values()) {
+        const r = await c.query(`UPDATE products SET sat_code=$1, sat_unit=COALESCE($2, sat_unit) WHERE id = ANY($3::bigint[]) AND deleted_at IS NULL`, [g.to, g.unit, g.ids]);
+        updated += r.rowCount;
+      }
+    });
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: 'products:sat_code_paste', detail: { updated, overwrite: !!b.overwrite, rows: plan.rows.length, changes: plan.changes.slice(0, 200).map((x) => [x.code, x.from, x.to]) } });
+    return { ok: true, updated, summary };
   });
 
   // 제품 Clave SAT · 단위 입력(빠른 수정)

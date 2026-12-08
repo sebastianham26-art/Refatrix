@@ -60,6 +60,48 @@ export function codePrefix(code, mode = 'alpha') {
   if (mode === 'p2') { const m = c.match(/^[A-Z0-9]{2}/); return m ? m[0] : ''; }
   const m = c.match(/^[A-Z]+/); return m ? m[0] : '';
 }
+// 붙여넣기(제품코드 또는 앞자리 → Clave SAT[, ClaveUnidad]) 적용 계획 (2026-12-08f)
+//   rows: [{key, sat_code, unit?}] · products: [{id, code, sat_code, sat_unit}]
+//   매칭: 제품코드 정확히 일치 > 가장 긴 앞자리(코드가 그 글자로 시작). PRO 판촉물은 제외.
+//   overwrite=false 면 Clave SAT 가 이미 맞게(8자리) 들어 있는 제품은 건드리지 않는다.
+export function isSatUnit(s) { return /^[A-Z0-9]{2,3}$/.test(String(s || '').trim().toUpperCase()); }
+export function planSatPaste(rows, products, { overwrite = false } = {}) {
+  const norm = (x) => String(x == null ? '' : x).trim().toUpperCase();
+  const valid = [], invalid = [];
+  const seen = new Map();
+  for (const r of rows || []) {
+    const key = norm(r.key); const code = String(r.sat_code == null ? '' : r.sat_code).replace(/\D/g, '');
+    const unit = norm(r.unit);
+    if (!key) continue;
+    if (!isSatCode(code)) { invalid.push({ key, sat_code: r.sat_code, reason: 'Clave SAT 8자리 아님' }); continue; }
+    if (unit && !isSatUnit(unit)) { invalid.push({ key, sat_code: code, reason: `ClaveUnidad 형식 오류: ${unit}` }); continue; }
+    if (seen.has(key) && seen.get(key).sat_code !== code) { invalid.push({ key, sat_code: code, reason: `같은 코드가 다른 값(${seen.get(key).sat_code})으로 두 번 있음` }); continue; }
+    const row = { key, sat_code: code, unit: unit || null, exact: 0, prefix: 0, change: 0, same: 0, kept: 0 };
+    seen.set(key, row); if (valid.indexOf(row) < 0 && !valid.some((v) => v.key === key)) valid.push(row);
+  }
+  const byKey = new Map(valid.map((r) => [r.key, r]));
+  const prefixes = [...valid].sort((a, b) => b.key.length - a.key.length);
+  const changes = [];
+  let promoSkipped = 0;
+  for (const p of products || []) {
+    const c = norm(p.code); if (!c) continue;
+    let row = byKey.get(c), how = 'exact';
+    if (!row) { row = prefixes.find((r) => c.startsWith(r.key)); how = 'prefix'; }
+    if (!row) continue;
+    if (isPromoCode(c)) { promoSkipped++; continue; }
+    row[how]++;
+    const cur = String(p.sat_code || '').trim();
+    const curUnit = norm(p.sat_unit);
+    const unitChange = row.unit && row.unit !== curUnit;
+    if (cur === row.sat_code && !unitChange) { row.same++; continue; }
+    if (isSatCode(cur) && cur !== row.sat_code && !overwrite) { row.kept++; continue; }
+    row.change++;
+    changes.push({ id: Number(p.id), code: p.code, from: cur || null, to: row.sat_code, unit: row.unit, by: row.key });
+  }
+  const unmatched = valid.filter((r) => r.exact + r.prefix === 0).map((r) => r.key);
+  return { rows: valid, invalid, unmatched, changes, promoSkipped };
+}
+
 // 같은 앞자리 제품의 Clave SAT 로 빈 칸 채우기 계획 — 먼저 'alpha' 앞자리, 없으면 앞 2글자
 //   products: [{id, code, name, sat_code}] (PRO 포함돼 있어도 여기서 뺀다)
 export function planSatCodes(products) {

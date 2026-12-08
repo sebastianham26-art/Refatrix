@@ -26,13 +26,14 @@ function routes(role, state) {
     'GET /api/cfdi/kpis': () => ({ month_stamped: 3, unstamped_sales: 1, pending_rep: 2, rep_urgent: 1, pending_nc: 0, cancel_requested: 0, pending: 0, errors_7d: 0 }),
     'GET /api/cfdi/fiscalapi/me': () => ({ ok: true, env: 'test', balance: 50 }),
     'GET /api/cfdi/docs': () => ({ items: [{ id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', sales_invoice_id: 5, customer_code: 'C-1', customer_name: 'Sol', created: '2026-12-08 10:00', stamped: '2026-12-08 10:00', by_name: 'Maria', replaced: 0 }] }),
-    'GET /api/cfdi/pending/sales': () => ({ items: [{ id: 5, inv_date: '2026-12-08', sat_no: 'TMP-1', total_mxn: 116, credit_days: 30, customer_code: 'C-1', customer_name: 'Sol', rfc: 'SON120515AB3', fiscal_ok: true }] }),
+    'GET /api/cfdi/pending/sales': () => ({ items: [{ id: 5, inv_date: '2026-12-08', sat_no: 'TMP-1', subtotal_mxn: 100, iva_mxn: 16, total_mxn: 116, credit_days: 30, customer_code: 'C-1', customer_name: 'Sol', rfc: 'SON120515AB3', fiscal_ok: true }] }),
     'GET /api/cfdi/pending/rep': () => ({ items: [{ payment_id: 7, pay_date: '2026-11-20', customer_code: 'C-1', customer_name: 'Sol', account_name: 'BBVA', invoices: 1, rep_amount: 116, deadline: '2026-12-05', days_left: -3 }] }),
     'POST /api/cfdi/invoice/5/preview': () => state.blocked
       ? { blocking: true, errors: ['x'], checks: [{ ok: false, level: 'error', msg: 'Clave SAT 없는 제품 1개' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx' }
       : { blocking: false, errors: [], checks: [{ ok: true, level: 'error', msg: '금액 일치' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx' },
     'POST /api/cfdi/invoice/5/stamp': (b) => { state.stampBody = b; return { ok: true, cfdi_id: 9, uuid: 'AAAAAAAA-0000-4000-8000-000000000001', serie: 'R', folio: '1' }; },
     'GET /api/cfdi/settings': () => ({ settings: { serie_i: 'R', serie_e: 'NC', serie_p: 'P', next_folio_i: 2, next_folio_e: 1, next_folio_p: 1, default_unit: 'H87', nc_payment_form: '15', auto_email: true, expedition_zip: '64000', issuer_id: 'iss' }, accounts: [{ id: 1, name: 'BBVA', cfdi_payment_form: '03' }], products_missing_satcode: [{ id: 3, code: 'X-1', name: 'Pieza', invoices: 2 }] }),
+    'POST /api/cfdi/products/satcode-paste': (b) => { state.paste = b; return { ok: true, dry_run: true, summary: { rows: 2, change: 5, invalid: 0, unmatched: 0, promo_skipped: 0 }, rows: [{ key: 'CB', sat_code: '25174800', unit: null, exact: 0, prefix: 5, change: 5, same: 0, kept: 0 }], invalid: [], unmatched: [], sample: [{ code: 'CBKH-28', from: null, to: '25174800', by: 'CB' }] }; },
     'GET /api/cfdi/products/satcode-plan': () => ({ missing: 2, groups: [{ key: 'alpha:CBKH', basis: 'alpha', prefix: 'CBKH', sources: [{ sat_code: '25174800', n: 5 }], suggested: '25174800', conflict: false, products: [{ id: 3, code: 'CBKH-99' }] }, { key: 'none:ZZ', basis: 'none', prefix: 'ZZ', sources: [], suggested: '', conflict: false, products: [{ id: 4, code: 'ZZ-1' }] }] }),
     'GET /api/cfdi/invoice/5': () => ({ invoice: { id: 5, total_mxn: 116, sat_no: 'AAAA', credit_days: 30 }, docs: [{ id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', payment_form: '99', cfdi_use: 'G01', by_name: 'Maria', stamped: '2026-12-08' }], reps: [{ serie: 'P', folio: '1', partiality: 1, status: 'stamped', amount: 50, prev_balance: 116, remaining: 66 }], active: { id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', payment_form: '99', cfdi_use: 'G01' }, amount_differs: false, manual: false }),
   };
@@ -73,6 +74,7 @@ let pass = 0; const ok = (m) => { pass++; console.log('  ✓', m); };
   ok('부팅: 테스트 배지 · 탭 숫자(REP 급함=빨강) · 발행 내역');
   d.querySelector('#tabs button[data-s="sales"]').click(); await tick();
   assert.match(d.getElementById('salesBody').textContent, /#5/);
+  assert.match(d.getElementById('salesBody').textContent, /100\.00.*16\.00.*116\.00/);
   d.querySelector('#salesBody button[data-i="0"]').click(); await tick(60);
   const modal = d.querySelector('.rcf-modal');
   assert.ok(modal); assert.match(modal.textContent, /금액 일치/); assert.match(modal.textContent, /테스트/);
@@ -91,11 +93,20 @@ let pass = 0; const ok = (m) => { pass++; console.log('  ✓', m); };
   assert.equal(d.getElementById('s-zip').disabled, true);
   assert.equal(d.getElementById('s-save'), null);
   await tick(60);
-  assert.match(d.getElementById('satPlan').textContent, /CBKH/);
+  d.querySelector('#tabs button[data-s="sat"]').click(); await tick(60);
   assert.equal(d.querySelector('#satPlan input[data-sc="0"]').value, '25174800');
   assert.equal(d.querySelector('#satPlan input[data-sc="0"]').disabled, true);
   assert.equal(d.getElementById('sp-apply'), null);
-  ok('설정: 비디렉터는 읽기 전용 · Clave SAT 앞자리 그룹 제안(적용은 디렉터)');
+  ok('설정: 비디렉터는 읽기 전용');
+  d.querySelector('#tabs button[data-s="sat"]').click(); await tick(60);
+  assert.match(d.getElementById('satPlan').textContent, /CBKH/);
+  d.getElementById('sp-text').value = '제품코드\tClave SAT\nCB\t25174800\nCR 25171900\n\n';
+  d.getElementById('sp-prev').click(); await tick(60);
+  assert.deepEqual(st.paste.rows, [{ key: 'CB', sat_code: '25174800', unit: '' }, { key: 'CR', sat_code: '25171900', unit: '' }]);
+  assert.equal(st.paste.dry_run, true);
+  assert.match(d.getElementById('sp-res').textContent, /바뀔 제품 5/);
+  assert.equal(d.getElementById('sp-do').style.display, 'none');   // 비디렉터 = 적용 버튼 없음
+  ok('Clave SAT 탭: 붙여넣기 파싱(탭·공백·제목줄 건너뜀) → 미리보기 · 비디렉터 적용 버튼 없음');
   w.close();
 }
 { // 영업사원 — 발행 버튼 막힘 / 점검 실패 시 막힘

@@ -125,5 +125,21 @@ assert.equal((await one(`SELECT sat_code FROM products WHERE code='XQ-9'`)).sat_
 assert.equal((await one(`SELECT sat_code FROM products WHERE code='PRO-TAZA'`)).sat_code, null);
 ok('Clave SAT 일괄: 같은 앞자리 제안 · PRO 제외 · 디렉터만 · 8자리 검사 · 적용');
 
+// Clave SAT 붙여넣기 — 미리보기(발행담당) · 적용(디렉터) · 제품코드 > 긴 앞자리 > 짧은 앞자리 · 덮어쓰기
+await query(`INSERT INTO products (code, name, sat_code) VALUES ('CBKH-28','a',NULL),('CBT-35','b','11111111'),('CRKH-1','c',NULL),('PRO-CB','p',NULL),('GV-10','g',NULL)`);
+const rows = [{ key: 'CB', sat_code: '25174800' }, { key: 'CBKH', sat_code: '25172000' }, { key: 'CRKH-1', sat_code: '25171900', unit: 'H87' }, { key: 'GV', sat_code: '2517' }, { key: 'ZZZ', sat_code: '25174800' }];
+r = await call(sup, 'POST', '/api/cfdi/products/satcode-paste', { rows, dry_run: true });
+assert.equal(r.code, 200); assert.equal(r.body.summary.change, 2); assert.equal(r.body.summary.invalid, 1); assert.ok(r.body.unmatched.includes('ZZZ'));
+assert.equal(r.body.rows.find((x) => x.key === 'CB').kept, 1);
+r = await call(sup, 'POST', '/api/cfdi/products/satcode-paste', { rows, dry_run: false });
+assert.equal(r.code, 403);
+r = await call(dir, 'POST', '/api/cfdi/products/satcode-paste', { rows, dry_run: false, overwrite: true });
+assert.equal(r.body.ok, true); assert.equal(r.body.updated, 3);
+assert.equal((await one(`SELECT sat_code FROM products WHERE code='CBKH-28'`)).sat_code, '25172000');
+assert.equal((await one(`SELECT sat_code FROM products WHERE code='CBT-35'`)).sat_code, '25174800');
+assert.deepEqual(await one(`SELECT sat_code, sat_unit FROM products WHERE code='CRKH-1'`), { sat_code: '25171900', sat_unit: 'H87' });
+assert.equal((await one(`SELECT sat_code FROM products WHERE code='PRO-CB'`)).sat_code, null);
+ok('Clave SAT 붙여넣기: 미리보기 · 디렉터 적용 · 코드>긴 앞자리 · 덮어쓰기 · 단위 · PRO 제외 · 오류/미일치 표시');
+
 console.log(`\nCFDI 라우트: ${pass} 통과`);
 await app.close(); await pool.end(); process.exit(0);

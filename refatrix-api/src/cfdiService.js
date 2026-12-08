@@ -446,7 +446,7 @@ export async function pendingSales({ settings } = {}) {
   settings = settings || await loadSettings();
   const since = settings.go_live || null;
   const rows = (await query(
-    `SELECT s.id, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date, s.sat_no, s.total_mxn, s.credit_days,
+    `SELECT s.id, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date, s.sat_no, s.subtotal_mxn, s.iva_mxn, s.total_mxn, s.credit_days,
             c.code AS customer_code, c.name AS customer_name, c.rfc,
             (c.fiscal_name IS NOT NULL AND c.tax_regime IS NOT NULL AND c.fiscal_zip IS NOT NULL) AS fiscal_ok,
             d.id AS last_doc_id, d.status AS last_status, d.error_msg AS last_error
@@ -461,7 +461,7 @@ export async function pendingSales({ settings } = {}) {
 }
 export async function pendingNc() {
   return (await query(
-    `SELECT n.id, n.invoice_id, n.concepto, n.total_mxn, n.status, to_char(n.approved_at,'YYYY-MM-DD') AS approved_at,
+    `SELECT n.id, n.invoice_id, n.concepto, n.base_mxn, n.iva_mxn, n.total_mxn, n.status, to_char(n.approved_at,'YYYY-MM-DD') AS approved_at,
             c.code AS customer_code, c.name AS customer_name, d.serie, d.folio, d.uuid
        FROM notas_credito n JOIN customers c ON c.id=n.customer_id
        JOIN LATERAL (SELECT serie, folio, uuid FROM cfdi_documents WHERE kind='I' AND sales_invoice_id=n.invoice_id AND status='stamped' ORDER BY id DESC LIMIT 1) d ON true
@@ -497,7 +497,7 @@ export async function listDocs({ ym, kind, status, q: kw } = {}) {
   if (status) { args.push(status); where.push(`d.status=$${args.length}`); }
   if (kw) { args.push('%' + String(kw).trim() + '%'); where.push(`(d.uuid ILIKE $${args.length} OR (d.serie||'-'||d.folio) ILIKE $${args.length} OR c.name ILIKE $${args.length} OR c.code ILIKE $${args.length})`); }
   const rows = (await query(
-    `SELECT d.id, d.kind, d.status, d.env, d.serie, d.folio, d.uuid, d.total_mxn, d.payment_method, d.payment_form,
+    `SELECT d.id, d.kind, d.status, d.env, d.serie, d.folio, d.uuid, d.subtotal_mxn, d.iva_mxn, d.total_mxn, d.payment_method, d.payment_form,
             d.sales_invoice_id, d.nota_credito_id, d.payment_id, d.error_msg, d.total_mismatch, d.email_to, d.emailed_at,
             to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created,
             to_char(d.stamped_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS stamped,
@@ -506,7 +506,8 @@ export async function listDocs({ ym, kind, status, q: kw } = {}) {
        FROM cfdi_documents d LEFT JOIN customers c ON c.id=d.customer_id LEFT JOIN users u ON u.id=COALESCE(d.stamped_by, d.created_by)
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY d.id DESC LIMIT 500`, args)).rows;
-  return rows.map((r) => ({ ...r, total_mxn: r.total_mxn == null ? null : r2(Number(r.total_mxn)) }));
+  const n = (v) => (v == null ? null : r2(Number(v)));
+  return rows.map((r) => ({ ...r, subtotal_mxn: n(r.subtotal_mxn), iva_mxn: n(r.iva_mxn), total_mxn: n(r.total_mxn) }));
 }
 
 export async function invoiceDocs(invoiceId) {

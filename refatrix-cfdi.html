@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1208e</title>
+<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1208f</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -73,6 +73,7 @@
     <button data-s="rep">REP 미발행 <span class="cnt" id="c-rep">0</span></button>
     <button data-s="nc">NC → Egreso <span class="cnt" id="c-nc">0</span></button>
     <button data-s="cust">고객 세무정보</button>
+    <button data-s="sat">Clave SAT</button>
     <button data-s="set">설정</button>
   </nav>
 
@@ -87,12 +88,12 @@
       <span class="sp"></span>
       <button class="btn gh sm" id="f-xls">⬇ 엑셀</button>
     </div>
-    <div class="tw"><table><thead><tr><th>발행</th><th>Serie-Folio</th><th>유형</th><th>고객</th><th>UUID</th><th class="n">총액</th><th>상태</th><th>연결</th><th>담당</th><th></th></tr></thead><tbody id="docsBody"></tbody></table></div>
+    <div class="tw"><table><thead><tr><th>발행</th><th>Serie-Folio</th><th>유형</th><th>고객</th><th>UUID</th><th class="n">S/IVA</th><th class="n">IVA</th><th class="n">C/IVA</th><th>상태</th><th>연결</th><th>담당</th><th></th></tr></thead><tbody id="docsBody"></tbody></table></div>
   </section>
 
   <section class="sec" id="s-sales">
     <div class="hl">아직 SAT 번호가 없거나 임시번호(TMP-)인 정상 매출입니다. Contpaqi 에서 이미 발행한 건은 매출 화면에서 SAT 번호를 수기로 넣으면 이 목록에서 빠집니다.</div>
-    <div class="tw"><table><thead><tr><th>매출</th><th>일자</th><th>고객</th><th>세무정보</th><th class="n">총액</th><th>외상</th><th>마지막 시도</th><th></th></tr></thead><tbody id="salesBody"></tbody></table></div>
+    <div class="tw"><table><thead><tr><th>매출</th><th>일자</th><th>고객</th><th>세무정보</th><th class="n">S/IVA</th><th class="n">IVA</th><th class="n">C/IVA</th><th>외상</th><th>마지막 시도</th><th></th></tr></thead><tbody id="salesBody"></tbody></table></div>
   </section>
 
   <section class="sec" id="s-rep">
@@ -102,7 +103,7 @@
 
   <section class="sec" id="s-nc">
     <div class="hl">디렉터 승인된 Nota de crédito 중 원 인보이스가 ERP 에서 SAT 발행된 건입니다. 발행하면 NC 에 UUID 가 기록됩니다(비현금 반제는 지금과 같음).</div>
-    <div class="tw"><table><thead><tr><th>NC</th><th>승인일</th><th>고객</th><th>내용</th><th>원 인보이스</th><th class="n">총액</th><th></th></tr></thead><tbody id="ncBody"></tbody></table></div>
+    <div class="tw"><table><thead><tr><th>NC</th><th>승인일</th><th>고객</th><th>내용</th><th>원 인보이스</th><th class="n">S/IVA</th><th class="n">IVA</th><th class="n">C/IVA</th><th></th></tr></thead><tbody id="ncBody"></tbody></table></div>
   </section>
 
   <section class="sec" id="s-cust">
@@ -113,6 +114,25 @@
     </div>
     <div class="note" style="margin-bottom:8px">CFDI 4.0 은 Razón social(회사 형태 제외) · Régimen · CP 가 SAT 등록과 <b>한 글자라도 다르면</b> 거부됩니다. Constancia 가 첨부된 고객은 「CSF 읽기」로 AI 가 채운 값을 확인 후 저장하세요. RFC 변경은 고객 화면에서.</div>
     <div class="tw"><table><thead><tr><th>고객</th><th>RFC</th><th>Razón social</th><th>Régimen</th><th>CP</th><th>Uso</th><th>메일</th><th>최근 매출</th><th></th></tr></thead><tbody id="custBody"></tbody></table></div>
+  </section>
+
+  <section class="sec" id="s-sat">
+    <div class="card">
+      <h3>Clave SAT 붙여넣기 업로드</h3>
+      <div class="note">엑셀에서 <b>2~3열</b>을 그대로 복사해 붙여 넣으세요 — <b>① 제품코드 또는 앞자리</b> · <b>② Clave SAT(8자리)</b> · <b>③ ClaveUnidad(선택, 예 H87)</b>. 제목 줄·빈 줄은 자동으로 건너뜁니다.<br>
+      · <b>제품코드</b>(CBKH-28)는 그 제품만 · <b>앞자리</b>(CB · CR · CQ · GV · CL · CA …)는 그 글자로 시작하는 모든 제품에 적용. 둘 다 있으면 <b>제품코드 → 더 긴 앞자리</b> 순으로 우선합니다. PRO 판촉물은 제외.</div>
+      <textarea id="sp-text" rows="10" style="width:100%;font-family:ui-monospace,Consolas,monospace;font-size:13px;border:1px solid #929292;border-radius:4px;padding:8px;margin-top:8px" placeholder="CB&#9;25174800&#10;CR&#9;25174800&#10;CBKH-28&#9;25174800&#9;H87"></textarea>
+      <div class="toolbar" style="margin-top:8px">
+        <label class="note"><input type="checkbox" id="sp-over"> 이미 Clave SAT 가 있는 제품도 덮어쓰기</label>
+        <span class="sp"></span>
+        <button class="btn gh" id="sp-prev">미리보기</button>
+        <button class="btn" id="sp-do" disabled>적용</button>
+      </div>
+      <div id="sp-res"></div>
+    </div>
+    <div class="card"><h3>남은 빈 제품 — 같은 앞자리로 채우기</h3>
+      <div class="note">붙여넣기 뒤에도 Clave SAT 가 빈 제품을 <b>같은 앞자리 코드(CBKH-28 → CBKH)</b> 제품의 값으로 채웁니다. 그 앞자리에 값이 없으면 <b>앞 2글자</b> 기준 · 여러 개가 섞이면 가장 많이 쓰인 값 제안.</div>
+      <div id="satPlan" class="idle">불러오는 중…</div></div>
   </section>
 
   <section class="sec" id="s-set">
@@ -143,7 +163,7 @@
     document.querySelectorAll('#tabs button').forEach(function(x){ x.classList.toggle('on',x.dataset.s===s); });
     document.querySelectorAll('.sec').forEach(function(x){ x.classList.toggle('on',x.id==='s-'+s); });
     try{ history.replaceState(null,'','#'+s); }catch(e){}
-    ({docs:loadDocs,sales:loadSales,rep:loadRep,nc:loadNc,cust:loadCust,set:loadSet})[s]();
+    ({docs:loadDocs,sales:loadSales,rep:loadRep,nc:loadNc,cust:loadCust,sat:loadSat,set:loadSet})[s]();
   }
 
   async function boot(){
@@ -157,7 +177,7 @@
     if(!s.issuer_id||!s.expedition_zip) w+='<div class="hl"><b>발행 설정이 덜 됐습니다</b> — 「설정」 탭에서 '+(!s.issuer_id?'FiscalAPI 발행자(Refatrix) 선택 · ':'')+(!s.expedition_zip?'발행지 CP(몬테레이 본사) ':'')+'를 정하세요(디렉터).</div>';
     $('setupWarn').innerHTML=w;
     var d=new Date(); $('f-ym').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
-    var start=(location.hash||'').slice(1); if(!/^(docs|sales|rep|nc|cust|set)$/.test(start)) start='docs';
+    var start=(location.hash||'').slice(1); if(!/^(docs|sales|rep|nc|cust|sat|set)$/.test(start)) start='docs';
     show(start);
     loadCounts();
   }
@@ -177,9 +197,9 @@
   $('f-q').addEventListener('keydown',function(e){ if(e.key==='Enter') loadDocs(); });
   async function loadDocs(){
     var qs='?ym='+encodeURIComponent($('f-ym').value||'')+'&kind='+encodeURIComponent($('f-kind').value)+'&status='+encodeURIComponent($('f-st').value)+'&q='+encodeURIComponent($('f-q').value.trim());
-    $('docsBody').innerHTML='<tr><td colspan="10" class="idle">불러오는 중…</td></tr>';
+    $('docsBody').innerHTML='<tr><td colspan="12" class="idle">불러오는 중…</td></tr>';
     var r=await api('GET','/api/cfdi/docs'+qs); DOCS=r.items||[];
-    if(!DOCS.length){ $('docsBody').innerHTML='<tr><td colspan="10" class="idle">발행 기록이 없습니다.</td></tr>'; return; }
+    if(!DOCS.length){ $('docsBody').innerHTML='<tr><td colspan="12" class="idle">발행 기록이 없습니다.</td></tr>'; return; }
     $('docsBody').innerHTML=DOCS.map(function(d,i){
       var link=d.kind==='I'?'매출 #'+d.sales_invoice_id:d.kind==='E'?'NC #'+d.nota_credito_id+' → 매출 #'+d.sales_invoice_id:'입금 #'+d.payment_id;
       var extra=d.status==='error'&&d.error_msg?'<div class="muted" style="color:var(--bad)">'+esc(d.error_msg.slice(0,160))+'</div>':'';
@@ -193,7 +213,7 @@
       return '<tr><td>'+esc(d.stamped||d.created)+'</td><td><b>'+esc((d.serie||'')+'-'+(d.folio||''))+'</b> '+(d.env==='test'?'<span class="muted">테스트</span>':'')+'</td>'
         +'<td>'+esc(d.kind)+' · '+esc(RfxCfdi.KIND[d.kind])+(d.payment_method?' · '+esc(d.payment_method):'')+'</td>'
         +'<td>'+esc((d.customer_code||'')+' '+(d.customer_name||''))+'</td><td class="mono">'+esc(d.uuid?d.uuid.slice(0,8)+'…'+d.uuid.slice(-4):'—')+'</td>'
-        +'<td class="n">'+fmt(d.total_mxn)+'</td><td>'+badge(d.status)+(d.cancel_reason?' <span class="muted">사유 '+esc(d.cancel_reason)+'</span>':'')+extra+'</td>'
+        +'<td class="n">'+(d.kind==='P'?'—':fmt(d.subtotal_mxn))+'</td><td class="n">'+(d.kind==='P'?'—':fmt(d.iva_mxn))+'</td><td class="n"><b>'+fmt(d.total_mxn)+'</b></td><td>'+badge(d.status)+(d.cancel_reason?' <span class="muted">사유 '+esc(d.cancel_reason)+'</span>':'')+extra+'</td>'
         +'<td class="muted">'+esc(link)+'</td><td class="muted">'+esc(d.by_name||'')+'</td><td style="white-space:nowrap">'+acts+'</td></tr>';
     }).join('');
   }
@@ -206,8 +226,8 @@
     if(a==='retry'){ b.disabled=true; var r=await api('POST','/api/cfdi/docs/'+d.id+'/retry'); RfxCfdi.alertBox(r.ok?'발행이 확인됐습니다 · UUID '+(r.uuid||''):(r.note||r.error)); after(); }
   });
   $('f-xls').addEventListener('click',function(){
-    var rows=[['발행','Serie-Folio','유형','Método','고객코드','고객','UUID','총액','상태','취소사유','연결','담당','환경']].concat(DOCS.map(function(d){
-      return [d.stamped||d.created,(d.serie||'')+'-'+(d.folio||''),d.kind,d.payment_method||'',d.customer_code||'',d.customer_name||'',d.uuid||'',d.total_mxn,(RfxCfdi.STATUS[d.status]||[d.status])[0],d.cancel_reason||'',d.kind==='I'?'매출 #'+d.sales_invoice_id:d.kind==='E'?'NC #'+d.nota_credito_id:'입금 #'+d.payment_id,d.by_name||'',d.env];
+    var rows=[['발행','Serie-Folio','유형','Método','고객코드','고객','UUID','S/IVA','IVA','C/IVA','상태','취소사유','연결','담당','환경']].concat(DOCS.map(function(d){
+      return [d.stamped||d.created,(d.serie||'')+'-'+(d.folio||''),d.kind,d.payment_method||'',d.customer_code||'',d.customer_name||'',d.uuid||'',d.subtotal_mxn,d.iva_mxn,d.total_mxn,(RfxCfdi.STATUS[d.status]||[d.status])[0],d.cancel_reason||'',d.kind==='I'?'매출 #'+d.sales_invoice_id:d.kind==='E'?'NC #'+d.nota_credito_id:'입금 #'+d.payment_id,d.by_name||'',d.env];
     }));
     var csv='﻿'+rows.map(function(r){return r.map(function(v){v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(',');}).join('\n');
     var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='cfdi_'+($('f-ym').value||'all')+'.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){a.remove();},100);
@@ -216,13 +236,13 @@
   // ── 미발행 매출 ──
   var SALES=[];
   async function loadSales(){
-    $('salesBody').innerHTML='<tr><td colspan="8" class="idle">불러오는 중…</td></tr>';
+    $('salesBody').innerHTML='<tr><td colspan="10" class="idle">불러오는 중…</td></tr>';
     var r=await api('GET','/api/cfdi/pending/sales'); SALES=r.items||[];
-    if(!SALES.length){ $('salesBody').innerHTML='<tr><td colspan="8" class="idle">미발행 매출이 없습니다.</td></tr>'; return; }
+    if(!SALES.length){ $('salesBody').innerHTML='<tr><td colspan="10" class="idle">미발행 매출이 없습니다.</td></tr>'; return; }
     $('salesBody').innerHTML=SALES.map(function(s,i){
       var fis=!s.rfc?'<span class="muted">RFC 없음 → 일반대중</span>':(s.fiscal_ok?'<span class="x ok">✓</span>':'<span class="x no">✕</span><span class="muted">미입력</span>');
       var last=s.last_status?badge(s.last_status)+(s.last_error?'<div class="muted" style="color:var(--bad)">'+esc(s.last_error.slice(0,120))+'</div>':''):'—';
-      return '<tr><td><b>#'+esc(s.id)+'</b> <span class="muted">'+esc(s.sat_no||'')+'</span></td><td>'+esc(s.inv_date)+'</td><td>'+esc(s.customer_code+' '+s.customer_name)+'</td><td>'+fis+'</td><td class="n">'+fmt(s.total_mxn)+'</td><td>'+(Number(s.credit_days)>0?'PPD · '+esc(s.credit_days)+'일':'PUE')+'</td><td>'+last+'</td>'
+      return '<tr><td><b>#'+esc(s.id)+'</b> <span class="muted">'+esc(s.sat_no||'')+'</span></td><td>'+esc(s.inv_date)+'</td><td>'+esc(s.customer_code+' '+s.customer_name)+'</td><td>'+fis+'</td><td class="n">'+fmt(s.subtotal_mxn)+'</td><td class="n">'+fmt(s.iva_mxn)+'</td><td class="n"><b>'+fmt(s.total_mxn)+'</b></td><td>'+(Number(s.credit_days)>0?'PPD · '+esc(s.credit_days)+'일':'PUE')+'</td><td>'+last+'</td>'
         +'<td style="white-space:nowrap"><button class="btn sm" data-i="'+i+'"'+(M.can_issue?'':' disabled')+'>점검 · 발행</button></td></tr>';
     }).join('');
   }
@@ -246,11 +266,11 @@
   // ── NC ──
   var NCS=[];
   async function loadNc(){
-    $('ncBody').innerHTML='<tr><td colspan="7" class="idle">불러오는 중…</td></tr>';
+    $('ncBody').innerHTML='<tr><td colspan="9" class="idle">불러오는 중…</td></tr>';
     var r=await api('GET','/api/cfdi/pending/nc'); NCS=r.items||[];
-    if(!NCS.length){ $('ncBody').innerHTML='<tr><td colspan="7" class="idle">Egreso 를 기다리는 NC 가 없습니다.</td></tr>'; return; }
+    if(!NCS.length){ $('ncBody').innerHTML='<tr><td colspan="9" class="idle">Egreso 를 기다리는 NC 가 없습니다.</td></tr>'; return; }
     $('ncBody').innerHTML=NCS.map(function(n,i){
-      return '<tr><td><b>NC #'+esc(n.id)+'</b> <span class="muted">'+esc(n.status)+'</span></td><td>'+esc(n.approved_at||'')+'</td><td>'+esc(n.customer_code+' '+n.customer_name)+'</td><td>'+esc(n.concepto)+'</td><td>'+esc((n.serie||'')+'-'+(n.folio||''))+' <span class="muted">#'+esc(n.invoice_id)+'</span></td><td class="n">'+fmt(n.total_mxn)+'</td>'
+      return '<tr><td><b>NC #'+esc(n.id)+'</b> <span class="muted">'+esc(n.status)+'</span></td><td>'+esc(n.approved_at||'')+'</td><td>'+esc(n.customer_code+' '+n.customer_name)+'</td><td>'+esc(n.concepto)+'</td><td>'+esc((n.serie||'')+'-'+(n.folio||''))+' <span class="muted">#'+esc(n.invoice_id)+'</span></td><td class="n">'+fmt(n.base_mxn)+'</td><td class="n">'+fmt(n.iva_mxn)+'</td><td class="n"><b>'+fmt(n.total_mxn)+'</b></td>'
         +'<td><button class="btn sm" data-i="'+i+'"'+(M.can_issue?'':' disabled')+'>Egreso 점검 · 발행</button></td></tr>';
     }).join('');
   }
@@ -332,9 +352,7 @@
       +'<div class="card"><h3>입금 계좌 → REP FormaDePagoP</h3><div class="tw"><table><thead><tr><th>계좌</th><th>유형</th><th>FormaDePagoP</th></tr></thead><tbody>'
       +r.accounts.map(function(a){return '<tr><td>'+esc(a.name)+'</td><td class="muted">'+esc(a.type||'')+'</td><td><select data-acc="'+a.id+'"'+dis+'>'+fopt(a.cfdi_payment_form||'')+'</select></td></tr>';}).join('')
       +'</tbody></table></div></div>'
-      +'<div class="card"><h3>Clave SAT 채우기 <span class="muted">최근 180일 판매 제품 중 없는 것 '+r.products_missing_satcode.length+'개 (PRO 판촉물 제외)</span></h3>'
-      +'<div class="note">Clave SAT 가 없는 제품에 <b>같은 앞자리 코드(예: CBKH-28 → CBKH)</b> 제품의 Clave SAT 를 넣습니다. 그 앞자리에 Clave SAT 가 하나도 없으면 <b>앞 2글자(CB)</b> 기준. 여러 개가 섞여 있으면 가장 많이 쓰인 값을 제안합니다 — 칸에서 바꿀 수 있습니다. 이미 Clave SAT 가 있는 제품은 바꾸지 않습니다.</div>'
-      +'<div id="satPlan" class="idle">계획을 만드는 중…</div></div>';
+      +'<div class="card"><h3>Clave SAT <span class="muted">최근 180일 판매 제품 중 없는 것 '+r.products_missing_satcode.length+'개 (PRO 판촉물 제외)</span></h3><div class="note">이 제품이 들어간 매출은 발행이 막힙니다 — 「Clave SAT」 탭에서 붙여넣기로 올리거나 앞자리 기준으로 채우세요.</div><button class="btn gh sm" id="go-sat">Clave SAT 탭으로</button></div>';
     api('GET','/api/cfdi/fiscalapi/me').then(function(me){
       $('meBox').innerHTML=me.ok?'<span class="x ok">✓</span> 연결됨 · '+esc(me.env)+' · '+esc(me.name||'')+' '+esc(me.rfc||'')+(me.balance!=null?' · 타임브레 '+esc(me.balance):''):'<span class="x no">✕</span> '+esc(me.note||'연결 실패')+' ('+esc(me.env||'')+')';
     });
@@ -356,8 +374,61 @@
       if(x.ok){ RfxCfdi.init({api:session.api,token:session.token}); M=await RfxCfdi.meta(); }
     });
     $('setBody').querySelectorAll('select[data-acc]').forEach(function(s){ s.addEventListener('change',async function(){ var x=await api('PUT','/api/cfdi/accounts/'+s.dataset.acc+'/payment-form',{form:s.value}); if(!x.ok) RfxCfdi.alertBox(x.note||x.error); }); });
+    var gs=$('go-sat'); if(gs) gs.addEventListener('click',function(){ show('sat'); });
+  }
+
+  // ── Clave SAT 붙여넣기 (2026-12-08f) ──
+  var SP_ROWS=[];
+  function parsePaste(txt){
+    var out=[];
+    String(txt||'').split(/\r?\n/).forEach(function(line){
+      if(!line.trim()) return;
+      var c=line.indexOf('\t')>=0?line.split('\t'):line.trim().split(/\s*[;,]\s*|\s+/);   // 엑셀 복사 = 탭 · 그 밖엔 쉼표·세미콜론·공백
+      c=c.map(function(x){return String(x||'').trim();}).filter(function(x,i){return x!==''||i<2;});
+      if(c.length<2) return;
+      var key=c[0], code=String(c[1]).replace(/\D/g,'');
+      if(!/^\d{8}$/.test(code)) return;   // 제목 줄 등
+      out.push({key:key, sat_code:code, unit:(c[2]||'').trim()});
+    });
+    return out;
+  }
+  function loadSat(){
+    var dir=M.is_director;
+    $('sp-do').style.display=dir?'':'none';
     loadSatPlan(dir);
   }
+  $('sp-text').addEventListener('input',function(){ $('sp-do').disabled=true; });
+  $('sp-over').addEventListener('change',function(){ $('sp-do').disabled=true; });
+  $('sp-prev').addEventListener('click',async function(){
+    SP_ROWS=parsePaste($('sp-text').value);
+    if(!SP_ROWS.length){ $('sp-res').innerHTML='<div class="errbox">읽을 줄이 없습니다 — 「코드 ⇥ 8자리 Clave SAT」 형식인지 확인하세요.</div>'; return; }
+    var b=this; b.disabled=true; b.textContent='확인 중…';
+    var r=await api('POST','/api/cfdi/products/satcode-paste',{rows:SP_ROWS,overwrite:$('sp-over').checked,dry_run:true});
+    b.disabled=false; b.textContent='미리보기';
+    if(!r.ok){ $('sp-res').innerHTML='<div class="errbox">'+esc(r.note||r.error)+'</div>'; return; }
+    var sm=r.summary;
+    var h='<div class="hl">읽은 줄 <b>'+sm.rows+'</b> · 바뀔 제품 <b>'+sm.change+'</b>개'+(sm.invalid?' · 오류 줄 <b style="color:var(--bad)">'+sm.invalid+'</b>':'')+(sm.unmatched?' · 맞는 제품 없음 <b>'+sm.unmatched+'</b>':'')+(sm.promo_skipped?' · PRO 제외 '+sm.promo_skipped:'')+'</div>';
+    h+='<div class="tw"><table><thead><tr><th>코드/앞자리</th><th>Clave SAT</th><th>단위</th><th class="n">정확히 일치</th><th class="n">앞자리로 일치</th><th class="n">바뀜</th><th class="n">이미 같음</th><th class="n">기존 값 유지</th></tr></thead><tbody>'
+      +r.rows.map(function(x){ return '<tr><td class="mono"><b>'+esc(x.key)+'</b></td><td class="mono">'+esc(x.sat_code)+'</td><td>'+esc(x.unit||'')+'</td><td class="n">'+x.exact+'</td><td class="n">'+x.prefix+'</td><td class="n"><b>'+x.change+'</b></td><td class="n">'+x.same+'</td><td class="n">'+(x.kept?'<span class="dl org">'+x.kept+'</span>':0)+'</td></tr>'; }).join('')
+      +'</tbody></table></div>';
+    if(r.invalid.length) h+='<div class="errbox">오류 줄: '+r.invalid.slice(0,30).map(function(x){return esc(x.key+' '+(x.sat_code||'')+' — '+x.reason);}).join('<br>')+'</div>';
+    if(r.unmatched.length) h+='<div class="note">맞는 제품이 없는 코드: '+esc(r.unmatched.slice(0,60).join(', '))+(r.unmatched.length>60?' …':'')+'</div>';
+    if(r.rows.some(function(x){return x.kept;})) h+='<div class="note"><span class="dl org">기존 값 유지</span> = 이미 다른 Clave SAT 가 있는 제품 — 바꾸려면 「덮어쓰기」를 켜고 다시 미리보기.</div>';
+    if(r.sample.length) h+='<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">바뀔 제품 보기 ('+sm.change+(sm.change>r.sample.length?' 중 '+r.sample.length:'')+')</summary><div class="tw" style="max-height:320px"><table><thead><tr><th>제품코드</th><th>현재</th><th>→ 새 값</th><th>근거</th></tr></thead><tbody>'
+      +r.sample.map(function(x){return '<tr><td class="mono">'+esc(x.code)+'</td><td class="mono muted">'+esc(x.from||'—')+'</td><td class="mono"><b>'+esc(x.to)+'</b>'+(x.unit?' · '+esc(x.unit):'')+'</td><td class="muted">'+esc(x.by)+'</td></tr>';}).join('')+'</tbody></table></div></details>';
+    $('sp-res').innerHTML=h;
+    $('sp-do').disabled=!(M.is_director&&sm.change>0);
+  });
+  $('sp-do').addEventListener('click',async function(){
+    if(!SP_ROWS.length) return;
+    if(!confirm('미리보기대로 Clave SAT 를 저장합니다. 진행할까요?')) return;
+    var b=this; b.disabled=true; b.textContent='적용 중…';
+    var r=await api('POST','/api/cfdi/products/satcode-paste',{rows:SP_ROWS,overwrite:$('sp-over').checked,dry_run:false});
+    b.textContent='적용';
+    if(!r.ok){ $('sp-res').insertAdjacentHTML('afterbegin','<div class="errbox">'+esc(r.note||r.error)+'</div>'); b.disabled=false; return; }
+    $('sp-res').innerHTML='<div class="hl"><b>제품 '+r.updated+'개</b>에 Clave SAT 를 저장했습니다.</div>';
+    loadSatPlan(M.is_director);
+  });
 
   // ── Clave SAT 일괄 채우기 (2026-12-08e) ──
   async function loadSatPlan(dir){
@@ -393,7 +464,7 @@
       b.disabled=false; b.textContent='선택한 그룹 적용';
       if(!x.ok){ $('sp-msg').innerHTML='<div class="errbox">'+esc(x.note||x.error)+'</div>'; return; }
       RfxCfdi.alertBox('제품 '+x.updated+'개에 Clave SAT 를 넣었습니다.');
-      loadSet();
+      loadSatPlan(dir);
     });
   }
 
