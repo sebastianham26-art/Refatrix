@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Refatrix · 수입 입고 Recepción · build 20261019paste</title>
+<title>Refatrix · 수입 입고 Recepción · build 20261208piso</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -277,7 +277,7 @@
     try{ var h=location.hash.slice(1); if(h){ var p=new URLSearchParams(h); var t=p.get('token'); if(t) return {token:t,api:p.get('api')||'',user:JSON.parse(p.get('user')||'{}')}; } }catch(e){}
     return null;
   }
-  var BUILD='20261019paste';
+  var BUILD='20261208piso';
   var S=sess(); var API=(S&&S.api)||''; var AUTH=S?{Authorization:'Bearer '+S.token}:{};
   try{ console.log('[refatrix-inbound] build '+BUILD+' user="'+((S&&S.user&&S.user.name)||'')+'" role='+((S&&S.user&&S.user.role)||'')); }catch(e){}
   var LANG=(function(){ try{ var l=localStorage.getItem('wh_lang'); if(l==='es'||l==='ko') return l; }catch(e){} return (S&&S.user&&S.user.role==='warehouse')?'es':'ko'; })();
@@ -2255,7 +2255,7 @@
             toast('⚠ '+(em||L('마감 실패','Error')+': '+(o.body.error||o.status))); $('btnClose').disabled=false; return;
           }
           lastCloseRes=o.body; sndSaved();
-          toast('✔ '+L('입고 반영 — 팔렛 '+o.body.pallets_received+' · 재고 +'+fmt(o.body.stock_applied)+'EA · 구매 '+o.body.po_lines_updated+'라인','Recibido — stock +'+fmt(o.body.stock_applied)));
+          toast('✔ '+L('입고 반영 — 팔렛 '+o.body.pallets_received+' · 재고 +'+fmt(o.body.stock_applied)+'EA'+(o.body.piso_applied>0?' (랙 적치 전 PISO 바닥 '+fmt(o.body.piso_applied)+'EA)':'')+' · 구매 '+o.body.po_lines_updated+'라인','Recibido — stock +'+fmt(o.body.stock_applied)+(o.body.piso_applied>0?' (PISO '+fmt(o.body.piso_applied)+')':'')));
           if((o.body.unmatched||[]).length||(o.body.unregistered||[]).length){ sndWarn(); toast('⚠ '+L('일부 SKU 미반영 — 마감 탭의 경고를 확인하세요','Algunos SKU no aplicados — vea el aviso')); }
           refreshDetail(renderDetail);
         }).catch(function(){ sndErr(); toast(L('마감 실패 — 네트워크를 확인하세요','Error de red')); var bc=$('btnClose'); if(bc) bc.disabled=false; });

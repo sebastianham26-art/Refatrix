@@ -28,7 +28,7 @@
 // =====================================================================
 import { query } from './db.js';
 
-export const RACK_BUILD = '20261016rl1';
+export const RACK_BUILD = '20261208piso';
 
 // ---- 스키마 준비 여부(마이그레이션 0245 전 배포 대비) ----------------------
 let readyFlag = false, probeAt = 0;
@@ -73,10 +73,16 @@ function runner(exec) {
   return (s, p) => exec.query(s, p);
 }
 
-/** 피킹 순서 정렬 — fast 먼저 → 수량(key) 많은 순 → 랙 번호 자연정렬 */
+// ---- PISO(바닥 임시 위치) · 디렉터 결정 2026-12-08 ---------------------------
+//   수입입고 검수 → 마감(재고 등재) 시 아직 랙에 안 올린 수량을 「PISO」 위치로 등록해 바로 판매한다.
+//   적치 스캔 때 PISO 에서 빼서 랙으로 옮긴다. 선입선출 — 피킹은 항상 랙(fast 먼저)이 먼저, PISO 는 마지막.
+export const PISO_RACK = 'PISO';
+const pickRank = (r) => (normRack(r.rack) === PISO_RACK ? 2 : r.kind === 'fast' ? 0 : 1);
+
+/** 피킹 순서 정렬 — fast 먼저 → 일반 랙 → PISO(바닥) 마지막 → 수량(key) 많은 순 → 랙 번호 자연정렬 */
 export function pickOrder(rows, key = 'qty') {
   return rows.slice().sort((a, b) => {
-    const fa = a.kind === 'fast' ? 0 : 1, fb = b.kind === 'fast' ? 0 : 1;
+    const fa = pickRank(a), fb = pickRank(b);
     if (fa !== fb) return fa - fb;
     const qa = Number(a[key]) || 0, qb = Number(b[key]) || 0;
     if (qa !== qb) return qb - qa;

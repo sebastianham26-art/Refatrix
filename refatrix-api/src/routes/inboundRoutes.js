@@ -3,7 +3,7 @@ import { authGuard, requirePage, requirePageAny, requireDirector } from '../midd
 import { verifyPin } from '../auth.js';
 import { logEvent } from '../audit.js';
 import { NEW_KEY } from './zoneRoutes.js';
-import { rackSafe, addToRack, takeFromRack, reverseByRef } from '../rackStock.js';   // 0245 · 적치 = 랙별 재고 +
+import { rackSafe, addToRack, takeFromRack, reverseByRef, PISO_RACK, normRack } from '../rackStock.js';   // 0245 · 적치 = 랙별 재고 +
 
 // build 20260718a-inbound
 // 수입 입고(Recepción): 패킹리스트 업로드 → 팔렛/검수/적치 → 마감(구매 received_qty 연동)
@@ -763,9 +763,43 @@ export default async function inboundRoutes(app) {
     const rk = ea > 0 ? (upd.rack_saved || master) : (prevRack || master);
     if (!rk || !ea) return;
     const meta = { reason: 'putaway', ref: 'inbound_item:' + it.id, userId: uid };
-    await rackSafe(c, 'putaway', (run) => (ea > 0
-      ? addToRack(run, Number(it.product_id), rk, ea, meta)
-      : takeFromRack(run, Number(it.product_id), rk, -ea, meta)));
+    const pidN = Number(it.product_id);
+    await rackSafe(c, 'putaway', async (run) => {
+      if (ea > 0) {
+        await addToRack(run, pidN, rk, ea, meta);
+        // PISO(2026-12-08): 마감 때 바닥(PISO)으로 등재된 이 항목 분량에서 랙으로 옮긴 만큼 뺀다.
+        //   마감 전 적치면 이 항목의 PISO 잔량이 0 → 지금처럼 랙에만 더한다.
+        if (normRack(rk) !== PISO_RACK) {
+          const p = await pisoBal(run, it.id);
+          const t = Math.min(ea, p.bal);
+          if (t > 0) await takeFromRack(run, pidN, PISO_RACK, t, pisoMeta(it.id, uid, `적치 → ${normRack(rk)}`));
+        }
+      } else {
+        const got = await takeFromRack(run, pidN, rk, -ea, meta);
+        // 랙에서 다시 내린 박스는 바닥으로 돌아간다 — 이 항목이 PISO 에서 옮겨 간 분량까지만
+        if (got > 0 && normRack(rk) !== PISO_RACK) {
+          const p = await pisoBal(run, it.id);
+          const back = Math.min(got, Math.max(0, r3(p.added - p.bal)));
+          if (back > 0) await addToRack(run, pidN, PISO_RACK, back, pisoMeta(it.id, uid, `${normRack(rk)} → 바닥(적치 취소)`));
+        }
+      }
+    });
+  }
+
+  // ---- PISO(바닥 임시 위치) 헬퍼 · 2026-12-08 ---------------------------------
+  //   항목별 원장 ref: 마감 때 PISO 등록 = 'inbound_piso_in:<item_id>', 적치로 옮김/되돌림 = 'inbound_piso:<item_id>'.
+  //   (원장 reason 은 기존 CHECK 값 'putaway' 를 쓴다 — 마이그레이션 없음)
+  //   added = 마감 때 PISO 에 올린 양, bal = 그 항목 PISO 순잔량.
+  //   (판매가 PISO 에서 빼는 건 다른 ref — 실제 차감은 takeFromRack 이 실물 PISO 수량까지로 막는다)
+  const r3 = (v) => Math.round((Number(v) || 0) * 1000) / 1000;
+  const pisoMeta = (itemId, uid, note) => ({ reason: 'putaway', ref: 'inbound_piso:' + itemId, userId: uid, note });
+  async function pisoBal(run, itemId) {
+    const r = (await run(
+      `SELECT COALESCE(SUM(delta),0) AS bal,
+              COALESCE(SUM(CASE WHEN ref=$2 THEN delta ELSE 0 END),0) AS added
+         FROM product_rack_moves WHERE ref IN ($1,$2) AND rack=$3`,
+      ['inbound_piso:' + itemId, 'inbound_piso_in:' + itemId, PISO_RACK])).rows[0] || {};
+    return { bal: Math.max(0, r3(r.bal)), added: r3(r.added) };
   }
 
   app.post('/api/inbound/:id/pallets/:pid/putaway', g, async (req) => {
@@ -913,11 +947,29 @@ export default async function inboundRoutes(app) {
           [Number(pidKey), qv]);
         stockApplied += qv;
       }
+      // PISO(디렉터 결정 2026-12-08): 재고에 등재한 수량 중 아직 랙에 안 올린 분량은 바닥(PISO) 위치로 등록 →
+      //   포장지시서·제품찾기에 「PISO」로 보이고 피킹은 랙 다음 순서(선입선출). 적치 스캔 때 PISO → 랙으로 옮겨진다.
+      //   항목별: 입고 반영 EA(위 집계와 같은 식) − 이미 적치한 EA. 실패해도 마감은 막지 않는다(rackSafe).
+      let pisoApplied = 0;
+      const pisoItems = (await q(
+        `SELECT pi.id, pi.product_id,
+                (CASE WHEN pi.cartons > 0 THEN ROUND(pi.qty / pi.cartons) * pi.scanned_cartons ELSE pi.qty END) AS recv,
+                (CASE WHEN pi.cartons > 0 THEN pi.put_cartons * pi.qty / pi.cartons ELSE 0 END) AS put
+           FROM inbound_pallet_items pi
+          WHERE pi.pallet_id = ANY($1) AND pi.product_id IS NOT NULL
+          ORDER BY pi.product_id, pi.id`, [palIds])).rows;
+      for (const it of pisoItems) {
+        const ea = r3(num(it.recv) - num(it.put));
+        if (ea <= 0) continue;
+        const ok = await rackSafe(c, 'inbound_piso', (run) => addToRack(run, Number(it.product_id), PISO_RACK, ea,
+          { reason: 'putaway', ref: 'inbound_piso_in:' + it.id, userId: uid, note: `수입입고 마감 #${id} · 랙 적치 전 바닥(PISO)` }));
+        if (ok != null) pisoApplied = r3(pisoApplied + ea);
+      }
       await q(`UPDATE inbound_pallets SET received_at = now() WHERE id = ANY($1)`, [palIds]);
       const first = s.status !== 'closed';
       if (first) await q(`UPDATE inbound_shipments SET status='closed', closed_by=$1, closed_at=now() WHERE id=$2`, [uid, id]);
       return { ok: true, first, po_lines_updated: updated, orders: perOrder,
-               pallets_received: palIds.length, stock_applied: stockApplied,
+               pallets_received: palIds.length, stock_applied: stockApplied, piso_applied: pisoApplied,
                unmatched, unregistered };
     });
     if (out && out.ok) {
