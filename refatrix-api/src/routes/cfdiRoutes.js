@@ -15,7 +15,7 @@ import {
 } from '../cfdi.js';
 import {
   canIssue, ISSUER_ROLES, loadSettings, previewIngreso, stampIngreso, retryDoc, cancelDoc, refreshStatus, sendEmail, getFile,
-  previewEgreso, stampEgreso, previewRep, stampRep, pendingSales, pendingNc, pendingRep, listDocs, invoiceDocs, kpis, rebuildPdf, abandonDoc,
+  previewEgreso, stampEgreso, previewRep, stampRep, pendingSales, pendingNc, pendingRep, listDocs, invoiceDocs, kpis, rebuildPdf, abandonDoc, draftIngresoPdf,
 } from '../cfdiService.js';
 import { mailReady, smtpConfig, verifySmtp, sendMail, splitEmails } from '../cfdiMail.js';
 
@@ -68,6 +68,11 @@ export default async function cfdiRoutes(app) {
     const d = (await query(`SELECT * FROM cfdi_documents WHERE id=$1`, [Number(req.params.id)])).rows[0];
     if (!d) return reply.code(404).send({ error: 'not_found' });
     return send(reply, await sendEmail(d, (req.body && req.body.email) || d.email_to));
+  });
+  // 발행 전 Prefactura PDF (저장·번호 소모 없음) — 화면 접근 권한이면 누구나(영업 포함)
+  app.post('/api/cfdi/invoice/:id/draft-pdf', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
+    const b = req.body || {};
+    return send(reply, await draftIngresoPdf(Number(req.params.id), { method: b.method, form: b.form, use: b.use, customer_po: b.customer_po }));
   });
   // 인쇄본(PDF)만 다시 만들기 — 설정(은행·문의처·Clave SAT 설명)을 바꾼 뒤
   app.post('/api/cfdi/docs/:id/pdf', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => send(reply, await rebuildPdf(Number(req.params.id))));

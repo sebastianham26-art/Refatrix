@@ -89,6 +89,35 @@ export function parseCfdiXml(xmlIn) {
   };
 }
 
+// ── 발행 전 「Prefactura」: SAT 로 보낼 요청 본문(buildIngreso)을 그대로 인쇄용 객체로 ─────
+//   금액은 발행 전 점검과 같은 계산(totals) — 타임브라도 후 XML 과 같아야 하며, 다르면 점검이 막는다.
+export function cfdiFromPayload(payload, { settings = {}, totals = null } = {}) {
+  const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  const conceptos = (payload.items || []).map((i) => {
+    const importe = r2(Number(i.quantity) * Number(i.unitPrice));
+    const tax = (i.itemTaxes || [])[0];
+    const tasa = tax ? Number(tax.taxRate) : 0;
+    return {
+      clave: i.itemCode || '', noId: i.itemSku || '', cantidad: Number(i.quantity), unidad: i.unitOfMeasurementCode || '', unidadTxt: '',
+      descripcion: i.description || '', valorUnitario: Number(i.unitPrice), importe, descuento: 0, objetoImp: i.taxObjectCode || '02',
+      traslados: tax ? [{ impuesto: tax.taxCode || '002', tipo: tax.taxTypeCode || 'Tasa', tasa, base: importe, importe: r2(importe * tasa) }] : [],
+    };
+  });
+  const sub = totals ? Number(totals.subtotal) : r2(conceptos.reduce((a, c) => a + c.importe, 0));
+  const iva = totals ? Number(totals.iva) : r2(conceptos.reduce((a, c) => a + c.traslados.reduce((x, t) => x + t.importe, 0), 0));
+  const rc = payload.recipient || {};
+  return {
+    version: payload.versionCode || '4.0', serie: payload.series || '', folio: payload.number || '', fecha: payload.date || '', sello: '', noCertificado: '',
+    formaPago: payload.paymentFormCode || '', metodoPago: payload.paymentMethodCode || '', condiciones: payload.paymentConditions || '', moneda: payload.currencyCode || 'MXN', tipoCambio: '',
+    subTotal: sub, descuento: 0, total: totals ? Number(totals.total) : r2(sub + iva), tipo: payload.typeCode || 'I', exportacion: payload.exportCode || '01', lugar: payload.expeditionZipCode || '',
+    emisor: { Rfc: settings.issuer_rfc || '', Nombre: settings.issuer_name || '', RegimenFiscal: settings.issuer_regime || '' },
+    receptor: { Rfc: rc.tin || '', Nombre: rc.legalName || '', DomicilioFiscalReceptor: rc.zipCode || '', RegimenFiscalReceptor: rc.taxRegimeCode || '', UsoCFDI: rc.cfdiUseCode || '' },
+    conceptos, relacionados: (payload.relatedInvoices || []).map((r) => ({ tipo: r.relationshipTypeCode, uuids: [r.uuid] })),
+    iva, pagos: [], pagoTotales: null,
+    tfd: { uuid: '', fecha: '', rfcProv: '', selloCFD: '', noCertSat: '', selloSAT: '', version: '1.1' },
+  };
+}
+
 // 원본 문자열의 TFD 체인(Anexo 20 — 1.1)
 export function tfdCadena(t) {
   return `||${t.version || '1.1'}|${t.uuid}|${t.fecha}|${t.rfcProv}|${t.selloCFD}|${t.noCertSat}||`;
@@ -163,9 +192,10 @@ const withName = (map, code) => (code ? `${code}${map[code] ? ' - ' + map[code] 
 //   erp = { env, kind, customerCode, address, seller:{name,phone}, quoteNo, customerPo, creditDays, dueDate,
 //           items: { [code]: { scode, ean, name } }, cancel:{reason, replacementUuid}|null }
 export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
-  if (!cfdi || !cfdi.tfd || !cfdi.tfd.uuid) throw new Error('타임브라도된 XML 이 아닙니다');
+  const draft = !!erp.draft;
+  if (!cfdi || !cfdi.tfd || (!draft && !cfdi.tfd.uuid)) throw new Error('타임브라도된 XML 이 아닙니다');
   const doc = new PDFDocument({ size: 'LETTER', margins: { top: 30, left: 36, right: 36, bottom: 20 }, bufferPages: true, autoFirstPage: true,
-    info: { Title: `CFDI ${cfdi.serie}-${cfdi.folio}`, Author: 'Refatrix ERP', Subject: cfdi.tfd.uuid } });
+    info: { Title: `${draft ? 'Prefactura' : 'CFDI'} ${cfdi.serie}-${cfdi.folio}`, Author: 'Refatrix ERP', Subject: cfdi.tfd.uuid || 'Prefactura (sin timbrar)' } });
   const chunks = []; doc.on('data', (b) => chunks.push(b));
   const done = new Promise((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
 
@@ -185,7 +215,12 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   const lg = logo();
   if (lg) doc.image(lg, L, 30, { width: 165 });
   else text('REFATRIX', L, 40, { bold: true, size: 22 });
-  const metaRows = [
+  const metaRows = draft ? [
+    ['Tipo de Comprobante:', TIPO[cfdi.tipo] || cfdi.tipo],
+    ['Documento:', 'PREFACTURA — sin timbrar'],
+    ['Folio Fiscal:', 'Se asigna al timbrar ante el SAT'],
+    ['Fecha de elaboración:', cfdi.fecha],
+  ] : [
     ['Tipo de Comprobante:', TIPO[cfdi.tipo] || cfdi.tipo],
     ['Serie del Certificado del emisor:', cfdi.noCertificado],
     ['Folio Fiscal:', cfdi.tfd.uuid],
@@ -213,7 +248,8 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   if (settings.issuer_address) { text('Domicilio:', L, ly, { bold: true }); text(settings.issuer_address, L, doc.y, { width: 270 }); ly = doc.y; }
 
   const rx = 320, rw = R - rx;
-  text(`Serie-Folio: ${ref}`, rx, y, { bold: true, size: 12.5, width: rw, align: 'center' });
+  if (draft) { text('PREFACTURA', rx, y, { bold: true, size: 12.5, width: rw, align: 'center', color: '#b00020' }); y = doc.y; }
+  text(`Serie-Folio: ${ref}${draft ? ' (provisional)' : ''}`, rx, y, { bold: true, size: draft ? 10.5 : 12.5, width: rw, align: 'center' });
   let ry = doc.y + 1;
   const ocParts = [erp.quoteNo ? `Cotización ${erp.quoteNo}` : null, erp.customerPo ? `OC cliente ${erp.customerPo}` : null].filter(Boolean);
   if (cfdi.tipo !== 'P') { text(`OC: ${ocParts.length ? ocParts.join(' · ') : '—'}`, rx, ry, { size: 9, width: rw, align: 'center' }); ry = doc.y; }
@@ -372,8 +408,13 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   text('Total con letra:', L, ty, { bold: true, size: 9 });
   text(showMoney ? totalConLetra(cfdi.total, cfdi.moneda) : totalConLetra(cfdi.pagos.reduce((s, p) => s + p.monto, 0), cfdi.pagos[0] ? cfdi.pagos[0].moneda : 'MXN'), L, doc.y + 1, { size: 8.5, width: 230 });
   const qy = doc.y + 6;
-  await drawQr(doc, satQrUrl(cfdi), L, qy, 100);
-  text('Verificación SAT', L, qy + 102, { size: 6.8, color: '#555', width: 100, align: 'center' });
+  if (draft) {
+    doc.save().lineWidth(0.8).dash(3, { space: 3 }).strokeColor('#999').rect(L, qy, 100, 100).stroke().undash().restore();
+    text('El código QR de verificación SAT se genera al timbrar', L + 8, qy + 34, { size: 7.5, color: '#777', width: 84, align: 'center' });
+  } else {
+    await drawQr(doc, satQrUrl(cfdi), L, qy, 100);
+    text('Verificación SAT', L, qy + 102, { size: 6.8, color: '#555', width: 100, align: 'center' });
+  }
   const leftBottom = qy + 112;
 
   const tx = 372, tw = R - tx;
@@ -404,7 +445,7 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
 
   // 9) 서명 · 원본 문자열
   ensure(30);
-  text('Este documento es una representación impresa de un CFDI', L, doc.y, { bold: true, size: 9.5, width: W, align: 'center' });
+  text(draft ? 'Prefactura — este documento NO es un CFDI y no tiene validez fiscal' : 'Este documento es una representación impresa de un CFDI', L, doc.y, { bold: true, size: 9.5, width: W, align: 'center', color: draft ? '#b00020' : '#111' });
   doc.y += 6;
   const band = (title, body) => {
     doc.font(FM).fontSize(6.4); const h = doc.heightOfString(body, { width: W, lineGap: 0.8 });
@@ -414,14 +455,23 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
     text(body, L, y0 + 13, { mono: true, size: 6.4, width: W, lineGap: 0.8 });
     doc.y += 5;
   };
-  band('Sello digital del CFDI', cfdi.tfd.selloCFD || cfdi.sello);
-  band('Sello del SAT', cfdi.tfd.selloSAT);
-  band('Cadena original del complemento de certificación digital del SAT', tfdCadena(cfdi.tfd));
+  if (draft) {
+    ensure(40);
+    const y0 = doc.y; doc.rect(L, y0, W, 11).fill('#dddddd');
+    text('Documento sin timbrar', L, y0 + 2, { bold: true, size: 8, width: W, align: 'center' });
+    text(`Folio fiscal, sellos digitales y cadena original se asignan al timbrar ante el SAT. La serie-folio ${ref} es provisional. El CFDI oficial (XML y PDF) se enviará al emitirse; los importes de esta prefactura son los que se timbrarán.`, L, y0 + 14, { size: 8, width: W });
+    doc.y += 6;
+  } else {
+    band('Sello digital del CFDI', cfdi.tfd.selloCFD || cfdi.sello);
+    band('Sello del SAT', cfdi.tfd.selloSAT);
+    band('Cadena original del complemento de certificación digital del SAT', tfdCadena(cfdi.tfd));
+  }
   if (cfdi.tipo === 'I' && cfdi.metodoPago === 'PPD') {
     ensure(34);
     const y0 = doc.y; doc.rect(L, y0, W, 11).fill('#dddddd');
     text('Pago en parcialidades o diferido (PPD)', L, y0 + 2, { bold: true, size: 8, width: W, align: 'center' });
     text(`Al recibir su pago se emitirá el Complemento de Recepción de Pagos (REP) correspondiente. Favor de indicar la referencia ${ref} en su transferencia.`, L, y0 + 14, { size: 8, width: W });
+    doc.y = Math.max(doc.y, y0 + 26);
   }
 
   // 10) 쪽 바닥 · 시험 워터마크
@@ -429,11 +479,11 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
     doc.page.margins.bottom = 0;
-    text(`Este documento es una representación impresa de un CFDI · Versión ${cfdi.version}`, L, 792 - 30, { size: 7.5, color: '#555', width: 360, lineBreak: false });
+    text(draft ? `Prefactura sin validez fiscal · elaborada ${cfdi.fecha}` : `Este documento es una representación impresa de un CFDI · Versión ${cfdi.version}`, L, 792 - 30, { size: 7.5, color: '#555', width: 360, lineBreak: false });
     text(`Hoja ${i - range.start + 1} de ${range.count}`, R - 150, 792 - 30, { size: 7.5, color: '#555', width: 150, align: 'right', lineBreak: false });
-    if (isTest) {
+    if (isTest || draft) {
       doc.save(); doc.rotate(-35, { origin: [306, 420] });
-      doc.font(FB).fontSize(44).fillColor('#d0021b').fillOpacity(0.12).text('PRUEBA · SIN VALIDEZ FISCAL', -144, 400, { width: 900, align: 'center', lineBreak: false });
+      doc.font(FB).fontSize(44).fillColor('#d0021b').fillOpacity(0.12).text(draft ? 'PREFACTURA · SIN VALIDEZ FISCAL' : 'PRUEBA · SIN VALIDEZ FISCAL', -144, 400, { width: 900, align: 'center', lineBreak: false });
       doc.restore(); doc.fillOpacity(1);
     }
   }

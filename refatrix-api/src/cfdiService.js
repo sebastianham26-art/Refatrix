@@ -12,7 +12,7 @@
 import { query, withTx } from './db.js';
 import { logEvent } from './audit.js';
 import { fa, faConfig, faReady, stampBalance } from './fiscalapi.js';
-import { parseCfdiXml, buildCfdiPdf } from './cfdiPdf.js';
+import { parseCfdiXml, buildCfdiPdf, cfdiFromPayload } from './cfdiPdf.js';
 import { mailReady, sendMail, composeMail, splitEmails } from './cfdiMail.js';
 import {
   r2, ingresoChecks, buildIngreso, egresoChecks, buildEgreso, planRep, repChecks, buildPago,
@@ -133,6 +133,33 @@ export async function previewIngreso(invoiceId, opts = {}) {
     recipient: { rfc: normRfc(ctx.customer.rfc) || null, name: ctx.customer.fiscal_name || ctx.customer.name },
     serie: settings.serie_i, next_folio: Number(settings.next_folio_i),
   };
+}
+
+// 발행 전 「Prefactura」 PDF — 매출 확정 후, SAT 로 보내기 전에 같은 양식으로 (2026-12-09 Sebastian)
+//   SAT 로 보낼 요청 본문을 그대로 만들어 인쇄(저장·번호 소모 없음). Serie-Folio 는 「다음 번호」라 provisional.
+//   발행이 막히는 조건(RFC·Clave SAT·금액 불일치 등)이면 Prefactura 도 만들지 않는다 — 고객에게 틀린 서류가 가지 않게.
+export async function draftIngresoPdf(invoiceId, opts = {}) {
+  const ctx = await invoiceContext(query, invoiceId);
+  if (!ctx) return { error: 'not_found' };
+  const settings = await loadSettings();
+  const env = faConfig().env;
+  const active = await activeInvoiceDoc(query, invoiceId);
+  if (active && active.status === 'stamped') return { error: 'already_stamped', note: `이미 SAT 발행됐습니다 (${active.serie}-${active.folio}) — 발행본 PDF 를 쓰세요` };
+  const { method, form, use } = ingresoDefaults(ctx.invoice, ctx.customer, opts);
+  const r = ingresoChecks({ ...ctx, settings, env, method, form, use, active: null });
+  const blocking = r.checks.filter((c) => !c.ok && c.level === 'error' && c.key !== 'issuer');
+  if (blocking.length) return { error: 'checks_failed', note: 'Prefactura 를 만들 수 없습니다 — ' + blocking.map((c) => c.msg).join(' · '), errors: blocking.map((c) => c.msg) };
+  const payload = buildIngreso({ ...ctx, settings, folio: Number(settings.next_folio_i), method, form, use, date: cdmxStamp() });
+  const cfdi = cfdiFromPayload(payload, { settings, totals: r.totals });
+  const quote = await quoteOf(query, invoiceId);
+  const fake = { kind: 'I', env, status: 'draft', customer_id: ctx.customer.id, sales_invoice_id: invoiceId,
+    quote_no: quote ? quote.quote_no : null,
+    customer_po: opts.customer_po !== undefined ? cleanPo(opts.customer_po) : (quote ? cleanPo(quote.customer_po_no) : null) };
+  const { erp } = await pdfContext(fake, cfdi);
+  const buf = await buildCfdiPdf({ cfdi, erp: { ...erp, draft: true }, settings });
+  const code = String(ctx.customer.code || ctx.customer.id).replace(/[^A-Za-z0-9-]/g, '');
+  return { ok: true, file_name: `Prefactura_${payload.series}-${payload.number}_${code}.pdf`, mime_type: 'application/pdf',
+    data: 'data:application/pdf;base64,' + buf.toString('base64'), serie: payload.series, folio: payload.number, total: r.totals.total };
 }
 
 export async function stampIngreso(invoiceId, opts, user) {

@@ -90,6 +90,11 @@ let st = await S.stampIngreso(invId, {}, user);
 assert.equal(st.error, 'checks_failed');
 assert.equal(calls.filter((c) => c.path === 'api/v4/invoices').length, 0);
 ok('점검 실패 시 FiscalAPI 호출 없음');
+{ // Prefactura: 발행이 막히는 상태면 만들지 않음
+  const dr = await S.draftIngresoPdf(invId, {});
+  assert.equal(dr.error, 'checks_failed'); assert.match(dr.note, /Clave SAT|SAT/);
+  ok('Prefactura: 발행이 막히는 상태(Clave SAT 없음)면 만들지 않음');
+}
 
 await query(`UPDATE cfdi_settings SET issuer_id='iss-1', issuer_name='REFATRIX', expedition_zip='64000'`);
 await query(`UPDATE products SET sat_code='25174800' WHERE id=$1`, [p2.id]);
@@ -102,6 +107,21 @@ pv = await S.previewIngreso(invId, {});
 assert.equal(pv.blocking, false, JSON.stringify(pv.errors));
 assert.equal(pv.totals.total, 3496.24);
 assert.deepEqual(pv.oc, { quote_no: 'Q-2026-0099', customer_po: 'OC-77' });
+{ // Prefactura: 저장·번호 소모 없음 · 같은 금액 · OC 입력값
+  const before = await one(`SELECT (SELECT COUNT(*)::int FROM cfdi_documents) AS n, (SELECT next_folio_i FROM cfdi_settings) AS f`);
+  const nCalls = calls.length;
+  const dr = await S.draftIngresoPdf(invId, { customer_po: 'PO-DRAFT-1' });
+  assert.equal(dr.ok, true, JSON.stringify(dr));
+  assert.equal(dr.serie, 'R'); assert.equal(dr.folio, String(before.f)); assert.equal(dr.total, 3496.24);
+  assert.match(dr.file_name, /^Prefactura_R-\d+_C-0312\.pdf$/);
+  const b = Buffer.from(dr.data.split('base64,')[1], 'base64');
+  assert.equal(b.slice(0, 5).toString(), '%PDF-');
+  if (process.env.CFDI_PDF_OUT) (await import('node:fs')).writeFileSync(`${process.env.CFDI_PDF_OUT}/e2e_draft.pdf`, b);
+  const after = await one(`SELECT (SELECT COUNT(*)::int FROM cfdi_documents) AS n, (SELECT next_folio_i FROM cfdi_settings) AS f`);
+  assert.deepEqual(after, before, '문서·번호 그대로');
+  assert.equal(calls.length, nCalls, 'FiscalAPI 호출 없음');
+  ok('Prefactura PDF: 발행 본문과 같은 금액 · 다음 번호(provisional) · 저장/번호 소모/PAC 호출 없음');
+}
 ok('점검 통과 · CFDI 총액 = ERP 총액 3,496.24');
 
 // 2) 결과 모름(네트워크) → pending → 재시도는 같은 키
@@ -136,6 +156,7 @@ assert.deepEqual(files, ['pdf', 'xml']);
 const sif = await one(`SELECT COUNT(*)::int AS n FROM sales_invoice_files WHERE invoice_id=$1`, [invId]);
 assert.equal(sif.n, 2);
 assert.equal(d1.quote_no, 'Q-2026-0099'); assert.equal(d1.customer_po, 'PO 5521');
+assert.equal((await S.draftIngresoPdf(invId, {})).error, 'already_stamped');
 assert.ok(d1.pdf_built_at, 'ERP 인쇄본 생성');
 assert.ok(!calls.some((c) => c.path === 'api/v4/invoices/pdf'), 'FiscalAPI PDF 안 씀');
 assert.ok(!calls.some((c) => c.path === 'api/v4/invoices/send'), 'FiscalAPI 메일 안 씀');

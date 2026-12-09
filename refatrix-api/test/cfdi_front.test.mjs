@@ -32,6 +32,7 @@ function routes(role, state) {
     'POST /api/cfdi/invoice/6/preview': () => state.fixed
       ? { blocking: false, errors: [], checks: [{ key: 'name', ok: true, level: 'error', msg: 'Razón social MBS ARRENDADORA' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'MAR120515AB3', name: 'MBS' }, serie: 'R', next_folio: 1, email: null, customer: { id: 77, code: 'C-0072', name: 'MBS ARRENDADORA', rfc: 'MAR120515AB3', fiscal_name: 'MBS ARRENDADORA', tax_regime: '601', fiscal_zip: '64000', has_csf: false } }
       : { blocking: true, errors: ['x'], checks: [{ key: 'name', ok: false, level: 'error', msg: 'Razón social(SAT 등록명)이 비어 있습니다' }, { key: 'regime', ok: false, level: 'error', msg: 'Régimen fiscal 이 비어 있습니다' }, { key: 'zip', ok: false, level: 'error', msg: 'CP fiscal(5자리)이 비어 있거나 형식이 틀렸습니다' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'MAR120515AB3', name: 'MBS' }, serie: 'R', next_folio: 1, email: null, customer: { id: 77, code: 'C-0072', name: 'MBS ARRENDADORA', rfc: 'MAR120515AB3', fiscal_name: null, tax_regime: null, fiscal_zip: null, has_csf: false } },
+    'POST /api/cfdi/invoice/5/draft-pdf': (b) => { state.draft = b; return state.blocked ? { error: 'checks_failed', note: 'Prefactura 를 만들 수 없습니다 — Clave SAT 없는 제품' } : { ok: true, file_name: 'Prefactura_R-1_C-0312.pdf', data: 'data:application/pdf;base64,JVBERi0=' }; },
     'POST /api/cfdi/invoice/5/preview': () => state.blocked
       ? { blocking: true, errors: ['x'], checks: [{ ok: false, level: 'error', msg: 'Clave SAT 없는 제품 1개' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx' }
       : { blocking: false, errors: [], checks: [{ ok: true, level: 'error', msg: '금액 일치' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx', oc: { quote_no: 'Q-2026-0099', customer_po: 'OC-77' } },
@@ -93,6 +94,14 @@ let pass = 0; const ok = (m) => { pass++; console.log('  ✓', m); };
   assert.equal(modal.querySelector('[data-k="email"]').disabled, false);
   const po = modal.querySelector('[data-k="po"]'); po.value = 'OC-78'; po.dispatchEvent(new w.Event('input'));
   const et = modal.querySelector('[data-k="emailto"]'); et.value = 'a@b.mx, compras@b.mx'; et.dispatchEvent(new w.Event('input'));
+  modal.querySelector('[data-x="draft"]').click(); await tick(40);
+  assert.deepEqual(st.draft, { method: 'PPD', form: '99', use: 'G01', customer_po: 'OC-78' });
+  assert.equal(modal.querySelector('.rcf-out').textContent, '');
+  ok('점검 창 「Prefactura PDF」: 지금 고른 Método·Forma·Uso·발주번호로 요청');
+  st.draft = null;
+  d.querySelector('#salesBody button[data-d="0"]').click(); await tick(40);
+  assert.deepEqual(st.draft, {});
+  ok('미발행 매출 목록 「Prefactura」 버튼');
   go.click(); await tick(60);
   assert.match(modal.querySelector('.rcf-out').textContent, /SAT 발행 완료/);
   assert.deepEqual(st.stampBody, { method: 'PPD', form: '99', use: 'G01', email: true, email_to: 'a@b.mx, compras@b.mx', customer_po: 'OC-78', replace: false });
@@ -132,6 +141,11 @@ let pass = 0; const ok = (m) => { pass++; console.log('  ✓', m); };
   assert.match(m.textContent, /Clave SAT 없는 제품/);
   assert.match(m.textContent, /발행 권한/);
   ok('영업사원: 발행 버튼 비활성 · 점검 실패 내용 표시');
+  const db = m.querySelector('[data-x="draft"]');
+  assert.equal(db.disabled, false);
+  db.click(); await tick(40);
+  assert.match(m.querySelector('.rcf-out').textContent, /Prefactura 를 만들 수 없습니다/);
+  ok('Prefactura: 영업도 누를 수 있음 · 발행이 막히면 사유 표시');
   w.close();
 }
 { // 점검 창에서 고객 세무정보 바로 입력

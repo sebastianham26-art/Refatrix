@@ -1,5 +1,5 @@
 /* =====================================================================
-   Refatrix ERP · refatrix-cfdi-ui.js — CFDI(SAT) 발행 공용 화면 조각 (build cfdi1209a · 0371·0372)
+   Refatrix ERP · refatrix-cfdi-ui.js — CFDI(SAT) 발행 공용 화면 조각 (build cfdi1209b · 0371·0372)
    쓰는 곳: refatrix-cfdi.html(CFDI 발행 화면) · refatrix-sales.html(매출 세부 패널)
      RfxCfdi.init({ api, token })                → 세션
      RfxCfdi.mountInvoicePanel(el, invoiceId)    → 매출 세부의 「CFDI(SAT 인보이스)」 카드
@@ -180,7 +180,7 @@
         + '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:0 0 8px"><input type="checkbox" data-k="email"' + (state.email ? ' checked' : '') + (M.mail_ready ? '' : ' disabled') + '> 발행 직후 위 주소로 메일 발송'
         + (M.mail_ready ? (M.settings && M.settings.auto_email === false ? ' <span class="rcf-note">(설정: 자동 발송 꺼짐 — 문서의 「메일」로 보내세요)</span>' : '') : ' <span class="rcf-note">— 메일 서버(SMTP) 미설정: 관리 › 외부 서비스 키 「메일 발송(SMTP)」</span>') + '</label>'
         + '<div class="rcf-out"></div>'
-        + '<div class="rcf-row"><button class="rcf-btn" data-x="go"' + (pv.blocking || !M.can_issue ? ' disabled' : '') + '>SAT 발행 (타임브라도)</button><button class="rcf-btn gh" data-x="close">닫기</button>'
+        + '<div class="rcf-row"><button class="rcf-btn" data-x="go"' + (pv.blocking || !M.can_issue ? ' disabled' : '') + '>SAT 발행 (타임브라도)</button><button class="rcf-btn gh" data-x="draft" title="SAT 로 보내기 전 같은 양식의 미리보기 — 저장·번호 소모 없음">📄 Prefactura PDF</button><button class="rcf-btn gh" data-x="close">닫기</button>'
         + (!M.can_issue ? '<span class="rcf-note">발행 권한: 디렉터·영업지원·재무 담당</span>' : '') + '</div>';
       m.q('.rcf-body').innerHTML = html;
       m.q('[data-k="method"]').addEventListener('change', function (e) { state.method = e.target.value; state.form = state.method === 'PPD' ? '99' : '03'; load(); });
@@ -191,6 +191,8 @@
       m.q('[data-k="emailto"]').addEventListener('input', function (e) { state.emailTo = e.target.value; var c = m.q('[data-k="email"]'); if (c && M.mail_ready) { c.checked = !!e.target.value.trim(); state.email = c.checked; } });
       bindFiscal(m, pv, M, function (use) { state.use = use || state.use; load(); });
       bindClose();
+      var dr = m.q('[data-x="draft"]');
+      if (dr) dr.addEventListener('click', function (e) { draftPdf(invoiceId, { method: state.method, form: state.form, use: state.use, customer_po: state.po || '' }, e.target, m.q('.rcf-out')); });
       var go = m.q('[data-x="go"]');
       if (go) go.addEventListener('click', async function () {
         var em = String(state.emailTo || '').trim();
@@ -296,6 +298,17 @@
     });
   }
 
+  // 발행 전 Prefactura PDF — 서버가 SAT 로 보낼 본문 그대로 그림(저장·번호 소모 없음)
+  async function draftPdf(invoiceId, body, btn, outEl) {
+    var label = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '만드는 중…'; }
+    var r = await api('POST', '/api/cfdi/invoice/' + invoiceId + '/draft-pdf', body || {});
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+    if (!r.ok) { var msg = r.note || r.error || 'Prefactura 를 만들지 못했습니다'; if (outEl) outEl.innerHTML = '<div class="rcf-err">' + esc(msg) + '</div>'; else alertBox(msg); return r; }
+    var a = document.createElement('a'); a.href = r.data; a.download = r.file_name || ('Prefactura_' + invoiceId + '.pdf');
+    document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 100);
+    return r;
+  }
   async function download(docId, kind) {
     var r = await api('GET', '/api/cfdi/docs/' + docId + '/file/' + kind);
     if (!r.ok) { alertBox(r.note || '파일을 받지 못했습니다'); return; }
@@ -373,7 +386,7 @@
     } else {
       if (d.manual) h += '<div class="rcf-note">SAT 번호 ' + esc(d.invoice.sat_no) + ' 가 수기로 입력돼 있습니다(다른 프로그램에서 발행). 이 매출의 REP·취소는 그 프로그램에서 하세요.</div>';
       else h += '<div class="rcf-note">외상 ' + esc(d.invoice.credit_days) + '일 → ' + (d.invoice.credit_days > 0 ? 'PPD · 99' : 'PUE') + ' 로 발행됩니다(미리보기에서 바꿀 수 있음).</div>';
-      h += '<div class="rcf-row">' + (!d.manual ? '<button class="rcf-btn" data-x="issue"' + (!M.can_issue ? ' disabled' : '') + '>발행 전 점검 · SAT 발행</button>' : '') + (!M.ready ? '<span class="rcf-note">FiscalAPI 키 미설정 — 관리 › 외부 서비스 키</span>' : '') + '</div>';
+      h += '<div class="rcf-row">' + (!d.manual ? '<button class="rcf-btn" data-x="issue"' + (!M.can_issue ? ' disabled' : '') + '>발행 전 점검 · SAT 발행</button><button class="rcf-btn gh" data-x="draft" title="SAT 로 보내기 전 같은 양식의 미리보기">📄 Prefactura PDF</button>' : '') + (!M.ready ? '<span class="rcf-note">FiscalAPI 키 미설정 — 관리 › 외부 서비스 키</span>' : '') + '</div>';
     }
     var old = ivs.filter(function (x) { return !a || x.id !== a.id; });
     if (old.length || d.reps.length) {
@@ -386,6 +399,7 @@
     el.innerHTML = h;
     var on = function (x, fn) { var b = el.querySelector('[data-x="' + x + '"]'); if (b) b.addEventListener('click', fn); };
     on('issue', function () { openIngreso(invoiceId, { onDone: refresh }); });
+    on('draft', function (e) { draftPdf(invoiceId, {}, e.target, null); });
     on('repl', function () { openIngreso(invoiceId, { replace: true, onDone: refresh }); });
     on('retry', async function (e) { e.target.disabled = true; var r = await api('POST', '/api/cfdi/docs/' + a.id + '/retry'); alertBox(r.ok ? 'SAT 발행이 확인됐습니다: ' + (r.uuid || '') : (r.note || r.error)); refresh(); });
     on('xml', function () { download(a.id, 'xml'); });
@@ -400,6 +414,6 @@
     init: function (o) { S.api = (o && o.api) || ''; S.token = (o && o.token) || ''; S.meta = null; S.metaP = null; css(); },
     api: api, meta: meta, esc: esc, fmt: fmt, badge: badge, envBadge: envBadge, KIND: KIND, STATUS: STATUS,
     mountInvoicePanel: mountInvoicePanel, openIngreso: openIngreso, openEgreso: openEgreso, openRep: openRep,
-    openCancel: openCancel, download: download, sendMail: sendMail, rebuildPdf: rebuildPdf, abandon: abandon, checkStatus: checkStatus, alertBox: alertBox, modal: modal, checksHtml: checksHtml,
+    openCancel: openCancel, download: download, draftPdf: draftPdf, sendMail: sendMail, rebuildPdf: rebuildPdf, abandon: abandon, checkStatus: checkStatus, alertBox: alertBox, modal: modal, checksHtml: checksHtml,
   };
 })();
