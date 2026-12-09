@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · WhatsApp 마케팅 · build wap-1111a</title>
+<title>Refatrix ERP · WhatsApp 마케팅 · build wap-1208a</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
@@ -69,7 +69,7 @@
   .list .pv{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
   .chat{background:#efeae2;border-radius:10px;padding:12px;height:440px;overflow:auto;display:flex;flex-direction:column;gap:6px}
   .b{max-width:76%;padding:7px 10px;border-radius:9px;font-size:12.5px;line-height:1.45;box-shadow:0 1px 1px rgba(0,0,0,.08);white-space:pre-wrap;word-break:break-word}
-  .b.in{background:#fff;align-self:flex-start}.b.out{background:#d9fdd3;align-self:flex-end}.b.bot{background:#e7f0ff;align-self:flex-end}.b.camp{background:#fff4f3;align-self:flex-end}
+  .b.in{background:#fff;align-self:flex-start}.b.out{background:#d9fdd3;align-self:flex-end}.b.bot,.b.camp{background:#f1f1ef;color:#55524c;border:1px dashed #b9b5ad;align-self:flex-end;font-size:12.5px}.b .who{display:block;font-size:10.5px;font-weight:700;margin-bottom:2px;color:var(--ok)}.b.bot .who,.b.camp .who{color:#7a756b}.st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}.st-need{background:var(--bad-bg);color:var(--bad)}.st-hand{background:var(--warn-bg);color:var(--warn)}.st-done{background:var(--ok-bg);color:var(--ok)}.lg{display:inline-block;padding:1px 7px;border-radius:6px;font-size:11px;margin-left:4px}.lg-human{background:#d9fdd3;color:#1f5c2e}.lg-bot{background:#f1f1ef;border:1px dashed #b9b5ad;color:#55524c}
   .b .tm{display:block;font-size:10px;color:var(--muted);text-align:right;margin-top:3px;white-space:normal}
   .b.fail{outline:1px solid var(--bad)}
   /* 1111 · 사진 · 음성 · 동영상 · PDF */
@@ -374,7 +374,7 @@
     <section class="pane" id="p-inbox">
       <div class="card">
         <div class="row">
-          <select id="iState"><option value="open">미처리</option><option value="">전체</option><option value="done">처리 완료</option><option value="unregistered">미등록 번호</option></select>
+          <select id="iState" title="🔴 응답 필요 = 손님이 마지막으로 말했고 직원이 아직 답하지 않은 대화(자동응답은 답장으로 치지 않음)"><option value="needs_reply">🔴 응답 필요</option><option value="handling">🟡 대응중</option><option value="">전체</option><option value="done">✔ 처리 완료</option><option value="unregistered">미등록 번호</option></select>
           <select id="iAssignee"><option value="">담당 전체</option></select>
           <label style="margin:0;display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink)"><input type="checkbox" id="iLead">🙋 상담 요청만</label>
           <label style="margin:0;display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink)" title="이 화면이 열려 있으면 새 WhatsApp 메시지가 올 때 소리 · 탭 제목 숫자로 알립니다"><input type="checkbox" id="iSound" checked>🔔 새 메시지 소리</label>
@@ -382,6 +382,8 @@
           <input type="date" id="xFrom"><input type="date" id="xTo">
           <button type="button" class="btn ghost" id="xExport">⬇ 엑셀로 받기</button>
         </div>
+        <div class="hint" id="iLegend" style="margin:6px 0 2px">🔴 <b>응답 필요</b> — 손님이 마지막으로 말했고 직원이 아직 답하지 않음(오래 기다린 손님부터) · 🟡 <b>대응중 · 이름</b> — 직원이 답했고 손님 답을 기다림 · ✔ <b>처리 완료</b> — 직원이 닫음.
+          대화창에서 <span class="lg lg-human">초록 = 직원이 직접 보낸 답장</span> <span class="lg lg-bot">회색 점선 = 🤖 자동응답·정기 발송(사람 아님)</span></div>
         <div class="split">
           <div class="list" id="iList"><div class="hint" style="padding:10px">불러오는 중…</div></div>
           <div id="iView"><div class="hint" style="padding:10px">왼쪽에서 대화를 고르세요.</div></div>
@@ -1535,10 +1537,19 @@
     try{ const d=await api('GET','/api/wa-promo/conversations?'+qs); S.convs=d.items||[]; renderConvs(); if(S.cur) openConv(S.cur); }
     catch(e){ $('iList').innerHTML='<div class="hint" style="padding:10px">'+esc(errText(e))+'</div>'; }
   }
+  // 1208 · 응답 상태 배지 — 🔴 응답 필요(기다린 시간) · 🟡 대응중 · 이름 · ✔ 처리 완료
+  function waitText(at){ if(!at) return ''; const m=Math.max(0,Math.round((Date.now()-new Date(at).getTime())/60000));
+    return m<60?m+'분':m<1440?Math.floor(m/60)+'시간':Math.floor(m/1440)+'일'; }
+  function stateBadge(c){
+    if(c.reply_state==='needs_reply') return '<span class="st st-need" title="손님 마지막 메시지 '+esc(fmtT(c.waiting_since))+'">🔴 응답 필요'+(c.waiting_since?' · '+waitText(c.waiting_since):'')+'</span>';
+    if(c.reply_state==='handling') return '<span class="st st-hand">🟡 대응중'+(c.replied_by_name?' · '+esc(c.replied_by_name):'')+'</span>';
+    if(c.reply_state==='done') return '<span class="st st-done">✔ 처리 완료</span>';
+    return c.internal?'<span class="tag t-unknown">사내</span>':'';
+  }
   function renderConvs(){
-    if(!S.convs.length){ $('iList').innerHTML='<div class="hint" style="padding:10px">대화가 없습니다.</div>'; return; }
+    if(!S.convs.length){ $('iList').innerHTML='<div class="hint" style="padding:10px">'+($('iState').value==='needs_reply'?'✅ 응답할 대화가 없습니다.':'대화가 없습니다.')+'</div>'; return; }
     $('iList').innerHTML=S.convs.map(c=>'<div class="it'+(c.phone===S.cur?' on':'')+'" data-phone="'+c.phone+'"><div class="nm">'+esc(c.name||c.phone_masked)+(c.contact_id?'':' <span class="tag t-unknown">미등록</span>')
-      +(c.lead?' <span class="tag t-asked">🙋</span>':'')+(c.inbox_state==='open'?' <span class="tag t-no" style="margin-left:auto">미처리</span>':'')+'</div>'
+      +(c.lead?' <span class="tag t-asked">🙋</span>':'')+'<span style="margin-left:auto">'+stateBadge(c)+'</span></div>'
       +'<div class="pv">'+(c.last.direction==='out'?'↪ ':'')+esc(PLACE.test(c.last.body||'')?(KIND_IC[c.last.kind]||c.last.body):(c.last.body||''))+'</div><div class="hint">'+fmtT(c.last.at)+(c.assigned_name?' · '+esc(c.assigned_name):'')+'</div></div>').join('');
   }
   $('iList').addEventListener('click',e=>{ const it=e.target.closest('[data-phone]'); if(it){ S.cur=it.dataset.phone; renderConvs(); openConv(S.cur); } });
@@ -1601,7 +1612,8 @@
     if(!session.token) return;
     let d; try{ d=await api('GET','/api/wa-promo/inbox/pulse'+(S.pulseId!=null?'?after='+S.pulseId:'')); }catch(e){ return; }
     S.waiting=d.waiting; setInboxBadge(d.waiting);
-    $('inboxN').title='답장 기다리는 대화(최근 7일 · 손님 말이 마지막)';
+    $('inboxN').title='🔴 응답 필요 — 손님이 마지막으로 말했고 직원이 아직 답하지 않은 대화';
+    const opt=$('iState').querySelector('option[value="needs_reply"]'); if(opt) opt.textContent='🔴 응답 필요'+(d.waiting?' ('+d.waiting+')':'');
     if(S.pulseId!=null&&d.new>0){
       S.unseen+=d.new; paintTitle();
       if($('iSound').checked) beep();
@@ -1618,13 +1630,14 @@
   async function openConv(phone){
     let d; try{ d=await api('GET','/api/wa-promo/conversations/'+encodeURIComponent(phone)); }catch(e){ $('iView').innerHTML='<div class="hint">'+esc(errText(e))+'</div>'; return; }
     const ct=d.contact;
-    const head='<div class="row" style="margin-bottom:8px"><b style="font-size:14px">'+esc(ct?ct.name:d.phone)+'</b> <span class="hint">'+esc(d.phone)+'</span>'+(ct?' '+consTag(ct.consent):'')
+    const head='<div class="row" style="margin-bottom:8px"><b style="font-size:14px">'+esc(ct?ct.name:d.phone)+'</b> <span class="hint">'+esc(d.phone)+'</span>'+(ct?' '+consTag(ct.consent):'')+' '+stateBadge(d)
       +'<span style="margin-left:auto"></span>'+(ct?'<select id="vAssign"><option value="">담당 없음</option>'+S.users.map(u=>'<option value="'+u.id+'"'+(ct.assigned_to===u.id?' selected':'')+'>'+esc(u.name)+'</option>').join('')+'</select>'
-      +(ct.inbox_state==='open'?'<button type="button" class="btn ghost sm" id="vDone">✔ 처리 완료</button>':'<button type="button" class="btn ghost sm" id="vReopen">↺ 미처리로</button>'):'<input id="vNewName" placeholder="이름" style="width:140px"><button type="button" class="btn ghost sm" id="vRegister">＋ 연락처로 등록</button>')+'</div>';
+      +(ct.inbox_state!=='done'?'<button type="button" class="btn ghost sm" id="vDone" title="더 할 일이 없는 대화를 닫습니다(손님이 다시 쓰면 다시 🔴 응답 필요)">✔ 처리 완료</button>':'<button type="button" class="btn ghost sm" id="vReopen">↺ 다시 열기</button>'):'<input id="vNewName" placeholder="이름" style="width:140px"><button type="button" class="btn ghost sm" id="vRegister">＋ 연락처로 등록</button>')+'</div>';
     const bubbles=d.items.map(m=>{
       const cls=m.direction==='in'?'in':(m.source==='autoreply'?'bot':(m.source==='campaign'||m.source==='consent'||m.source==='test')?'camp':'out');
-      const tag=m.direction==='out'?((SRC[m.source]||'')+(m.sent_by_name?' '+m.sent_by_name:'')+' · '+(m.ok===false?'<span class="bad-t">✗ '+esc(m.error||'')+'</span>':dlvText({status:'sent',dlv_status:m.dlv_status,dlv_reason:m.dlv_reason}))):(m.kind!=='text'?(KIND_IC[m.kind]||esc(m.kind)):'');
-      return '<div class="b '+cls+(m.ok===false?' fail':'')+'">'+(m.media?mediaHTML(m):'')+esc(m.media?capOf(m):(m.body||''))+'<span class="tm">'+fmtT(m.at)+(tag?' · '+tag:'')+'</span></div>';
+      const tag=m.direction==='out'?((m.ok===false?'<span class="bad-t">✗ '+esc(m.error||'')+'</span>':dlvText({status:'sent',dlv_status:m.dlv_status,dlv_reason:m.dlv_reason}))):(m.kind!=='text'?(KIND_IC[m.kind]||esc(m.kind)):'');
+      const who=m.direction!=='out'?'':cls==='out'?'👤 '+esc(m.sent_by_name||'직원'):(SRC[m.source]||'🤖 자동 발송')+' · 사람 아님';
+      return '<div class="b '+cls+(m.ok===false?' fail':'')+'">'+(who?'<span class="who">'+who+'</span>':'')+(m.media?mediaHTML(m):'')+esc(m.media?capOf(m):(m.body||''))+'<span class="tm">'+fmtT(m.at)+(tag?' · '+tag:'')+'</span></div>';
     }).join('');
     const left=d.window.open&&d.window.last_in_at?Math.max(0,24*3600000-(Date.now()-new Date(d.window.last_in_at).getTime())):0;
     const lh=Math.floor(left/3600000), lm=Math.floor(left%3600000/60000);
@@ -1646,13 +1659,13 @@
     if(ct){
       $('vAssign').addEventListener('change',e=>patch({assigned_to:e.target.value?Number(e.target.value):null},'담당을 바꿨습니다.'));
       if($('vDone')) $('vDone').addEventListener('click',()=>patch({inbox_state:'done',lead:false},'처리 완료로 바꿨습니다.'));
-      if($('vReopen')) $('vReopen').addEventListener('click',()=>patch({inbox_state:'open'},'미처리로 바꿨습니다.'));
+      if($('vReopen')) $('vReopen').addEventListener('click',()=>patch({inbox_state:'open'},'다시 열었습니다.'));
       $('vNoteSave').addEventListener('click',()=>patch({note:$('vNote').value},'메모를 저장했습니다.'));
     } else {
       $('vRegister').addEventListener('click',async()=>{ try{ await api('POST','/api/wa-promo/conversations/'+encodeURIComponent(d.phone)+'/contact',{name:$('vNewName').value}); say(true,'연락처로 등록했습니다(❓ 미확인).',$('vMsg')); loadConvs(); }catch(err){ say(false,errText(err),$('vMsg')); } });
     }
     const send=async()=>{ const t=$('vText').value.trim(); if(!t) return; $('vSend').disabled=true;
-      try{ await api('POST','/api/wa-promo/conversations/'+encodeURIComponent(d.phone)+'/reply',{text:t}); $('vText').value=''; openConv(d.phone); }
+      try{ await api('POST','/api/wa-promo/conversations/'+encodeURIComponent(d.phone)+'/reply',{text:t}); $('vText').value=''; loadConvs(); }   // 1208 · 목록 배지도 🟡 대응중으로
       catch(err){ say(false,errText(err),$('vMsg')); $('vSend').disabled=false; } };
     if($('vSend')){
       $('vSend').addEventListener('click',send);
@@ -1663,7 +1676,7 @@
         const chk=checkFile(f); if(chk){ say(false,chk,$('vMsg')); return; }
         const cap=$('vText').value.trim();
         $('vAttachPv').textContent='📤 보내는 중… '+f.name+' ('+fmtSize(f.size)+')'; $('vAttach').disabled=true; $('vSend').disabled=true;
-        try{ await api('POST','/api/wa-promo/conversations/'+encodeURIComponent(d.phone)+'/media',{mime:f.type,name:f.name,caption:cap,data_b64:await fileB64(f)}); $('vText').value=''; openConv(d.phone); }
+        try{ await api('POST','/api/wa-promo/conversations/'+encodeURIComponent(d.phone)+'/media',{mime:f.type,name:f.name,caption:cap,data_b64:await fileB64(f)}); $('vText').value=''; loadConvs(); }
         catch(err){ $('vAttachPv').textContent=''; say(false,errText(err),$('vMsg')); $('vAttach').disabled=false; $('vSend').disabled=false; }
       });
     }
@@ -1676,7 +1689,7 @@
       const DIR={in:'받음',out:'보냄'}; const SR={inbound:'고객',autoreply:'자동응답',manual:'직접 답장',consent:'동의 요청',campaign:'정기 발송',test:'시험'};
       const CN={yes:'동의',asked:'응답 대기',unknown:'미확인',no:'거부'};
       const aoa=[['일시(멕시코)','방향','번호','이름','메모','동의','처리 상태','담당','종류','보낸 쪽','보낸 사람','내용','전달']]
-        .concat(d.items.map(x=>[String(x.at_mx||'').replace('T',' '),DIR[x.direction]||x.direction,x.phone,x.name||'',x.memo||'',CN[x.consent]||'',x.inbox_state==='open'?'미처리':x.inbox_state==='done'?'처리 완료':'',x.assigned_name||'',x.kind||'',SR[x.source]||x.source,x.sent_by_name||'',x.body||'',x.dlv_status||'']));
+        .concat(d.items.map(x=>[String(x.at_mx||'').replace('T',' '),DIR[x.direction]||x.direction,x.phone,x.name||'',x.memo||'',CN[x.consent]||'',x.inbox_state==='open'?'열림':x.inbox_state==='done'?'처리 완료':'',x.assigned_name||'',x.kind||'',SR[x.source]||x.source,x.sent_by_name||'',x.body||'',x.dlv_status||'']));
       const ws=XLSX.utils.aoa_to_sheet(aoa); ws['!cols']=[{wch:17},{wch:6},{wch:14},{wch:22},{wch:22},{wch:9},{wch:9},{wch:10},{wch:10},{wch:10},{wch:10},{wch:60},{wch:9}];
       for(let c=0;c<13;c++){ const a=XLSX.utils.encode_cell({r:0,c}); if(ws[a]) ws[a].s={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'143D34'}}}; }
       const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Mensajes');
@@ -1739,6 +1752,6 @@
 
   (function boot(){ const ps=portalSession(); if(ps&&ps.token){ $('api').value=ps.api||$('api').value; setTimeout(login,30); } })();
 </script>
-<script src="refatrix-nav.js?v=20261208a"></script>
+<script src="refatrix-nav.js?v=20261201M"></script>
 </body>
 </html>

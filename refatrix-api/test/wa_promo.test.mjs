@@ -246,6 +246,47 @@ test('B. 실제 서버 + PostgreSQL', { skip: !PG && 'TEST_PG_URL 없음' }, asy
     assert.ok(ex.items.length >= 10); assert.ok(ex.items.every((x) => x.at_mx && x.direction && x.phone));
   });
 
+  await t.test('B5b. 1208 응답 상태 — 자동응답은 답장 아님 · 직원 답장 = 🟡 대응중 · 이름 · 손님이 다시 쓰면 🔴 응답 필요', async () => {
+    const P2 = '528110000002';
+    const stOf = async (state) => (await call(D, 'GET', '/api/wa-promo/conversations' + (state ? '?state=' + state : ''))).json().items.find((x) => x.phone === P2);
+    const ct = await contact(P2);
+    await query(`UPDATE wa_contacts SET inbox_state='open' WHERE id=$1`, [ct.id]);
+    // 손님이 말함 → 자동응답만 나감(사람 아님) — 웹훅 시각은 초 단위라 B5 답장과 같은 초가 되지 않게 잠깐 쉰다
+    await new Promise((r) => setTimeout(r, 1100));
+    await hook([txt('5218110000002', 'Precio de la rótula?')]);
+    await query(`INSERT INTO wa_messages (direction, phone, contact_id, kind, body, source, ok, at) VALUES ('out',$1,$2,'text','Gracias por escribir','autoreply',true, now() + interval '1 second')`, [P2, ct.id]);
+    let c = await stOf('needs_reply');
+    assert.ok(c, '자동응답이 나가도 🔴 응답 필요');
+    assert.equal(c.reply_state, 'needs_reply'); assert.ok(c.waiting_since);
+    assert.equal(c.last.source, 'autoreply', '마지막 메시지는 자동응답이지만 상태는 응답 필요');
+    let pulse = (await call(D, 'GET', '/api/wa-promo/inbox/pulse')).json();
+    assert.ok(pulse.waiting >= 1, '탭 숫자도 같은 규칙');
+    const before = pulse.waiting;
+    // 직원이 직접 답함 → 🟡 대응중 · 이름 · 응답 필요 목록에서 빠짐
+    calls.length = 0;
+    await query(`UPDATE wa_inbound SET last_at = now() WHERE wa_from=$1`, [P2]);
+    const rp = await call(D, 'POST', '/api/wa-promo/conversations/' + P2 + '/reply', { text: 'Con gusto, ¿para qué auto?' });
+    assert.equal(rp.statusCode, 200, rp.body);
+    c = await stOf('');
+    assert.equal(c.reply_state, 'handling'); assert.equal(c.replied_by_name, `WP Dir ${SFX}`);
+    assert.ok(!(await stOf('needs_reply')), '응답 필요 목록에서 빠짐');
+    assert.ok(await stOf('handling'), '대응중 목록에 있음');
+    pulse = (await call(D, 'GET', '/api/wa-promo/inbox/pulse')).json();
+    assert.equal(pulse.waiting, before - 1);
+    const cv = (await call(D, 'GET', '/api/wa-promo/conversations/' + P2)).json();
+    assert.equal(cv.reply_state, 'handling'); assert.equal(cv.replied_by_name, `WP Dir ${SFX}`);
+    // 보내기에 실패한 답장은 답장으로 치지 않는다
+    await query(`INSERT INTO wa_messages (direction, phone, contact_id, kind, body, source, sent_by, ok, error, at) VALUES ('out',$1,$2,'text','x','manual',$3,false,'window_closed', now() + interval '3 second')`, [P2, ct.id, Number(rep.id)]);
+    assert.equal((await stOf('')).replied_by_name, `WP Dir ${SFX}`, '실패한 답장의 직원 이름이 아님');
+    // 처리 완료 → ✔ · 손님이 다시 쓰면 🔴
+    await call(D, 'PATCH', `/api/wa-promo/contacts/${ct.id}`, { inbox_state: 'done' });
+    assert.equal((await stOf('')).reply_state, 'done');
+    await new Promise((r) => setTimeout(r, 1100));
+    await hook([txt('5218110000002', 'Para un Versa 2018')]);
+    c = await stOf('needs_reply');
+    assert.ok(c && c.reply_state === 'needs_reply', '손님이 다시 쓰면 다시 응답 필요');
+  });
+
   await t.test('B6. 발송 수정 · 취소 · 시험 발송 · 영업 확인 동의 · 자동응답 CRUD · 상태', async () => {
     const r = (await call(D, 'POST', '/api/wa-promo/campaigns', { send_at: '2099-01-01T10:00', caption: 'futuro', image_b64: png.toString('base64'), image_mime: 'image/png' })).json();
     assert.equal(r.past, false);

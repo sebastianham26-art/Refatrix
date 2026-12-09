@@ -75,7 +75,9 @@ function boot() {
         if (u.includes('/api/wa-promo/campaigns/7/test')) return json({ ok: true, kind: 'template' });
         if (u.includes('/api/wa-promo/campaigns/recent-images')) return json({ items: [{ id: 7, caption: 'Amortiguadores', image_name: 'a.png', send_at_mx: '2026-10-14T10:00' }] });
         if (u.endsWith('/api/wa-promo/campaigns') && method === 'POST') return json({ id: 8, past: !!body.send_now, audience: (body.contact_ids || [1]).length });
-        if (u.includes('/api/wa-promo/conversations?')) return json({ items: [{ phone: '528110000002', phone_masked: '528****0002', contact_id: 2, name: 'María', inbox_state: 'open', lead: true, last: { direction: 'in', body: 'Quiero cotizar', at: '2026-10-14T16:20:00Z' }, window_open: true }] });
+        if (u.includes('/api/wa-promo/conversations?')) return json({ items: [
+          { phone: '528110000002', phone_masked: '528****0002', contact_id: 2, name: 'María', inbox_state: 'open', lead: true, reply_state: 'needs_reply', waiting_since: new Date(Date.now() - 3 * 3600000).toISOString(), last: { direction: 'out', source: 'autoreply', body: 'Gracias', at: '2026-10-14T16:20:00Z' }, window_open: true },
+          { phone: '528110000003', phone_masked: '528****0003', contact_id: 3, name: 'Pedro', inbox_state: 'open', reply_state: 'handling', replied_by_name: 'Gabriel', last: { direction: 'out', source: 'manual', body: 'Claro', at: '2026-10-14T16:25:00Z' }, window_open: true }] });
         if (u.includes('/api/wa-promo/conversations/528110000002/reply')) return json({ ok: true });
         if (u.includes('/api/wa-promo/conversations/528110000002')) return json({ phone: '528110000002', contact: { ...CONTACTS[1], inbox_state: 'open', assigned_to: null }, window: { open: true, last_in_at: new Date().toISOString() },
           items: [{ direction: 'out', source: 'campaign', body: 'Amortiguadores', at: '2026-10-14T16:00:00Z', ok: true, dlv_status: 'read' },
@@ -101,7 +103,7 @@ const tab = async (c, p) => { c.d.querySelector(`#tabs .tab[data-p="${p}"]`).cli
 test('WhatsApp 마케팅 화면 (jsdom)', { skip: SKIP && 'jsdom 또는 HTML 없음' }, async (t) => {
   await t.test('① 연락처 — 숫자 · 상태 · 버튼 · 추가 · 동의 요청 · 영업 확인 · 엑셀 미리보기→저장', async () => {
     const c = boot(); await c.ready; await tick(400);
-    assert.match(c.d.title, /wap-1111a/);
+    assert.match(c.d.title, /wap-1208a/);
     assert.match(c.d.getElementById('cKpis').textContent, /✅ 동의1/);
     assert.equal(c.d.getElementById('inboxN').textContent, '2');
     const tbl = c.d.getElementById('cList').textContent;
@@ -195,9 +197,15 @@ test('WhatsApp 마케팅 화면 (jsdom)', { skip: SKIP && 'jsdom 또는 HTML 없
     const c = boot(); await c.ready; await tick(400);
     await tab(c, 'inbox');
     assert.match(c.d.getElementById('iList').textContent, /María/);
+    // 1208 · 기본 보기 = 🔴 응답 필요 · 배지(기다린 시간) · 🟡 대응중 · 직원 이름 · 「미처리」 문구 없음
+    assert.equal(c.d.getElementById('iState').value, 'needs_reply');
+    assert.ok(c.calls.some((x) => x.u.includes('/api/wa-promo/conversations?state=needs_reply')));
+    const lt = c.d.getElementById('iList').textContent;
+    assert.match(lt, /🔴 응답 필요 · 3시간/); assert.match(lt, /🟡 대응중 · Gabriel/); assert.doesNotMatch(lt, /미처리/);
     c.d.querySelector('#iList [data-phone]').click(); await tick(300);
     const chat = c.d.getElementById('vChat');
     assert.equal(chat.querySelectorAll('.b.camp').length, 1); assert.equal(chat.querySelectorAll('.b.bot').length, 1); assert.equal(chat.querySelectorAll('.b.in').length, 1);
+    assert.match(chat.querySelector('.b.bot .who').textContent, /자동응답 · 사람 아님/, '자동응답은 사람 아님 표시');
     assert.match(chat.textContent, /👁 읽음/);
     c.d.getElementById('vText').value = 'Claro'; click(c, 'vSend'); await tick();
     assert.deepEqual(c.calls.find((x) => x.u.includes('/reply')).body, { text: 'Claro' });

@@ -82,6 +82,27 @@ import {
 import { mediaForMessage, contentDisposition, MEDIA_KINDS } from '../waMedia.js';
 import { internalWaPhones } from '../metaLeads.js';
 
+// =====================================================================
+// 1208 · 받은 메시지 「응답 상태」 — 디렉터 지시: 미처리 규정이 불명확
+//   사람의 대화만 본다: 손님 메시지(direction='in') + 직원이 직접 보낸 답장(source='manual').
+//   자동응답 · 정기 발송 · 동의 요청 · 시험 발송은 「답장」으로 치지 않는다(사람이 아님).
+//   · needs_reply(🔴 응답 필요) — 사람 대화 중 마지막이 손님 말. 등록 연락처는 열림(inbox_state='open')일 때,
+//                               미등록 번호는 최근 7일 안일 때. (손님이 다시 쓰면 웹훅이 열림으로 되돌린다)
+//   · handling(🟡 대응중 · 이름) — 마지막이 직원 답장, 처리 완료 전. 이름 = 마지막으로 답한 직원.
+//   · done(✔ 처리 완료) — 사람이 처리 완료로 닫음.
+// =====================================================================
+const HUMAN_LAST_CTE = `hl AS (
+    SELECT DISTINCT ON (phone) phone, direction, at, sent_by,
+           max(at) FILTER (WHERE direction = 'in') OVER (PARTITION BY phone) AS last_in_at
+      FROM wa_messages
+     WHERE direction = 'in' OR (direction = 'out' AND source = 'manual' AND ok IS NOT FALSE)   -- 보내기 실패한 답장은 답장 아님
+     ORDER BY phone, at DESC, id DESC)`;
+const REPLY_STATE_SQL = `CASE
+    WHEN w.inbox_state = 'done' THEN 'done'
+    WHEN hl.direction = 'in' AND (w.inbox_state = 'open' OR (w.id IS NULL AND hl.at > now() - interval '7 days')) THEN 'needs_reply'
+    WHEN hl.direction = 'out' THEN 'handling'
+    ELSE NULL END`;
+
 export const WA_PAGE = 'wapromo';
 // 읽기: 디렉터 · 소시오 또는 wapromo 권한(열람/수정) · 쓰기: 디렉터 · 소시오 또는 wapromo 「수정」
 function waGuard(write) {
@@ -798,9 +819,11 @@ export default async function waPromoRoutes(app) {
   // ───────── 받은 메시지 ─────────
   app.get('/api/wa-promo/conversations', R, async (req) => {
     const args = []; const conds = [];
-    if (req.query.state === 'open') conds.push(`w.inbox_state = 'open'`);
-    else if (req.query.state === 'done') conds.push(`w.inbox_state = 'done'`);
-    else if (req.query.state === 'unregistered') conds.push(`w.id IS NULL`);
+    const st = String(req.query.state || '');
+    if (st === 'open') conds.push(`w.inbox_state = 'open'`);
+    else if (st === 'done') conds.push(`w.inbox_state = 'done'`);
+    else if (st === 'unregistered') conds.push(`w.id IS NULL`);
+    else if (st === 'needs_reply' || st === 'handling') conds.push(`(${REPLY_STATE_SQL}) = '${st}'`);
     if (req.query.assignee) { args.push(idOf(req.query.assignee)); conds.push(`w.assigned_to = $${args.length}`); }
     if (req.query.lead === '1') conds.push(`w.lead = true`);
     const rows = (await query(
@@ -809,21 +832,35 @@ export default async function waPromoRoutes(app) {
            FROM wa_messages ORDER BY phone, at DESC, id DESC
        ), cnt AS (
          SELECT phone, count(*) FILTER (WHERE direction='in')::int n_in FROM wa_messages GROUP BY phone
-       )
+       ), ${HUMAN_LAST_CTE}
        SELECT last.phone, last.direction, last.body, last.kind, last.source, last.at, cnt.n_in,
               w.id AS contact_id, w.name, w.consent, w.inbox_state, w.lead, w.assigned_to, u.name AS assigned_name,
-              i.last_at AS inbound_at, (i.last_at > now() - interval '24 hours') AS window_open
+              i.last_at AS inbound_at, (i.last_at > now() - interval '24 hours') AS window_open,
+              (${REPLY_STATE_SQL}) AS reply_state, hu.name AS replied_by_name, hl.at AS human_last_at, hl.last_in_at
          FROM last JOIN cnt ON cnt.phone = last.phone
          LEFT JOIN wa_contacts w ON w.phone = last.phone AND w.deleted_at IS NULL
          LEFT JOIN users u ON u.id = w.assigned_to
          LEFT JOIN wa_inbound i ON i.wa_from = last.phone
+         LEFT JOIN hl ON hl.phone = last.phone
+         LEFT JOIN users hu ON hu.id = hl.sent_by AND hl.direction = 'out'
         WHERE cnt.n_in > 0${conds.length ? ' AND ' + conds.join(' AND ') : ''}
-        ORDER BY (w.inbox_state = 'open') DESC NULLS LAST, last.at DESC LIMIT 300`, args)).rows;
-    return { items: rows.map((r) => ({ phone: r.phone, phone_masked: maskPhone(r.phone), contact_id: r.contact_id != null ? Number(r.contact_id) : null,
-      name: r.name || null, consent: r.consent || null, inbox_state: r.inbox_state || null, lead: r.lead === true,
-      assigned_to: r.assigned_to != null ? Number(r.assigned_to) : null, assigned_name: r.assigned_name || null,
-      last: { direction: r.direction, body: r.body, kind: r.kind, source: r.source, at: r.at }, n_in: r.n_in,
-      window_open: r.inbound_at ? r.window_open === true : false, inbound_at: r.inbound_at || null })) };
+        ORDER BY ${st === 'needs_reply'
+          ? 'hl.last_in_at ASC'                                     // 응답 필요 모아보기 — 오래 기다린 손님부터
+          : `CASE (${REPLY_STATE_SQL}) WHEN 'needs_reply' THEN 0 WHEN 'handling' THEN 1 ELSE 2 END, last.at DESC`} LIMIT 300`, args)).rows;
+    const internal = await internalWaPhones().catch(() => new Set());   // 사내 번호(직원 · 알림 수신)는 「응답 필요」에서 뺀다
+    const items = [];
+    for (const r of rows) {
+      let state = r.reply_state || null;
+      if (state === 'needs_reply' && internal.has(r.phone)) { if (st === 'needs_reply') continue; state = null; }
+      items.push({ phone: r.phone, phone_masked: maskPhone(r.phone), contact_id: r.contact_id != null ? Number(r.contact_id) : null,
+        name: r.name || null, consent: r.consent || null, inbox_state: r.inbox_state || null, lead: r.lead === true,
+        assigned_to: r.assigned_to != null ? Number(r.assigned_to) : null, assigned_name: r.assigned_name || null,
+        reply_state: state, replied_by_name: r.replied_by_name || null,
+        waiting_since: state === 'needs_reply' ? (r.last_in_at || null) : null, internal: internal.has(r.phone),
+        last: { direction: r.direction, body: r.body, kind: r.kind, source: r.source, at: r.at }, n_in: r.n_in,
+        window_open: r.inbound_at ? r.window_open === true : false, inbound_at: r.inbound_at || null });
+    }
+    return { items };
   });
   app.get('/api/wa-promo/conversations/:phone', R, async (req, reply) => {
     const p = normalizeWaNumber(req.params.phone); if (!p) return reply.code(400).send({ error: 'bad_phone' });
@@ -833,7 +870,16 @@ export default async function waPromoRoutes(app) {
         WHERE x.phone=$1 ORDER BY x.at, x.id LIMIT 1000`, [p])).rows;
     const ct = (await query(`SELECT w.*, u.name AS assigned_name FROM wa_contacts w LEFT JOIN users u ON u.id=w.assigned_to WHERE w.phone=$1 AND w.deleted_at IS NULL`, [p])).rows[0];
     const win = (await query(`SELECT last_at, (last_at > now() - interval '24 hours') AS open FROM wa_inbound WHERE wa_from=$1`, [p])).rows[0];
+    const rs = (await query(
+      `WITH ${HUMAN_LAST_CTE}
+       SELECT (${REPLY_STATE_SQL}) AS reply_state, hu.name AS replied_by_name, hl.last_in_at
+         FROM hl LEFT JOIN wa_contacts w ON w.phone = hl.phone AND w.deleted_at IS NULL
+         LEFT JOIN users hu ON hu.id = hl.sent_by AND hl.direction = 'out' WHERE hl.phone = $1`, [p])).rows[0] || {};
+    const internal = await internalWaPhones().catch(() => new Set());
+    const replyState = rs.reply_state === 'needs_reply' && internal.has(p) ? null : (rs.reply_state || null);
     return { phone: p, contact: ct ? contactOut(ct) : null,
+      reply_state: replyState, replied_by_name: rs.replied_by_name || null,
+      waiting_since: replyState === 'needs_reply' ? (rs.last_in_at || null) : null,
       window: { open: win ? win.open === true : false, last_in_at: win ? win.last_at : null },
       items: msgs.map((x) => ({ id: Number(x.id), direction: x.direction, kind: x.kind, body: x.body, source: x.source,
         campaign_id: x.campaign_id != null ? Number(x.campaign_id) : null, ok: x.ok, error: x.error, at: x.at, sent_by_name: x.sent_by_name || null,
@@ -876,11 +922,11 @@ export default async function waPromoRoutes(app) {
       fresh = rows.length;
       latest = rows.slice(0, 5).map((r) => ({ id: Number(r.id), phone: r.phone, name: r.name || maskPhone(r.phone), kind: r.kind, body: String(r.body || '').slice(0, 120), at: r.at }));
     }
-    // 답장 기다림 = 최근 7일 안에 손님 말이 마지막인 대화(우리가 아직 답 안 함)
+    // 1208 · 응답 필요 = 받은 메시지 화면의 「🔴 응답 필요」와 같은 규칙(자동응답·정기 발송은 답장으로 치지 않음)
     const waiting = (await query(
-      `SELECT l.phone FROM (SELECT DISTINCT ON (phone) phone, direction FROM wa_messages
-         WHERE at > now() - interval '7 days' ORDER BY phone, at DESC, id DESC) l
-        WHERE l.direction = 'in'`)).rows.filter((r) => !skip.has(r.phone)).length;
+      `WITH ${HUMAN_LAST_CTE}
+       SELECT hl.phone FROM hl LEFT JOIN wa_contacts w ON w.phone = hl.phone AND w.deleted_at IS NULL
+        WHERE (${REPLY_STATE_SQL}) = 'needs_reply'`)).rows.filter((r) => !skip.has(r.phone)).length;
     return { last_id: lastId, new: fresh, waiting, latest };
   });
   app.post('/api/wa-promo/conversations/:phone/contact', W, async (req, reply) => {
