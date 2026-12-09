@@ -179,14 +179,39 @@ export function calcNomina(inp) {
 }
 
 // ── 0369 영업 지원금(Apoyos) — 월 금액 × 7 ÷ 30.4 × (재직일 ÷ 7) · 대상 직원만 ─────────────
-export function apoyosFor(allow, empId, prorate = 1) {
-  if (!allow || !Array.isArray(allow.items) || !Array.isArray(allow.employees) || !allow.employees.map(Number).includes(Number(empId))) return { apoyos: [], sbc_extra: 0, total: 0 };
-  const f = Math.max(0, Math.min(1, n(prorate)));
+// employees 항목: { id, from: 'YYYY-MM-DD'|null(시작일), to: 'YYYY-MM-DD'|null(종료일) } — 예전 형식(숫자 id)도 받음
+export function apoyoEntry(allow, empId) {
+  if (!allow || !Array.isArray(allow.employees)) return null;
+  for (const e of allow.employees) {
+    const o = (e && typeof e === 'object') ? e : { id: e };
+    if (Number(o.id) === Number(empId)) return { id: Number(o.id), from: o.from || null, to: o.to || null };
+  }
+  return null;
+}
+const ymdMs = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+// when: 숫자 = 예전 방식(재직 비례) · { as_of } = 그 날 기준(요약표) · { period_start, period_end, hire_date, leave_date } = 주급
+export function apoyosFor(allow, empId, when = 1) {
+  const none = { apoyos: [], sbc_extra: 0, total: 0, entry: null, active: false };
+  const ent = apoyoEntry(allow, empId);
+  if (!ent || !Array.isArray(allow.items)) return none;
+  let f = 1;
+  if (typeof when === 'number') f = Math.max(0, Math.min(1, n(when)));
+  else if (when && when.as_of) {
+    if ((ent.from && when.as_of < ent.from) || (ent.to && when.as_of > ent.to)) return { ...none, entry: ent };
+  } else if (when && when.period_start && when.period_end) {
+    // 기간 ∩ 재직 ∩ 지원금 기간 의 일수 ÷ 기간 일수
+    const lo = [when.period_start, when.hire_date, ent.from].filter(Boolean).sort().pop();
+    const hi = [when.period_end, when.leave_date, ent.to].filter(Boolean).sort()[0];
+    const days = lo > hi ? 0 : Math.round((ymdMs(hi) - ymdMs(lo)) / 86400000) + 1;
+    const pd = Math.round((ymdMs(when.period_end) - ymdMs(when.period_start)) / 86400000) + 1;
+    f = pd > 0 ? Math.max(0, Math.min(1, days / pd)) : 0;
+    if (f <= 0) return { ...none, entry: ent };
+  }
   const apoyos = allow.items.filter((i) => n(i.monthly) > 0).map((i) => ({ key: i.key, label: i.label, taxable: i.taxable !== false, sbc: i.sbc === true,
     amount: round2(n(i.monthly) * 7 / DAYS_MONTH * f) }));
   // SBC 포함 항목: 일 환산(월 ÷ 30.4) 을 SBC 에 더함
   const sbc_extra = allow.items.filter((i) => i.sbc === true && n(i.monthly) > 0).reduce((x, i) => x + n(i.monthly) / DAYS_MONTH, 0);
-  return { apoyos, sbc_extra, total: round2(apoyos.reduce((x, a) => x + a.amount, 0)) };
+  return { apoyos, sbc_extra, total: round2(apoyos.reduce((x, a) => x + a.amount, 0)), entry: ent, active: true };
 }
 
 // ── 실수령(Neto) → 세전(Bruto) 역산 ─────────────────────────────────────

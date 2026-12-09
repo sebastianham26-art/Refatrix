@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261207q</title>
+<title>Refatrix ERP · RH · build hr20261209a</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -306,8 +306,9 @@
         <div class="hint" style="margin-bottom:8px">고른 직원의 주급에 지급 항목으로 자동 포함합니다. 주 금액 = 월 금액 × 7 ÷ 30.4 (주 중 입사·퇴사는 재직일 비례, 결근은 빼지 않음). <b>ISR 과세</b>를 켜면 ISR 계산에 포함(CONTPAQi Gratificación 처럼), <b>SBC 포함</b>을 켜면 IMSS 기준임금(SBC)에도 더합니다 — 회계사무소와 정한 방식대로 고르세요.</div>
         <div class="tblwrap"><table id="apoItems"></table></div>
         <div class="row" style="margin-top:6px"><button type="button" class="btn ghost sm" id="apoAddItem">＋ 항목 추가</button><span class="sp"></span><span class="muted" id="apoSum"></span></div>
-        <h3 style="margin-top:14px">대상 직원 (영업)</h3>
-        <div id="apoEmps" style="display:flex;flex-wrap:wrap;gap:6px 18px"></div>
+        <h3 style="margin-top:14px">대상 직원 (영업) · 지원금 시작일</h3>
+        <div class="hint" style="margin-bottom:6px">체크한 직원은 <b>시작일</b>부터 지급합니다(그 주에 시작하면 시작일부터 남은 날만큼 비례). 종료일은 비워 두면 계속 지급합니다.</div>
+        <div class="tblwrap"><table id="apoEmps"></table></div>
         <div class="row" style="margin-top:12px"><span id="apoMsg" style="font-size:13px;font-weight:600"></span><span class="sp"></span><button type="button" class="btn" id="apoSave">저장</button></div>
       </div>
       <div class="card">
@@ -574,14 +575,14 @@
   async function loadEmpPay(){
     const d=await api('GET','/api/hr/nomina/summary');
     const U=[['hour','시급'],['day','일급'],['week','주급'],['month','월급']];
-    const inf=d.rows.some(r=>r.infonavit_week>0);const apo=d.rows.some(r=>r.apoyos_month>0);
+    const inf=d.rows.some(r=>r.infonavit_week>0);const apo=d.rows.some(r=>r.apoyos_target);
     let h='<thead><tr><th class="stk1" rowspan="2">직원번호</th><th rowspan="2">이름</th><th rowspan="2">급여 기준<br><span class="muted" style="font-weight:400">(입력값 → 일급)</span></th>'+(apo?'<th rowspan="2" class="n">영업 지원금<br><span class="muted" style="font-weight:400">월 (세전에 포함)</span></th>':'')+U.map(([,l])=>'<th colspan="2" style="text-align:center;border-left:1px solid var(--line)">'+l+'</th>').join('')+
       (inf?'<th rowspan="2" class="n" style="border-left:1px solid var(--line)">월 실수령<br>(Infonavit 후)</th>':'')+'<th rowspan="2" class="n" style="border-left:1px solid var(--line)">월 회사 총비용</th><th rowspan="2">점검</th></tr>'+
       '<tr>'+U.map(()=>'<th class="n" style="border-left:1px solid var(--line)">세전</th><th class="n">세후</th>').join('')+'</tr></thead><tbody>';
     if(!d.rows.length)h+='<tr><td colspan="12" class="muted">급여 기준이 있는 재직 직원이 없습니다.</td></tr>';
     d.rows.forEach(r=>{h+='<tr><td class="stk1">'+(r.staff_no?'<b>'+esc(r.staff_no)+'</b>':'—')+'</td><td style="white-space:nowrap"><b>'+esc(r.name)+'</b>'+(r.dept?' <span class="muted" style="font-size:11px">'+esc(r.dept)+'</span>':'')+'</td>'+
       '<td style="white-space:nowrap;font-size:12px">'+(r.basis?({daily:'일급',weekly:'주급',monthly:'월급'})[r.basis.basis]+' '+M(r.basis.amount)+(r.basis.basis!=='daily'?' → '+M(r.sd):'')+(r.basis.net_input?' <span class="muted">(실수령 역산)</span>':'')+'<div class="muted" style="font-size:11px">'+esc(r.basis.effective_from)+'부터</div>':'—')+'</td>'+
-      (apo?'<td class="n">'+(r.apoyos_month>0?M(r.apoyos_month):'')+'</td>':'')+
+      (apo?'<td class="n" style="white-space:nowrap">'+(r.apoyos_month>0?M(r.apoyos_month):'')+(r.apoyos_target?'<div class="muted" style="font-size:11px">'+(r.apoyos_from?esc(r.apoyos_from)+'부터':'')+(r.apoyos_to?' ~ '+esc(r.apoyos_to):'')+(r.apoyos_month>0?'':' (시작 전)')+'</div>':'')+'</td>':'')+
       U.map(([k])=>'<td class="n" style="border-left:1px solid var(--line)">'+M(r[k].gross)+'</td><td class="n" style="background:var(--ok-bg)">'+M(r[k].net)+'</td>').join('')+
       (inf?'<td class="n" style="border-left:1px solid var(--line)">'+(r.infonavit_week>0?M(r.month.net_after_infonavit):'')+'</td>':'')+'<td class="n" style="border-left:1px solid var(--line);background:var(--yel-bg)">'+M(r.month.cost)+'</td>'+
       '<td style="font-size:11px;white-space:nowrap">'+(r.payroll_exclude?'<span style="color:var(--bad)">주급 제외</span><br>':'')+'Infonavit: '+({aviso:'통지서 '+r.avisos+'건',fixed:'직원 정보 금액',none:'없음'})[r.inf_source]+'<br>반올림 잔액 '+(r.ajuste_saldo_ini||0)+'</td></tr>';});
@@ -1382,12 +1383,20 @@
     drawItems();
     $('apoAddItem').onclick=()=>{APO.items.push({key:'item'+(APO.items.length+1)+'_'+Date.now()%1000,label:'',monthly:0,taxable:true,sbc:false});drawItems();};
     const emps=(await api('GET','/api/hr/employees')).rows.filter(e=>e.active);
-    const sel=new Set(APO.employees.map(Number));
-    $('apoEmps').innerHTML=emps.map(e=>'<label class="chk" style="font-size:13px"><input type="checkbox" data-ae="'+e.id+'"'+(sel.has(e.id)?' checked':'')+'> '+(e.staff_no?'<b>'+esc(e.staff_no)+'</b> ':'')+esc(e.name)+(e.dept?' <span class="muted" style="font-size:11px">'+esc(e.dept)+'</span>':'')+'</label>').join('')||'<span class="muted">재직 직원이 없습니다.</span>';
+    const sel=new Map(APO.employees.map(x=>typeof x==='object'?[Number(x.id),x]:[Number(x),{id:Number(x)}]));
+    $('apoEmps').innerHTML=emps.length?'<thead><tr><th>대상</th><th>직원</th><th>지원금 시작일 <b style="color:var(--bad)">*</b></th><th>종료일 (선택)</th></tr></thead><tbody>'+emps.map(e=>{const x=sel.get(e.id);const on=!!x;
+      return '<tr><td><input type="checkbox" data-ae="'+e.id+'"'+(on?' checked':'')+'></td><td style="font-size:13px">'+(e.staff_no?'<b>'+esc(e.staff_no)+'</b> ':'')+esc(e.name)+(e.dept?' <span class="muted" style="font-size:11px">'+esc(e.dept)+'</span>':'')+'</td>'+
+        '<td><input type="date" data-af="'+e.id+'" value="'+esc((x&&x.from)||'')+'"'+(on?'':' disabled')+'></td><td><input type="date" data-at="'+e.id+'" value="'+esc((x&&x.to)||'')+'"'+(on?'':' disabled')+'></td></tr>';}).join('')+'</tbody>':'<tr><td class="muted">재직 직원이 없습니다.</td></tr>';
+    $('apoEmps').querySelectorAll('[data-ae]').forEach(c=>c.addEventListener('change',()=>{const id=c.dataset.ae;const f=$('apoEmps').querySelector('[data-af="'+id+'"]'),t=$('apoEmps').querySelector('[data-at="'+id+'"]');f.disabled=t.disabled=!c.checked;if(c.checked&&!f.value)f.focus();}));
     $('apoSave').onclick=async()=>{
       const m=$('apoMsg');const show=(ok,t)=>{m.style.color=ok?'var(--ok,#1a7f37)':'var(--bad,#c62828)';m.textContent=t;say(ok,t);};
       const items=[];for(const it of APO.items){const v=Number(String(it.monthly).replace(/[,\s$]/g,''));if(!String(it.label||'').trim()){show(false,'항목 이름을 넣으세요.');return;}if(!Number.isFinite(v)||v<0){show(false,it.label+' — 월 금액을 숫자로 넣으세요.');return;}items.push({key:it.key,label:String(it.label).trim(),monthly:v,taxable:it.taxable!==false,sbc:!!it.sbc});}
-      const employees=[...$('apoEmps').querySelectorAll('[data-ae]:checked')].map(c=>Number(c.dataset.ae));
+      const employees=[];
+      for(const c of $('apoEmps').querySelectorAll('[data-ae]:checked')){const id=c.dataset.ae;const f=$('apoEmps').querySelector('[data-af="'+id+'"]'),t=$('apoEmps').querySelector('[data-at="'+id+'"]');
+        const nm=c.closest('tr').children[1].textContent.trim();
+        if(!f.value){show(false,nm+' — 지원금 시작일을 넣으세요.');f.focus();return;}
+        if(t.value&&t.value<f.value){show(false,nm+' — 종료일이 시작일보다 빠릅니다.');t.focus();return;}
+        employees.push({id:Number(id),from:f.value,to:t.value||null});}
       $('apoSave').disabled=true;
       try{const r=await api('PUT','/api/hr/settings/allowances',{items,employees});APO=r.allowances;show(true,'✔ 저장했습니다 ('+employees.length+'명). 계산 중인 급여 주는 「재계산」을 눌러야 반영됩니다.');}
       catch(e){show(false,'저장 실패: '+errText(e));}finally{$('apoSave').disabled=false;}

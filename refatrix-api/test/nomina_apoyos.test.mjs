@@ -24,3 +24,15 @@ test('영업 지원금', () => {
   assert.equal(r2.ded.isr, r0.ded.isr);                             // 비과세
   assert.ok(r2.ded.imss > r0.ded.imss && r2.sbc > r0.sbc);           // SBC 포함
 });
+
+test('영업 지원금 시작일·종료일', () => {
+  const A = { ...ALLOW, employees: [{ id: 5, from: '2026-12-01', to: null }] };
+  const wk = (ps, pe) => apoyosFor(A, 5, { period_start: ps, period_end: pe, hire_date: '2026-07-27' }).total;
+  assert.equal(wk('2026-11-19', '2026-11-25'), 0);          // 시작 전 주
+  assert.equal(wk('2026-11-26', '2026-12-02'), 296.05);     // 1·2일 → 2/7
+  assert.equal(wk('2026-12-03', '2026-12-09'), 1036.18);
+  const B = { ...ALLOW, employees: [{ id: 5, from: '2026-12-01', to: '2026-12-04' }] };
+  assert.equal(apoyosFor(B, 5, { period_start: '2026-12-03', period_end: '2026-12-09' }).total, 296.05);
+  assert.equal(apoyosFor(A, 5, { as_of: '2026-11-30' }).total, 0);
+  assert.equal(apoyosFor(A, 5, { as_of: '2026-12-01' }).total, 1036.18);
+});
