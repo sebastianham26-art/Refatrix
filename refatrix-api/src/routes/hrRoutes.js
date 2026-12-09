@@ -55,6 +55,7 @@ const numOrNull = (v) => (v == null || v === '' ? null : (Number.isFinite(Number
 const ymd = (v) => (v == null ? null : (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10)));
 
 class HrStop extends Error { constructor(status, body) { super(body && body.error); this.status = status; this.body = body; } }
+const VAC_ADVANCE_MAX = 10;   // 휴가 선사용(다음 발생분에서 빌려 쓰기) 누적 한도(일) — 2026-12-09 디렉터 결정
 const stop = (status, error, extra) => { throw new HrStop(status, { error, ...(extra || {}) }); };
 async function run(reply, fn) {
   try { return await fn(); } catch (e) {
@@ -1354,8 +1355,20 @@ export default async function hrRoutes(app) {
     if (overlap) stop(409, 'overlap', { note: `겹치는 신청이 있습니다: ${overlap.start_date} ~ ${overlap.end_date} (${overlap.doc_no || '임시저장'})` });
     const today = mxToday();
     const bal = vacationBalance(emp, existing, today);
-    if (b.leave_type === 'vacaciones' && days > bal.available) {
-      if (!(hr && b.force === true)) stop(409, 'vac_insufficient', { days, available: bal.available, note: `남은 휴가 ${bal.available}일 · 신청 ${days}일` });
+    // 2026-12-09 휴가 선사용(가불): 잔여가 모자라면 다음 휴가 발생분에서 빌려 씀 — 누적 최대 VAC_ADVANCE_MAX 일(잔여 −10 까지)
+    //   기록은 일반 휴가와 같음(승인 → 사용) → 잔여가 음수로 남고, 다음 입사 기념일 발생분에서 자동 차감
+    const after = Math.round((bal.available - days) * 10) / 10;
+    const advance = b.leave_type === 'vacaciones' && days > bal.available ? Math.round((days - Math.max(0, bal.available)) * 10) / 10 : 0;
+    if (advance > 0) {
+      const ng = bal.next_grant || null;
+      const info = { days, available: bal.available, after, advance, advance_max: VAC_ADVANCE_MAX, next_grant: ng, after_grant: ng ? Math.round((after + ng.days) * 10) / 10 : null };
+      if (after < -VAC_ADVANCE_MAX && !(hr && b.force === true)) {
+        stop(409, 'vac_advance_limit', { ...info, note: `선사용 한도 초과 — 신청 후 잔여 ${after}일 (최대 −${VAC_ADVANCE_MAX}일까지 빌려 쓸 수 있습니다)` });
+      }
+      if (b.advance !== true && !(hr && b.force === true)) {
+        stop(409, 'vac_insufficient', { ...info, advance_ok: true,
+          note: `남은 휴가 ${bal.available}일 · 신청 ${days}일 — ${advance}일을 다음 휴가${ng ? `(${ng.date} 발생 ${ng.days}일)` : ''}에서 빌려 써야 합니다` });
+      }
     }
     const cat = (await query(`SELECT id FROM approval_categories WHERE name=$1 ORDER BY active DESC, id LIMIT 1`, [LEAVE_CATEGORY])).rows[0];
     if (!cat) stop(503, 'migration_required', { migration: '0348' });
@@ -1363,7 +1376,8 @@ export default async function hrRoutes(app) {
       `■ 신청자: ${emp.name}${emp.position ? ` · ${emp.position}` : ''}${emp.dept ? ` · ${emp.dept}` : ''}`,
       `■ 종류: ${LEAVE_LABEL[b.leave_type]}`,
       `■ 기간: ${b.start_date} ~ ${b.end_date} · 근무일 ${days}일 (휴무일·공휴일 제외)`,
-      b.leave_type === 'vacaciones' ? `■ 휴가 잔여: 신청 전 ${bal.available}일 → 승인 시 ${Math.round((bal.available - days) * 10) / 10}일${days > bal.available ? ' ⚠ 잔여 초과(인사담당 확인)' : ''}` : null,
+      b.leave_type === 'vacaciones' ? `■ 휴가 잔여: 신청 전 ${bal.available}일 → 승인 시 ${after}일` : null,
+      advance > 0 ? `■ ⚠ 휴가 선사용 ${advance}일 — 다음 휴가 발생분에서 차감${bal.next_grant ? ` (${bal.next_grant.date} 발생 예정 ${bal.next_grant.days}일 → 차감 후 ${Math.round((after + bal.next_grant.days) * 10) / 10}일)` : ''} · 선사용 한도 ${VAC_ADVANCE_MAX}일` : null,
       reason ? `■ 사유: ${reason}` : null,
       b.leave_type !== 'vacaciones' ? `■ 급여 처리(본인 희망): ${pref === 'deduct' ? '공제 희망 — 그날 급여에서 뺍니다' : '불공제 희망 — 급여를 그대로 받기를 요청합니다'}` : '■ 급여 처리: 연차 휴가 — 휴가 잔여에서 차감, 급여 공제 없음',
       b.leave_type !== 'vacaciones' && altPlan ? `■ 공제 대신 대체 방안: ${altPlan}` : null,
@@ -1383,8 +1397,8 @@ export default async function hrRoutes(app) {
                                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
         [emp.id, b.leave_type, b.start_date, b.end_date, days, reason, d.id, uid])).rows[0].id);
       if (b.leave_type !== 'vacaciones') await q(`UPDATE hr_leave_requests SET deduct_pref=$2, alt_plan=$3 WHERE id=$1`, [lid, pref, altPlan]);
-      await hrLog({ userId: uid, kind: 'hr_leave_request', target: `hr_leave:${lid}`, detail: { employee_id: emp.id, type: b.leave_type, start: b.start_date, end: b.end_date, days, document_id: d.id } });
-      return { ok: true, id: lid, document_id: d.id, days, url: `refatrix-approval.html#doc=${d.id}` };
+      await hrLog({ userId: uid, kind: 'hr_leave_request', target: `hr_leave:${lid}`, detail: { employee_id: emp.id, type: b.leave_type, start: b.start_date, end: b.end_date, days, document_id: d.id, advance: advance || 0, balance_after: after } });
+      return { ok: true, id: lid, document_id: d.id, days, advance, balance_after: after, url: `refatrix-approval.html#doc=${d.id}` };
     });
   }));
   // 신청 취소 — 결재 전(임시저장)이면 문서도 지운다. 결재 중·승인 건은 전자결재에서 처리(회수·반려).

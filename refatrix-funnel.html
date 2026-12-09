@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 수주 흐름 세부 · build 20261209fi</title>
+<title>Refatrix ERP · 수주 흐름 세부 · build 20261209fj</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;--income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;--brand:#0058A3;--gold:#B8893B;--purple:#6B4FB0;--radius:12px;}
   *{box-sizing:border-box}
@@ -521,14 +521,14 @@
     stmtInvId=id;
     showInvMsg('<div class="hint" style="padding:14px">인보이스를 만드는 중…</div>');
     const info=await cfdiJson('GET','/api/cfdi/invoice/'+id);
-    if(!info.ok||!info.j||info.j.error) return openLegacyStatement(id);          // 권한 없음 · CFDI 미배포
+    if(!info.ok||!info.j||info.j.error) return openLegacyStatement(id, 'CFDI 정보를 받지 못했습니다 (HTTP '+info.status+(info.j&&info.j.error?' · '+info.j.error:'')+(info.j&&info.j.page?' · 화면권한 '+info.j.page:'')+')');
     const a=info.j.active;
     if(a&&a.uuid&&a.status!=='pending'){
       const f=await cfdiJson('GET','/api/cfdi/docs/'+a.id+'/file/pdf');
       if(f.ok&&f.j&&f.j.data) return showPdfInModal(f.j.data, f.j.file_name, 'CFDI '+(a.serie||'')+'-'+(a.folio||'')+' · UUID '+a.uuid+(a.env==='test'?' · 테스트 환경':''));
       return showInvMsg('<div style="padding:12px;border:1px solid #f1c0c0;background:#fdf0f0;border-radius:8px;color:#a00;font-size:13px">발행본 PDF 를 받지 못했습니다'+(f.j&&f.j.note?' — '+esc(f.j.note):'')+'.</div>'+legacyBtn());
     }
-    if(info.j.manual) return openLegacyStatement(id);                              // Contpaqi 등 다른 프로그램 발행분
+    if(info.j.manual) return openLegacyStatement(id, 'ERP 에서 발행한 CFDI 기록이 없는 SAT 번호(다른 프로그램 발행분)'+(info.j.docs&&info.j.docs.length?' · 이 매출의 CFDI 기록: '+info.j.docs.map(d=>d.kind+' '+(d.serie||'')+'-'+(d.folio||'')+' '+d.status).join(', '):''));
     const dr=await cfdiJson('POST','/api/cfdi/invoice/'+id+'/draft-pdf',{});
     if(dr.ok&&dr.j&&dr.j.data) return showPdfInModal(dr.j.data, dr.j.file_name, 'Prefactura (SAT 발행 전 · 효력 없음) — Serie-Folio '+(dr.j.serie||'')+'-'+(dr.j.folio||'')+' 는 provisional');
     showInvMsg('<div style="padding:12px;border:1px solid #f1c0c0;background:#fdf0f0;border-radius:8px;color:#a00;font-size:13px">'+esc((dr.j&&(dr.j.note||dr.j.error))||'Prefactura 를 만들지 못했습니다')
@@ -537,8 +537,10 @@
   function legacyBtn(){
     return '<div style="margin-top:12px"><button class="btn ghost" style="border:1px solid var(--line);background:#fff" onclick="openLegacyStatement(stmtInvId)">기존 내역서로 보기</button></div>';
   }
-  async function openLegacyStatement(id){
+  let legacyWhy='';
+  async function openLegacyStatement(id, why){
     if(cfdiPdf&&cfdiPdf.url) URL.revokeObjectURL(cfdiPdf.url); cfdiPdf=null;
+    legacyWhy=why||'';
     stmtInvId=id;
     let d=invCache[id];
     if(!d){ try{ d=await fetch(session.api+'/api/dashboard/funnel/invoice-lines?invoice_id='+id,{headers:auth()}).then(r=>r.json()); invCache[id]=d; }catch(e){} }
@@ -599,7 +601,7 @@
     h+='</div>';
     const bank=[co.bank_name?('은행(Banco): '+esc(co.bank_name)):'',co.bank_holder?('예금주(Titular): '+esc(co.bank_holder)):'',co.bank_account?('계좌(Cuenta): '+esc(co.bank_account)):'',co.bank_clabe?('CLABE: '+esc(co.bank_clabe)):''].filter(Boolean);
     if(bank.length) h+='<div style="margin-top:14px;padding:10px 12px;border:1px solid #e3e3e3;border-radius:8px;background:#fafafa;font-size:12px;color:#333"><b style="color:#1f6b50">은행정보 (Datos bancarios)</b><br>'+bank.join('<br>')+'</div>';
-    $('invStmtBody').innerHTML=h;
+    $('invStmtBody').innerHTML=(legacyWhy?'<div style="margin-bottom:10px;padding:8px 10px;border:1px solid #f0d58a;background:#fff8e1;border-radius:8px;font-size:12.5px;color:#7a5a00">CFDI 양식으로 출력하지 못해 기존 내역서를 보여줍니다 — '+esc(legacyWhy)+'</div>':'')+h;
     $('invModal').classList.remove('hidden'); $('invModal').style.display='flex';
   }
   function closeInvoiceStatement(){ $('invModal').style.display='none'; $('invModal').classList.add('hidden'); if(cfdiPdf&&cfdiPdf.url) URL.revokeObjectURL(cfdiPdf.url); cfdiPdf=null; }

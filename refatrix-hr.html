@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261209c</title>
+<title>Refatrix ERP · RH · build hr20261209d</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -345,10 +345,12 @@
   const OVR={times:'출퇴근 시각 수정',present:'정상 출근 인정',absent:'결근 처리',rest:'휴무로 처리(대체휴무)',permiso_con_goce:'유급 허가',permiso_sin_goce:'무급 허가',incapacidad:'Incapacidad(IMSS)'};
   const PH={none:['문서 없음','b-mute'],draft:['임시저장','b-warn'],progress:['결재 중','b-info'],rejected:['반려','b-bad'],approved:['승인 · 집행 대기','b-ok'],paid:['지급 완료','b-ok'],deleted:['삭제됨','b-mute']};
   const LPH={approved:['승인','b-ok'],pending:['결재 전/중','b-warn'],void:['무효(반려·취소)','b-mute']};
+  // 휴가 일수 표시 — 음수 = 선사용(다음 발생분에서 빌려 씀)
+  const VD=(x)=>{const v=Number(x)||0;return v<0?'<span style="color:var(--bad)">'+v+'일 <small>(선사용 '+(-v)+'일)</small></span>':v+'일';};
   const ERR={hr_only:'담당자(RH · Mauricio)·디렉터만 쓰는 화면입니다.',name_required:'이름을 입력하세요.',hire_date_required:'입사일을 입력하세요.',bad_rfc:'RFC 형식이 아닙니다(예: HEMA900101AB1).',bad_leave_date:'퇴사일이 입사일보다 빠릅니다.',
     user_linked:'이 ERP 계정은 다른 직원에 이미 연결돼 있습니다.',emp_no_taken:'이 지문기 번호는 다른 직원이 쓰고 있습니다.',staff_no_taken:'이 직원번호는 다른 직원이 쓰고 있습니다.',has_payroll:'급여 이력이 있어 삭제할 수 없습니다. 퇴사일을 입력하세요.',
     period_locked:'이미 확정된 급여 주간에 걸려 있어 바꿀 수 없습니다.',bad_amount:'금액을 확인하세요.',bad_date:'날짜를 확인하세요.',bad_file:'파일을 올릴 수 없습니다(형식·20MB).',bad_type:'종류를 고르세요.',bad_start:'시작일을 입력하세요.',bad_end:'종료일을 확인하세요.',
-    note_required:'사유를 입력하세요(원본 기록은 그대로 두고 보정만 남깁니다).',bad_times:'시각을 확인하세요(퇴근이 출근보다 늦어야 합니다).',no_employee:'직원 정보가 연결되지 않았습니다.',overlap:'겹치는 신청이 있습니다.',vac_insufficient:'남은 휴가가 부족합니다.',
+    note_required:'사유를 입력하세요(원본 기록은 그대로 두고 보정만 남깁니다).',bad_times:'시각을 확인하세요(퇴근이 출근보다 늦어야 합니다).',no_employee:'직원 정보가 연결되지 않았습니다.',overlap:'겹치는 신청이 있습니다.',vac_insufficient:'남은 휴가가 부족합니다.',vac_advance_limit:'휴가 선사용 한도(10일)를 넘습니다.',
     no_workdays:'고른 기간에 근무일이 없습니다.',bad_dates:'기간을 확인하세요.',in_approval:'결재 진행 중·승인된 신청은 전자결재에서 회수하세요.',run_exists:'이 주의 급여가 이미 있습니다.',not_week_start:'주 시작일이 아닙니다.',confirmed:'확정된 급여는 고칠 수 없습니다(확정 풀기 먼저).',
     deductions_missing:'ISR·IMSS 를 모두 입력해야 확정됩니다(없으면 0).',negative_net:'실수령이 음수인 직원이 있습니다.',approval_active:'지급승인 문서가 진행 중입니다.',not_confirmed:'먼저 급여를 확정하세요.',nothing_payable:'지급할 금액이 없습니다.',
     rfc_mismatch:'RFC 가 맞지 않습니다.',locked:'잠겼습니다. RFC 를 다시 입력하세요.',no_rfc:'직원 정보에 RFC 가 없습니다. 담당자(RH)에게 문의하세요.',migration_required:'서버 업데이트(npm run migrate 0348)가 필요합니다.',director_only:'디렉터만 할 수 있습니다.',
@@ -663,7 +665,7 @@
       '<div><label>ERP 계정 연결</label><select id="f_user"><option value="">— 없음 —</option>'+users.map(u=>'<option value="'+u.id+'"'+(e&&e.user_id===u.id?' selected':'')+'>'+esc(u.name)+(u.login_id?' ('+esc(u.login_id)+')':'')+'</option>').join('')+'</select></div>'+
       '<div><label>지문기 번호 (직원번호와 같으면 같은 값)</label><input id="f_empno" value="'+v('emp_no')+'"></div>'+
       '<div><label>휴가 기준일(선택)</label><input type="date" id="f_vbd" value="'+v('vac_base_date')+'"></div>'+
-      '<div><label>기준일 현재 남은 휴가(일)</label><input type="number" step="0.5" min="0" id="f_vbn" value="'+v('vac_base_days','0')+'"></div>'+
+      '<div><label>기준일 현재 남은 휴가(일)</label><input type="number" step="0.5" min="-10" id="f_vbn" value="'+v('vac_base_days','0')+'"><div class="muted" style="font-size:11px">기준일을 바꾸면 그 이전 사용·선사용 기록은 계산에서 빠집니다. 선사용이 남아 있으면 음수(예: −3)로 넣으세요.</div></div>'+
       '</div><h3><span translate="no">Nómina</span> · IMSS · Infonavit</h3><div class="grid2">'+
       '<div><label>SBC 고정값 (비우면 자동 = 일급 × 통합계수)</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_sbc" value="'+v('sbc_override')+'"></div>'+
       '<div><label>Infonavit 주택보험 <span translate="no">(Seguro de vivienda)</span> · 주당</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="f_ifs" value="'+(e&&e.infonavit_seguro?e.infonavit_seguro:'')+'" placeholder="예 15"></div>'+
@@ -711,7 +713,7 @@
         '<div translate="no" class="muted" style="margin-top:4px;font-size:11.5px">ES: <b>SD (bruto)</b> = salario diario antes de impuestos; es la base para IMSS, sueldo, séptimo e ISR, por eso se guarda como salario base. <b>Neto diario</b> = SD menos ISR e IMSS (referencia; sin apoyos ni Infonavit). Si CONTPAQi muestra otro valor, verifique el cálculo antes de copiarlo.</div></div>'+
       '<div class="grid2" style="margin-top:10px"><div><label>적용 시작일</label><input type="date" id="sFrom"></div><div><label>기준</label><select id="sBasis"><option value="daily" translate="no">Diaria · 일급</option><option value="weekly" translate="no">Semanal · 주급 (÷7)</option><option value="monthly" translate="no">Mensual · 월급 (÷30.4)</option></select></div>'+'<div><label>금액 종류</label><select id="sKind"><option value="gross">세전 · Bruto (CONTPAQi 일급과 같은 기준)</option><option value="net">실수령 · Neto (ISR·IMSS 공제 후)</option></select></div>'+'<div><label id="sAmtL">금액(MXN) — 세전</label><input type="text" inputmode="decimal" autocomplete="off" class="sensi" id="sAmt"></div><div><label>메모(인상 사유 등)</label><input id="sNote"></div></div><div id="sPrev" class="salprev"></div>'+
       '<div class="row" style="margin-top:8px"><span class="sp"></span><button type="button" class="btn" id="sAdd">＋ 급여 기준 추가</button></div>'+
-      '<h3>휴가</h3><div class="kpis"><div class="kpi"><div class="l">잔여</div><b>'+vac.balance.balance+'일</b></div><div class="kpi"><div class="l">신청 가능(결재 중 제외)</div><b>'+vac.balance.available+'일</b></div><div class="kpi"><div class="l">근속</div><b>'+vac.balance.years+'년</b></div><div class="kpi"><div class="l">다음 부여</div><b>'+(vac.balance.next_grant?vac.balance.next_grant.date+' · '+vac.balance.next_grant.days+'일':'—')+'</b></div></div>'+
+      '<h3>휴가</h3><div class="kpis"><div class="kpi"><div class="l">잔여</div><b>'+VD(vac.balance.balance)+'</b></div><div class="kpi"><div class="l">신청 가능(결재 중 제외)</div><b>'+VD(vac.balance.available)+'</b><div class="muted" style="font-size:11px">모자라면 다음 휴가에서 최대 10일 선사용</div></div><div class="kpi"><div class="l">근속</div><b>'+vac.balance.years+'년</b></div><div class="kpi"><div class="l">다음 부여</div><b>'+(vac.balance.next_grant?vac.balance.next_grant.date+' · '+vac.balance.next_grant.days+'일':'—')+'</b></div></div>'+
       leaveTable(vac.leaves,false)+
       '<h3>급여 이력</h3>'+payHistTable(pay.rows,true);
     $('eEdit').addEventListener('click',()=>empForm(e));
@@ -972,7 +974,13 @@
     return b;
   }
   async function submitLeave(body,msgEl){
-    const r=await api('POST','/api/hr/leaves',body);
+    let r;
+    try{r=await api('POST','/api/hr/leaves',body);}
+    catch(e){const d=e.data||{};
+      if(e.message==='vac_insufficient'&&d.advance_ok){
+        if(!await askOk('휴가가 모자랍니다.\n\n남은 휴가 '+d.available+'일 · 신청 '+d.days+'일\n→ '+d.advance+'일을 다음 휴가에서 빌려 씁니다(선사용).'+(d.next_grant?'\n다음 휴가: '+d.next_grant.date+' 발생 '+d.next_grant.days+'일 → 차감 후 '+d.after_grant+'일':'')+'\n승인되면 잔여가 '+d.after+'일이 됩니다. (선사용 한도 '+d.advance_max+'일)\n\n선사용으로 신청할까요?'))throw e;
+        r=await api('POST','/api/hr/leaves',Object.assign({},body,{advance:true}));
+      }else throw e;}
     try{await api('POST','/api/approvals/'+r.document_id+'/submit');say(true,'휴가 신청을 결재에 올렸습니다 ('+r.days+'일).');}
     catch(e){say(false,'임시저장은 됐지만 상신하지 못했습니다: '+errText(e)+' — 전자결재에서 이어서 상신하세요.');}
     return r;
@@ -1011,7 +1019,7 @@
   async function loadLeave(){
     if(!S.emps.length){const d=await api('GET','/api/hr/employees');S.emps=d.rows;S.today=d.today;}
     $('vacTbl').innerHTML='<thead><tr><th>직원</th><th>입사일</th><th class="n">근속</th><th class="n">잔여</th><th class="n">신청 가능</th><th>다음 부여</th></tr></thead><tbody>'+
-      S.emps.filter(e=>e.active).map(e=>'<tr><td>'+esc(e.name)+'</td><td>'+e.hire_date+'</td><td class="n">'+e.vacation.years+'년</td><td class="n"><b>'+e.vacation.balance+'</b></td><td class="n">'+e.vacation.available+'</td><td>'+(e.vacation.next_grant?e.vacation.next_grant.date+' · '+e.vacation.next_grant.days+'일':'')+'</td></tr>').join('')+'</tbody>';
+      S.emps.filter(e=>e.active).map(e=>'<tr><td>'+esc(e.name)+'</td><td>'+e.hire_date+'</td><td class="n">'+e.vacation.years+'년</td><td class="n"><b>'+VD(e.vacation.balance)+'</b></td><td class="n">'+VD(e.vacation.available)+'</td><td>'+(e.vacation.next_grant?e.vacation.next_grant.date+' · '+e.vacation.next_grant.days+'일':'')+'</td></tr>').join('')+'</tbody>';
     const [d,od,ud]=await Promise.all([api('GET','/api/hr/leaves'),api('GET','/api/hr/outings').catch(()=>({rows:[]})),api('GET','/api/hr/approval-docs').catch(()=>({rows:[]}))]);
     S.rec={leaves:d.rows,outings:od.rows||[],docs:ud.rows||[]};
     renderRec();
@@ -1450,7 +1458,7 @@
     if(!d.employee){box.innerHTML='<div class="card"><h2>내 '+RHH+'</h2><div class="hint">내 ERP 계정이 직원 정보에 연결되어 있지 않습니다. 담당자('+RHH+' · Mauricio)에게 연결을 요청하세요.</div></div>';return;}
     const e=d.employee,v=d.vacation,a=d.attendance;
     box.innerHTML='<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">'+(e.staff_no?'<span class="muted">#'+esc(e.staff_no)+'</span> ':'')+esc(e.name)+'</h2><span class="muted">'+esc([e.dept,e.position].filter(Boolean).join(' · '))+' · 입사 '+e.hire_date+(d.contract?' · '+esc(d.contract.type_label)+(d.contract.end_date?' (~'+d.contract.end_date+')':''):'')+'</span></div>'+
-      '<div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">휴가 잔여</div><b>'+v.balance+'일</b></div><div class="kpi"><div class="l">신청 가능</div><b>'+v.available+'일</b></div><div class="kpi"><div class="l">근속</div><b>'+v.years+'년</b></div><div class="kpi"><div class="l">다음 부여</div><b>'+(v.next_grant?v.next_grant.date+' · '+v.next_grant.days+'일':'—')+'</b></div></div></div>'+
+      '<div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">휴가 잔여</div><b>'+VD(v.balance)+'</b></div><div class="kpi"><div class="l">신청 가능</div><b>'+VD(v.available)+'</b></div><div class="kpi"><div class="l">근속</div><b>'+v.years+'년</b></div><div class="kpi"><div class="l">다음 부여</div><b>'+(v.next_grant?v.next_grant.date+' · '+v.next_grant.days+'일':'—')+'</b></div></div></div>'+
       '<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">내 휴가 · 외출 신청</h2><span class="sp"></span><a class="btn" href="refatrix-approval.html#new=휴가신청" target="_blank">＋ 휴가신청 작성</a><a class="btn" href="refatrix-approval.html#new=외출신청" target="_blank">＋ 외출신청 작성</a></div>'+
       '<div class="hint">신청은 전자결재에서 작성·상신합니다. 승인되면 휴가는 잔여에서 빠지고, 외출은 그 시각의 지문 외출 기록에 연결됩니다(지문기: 나갈 때 ◀ Salida temporal, 돌아올 때 ▶ Regreso temporal).</div>'+
       '<h3>휴가</h3>'+leaveTable(d.leaves,false)+'<h3>외출</h3><div id="meOtTbl">'+outingTable(d.outings||[],false)+'</div></div>'+
