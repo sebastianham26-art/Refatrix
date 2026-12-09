@@ -180,6 +180,17 @@ const rbp = await S.rebuildPdf(d1.id);
 assert.equal(rbp.ok, true, JSON.stringify(rbp));
 assert.equal((await one(`SELECT COUNT(*)::int AS n FROM sales_invoice_files WHERE invoice_id=$1`, [invId])).n, 2);
 ok('인쇄본 보조정보(견적·발주·고객코드·영업사원·품명·외상) · PDF 다시 만들기(첨부 중복 없음)');
+{ // 09b 이전 발행분: FiscalAPI(보라색) PDF 만 있고 pdf_built_at 없음 → 받을 때 ERP 양식으로 자동 교체
+  await query(`UPDATE cfdi_documents SET pdf_built_at=NULL WHERE id=$1`, [d1.id]);
+  await query(`INSERT INTO cfdi_files (cfdi_id, file_kind, file_name, mime_type, file_data) VALUES ($1,'pdf','fa.pdf','application/pdf','data:application/pdf;base64,RkFQREY=')`, [d1.id]);
+  const g = await S.getFile(d1.id, 'pdf');
+  assert.equal(g.ok, true);
+  assert.notEqual(g.data, 'data:application/pdf;base64,RkFQREY=', 'FiscalAPI PDF 가 아니라 ERP 양식');
+  assert.ok((await one(`SELECT pdf_built_at FROM cfdi_documents WHERE id=$1`, [d1.id])).pdf_built_at);
+  const g2 = await S.getFile(d1.id, 'pdf');
+  assert.equal(g2.data, g.data, '두 번째부터는 저장본');
+  ok('09b 이전 발행분: FiscalAPI PDF → 받을 때 ERP 양식으로 자동 교체(한 번만)');
+}
 // 재발송: 여러 주소 · 틀린 주소
 let sm = await S.sendEmail(d1, 'a@sol.mx; b@sol.mx');
 assert.equal(sm.ok, true, JSON.stringify(sm)); assert.deepEqual(mails[1].to, ['a@sol.mx', 'b@sol.mx']);

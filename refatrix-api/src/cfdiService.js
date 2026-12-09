@@ -413,6 +413,11 @@ export async function getFile(docId, kind) {
   const doc = (await query(`SELECT * FROM cfdi_documents WHERE id=$1`, [docId])).rows[0];
   if (!doc) return { error: 'not_found' };
   let f = (await query(`SELECT file_name, mime_type, file_data FROM cfdi_files WHERE cfdi_id=$1 AND file_kind=$2 ORDER BY id DESC LIMIT 1`, [docId, kind])).rows[0];
+  // ERP 인쇄본을 아직 만든 적 없으면(pdf_built_at 없음 = 09b 이전 발행분의 FiscalAPI 보라색 PDF 등) 지금 만든다
+  if (kind === 'pdf' && doc.uuid && !doc.pdf_built_at) {
+    const b = await rebuildPdf(doc.id).catch(() => null);   // XML 이 없으면 FiscalAPI 에서 받아 저장 후 생성
+    if (b && b.ok) f = (await query(`SELECT file_name, mime_type, file_data FROM cfdi_files WHERE cfdi_id=$1 AND file_kind=$2 ORDER BY id DESC LIMIT 1`, [docId, kind])).rows[0];
+  }
   if (!f && kind === 'pdf' && doc.uuid && (await xmlOf(doc))) {
     await buildPdf(doc).catch(() => {});
     f = (await query(`SELECT file_name, mime_type, file_data FROM cfdi_files WHERE cfdi_id=$1 AND file_kind=$2 ORDER BY id DESC LIMIT 1`, [docId, kind])).rows[0];
