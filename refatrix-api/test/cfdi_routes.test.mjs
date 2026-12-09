@@ -164,5 +164,31 @@ r = await call(sup, 'POST', `/api/cfdi/docs/${docId}/abandon`);
 assert.equal(r.code, 403);
 ok('인쇄본·메일 설정: 디렉터만 · CLABE·메일 형식 검사 · Clave SAT 설명 8자리만 · SMTP 없으면 시험 메일 409 · 정리는 디렉터');
 
+// 매출 확정 목록 「인보이스 출력」: 견적(quote) 권한만 있는 영업 — 자기 가시 팀 고객 인보이스만 인쇄용 3개 API
+{
+  const tA = await one(`INSERT INTO sales_teams (name, sort_order) VALUES ('Equipo A', 91) RETURNING id`);
+  const tB = await one(`INSERT INTO sales_teams (name, sort_order) VALUES ('Equipo B', 92) RETURNING id`);
+  const q = await one(`INSERT INTO users (name, role, pin_hash, team_id) VALUES ('Vendedor Q','sales','x',$1) RETURNING id`, [tA.id]);
+  await query(`INSERT INTO user_page_access (user_id, page_key, device_req, access) VALUES ($1,'quote','anywhere','edit')`, [q.id]);
+  await query(`UPDATE customers SET team_id=$1 WHERE id=$2`, [tA.id, cust.id]);
+  const cB = await one(`INSERT INTO customers (code, name, team_id) VALUES ('C-8','Otro equipo',$1) RETURNING id`, [tB.id]);
+  const invB = await one(`INSERT INTO sales_invoices (customer_id, inv_date, credit_days, subtotal_mxn, iva_mxn, total_mxn, status) VALUES ($1, CURRENT_DATE, 0, 100, 16, 116, 'posted') RETURNING id`, [cB.id]);
+  r = await call(q, 'GET', `/api/cfdi/invoice/${inv.id}`);
+  assert.equal(r.code, 200, JSON.stringify(r.body));
+  r = await call(q, 'GET', `/api/cfdi/docs/${docId}/file/pdf`);
+  assert.notEqual(r.code, 403);
+  r = await call(q, 'GET', `/api/cfdi/invoice/${invB.id}`);
+  assert.equal(r.code, 403); assert.equal(r.body.error, 'forbidden_team');
+  r = await call(q, 'POST', `/api/cfdi/invoice/${invB.id}/draft-pdf`, {});
+  assert.equal(r.code, 403); assert.equal(r.body.error, 'forbidden_team');
+  r = await call(q, 'GET', '/api/cfdi/docs');
+  assert.equal(r.code, 403);
+  r = await call(q, 'POST', `/api/cfdi/invoice/${inv.id}/preview`, {});
+  assert.equal(r.code, 403);
+  r = await call(sup, 'GET', `/api/cfdi/invoice/${invB.id}`);
+  assert.equal(r.code, 200);
+  ok('인보이스 출력: 견적 권한 영업 = 자기 팀 고객 인쇄 3개 API만 · 다른 팀 403 · CFDI 화면 API 403 · 영업지원 전체');
+}
+
 console.log(`\nCFDI 라우트: ${pass} 통과`);
 await app.close(); await pool.end(); process.exit(0);

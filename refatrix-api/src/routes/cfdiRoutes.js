@@ -6,6 +6,8 @@
 // =====================================================================
 import { query, withTx } from '../db.js';
 import { authGuard, requirePageAny, requireDirector } from '../middleware/authGuard.js';
+import { pageAllowed } from '../permissions.js';
+import { canViewTeam } from '../teams.js';
 import { logEvent } from '../audit.js';
 import { verifyPin } from '../auth.js';
 import { fa, faConfig, faReady, stampBalance } from '../fiscalapi.js';
@@ -19,7 +21,24 @@ import {
 } from '../cfdiService.js';
 import { mailReady, smtpConfig, verifySmtp, sendMail, splitEmails } from '../cfdiMail.js';
 
-const VIEW = requirePageAny(['settlement', 'sales', 'transactions']);
+const VIEW_PAGES = ['settlement', 'sales', 'transactions'];
+const VIEW = requirePageAny(VIEW_PAGES);
+// 인쇄 전용(2026-12-09): 「매출 확정 목록 › 인보이스 출력」 — 견적(quote) 권한 영업도 같은 CFDI 양식을 보도록.
+//   CFDI 화면 권한이 없고 견적 권한만 있으면 자기 가시 팀 고객의 인보이스만(매출 확정 목록과 같은 기준).
+const PRINT = async (req, reply) => {
+  const { perm, isRegistered } = req.ctx;
+  if (perm.role === 'director') return;
+  if (VIEW_PAGES.some((k) => pageAllowed(perm, k, isRegistered))) return;
+  if (pageAllowed(perm, 'quote', isRegistered)) { req.cfdiTeamCheck = true; return; }
+  return reply.code(403).send({ error: 'forbidden', page: VIEW_PAGES[0] });
+};
+async function printTeamOk(req, { invoiceId = null, docId = null }) {
+  if (!req.cfdiTeamCheck) return true;
+  const r = invoiceId
+    ? (await query(`SELECT c.team_id FROM sales_invoices s JOIN customers c ON c.id=s.customer_id WHERE s.id=$1`, [invoiceId])).rows[0]
+    : (await query(`SELECT c.team_id FROM cfdi_documents d JOIN customers c ON c.id=d.customer_id WHERE d.id=$1`, [docId])).rows[0];
+  return !!r && canViewTeam(req.ctx.perm, r.team_id);
+}
 function needIssuer(req, reply, done) {
   if (!canIssue(req.ctx.perm)) return reply.code(403).send({ error: 'cfdi_role', note: 'CFDI 발행은 디렉터·영업지원·재무 담당만 할 수 있습니다' });
   done();
@@ -56,7 +75,10 @@ export default async function cfdiRoutes(app) {
   });
 
   // ── 판매 인보이스 ─────────────────────────────────────────────────
-  app.get('/api/cfdi/invoice/:id', { preHandler: [authGuard, VIEW] }, async (req, reply) => send(reply, await invoiceDocs(Number(req.params.id))));
+  app.get('/api/cfdi/invoice/:id', { preHandler: [authGuard, PRINT] }, async (req, reply) => {
+    if (!(await printTeamOk(req, { invoiceId: Number(req.params.id) }))) return reply.code(403).send({ error: 'forbidden_team' });
+    return send(reply, await invoiceDocs(Number(req.params.id)));
+  });
   app.post('/api/cfdi/invoice/:id/preview', { preHandler: [authGuard, VIEW] }, async (req, reply) => send(reply, await previewIngreso(Number(req.params.id), req.body || {})));
   app.post('/api/cfdi/invoice/:id/stamp', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => send(reply, await stampIngreso(Number(req.params.id), req.body || {}, uid(req))));
 
@@ -70,7 +92,8 @@ export default async function cfdiRoutes(app) {
     return send(reply, await sendEmail(d, (req.body && req.body.email) || d.email_to));
   });
   // 발행 전 Prefactura PDF (저장·번호 소모 없음) — 화면 접근 권한이면 누구나(영업 포함)
-  app.post('/api/cfdi/invoice/:id/draft-pdf', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
+  app.post('/api/cfdi/invoice/:id/draft-pdf', { preHandler: [authGuard, PRINT] }, async (req, reply) => {
+    if (!(await printTeamOk(req, { invoiceId: Number(req.params.id) }))) return reply.code(403).send({ error: 'forbidden_team' });
     const b = req.body || {};
     return send(reply, await draftIngresoPdf(Number(req.params.id), { method: b.method, form: b.form, use: b.use, customer_po: b.customer_po }));
   });
@@ -78,7 +101,8 @@ export default async function cfdiRoutes(app) {
   app.post('/api/cfdi/docs/:id/pdf', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => send(reply, await rebuildPdf(Number(req.params.id))));
   // 다른 환경(test↔live)에서 남은 「결과 모름」 정리 — 디렉터
   app.post('/api/cfdi/docs/:id/abandon', { preHandler: [authGuard, requireDirector] }, async (req, reply) => send(reply, await abandonDoc(Number(req.params.id), uid(req))));
-  app.get('/api/cfdi/docs/:id/file/:kind', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
+  app.get('/api/cfdi/docs/:id/file/:kind', { preHandler: [authGuard, PRINT] }, async (req, reply) => {
+    if (!(await printTeamOk(req, { docId: Number(req.params.id) }))) return reply.code(403).send({ error: 'forbidden_team' });
     const kind = String(req.params.kind);
     if (!['xml', 'pdf', 'ack'].includes(kind)) return reply.code(400).send({ error: 'bad_kind' });
     return send(reply, await getFile(Number(req.params.id), kind));
