@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261209b</title>
+<title>Refatrix ERP · RH · build hr20261209c</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -595,7 +595,7 @@
   }
   function renderEmpTbl(){
     const rows=S.emps.filter(e=>S.showLeft||e.active);
-    $('empTbl').innerHTML='<thead><tr><th>직원번호</th><th>이름</th><th>부서·직책</th><th>RFC</th><th>NSS</th><th>입사일</th><th>계약</th><th class="n">일급(MXN)</th><th class="n">휴가 잔여</th><th>ERP 계정</th><th>지문기 번호</th><th>계약서</th></tr></thead><tbody>'+
+    $('empTbl').innerHTML='<thead><tr><th>직원번호</th><th>이름</th><th>부서·직책</th><th>RFC</th><th>NSS</th><th>입사일</th><th>계약</th><th class="n">일급 SD (세전)<br><span class="muted" style="font-weight:400;font-size:11px">공제 전 · 지원금 제외</span></th><th class="n">휴가 잔여</th><th>ERP 계정</th><th>지문기 번호</th><th>계약서</th></tr></thead><tbody>'+
       (rows.length?rows.map(e=>{
         const c=e.contract;const al=e.contract_alert==='expired'?badge('만료 '+c.end_date,'b-bad'):(e.contract_alert==='soon'?badge('만료 '+c.end_date,'b-warn'):'');
         return '<tr class="click'+(S.empSel===e.id?' sel':'')+'" data-emp="'+e.id+'"><td>'+(e.staff_no?'<b>'+esc(e.staff_no)+'</b>':'<span class="muted">—</span>')+'</td><td><b>'+esc(e.name)+'</b>'+(e.active?'':' '+badge('퇴사 '+e.leave_date,'b-mute'))+'</td><td>'+esc([e.dept,e.position].filter(Boolean).join(' · ')||'—')+'</td>'+
@@ -643,7 +643,7 @@
   function openLink(){S.link={};S.emps.forEach(e=>{S.link[e.id]=e.user_id||null;});$('linkCard').classList.remove('hidden');renderLink();}
   $('empLink').addEventListener('click',()=>{openLink();$('linkCard').scrollIntoView({behavior:'smooth',block:'start'});});
   $('empXls').addEventListener('click',()=>{
-    const H=['직원번호','이름','부서','직책','RFC','CURP','NSS','입사일','퇴사일','계약','계약 만료','일급','휴가 잔여','ERP 계정','지문기 번호'];
+    const H=['직원번호','이름','부서','직책','RFC','CURP','NSS','입사일','퇴사일','계약','계약 만료','일급 SD (세전)','휴가 잔여','ERP 계정','지문기 번호'];
     const R=S.emps.map(e=>[e.staff_no||'',e.name,e.dept||'',e.position||'',e.rfc||'',e.curp||'',e.nss||'',e.hire_date,e.leave_date||'',e.contract?e.contract.type_label:'',e.contract&&e.contract.end_date||'',e.salary?e.salary.daily_rate:'',e.vacation.balance,e.user_login||'',e.emp_no||'']);
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([H].concat(R)),'Empleados');XLSX.writeFile(wb,'refatrix_empleados_'+(S.today||'')+'.xlsx');
   });
@@ -722,7 +722,7 @@
     });
     bindSalPrev({basis:'sBasis',kind:'sKind',amt:'sAmt',lab:'sAmtL',out:'sPrev',date:'sFrom'},()=>({employee_id:id}));
     loadEmpInf(id);
-    if(e.salary&&e.salary.daily_rate>0)api('POST','/api/hr/nomina/preview',{employee_id:id,basis:'daily',amount:e.salary.daily_rate,amount_kind:'gross'}).then(p=>{const o=$('empSalSum');if(o)o.innerHTML=salTable(p.matrix);}).catch(x=>{const o=$('empSalSum');if(o)o.innerHTML='<div class="hint" style="color:var(--bad)">'+esc(errText(x))+'</div>';});
+    if(e.salary&&e.salary.daily_rate>0)api('POST','/api/hr/nomina/preview',{employee_id:id,basis:'daily',amount:e.salary.daily_rate,amount_kind:'gross'}).then(p=>{const o=$('empSalSum');if(o)o.innerHTML=salTable(p.matrix,p.base_net);}).catch(x=>{const o=$('empSalSum');if(o)o.innerHTML='<div class="hint" style="color:var(--bad)">'+esc(errText(x))+'</div>';});
     $('sAdd').addEventListener('click',async()=>{
       if(!$('sFrom').value){say(false,'적용 시작일을 넣으세요 (일·월·연도 모두).');$('sFrom').focus();return;}
       if(!(Number(String($('sAmt').value).replace(/[,\s$]/g,''))>0)){say(false,'금액을 넣으세요.');$('sAmt').focus();return;}
@@ -1078,15 +1078,30 @@
     o.querySelectorAll('[data-avdel]').forEach(b=>b.addEventListener('click',async()=>{if(!await askOk('이 통지서를 지울까요?'))return;try{await api('DELETE','/api/hr/infonavit/'+b.dataset.avdel);loadEmpInf(id);}catch(x){say(false,errText(x));}}));
   }
   // 급여 요약표: 월·주·일·시간 × 세전·세후 + 회사 부담·상여 적립·회사 총비용 (금액은 가림)
-  function salTable(mx){
+  function salTable(mx,base){
     if(!mx)return '';
     const inf=mx.week.infonavit>0;const apo=mx.week.apoyos>0;
-    const R=[['월 <span class="muted">(일급×30.4)</span>','month'],['주 <span class="muted">(7일)</span>','week'],['일','day'],['시간 <span class="muted">(주급÷'+Math.round(mx.hours_per_day*7*100)/100+'h)</span>','hour']];
-    return '<div class="scrollbox" style="margin-top:6px;max-height:none"><table><thead><tr><th></th><th class="n">세전<br><span translate="no">Bruto</span></th>'+(apo?'<th class="n">영업 지원금<br><span class="muted" style="font-weight:400">세전에 포함</span></th>':'')+'<th class="n">ISR</th><th class="n">IMSS</th><th class="n">세후 (실수령)<br><span translate="no">Neto</span></th>'+
-      (inf?'<th class="n">Infonavit<br>공제 후</th>':'')+'<th class="n">회사 부담<br><span class="muted" style="font-weight:400">IMSS·SAR·Infonavit·주세 등</span></th><th class="n">상여 적립<br><span class="muted" style="font-weight:400">Aguinaldo·Prima vac.</span></th><th class="n">회사 총비용</th></tr></thead><tbody>'+
+    const sub=(t)=>'<br><span class="muted" style="font-weight:400;font-size:11px">'+t+'</span>';
+    const R=[['월 <span class="muted">(주급×30.4÷7)</span>','month'],['주 <span class="muted">(7일)</span>','week'],['일 <span class="muted">(주급÷7)</span>','day'],['시간 <span class="muted">(주급÷'+Math.round(mx.hours_per_day*7*100)/100+'h)</span>','hour']];
+    return '<div class="scrollbox" style="margin-top:6px;max-height:none"><table><thead><tr><th></th>'+
+      '<th class="n">세전 <span translate="no">Bruto</span>'+sub('공제 전'+(apo?' · 영업 지원금 포함':''))+'</th>'+
+      (apo?'<th class="n">영업 지원금'+sub('세전 금액 · 왼쪽 세전에 포함')+'</th>':'')+
+      '<th class="n">ISR'+sub('직원 공제 · 고용보조금 반영')+'</th><th class="n">IMSS'+sub('직원 공제분')+'</th>'+
+      '<th class="n">세후 (실수령) <span translate="no">Neto</span>'+sub('세전 − ISR − IMSS'+(apo?' · 지원금 포함':'')+(inf?' · Infonavit 빼기 전':''))+'</th>'+
+      (inf?'<th class="n">Infonavit 공제 후'+sub('세후 − Infonavit')+'</th>':'')+
+      '<th class="n">회사 부담'+sub('IMSS·SAR·Infonavit 5%·주세 등')+'</th><th class="n">상여 적립'+sub('Aguinaldo·Prima vac.')+'</th><th class="n">회사 총비용'+sub('세전 + 회사 부담 + 상여 적립')+'</th></tr></thead><tbody>'+
       R.map(([l,k])=>{const x=mx[k];return '<tr><td style="white-space:nowrap"><b>'+l+'</b></td><td class="n"><b>'+M(x.gross)+'</b></td>'+(apo?'<td class="n">'+M(x.apoyos)+'</td>':'')+'<td class="n">'+M(x.isr)+'</td><td class="n">'+M(x.imss)+'</td><td class="n" style="background:var(--ok-bg)"><b>'+M(x.net)+'</b></td>'+
         (inf?'<td class="n">'+M(x.net_after_infonavit)+'</td>':'')+'<td class="n">'+M(x.employer)+'</td><td class="n">'+M(x.provisions)+'</td><td class="n" style="background:var(--yel-bg)"><b>'+M(x.cost)+'</b></td></tr>';}).join('')+
-      '</tbody></table></div><div class="hint" style="margin-top:4px">SD '+M(mx.sd)+' · SBC '+M(mx.sbc)+' · 연간 회사 총비용 <b>'+M(mx.year.cost)+'</b> · 세후 = ISR·IMSS 공제 후(고용보조금 반영)'+(inf?' · Infonavit 주 '+M(mx.week.infonavit):'')+' · 상여 적립 = Aguinaldo '+mx.aguinaldo_days+'일 + 휴가 '+mx.vac_days+'일×25% 를 1년에 나눈 금액</div>';
+      '</tbody></table></div>'+
+      '<div class="hint" style="margin-top:6px;line-height:1.6;background:var(--bg2,#f6f7f9);border-radius:8px;padding:8px 10px">'+
+        '<b>「일」 숫자 읽는 법 — 무엇이 들어 있고 무엇이 빠졌는지</b><br>'+
+        '• <b>세전 일급 SD '+M(mx.sd)+'</b> — 급여 기준값. 공제 전 · ISR·IMSS 안 뺌 · <b>영업 지원금 미포함</b>. IMSS 기준 SBC '+M(mx.sbc)+' (= SD × 통합계수).<br>'+
+        '• <b>세전 (일 행)</b> — 주급 ÷ 7. '+(apo?'<b>SD + 영업 지원금</b>이라 SD 보다 큽니다.':'영업 지원금 대상이 아니라 SD 와 같습니다.')+' ISR·IMSS·Infonavit 빼기 전.<br>'+
+        '• <b>ISR · IMSS</b> — 직원 몫으로 빼는 세금·사회보험(ISR 은 고용보조금 반영). '+(apo?'영업 지원금에도 ISR 이 붙습니다(설정에서 과세로 둔 경우).':'')+'<br>'+
+        '• <b>세후 (실수령)</b> — 세전 − ISR − IMSS. '+(apo?'<b>영업 지원금 포함</b>. ':'')+(inf?'<b>Infonavit 은 아직 안 뺀 값</b> — 실제 입금 기준은 「Infonavit 공제 후」(주 Infonavit '+M(mx.week.infonavit)+'). ':'')+'주급의 0.20 단위 반올림(Ajuste al neto)은 반영 전.<br>'+
+        (base?'• <b>기본급만의 실수령 일급 '+M(base.day)+'</b> (월 '+M(base.month)+') — SD − ISR − IMSS, 영업 지원금·Infonavit 제외. 실수령(Neto)으로 약속한 급여와 비교할 때는 이 숫자를 보세요.<br>':'')+
+        '• <b>회사 총비용</b> — 세전 + 회사 부담(IMSS·SAR·Infonavit 5%·주세 3% 등) + 상여 적립(Aguinaldo '+mx.aguinaldo_days+'일 + 휴가 '+mx.vac_days+'일×25% 를 1년에 나눔). 연간 <b>'+M(mx.year.cost)+'</b>.'+
+        '<div translate="no" class="muted" style="margin-top:4px;font-size:11.5px">ES: <b>SD</b> = salario diario bruto (sin apoyos, antes de ISR/IMSS). <b>Bruto</b> = percepciones antes de impuestos'+(apo?' (incluye apoyos a vendedores)':'')+'. <b>Neto</b> = Bruto − ISR − IMSS'+(apo?', incluye apoyos':'')+(inf?', antes de Infonavit':'')+'.'+(base?' Neto diario solo salario base: '+M(base.day)+'.':'')+'</div></div>';
   }
   function bindSalPrev(ids,ctx){
     let t=null;
@@ -1099,7 +1114,7 @@
         try{const p=await api('POST','/api/hr/nomina/preview',Object.assign({basis:b,amount:a,amount_kind:k,as_of:$(ids.date)&&$(ids.date).value||null},ctx()));
           o.innerHTML='<div class="hint" style="margin-top:6px">'+(k==='net'?'저장될 세전 금액 <b>'+M(p.amount_gross)+'</b> ('+({daily:'일',weekly:'주',monthly:'월'})[b]+') · ':'')+'세전 일급(SD) <b>'+M(p.daily_rate)+'</b> → 실수령 일급(기본급) <b>'+M(p.base_net.day)+'</b> · 월 '+M(p.base_net.month)+
             (p.apoyos_on?' · <span class="muted">영업 지원금 포함 실수령 일 '+M(p.matrix.day.net)+' · 월 '+M(p.matrix.month.net)+'</span>':'')+
-            (p.below_min_wage?' · <b style="color:var(--bad)">최저임금('+p.min_wage+')보다 낮습니다.</b>':'')+'</div>'+salTable(p.matrix);
+            (p.below_min_wage?' · <b style="color:var(--bad)">최저임금('+p.min_wage+')보다 낮습니다.</b>':'')+'</div>'+salTable(p.matrix,p.base_net);
         }catch(e){o.innerHTML='<div class="hint" style="color:var(--bad)">'+esc(errText(e))+'</div>';}
       },350);
     };
@@ -1163,7 +1178,7 @@
       '<div class="kpis" style="margin-top:12px"><div class="kpi"><div class="l">대상</div><b>'+t.count+'명</b></div><div class="kpi"><div class="l">총지급</div><b>'+M(t.gross)+'</b></div><div class="kpi"><div class="l">ISR+IMSS'+(auto?'+Infonavit':'')+'+기타</div><b>'+M(t.isr+t.imss+t.other_ded+(t.infonavit||0)+(t.ajuste_neto||0))+'</b></div><div class="kpi"><div class="l">실수령 합계</div><b>'+M(t.net)+'</b></div>'+(auto?'<div class="kpi"><div class="l">회사 부담(IMSS·SAR·Infonavit·주세 등)</div><b>'+M(t.employer_total||0)+'</b></div><div class="kpi" style="background:var(--yel-bg)"><div class="l">회사 총비용 (총지급 + 회사 부담)</div><b>'+M((t.gross||0)+(t.employer_total||0))+'</b></div>':'')+(t.missing_ded?'<div class="kpi"><div class="l">공제 미입력</div><b style="color:var(--bad)">'+t.missing_ded+'명</b></div>':'')+'</div>'+
       (d.missing.length?'<div class="msg err">급여 기준이 없어 빠진 직원: '+d.missing.map(m=>esc(m.name)).join(', ')+' — 직원·계약에서 급여 기준을 넣고 「재계산」.</div>':'')+
       (auto?'<h3 style="margin:14px 0 6px" translate="no">Lista de raya</h3><div id="rayaBox">'+rayaHtml(d)+'</div><h3 style="margin:16px 0 6px">입력 · 근태 (연장·기타 지급/공제·ISR/IMSS 수동)</h3>':'')+
-      '<div class="scrollbox pl"><table><thead><tr><th class="stk1">직원</th><th class="n">일급</th><th class="n">근무·결근<br>·휴가</th><th class="n">'+(auto?'Sueldo<br>+ Séptimo':'기본<br>(7일)')+'</th><th class="n">'+(auto?'결근<br>·외출':'결근·무급<br>·외출 공제')+'</th><th class="n">연장<br>(h)</th><th class="n">연장<br>수당</th><th class="n">Prima<br>vac.</th><th class="n">기타<br>지급</th><th class="n">총지급</th><th class="n">ISR</th><th class="n">IMSS</th>'+(auto?'<th class="n">Infonavit</th>':'')+'<th class="n">기타<br>공제</th><th class="n">실수령</th></tr></thead><tbody>'+
+      '<div class="scrollbox pl"><table><thead><tr><th class="stk1">직원</th><th class="n">일급 SD<br>(세전)</th><th class="n">근무·결근<br>·휴가</th><th class="n">'+(auto?'Sueldo<br>+ Séptimo':'기본<br>(7일)')+'</th><th class="n">'+(auto?'결근<br>·외출':'결근·무급<br>·외출 공제')+'</th><th class="n">연장<br>(h)</th><th class="n">연장<br>수당</th><th class="n">Prima<br>vac.</th><th class="n">기타<br>지급</th><th class="n">총지급</th><th class="n">ISR</th><th class="n">IMSS</th>'+(auto?'<th class="n">Infonavit</th>':'')+'<th class="n">기타<br>공제</th><th class="n">실수령</th></tr></thead><tbody>'+
       d.lines.map(l=>{
         const inp=(k,v,cls)=>draft?'<input type="text" inputmode="decimal" autocomplete="off" data-l="'+l.id+'" data-k="'+k+'" value="'+(v==null?'':v)+'" class="sensi '+(cls||'')+'" title="눌러서 입력·보기">':(v==null?'—':M(v));
         return '<tr><td class="stk1">'+(l.staff_no?'<span class="muted" style="font-size:11px">#'+esc(l.staff_no)+'</span> ':'')+'<a href="#" data-ldet="'+l.id+'"><b>'+esc(l.name)+'</b></a>'+(l.late_count?'<div class="late" style="font-size:11px">지각 '+l.late_count+'회 '+l.late_minutes+'분</div>':'')+(l.incomplete_days?'<div style="font-size:11px;color:var(--warn)">확인 필요 '+l.incomplete_days+'일</div>':'')+'</td>'+
@@ -1205,7 +1220,7 @@
     if($('rReopen'))$('rReopen').addEventListener('click',async()=>{if(!await askOk('확정을 풀고 다시 고칠까요?'))return;try{await api('POST','/api/hr/payroll/runs/'+r.id+'/reopen');await loadRuns();}catch(e){say(false,errText(e));}});
     if($('rDoc'))$('rDoc').addEventListener('click',async()=>{try{$('rDoc').disabled=true;const x=await api('POST','/api/hr/payroll/runs/'+r.id+'/approval-doc');await loadRuns();say(true,'지급승인 문서(임시저장)를 만들었습니다. 전자결재에서 결재선 확인 후 상신하세요.');window.open(x.url,'_blank');}catch(e){say(false,errText(e));const b=$('rDoc');if(b)b.disabled=false;}});
     $('rXls').addEventListener('click',()=>{
-      const H=['직원번호','직원','RFC','일급','재직일','근무일','결근','무급','휴가','지각(회)','지각(분)','기본','결근·무급·외출 공제','연장(h)','연장 수당','Prima vacacional','기타 지급','내용','총지급','ISR','IMSS','Infonavit','기타 공제','내용','반올림','실수령','회사 부담'];
+      const H=['직원번호','직원','RFC','일급 SD (세전)','재직일','근무일','결근','무급','휴가','지각(회)','지각(분)','기본','결근·무급·외출 공제','연장(h)','연장 수당','Prima vacacional','기타 지급','내용','총지급','ISR','IMSS','Infonavit','기타 공제','내용','반올림','실수령','회사 부담'];
       const R=d.lines.map(l=>[l.staff_no||'',l.name,l.rfc||'',l.daily_rate,l.days_employed,l.worked_days,l.absent_days,l.unpaid_days,l.vacation_days,l.late_count,l.late_minutes,l.base_pay,l.absence_ded+l.unpaid_ded+(l.outing_ded||0),l.ot_hours,l.ot_pay,l.prima_vac,l.other_earn,l.other_earn_memo||'',l.gross,l.isr==null?'':l.isr,l.imss==null?'':l.imss,l.infonavit||0,l.other_ded,l.other_ded_memo||'',l.ajuste_neto||0,l.net,l.employer_total||0]);
       R.push(['','합계','','','','','','','','','','','','','','','','',t.gross,t.isr,t.imss,t.infonavit||0,t.other_ded,'',t.ajuste_neto||0,t.net,t.employer_total||0]);
       const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([H].concat(R)),'Nomina');XLSX.writeFile(wb,'refatrix_nomina_SEM'+weekNo(r.period_start)+'_'+r.period_start+'.xlsx');
