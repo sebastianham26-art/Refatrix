@@ -12,6 +12,8 @@
 import { query, withTx } from './db.js';
 import { logEvent } from './audit.js';
 import { fa, faConfig, faReady, stampBalance } from './fiscalapi.js';
+import { parseCfdiXml, buildCfdiPdf } from './cfdiPdf.js';
+import { mailReady, sendMail, composeMail, splitEmails } from './cfdiMail.js';
 import {
   r2, ingresoChecks, buildIngreso, egresoChecks, buildEgreso, planRep, repChecks, buildPago,
   parseStamp, explainError, interpretSatStatus, cdmxStamp, repDeadline, daysBetween, ymdOf,
@@ -86,6 +88,12 @@ export async function egresoGuardForNc(q, ncId) {
 }
 
 // ── 매출(I) ─────────────────────────────────────────────────────────────
+async function quoteOf(q, invoiceId) {
+  if (!invoiceId) return null;
+  return (await q(`SELECT quote_no, customer_po_no FROM quotes WHERE invoice_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`, [invoiceId])).rows[0] || null;
+}
+const cleanPo = (v) => { const t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 60); return t || null; };
+
 async function invoiceContext(q, invoiceId, { lock = false } = {}) {
   const invoice = (await q(`SELECT s.*, to_char(s.inv_date,'YYYY-MM-DD') AS inv_ymd FROM sales_invoices s WHERE s.id=$1 AND s.deleted_at IS NULL${lock ? ' FOR UPDATE' : ''}`, [invoiceId])).rows[0];
   if (!invoice) return null;
@@ -115,9 +123,12 @@ export async function previewIngreso(invoiceId, opts = {}) {
   const r = ingresoChecks({ ...ctx, settings, env, method, form, use, active: replaceMode ? null : active });
   if (!faReady()) { r.checks.unshift({ key: 'keys', ok: false, level: 'error', msg: 'FiscalAPI 키가 없습니다 — 관리 › 외부 서비스 키에 API Key·Tenant 입력' }); r.blocking = true; }
   if (replaceMode) r.checks.push({ key: 'replace', ok: true, level: 'warn', msg: `대체 발행: 새 인보이스에 「04 Sustitución」 로 ${active.serie}-${active.folio} 를 연결 → 발행 후 원본을 사유 01 로 취소` });
+  const quote = await quoteOf(query, invoiceId);
+  if (!mailReady()) r.checks.push({ key: 'mail', ok: true, level: 'warn', msg: '메일 서버(SMTP)가 설정되지 않아 고객 메일은 보내지 않습니다 — PDF·XML 은 저장됩니다' });
   return {
     ...r, method, form, use, env, replace: replaceMode,
     email: ctx.customer.cfdi_email || null,
+    oc: { quote_no: quote ? quote.quote_no : null, customer_po: quote ? quote.customer_po_no : null },
     customer: ctx.customer,
     recipient: { rfc: normRfc(ctx.customer.rfc) || null, name: ctx.customer.fiscal_name || ctx.customer.name },
     serie: settings.serie_i, next_folio: Number(settings.next_folio_i),
@@ -146,15 +157,18 @@ export async function stampIngreso(invoiceId, opts, user) {
     const folio = await nextFolio(c, 'I');
     const payload = buildIngreso({ ...ctx, settings, folio, method, form, use, date: cdmxStamp(), replacesUuid: replaces ? replaces.uuid : null });
     const idem = `rfx-${env}-I-${invoiceId}-${settings.serie_i}${folio}`;
+    const quote = await quoteOf(q, invoiceId);
+    const po = opts.customer_po !== undefined ? cleanPo(opts.customer_po) : (quote ? cleanPo(quote.customer_po_no) : null);
     const doc = (await q(
       `INSERT INTO cfdi_documents (kind, sales_invoice_id, customer_id, replaces_id, env, status, idem_key, serie, folio,
                                    subtotal_mxn, iva_mxn, total_mxn, payment_method, payment_form, cfdi_use, recipient_rfc, recipient_name,
-                                   request_json, email_to, created_by)
-       VALUES ('I',$1,$2,$3,$4,'pending',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
+                                   request_json, email_to, created_by, quote_no, customer_po)
+       VALUES ('I',$1,$2,$3,$4,'pending',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
       [invoiceId, ctx.customer.id, replaces ? replaces.id : null, env, idem, settings.serie_i, String(folio),
         r.totals.subtotal, r.totals.iva, r.totals.total, method, payload.paymentFormCode, payload.recipient.cfdiUseCode,
         payload.recipient.tin, payload.recipient.legalName, JSON.stringify(payload),
-        opts.email === false ? null : (opts.email_to || ctx.customer.cfdi_email || null), user.userId])).rows[0];
+        opts.email === false ? null : (opts.email_to || ctx.customer.cfdi_email || null), user.userId,
+        quote ? quote.quote_no : null, po])).rows[0];
     return { doc, settings, erpTotal: r2(Number(ctx.invoice.total_mxn)) };
   });
   if (prep.error) return prep;
@@ -212,7 +226,7 @@ async function sendAndFinalize(doc, user, { settings, erpTotal } = {}) {
     } catch (_) { /* 없어도 됨 */ }
   }
   let emailed = null;
-  if (settings.auto_email && done.email_to) emailed = await sendEmail(done, done.email_to).catch(() => ({ ok: false }));
+  if (settings.auto_email && done.email_to && mailReady()) emailed = await sendEmail(done, done.email_to).catch((e) => ({ ok: false, note: String(e && e.message || e) }));
   return { ok: true, cfdi_id: Number(done.id), uuid: done.uuid, serie: done.serie, folio: done.folio, total_mismatch: mismatch, files, emailed };
 }
 
@@ -225,6 +239,7 @@ async function storeFile(doc, kind, base64, name) {
   const r = (await query(`INSERT INTO cfdi_files (cfdi_id, file_kind, file_name, mime_type, file_data, file_size) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
     [doc.id, kind, name, mime, data, size])).rows[0];
   if (doc.kind === 'I' && doc.sales_invoice_id && kind !== 'ack') {
+    await query(`DELETE FROM sales_invoice_files WHERE invoice_id=$1 AND file_name=$2`, [doc.sales_invoice_id, name]);
     await query(`INSERT INTO sales_invoice_files (invoice_id, file_name, mime_type, file_data, file_size, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6)`,
       [doc.sales_invoice_id, name, mime, data, size, doc.stamped_by || null]);
   }
@@ -237,26 +252,133 @@ async function fetchFiles(doc, xmlFromStamp) {
   let xml = xmlFromStamp;
   if (!xml && doc.fiscalapi_id) { const x = await fa.xml(doc.fiscalapi_id); if (x.ok && x.data) xml = x.data.base64File || null; }
   if (xml) out.xml = await storeFile(doc, 'xml', xml, baseName(doc) + '.xml');
-  if (doc.fiscalapi_id) { const p = await fa.pdf(doc.fiscalapi_id); if (p.ok && p.data && p.data.base64File) out.pdf = await storeFile(doc, 'pdf', p.data.base64File, baseName(doc) + '.pdf'); }
+  // 인쇄본은 ERP 가 만든다(Factura 58 양식). 만들지 못하면 FiscalAPI 기본 PDF 로 대신 저장(빈손 방지)
+  const built = xml ? await buildPdf(doc).catch((e) => ({ error: String(e && e.message || e) })) : { error: 'no_xml' };
+  if (built && built.ok) out.pdf = built.file_id;
+  else if (doc.fiscalapi_id) {
+    const p = await fa.pdf(doc.fiscalapi_id);
+    if (p.ok && p.data && p.data.base64File) { out.pdf = await storeFile(doc, 'pdf', p.data.base64File, baseName(doc) + '.pdf'); out.pdf_fallback = built && built.error; }
+  }
   return out;
 }
 
+const fromDataUrl = (d) => { const s = String(d || ''); const i = s.indexOf('base64,'); return Buffer.from(i >= 0 ? s.slice(i + 7) : s, 'base64'); };
+
+async function xmlOf(doc) {
+  const f = (await query(`SELECT file_data FROM cfdi_files WHERE cfdi_id=$1 AND file_kind='xml' ORDER BY id DESC LIMIT 1`, [doc.id])).rows[0];
+  return f ? fromDataUrl(f.file_data).toString('utf8') : null;
+}
+
+// 인쇄본에 넣을 ERP 보조정보(법적 값은 XML 에서)
+export async function pdfContext(doc, cfdi) {
+  const settings = await loadSettings();
+  const cust = doc.customer_id ? (await query(`SELECT code, ship_address FROM customers WHERE id=$1`, [doc.customer_id])).rows[0] : null;
+  let invId = doc.sales_invoice_id ? Number(doc.sales_invoice_id) : null;
+  if (!invId && doc.kind === 'P') {
+    const r = (await query(`SELECT DISTINCT sales_invoice_id FROM cfdi_payment_docs WHERE cfdi_id=$1`, [doc.id])).rows;
+    if (r.length === 1) invId = Number(r[0].sales_invoice_id);
+  }
+  let inv = null, quote = null;
+  if (invId) {
+    inv = (await query(
+      `SELECT s.credit_days, to_char(s.due_date,'YYYY-MM-DD') AS due, u.name AS seller_name, u.wa_phone AS seller_phone
+         FROM sales_invoices s LEFT JOIN users u ON u.id = COALESCE(s.seller_id, s.owner_id) WHERE s.id=$1`, [invId])).rows[0] || null;
+    quote = await quoteOf(query, invId);
+  }
+  const codes = [...new Set((cfdi ? cfdi.conceptos : []).map((c) => c.noId).filter(Boolean))];
+  const items = {};
+  if (codes.length) {
+    for (const p of (await query(`SELECT code, scode, ean, name FROM products WHERE code = ANY($1::text[])`, [codes])).rows) items[p.code] = { scode: p.scode, ean: p.ean, name: p.name };
+  }
+  const cancelled = ['cancel_requested', 'cancelled'].includes(doc.status) && doc.cancel_reason;
+  return {
+    settings,
+    erp: {
+      env: doc.env, kind: doc.kind,
+      customerCode: cust ? cust.code : null, address: cust ? cust.ship_address : null,
+      seller: inv && inv.seller_name ? { name: inv.seller_name, phone: inv.seller_phone || null } : null,
+      quoteNo: doc.kind === 'P' ? null : (doc.quote_no || (quote && quote.quote_no) || null),
+      customerPo: doc.kind === 'P' ? null : (doc.customer_po || (doc.quote_no ? null : (quote && quote.customer_po_no)) || null),   // 0372 이전 문서는 견적의 발주번호
+      creditDays: inv ? Number(inv.credit_days) : null, dueDate: inv ? inv.due : null,
+      items,
+      cancel: cancelled ? { reason: doc.cancel_reason, replacementUuid: doc.replacement_uuid } : null,
+    },
+  };
+}
+
+export async function buildPdf(doc) {
+  const xml = await xmlOf(doc);
+  if (!xml) return { error: 'no_xml', note: 'XML 이 아직 없습니다 — 「상태 확인」 또는 재시도 후 다시' };
+  const cfdi = parseCfdiXml(xml);
+  if (!cfdi || !cfdi.tfd.uuid) return { error: 'bad_xml', note: '저장된 XML 에서 타임브라도 정보를 읽지 못했습니다' };
+  const { settings, erp } = await pdfContext(doc, cfdi);
+  const buf = await buildCfdiPdf({ cfdi, erp, settings });
+  const id = await storeFile(doc, 'pdf', buf.toString('base64'), baseName(doc) + '.pdf');
+  await query(`UPDATE cfdi_documents SET pdf_built_at=now() WHERE id=$1`, [doc.id]);
+  return { ok: true, file_id: id, bytes: buf.length };
+}
+
+// 설정(은행·문의처·Clave SAT 설명)을 바꾼 뒤 인쇄본만 다시 만든다 — XML·UUID 는 그대로
+export async function rebuildPdf(docId) {
+  const doc = (await query(`SELECT * FROM cfdi_documents WHERE id=$1`, [docId])).rows[0];
+  if (!doc) return { error: 'not_found' };
+  if (!doc.uuid) return { error: 'not_stamped', note: '발행되지 않은 문서' };
+  if (!(await xmlOf(doc)) && doc.fiscalapi_id) {
+    const x = await fa.xml(doc.fiscalapi_id);
+    if (x.ok && x.data && x.data.base64File) await storeFile(doc, 'xml', x.data.base64File, baseName(doc) + '.xml');
+  }
+  const r = await buildPdf(doc).catch((e) => ({ error: 'pdf_failed', note: String(e && e.message || e) }));
+  return r.ok ? { ok: true, note: '인쇄본(PDF)을 다시 만들었습니다' } : r;
+}
+
 export async function sendEmail(doc, to) {
-  if (!doc.fiscalapi_id) return { ok: false, note: '발행되지 않은 문서' };
-  const em = String(to || '').trim();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return { ok: false, note: '메일 주소 형식이 틀렸습니다' };
-  const r = await fa.send(doc.fiscalapi_id, em);
-  if (r.ok) await query(`UPDATE cfdi_documents SET email_to=$1, emailed_at=now() WHERE id=$2`, [em, doc.id]);
-  return { ok: r.ok, note: r.ok ? `${em} 로 보냈습니다` : (r.message || '발송 실패') };
+  if (!doc.uuid) return { ok: false, note: '발행되지 않은 문서' };
+  if (!mailReady()) return { ok: false, note: '메일 서버(SMTP)가 설정돼 있지 않습니다 — 관리 › 외부 서비스 키 「메일 발송(SMTP)」' };
+  const addr = splitEmails(to);
+  if (addr.bad.length) return { ok: false, note: `메일 주소 형식이 틀렸습니다: ${addr.bad.join(', ')}` };
+  if (!addr.ok.length) return { ok: false, note: '받는 메일 주소가 없습니다' };
+  const files = {};
+  for (const kind of ['xml', 'pdf']) {
+    const f = await getFile(doc.id, kind);
+    if (!f.ok) return { ok: false, note: `${kind.toUpperCase()} 파일이 없습니다 — 먼저 「PDF 다시 만들기」/「상태 확인」` };
+    files[kind] = f;
+  }
+  const settings = await loadSettings();
+  const cust = doc.customer_id ? (await query(`SELECT name, fiscal_name FROM customers WHERE id=$1`, [doc.customer_id])).rows[0] : null;
+  const { erp } = await pdfContext(doc, null);
+  const m = composeMail({ doc, settings, seller: erp.seller, customerName: doc.recipient_name || (cust && (cust.fiscal_name || cust.name)) || '', dueDate: erp.dueDate });
+  const r = await sendMail({
+    settings, to: addr.ok.join(', '), subject: m.subject, html: m.html, text: m.text,
+    attachments: [
+      { filename: files.pdf.file_name, content: fromDataUrl(files.pdf.data), contentType: 'application/pdf' },
+      { filename: files.xml.file_name, content: fromDataUrl(files.xml.data), contentType: 'application/xml' },
+    ],
+  });
+  if (r.ok) await query(`UPDATE cfdi_documents SET email_to=$1, emailed_at=now(), email_error=NULL WHERE id=$2`, [addr.ok.join(', '), doc.id]);
+  else await query(`UPDATE cfdi_documents SET email_error=$1 WHERE id=$2`, [String(r.note || '').slice(0, 500), doc.id]);
+  return { ok: r.ok, note: r.ok ? `${addr.ok.join(', ')}${r.cc && r.cc.length ? ' (CC ' + r.cc.join(', ') + ')' : ''} 로 보냈습니다` : r.note };
 }
 
 export async function retryDoc(docId, user) {
   const doc = (await query(`SELECT * FROM cfdi_documents WHERE id=$1`, [docId])).rows[0];
   if (!doc) return { error: 'not_found' };
   if (doc.status !== 'pending') return { error: 'not_pending', note: `상태가 ${doc.status} 입니다` };
+  if (doc.env !== faConfig().env) return { error: 'env_mismatch', note: `이 문서는 ${doc.env} 환경에서 만들어졌고 지금 키는 ${faConfig().env} 입니다 — 다른 환경으로 다시 보내지 않습니다(목록에서 「오류 처리」)` };
   let erpTotal = null;
   if (doc.kind === 'I') { const s = (await query(`SELECT total_mxn FROM sales_invoices WHERE id=$1`, [doc.sales_invoice_id])).rows[0]; erpTotal = s ? r2(Number(s.total_mxn)) : null; }
   return sendAndFinalize(doc, user, { erpTotal });
+}
+
+// 다른 환경(test↔live)에서 남은 「결과 모름」 문서를 정리 — 지금 키로는 확인할 수 없으므로 오류로 닫는다(디렉터)
+export async function abandonDoc(docId, user) {
+  const doc = (await query(`SELECT * FROM cfdi_documents WHERE id=$1`, [docId])).rows[0];
+  if (!doc) return { error: 'not_found' };
+  if (doc.status !== 'pending') return { error: 'not_pending', note: `상태가 ${doc.status} 입니다` };
+  if (doc.env === faConfig().env) return { error: 'same_env', note: '지금 환경의 문서는 「재시도」로 확인하세요' };
+  await query(`UPDATE cfdi_documents SET status='error', error_msg=$1 WHERE id=$2 AND status='pending'`,
+    [`${doc.env} 환경 문서 — 환경 전환으로 정리(결과 미확인). ${doc.env === 'test' ? '시험 문서라 SAT 효력 없음.' : 'FiscalAPI 대시보드에서 발행 여부 확인 필요.'}`, doc.id]);
+  await logEvent({ userId: user.userId, action: 'update', target: `cfdi:${doc.id}`, detail: { abandon: true, env: doc.env } });
+  return { ok: true, note: '오류로 정리했습니다' };
 }
 
 // ── 파일 받기(없으면 FiscalAPI 에서 다시) ─────────────────────────────────
@@ -264,6 +386,10 @@ export async function getFile(docId, kind) {
   const doc = (await query(`SELECT * FROM cfdi_documents WHERE id=$1`, [docId])).rows[0];
   if (!doc) return { error: 'not_found' };
   let f = (await query(`SELECT file_name, mime_type, file_data FROM cfdi_files WHERE cfdi_id=$1 AND file_kind=$2 ORDER BY id DESC LIMIT 1`, [docId, kind])).rows[0];
+  if (!f && kind === 'pdf' && doc.uuid && (await xmlOf(doc))) {
+    await buildPdf(doc).catch(() => {});
+    f = (await query(`SELECT file_name, mime_type, file_data FROM cfdi_files WHERE cfdi_id=$1 AND file_kind=$2 ORDER BY id DESC LIMIT 1`, [docId, kind])).rows[0];
+  }
   if (!f && kind !== 'ack' && doc.fiscalapi_id) {
     await fetchFiles(doc, null).catch(() => {});
     f = (await query(`SELECT file_name, mime_type, file_data FROM cfdi_files WHERE cfdi_id=$1 AND file_kind=$2 ORDER BY id DESC LIMIT 1`, [docId, kind])).rows[0];
@@ -499,7 +625,7 @@ export async function listDocs({ ym, kind, status, q: kw } = {}) {
   if (kw) { args.push('%' + String(kw).trim() + '%'); where.push(`(d.uuid ILIKE $${args.length} OR (d.serie||'-'||d.folio) ILIKE $${args.length} OR c.name ILIKE $${args.length} OR c.code ILIKE $${args.length})`); }
   const rows = (await query(
     `SELECT d.id, d.kind, d.status, d.env, d.serie, d.folio, d.uuid, d.subtotal_mxn, d.iva_mxn, d.total_mxn, d.payment_method, d.payment_form,
-            d.sales_invoice_id, d.nota_credito_id, d.payment_id, d.error_msg, d.total_mismatch, d.email_to, d.emailed_at,
+            d.sales_invoice_id, d.nota_credito_id, d.payment_id, d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.email_error, d.quote_no, d.customer_po,
             to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created,
             to_char(d.stamped_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS stamped,
             d.cancel_reason, c.code AS customer_code, c.name AS customer_name, u.name AS by_name,
@@ -516,7 +642,7 @@ export async function invoiceDocs(invoiceId) {
   if (!inv) return { error: 'not_found' };
   const docs = (await query(
     `SELECT d.id, d.kind, d.status, d.env, d.serie, d.folio, d.uuid, d.total_mxn, d.payment_method, d.payment_form, d.cfdi_use,
-            d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.replaces_id, d.cancel_reason,
+            d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.email_error, d.replaces_id, d.cancel_reason, d.quote_no, d.customer_po,
             to_char(d.stamped_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS stamped,
             to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created, u.name AS by_name
        FROM cfdi_documents d LEFT JOIN users u ON u.id=COALESCE(d.stamped_by,d.created_by)
@@ -553,7 +679,9 @@ export function startCfdiWorker(app) {
       const cr = (await query(`SELECT id FROM cfdi_documents WHERE status='cancel_requested' AND (sat_checked_at IS NULL OR sat_checked_at < now() - interval '3 hours') ORDER BY id LIMIT 30`)).rows;
       for (const x of cr) await refreshStatus(x.id).catch(() => {});
       const pend = (await query(`SELECT * FROM cfdi_documents WHERE status='pending' AND created_at < now() - interval '3 minutes' AND created_at > now() - interval '3 days' ORDER BY id LIMIT 10`)).rows;
-      for (const d of pend) await sendAndFinalize(d, { userId: d.created_by }).catch(() => {});
+      const envNow = faConfig().env;
+      // 시험(test) 때 남은 pending 을 운영(live) 키로 다시 보내지 않는다(반대도) — 그 환경 문서만 재확인
+      for (const d of pend) { if (d.env !== envNow) continue; await sendAndFinalize(d, { userId: d.created_by }).catch(() => {}); }
     } catch (e) { if (!missingTable(e)) app.log.warn({ err: String(e.message || e) }, 'cfdi worker'); }
   };
   const t1 = setTimeout(tick, 30000); t1.unref?.();

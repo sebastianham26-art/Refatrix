@@ -101,6 +101,22 @@ export const SERVICES = [
     ],
   },
   {
+    key: 'smtp',
+    label: '메일 발송 (SMTP · CFDI 인보이스)',
+    desc: 'CFDI 인보이스 PDF·XML 을 고객에게 ERP 가 직접 보낼 때 쓰는 메일 서버(0372). 보내는 주소는 CFDI 발행 › 설정에서',
+    console: '',
+    fields: [
+      { name: 'SMTP_HOST', label: 'SMTP 호스트', secret: false, required: true, hint: '예: smtp.gmail.com · smtp.office365.com · mail.refatrix.com.mx (메일 호스팅 안내 참고)' },
+      { name: 'SMTP_PORT', label: '포트', secret: false, hint: '465(SSL) 또는 587(STARTTLS). 비우면 465' },
+      { name: 'SMTP_SECURE', label: 'SSL', secret: false, hint: '비우면 포트 465 일 때만 SSL. 587 은 비워 두세요' },
+      { name: 'SMTP_USER', label: '계정(메일 주소)', secret: false, required: true, hint: '예: facturacion@refatrix.com.mx' },
+      { name: 'SMTP_PASS', label: '비밀번호', secret: true, required: true, hint: 'Gmail·Outlook 은 2단계 인증의 「앱 비밀번호」' },
+    ],
+    uses: [
+      'CFDI 발행 — 발행 직후 자동 메일(설정 › 자동 발송) · 문서별 「메일」 재발송',
+    ],
+  },
+  {
     key: 'whatsapp',
     label: 'WhatsApp Business Cloud (Meta)',
     desc: '자동 발송(브리핑 · 일일요약 · 오퍼시트)',
@@ -441,6 +457,12 @@ export async function testService(key) {
       });
       const body = await r.text();
       return { ok: r.ok, status: r.status, note: r.ok ? `키가 유효합니다 (${env}).` : httpNote(r.status) + ` — 환경(${env})과 키가 맞는지 확인`, body: clip(body) };
+    }
+    if (key === 'smtp') {
+      if (!val('SMTP_HOST') || !val('SMTP_USER') || !val('SMTP_PASS')) return { ok: false, reason: 'no_key', note: '호스트·계정·비밀번호가 모두 필요합니다.' };
+      const { verifySmtp } = await import('./cfdiMail.js');
+      const v = await verifySmtp();
+      return { ok: v.ok, status: v.ok ? 'ok' : 'fail', note: v.note };
     }
     if (key === 'refatrixplatform') {
       if (!val('REFATRIX_DEVREQ_KEY')) return { ok: false, reason: 'no_key', note: '개발요청 전송 키(REFATRIX_DEVREQ_KEY)가 설정돼 있지 않습니다.' };

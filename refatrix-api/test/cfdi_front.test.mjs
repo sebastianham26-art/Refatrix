@@ -12,7 +12,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const uiJs = readFileSync(resolve(root, 'refatrix-cfdi-ui.js'), 'utf8');
 
 const meta = (role) => ({
-  ready: true, env: 'test', migrated: true, can_issue: role !== 'sales', is_director: role === 'director',
+  ready: true, env: 'test', migrated: true, can_issue: role !== 'sales', is_director: role === 'director', mail_ready: true, smtp_user: 'facturacion@refatrix.com.mx',
   settings: { issuer_id: 'iss', issuer_name: 'REFATRIX', expedition_zip: '64000', serie_i: 'R', serie_e: 'NC', serie_p: 'P', auto_email: true },
   catalogs: {
     payment_forms: { '01': 'Efectivo', '03': 'Transferencia', '04': 'Tarjeta', '15': 'Condonación', '99': 'Por definir' },
@@ -34,9 +34,12 @@ function routes(role, state) {
       : { blocking: true, errors: ['x'], checks: [{ key: 'name', ok: false, level: 'error', msg: 'Razón social(SAT 등록명)이 비어 있습니다' }, { key: 'regime', ok: false, level: 'error', msg: 'Régimen fiscal 이 비어 있습니다' }, { key: 'zip', ok: false, level: 'error', msg: 'CP fiscal(5자리)이 비어 있거나 형식이 틀렸습니다' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'MAR120515AB3', name: 'MBS' }, serie: 'R', next_folio: 1, email: null, customer: { id: 77, code: 'C-0072', name: 'MBS ARRENDADORA', rfc: 'MAR120515AB3', fiscal_name: null, tax_regime: null, fiscal_zip: null, has_csf: false } },
     'POST /api/cfdi/invoice/5/preview': () => state.blocked
       ? { blocking: true, errors: ['x'], checks: [{ ok: false, level: 'error', msg: 'Clave SAT 없는 제품 1개' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx' }
-      : { blocking: false, errors: [], checks: [{ ok: true, level: 'error', msg: '금액 일치' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx' },
+      : { blocking: false, errors: [], checks: [{ ok: true, level: 'error', msg: '금액 일치' }], method: 'PPD', form: '99', use: 'G01', env: 'test', recipient: { rfc: 'SON120515AB3', name: 'SOL' }, serie: 'R', next_folio: 1, email: 'a@b.mx', oc: { quote_no: 'Q-2026-0099', customer_po: 'OC-77' } },
     'POST /api/cfdi/invoice/5/stamp': (b) => { state.stampBody = b; return { ok: true, cfdi_id: 9, uuid: 'AAAAAAAA-0000-4000-8000-000000000001', serie: 'R', folio: '1' }; },
-    'GET /api/cfdi/settings': () => ({ settings: { serie_i: 'R', serie_e: 'NC', serie_p: 'P', next_folio_i: 2, next_folio_e: 1, next_folio_p: 1, default_unit: 'H87', nc_payment_form: '15', auto_email: true, expedition_zip: '64000', issuer_id: 'iss' }, accounts: [{ id: 1, name: 'BBVA', cfdi_payment_form: '03' }], products_missing_satcode: [{ id: 3, code: 'X-1', name: 'Pieza', invoices: 2 }] }),
+    'PUT /api/cfdi/settings/print-mail': (b) => { state.printMail = b; return { ok: true, settings: {} }; },
+    'POST /api/cfdi/docs/9/pdf': () => { state.rebuilt = true; return { ok: true, note: '인쇄본(PDF)을 다시 만들었습니다' }; },
+    'POST /api/cfdi/docs/9/send': (b) => { state.sent = b; return { ok: true, note: 'x@y.mx 로 보냈습니다' }; },
+    'GET /api/cfdi/settings': () => ({ settings: { bank_name: 'BBVA', bank_clabe: '012580001195119384', issuer_address: 'Pedraplen 133', inquiry_whatsapp: '+52 81 1111 2222', sat_desc: { '25174203': 'Junta de bola' }, mail_from: 'facturacion@refatrix.com.mx', mail_bcc: 'archivo@refatrix.com.mx', serie_i: 'R', serie_e: 'NC', serie_p: 'P', next_folio_i: 2, next_folio_e: 1, next_folio_p: 1, default_unit: 'H87', nc_payment_form: '15', auto_email: true, expedition_zip: '64000', issuer_id: 'iss' }, accounts: [{ id: 1, name: 'BBVA', cfdi_payment_form: '03' }], products_missing_satcode: [{ id: 3, code: 'X-1', name: 'Pieza', invoices: 2 }] }),
     'POST /api/cfdi/products/satcode-paste': (b) => { state.paste = b; return { ok: true, dry_run: true, summary: { rows: 2, change: 5, invalid: 0, unmatched: 0, promo_skipped: 0 }, rows: [{ key: 'CB', sat_code: '25174800', unit: null, exact: 0, prefix: 5, change: 5, same: 0, kept: 0 }], invalid: [], unmatched: [], sample: [{ code: 'CBKH-28', from: null, to: '25174800', by: 'CB' }] }; },
     'GET /api/cfdi/products/satcode-plan': () => ({ missing: 2, groups: [{ key: 'alpha:CBKH', basis: 'alpha', prefix: 'CBKH', sources: [{ sat_code: '25174800', n: 5 }], suggested: '25174800', conflict: false, products: [{ id: 3, code: 'CBKH-99' }] }, { key: 'none:ZZ', basis: 'none', prefix: 'ZZ', sources: [], suggested: '', conflict: false, products: [{ id: 4, code: 'ZZ-1' }] }] }),
     'GET /api/cfdi/invoice/5': () => ({ invoice: { id: 5, total_mxn: 116, sat_no: 'AAAA', credit_days: 30 }, docs: [{ id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', payment_form: '99', cfdi_use: 'G01', by_name: 'Maria', stamped: '2026-12-08' }], reps: [{ serie: 'P', folio: '1', partiality: 1, status: 'stamped', amount: 50, prev_balance: 116, remaining: 66 }], active: { id: 9, kind: 'I', status: 'stamped', env: 'test', serie: 'R', folio: '1', uuid: 'AAAAAAAA-0000-4000-8000-000000000001', total_mxn: 116, payment_method: 'PPD', payment_form: '99', cfdi_use: 'G01' }, amount_differs: false, manual: false }),
@@ -84,10 +87,16 @@ let pass = 0; const ok = (m) => { pass++; console.log('  ✓', m); };
   assert.ok(modal); assert.match(modal.textContent, /금액 일치/); assert.match(modal.textContent, /테스트/);
   const go = modal.querySelector('[data-x="go"]'); assert.equal(go.disabled, false);
   assert.equal(modal.querySelector('[data-k="form"]').disabled, true);   // PPD → 99 고정
+  assert.match(modal.innerHTML, /Q-2026-0099/);
+  assert.equal(modal.querySelector('[data-k="po"]').value, 'OC-77');
+  assert.equal(modal.querySelector('[data-k="emailto"]').value, 'a@b.mx');
+  assert.equal(modal.querySelector('[data-k="email"]').disabled, false);
+  const po = modal.querySelector('[data-k="po"]'); po.value = 'OC-78'; po.dispatchEvent(new w.Event('input'));
+  const et = modal.querySelector('[data-k="emailto"]'); et.value = 'a@b.mx, compras@b.mx'; et.dispatchEvent(new w.Event('input'));
   go.click(); await tick(60);
   assert.match(modal.querySelector('.rcf-out').textContent, /SAT 발행 완료/);
-  assert.deepEqual(st.stampBody, { method: 'PPD', form: '99', use: 'G01', email: true, replace: false });
-  ok('미발행 매출 → 점검 모달(PPD 면 Forma 잠금) → 발행 → 완료 표시 · 보낸 값');
+  assert.deepEqual(st.stampBody, { method: 'PPD', form: '99', use: 'G01', email: true, email_to: 'a@b.mx, compras@b.mx', customer_po: 'OC-78', replace: false });
+  ok('미발행 매출 → 점검 모달(PPD 면 Forma 잠금 · OC 견적+발주 · 받을 메일 편집) → 발행 → 완료 표시 · 보낸 값');
   modal.querySelector('[data-x="close"]').click();
   d.querySelector('#tabs button[data-s="rep"]').click(); await tick();
   assert.match(d.getElementById('repBody').textContent, /마감 3일 지남/);
@@ -159,6 +168,38 @@ let pass = 0; const ok = (m) => { pass++; console.log('  ✓', m); };
   cm.querySelector('[data-k="reason"]').value = '01'; cm.querySelector('[data-k="reason"]').dispatchEvent(new w.Event('change'));
   assert.equal(cm.querySelector('[data-k="replwrap"]').style.display, 'flex');
   ok('매출 세부 패널: UUID · XML/PDF · 대체발행 · 디렉터 취소(사유 01 이면 대체 UUID 칸) · REP 이력');
+  w.close();
+}
+{ // 설정 — 인쇄본·메일 (디렉터)
+  const st = {};
+  const { w, d, tick } = await boot('director', st);
+  d.querySelector('#tabs button[data-s="set"]').click(); await tick(80);
+  assert.equal(d.getElementById('p-bank').value, 'BBVA');
+  assert.equal(d.getElementById('p-clabe').value, '012580001195119384');
+  assert.equal(d.getElementById('p-sat').value, '25174203\tJunta de bola');
+  assert.match(d.getElementById('setBody').textContent, /메일 서버 설정됨/);
+  d.getElementById('p-sat').value = '25174203\tJunta de bola\n25172000 Componentes de sistema de suspensión\nmal formato';
+  d.getElementById('p-save').click(); await tick(40);
+  assert.match(d.getElementById('p-msg').textContent, /형식 확인/); assert.equal(st.printMail, undefined);
+  d.getElementById('p-sat').value = '25174203\tJunta de bola\n25172000 Componentes de sistema de suspensión';
+  d.getElementById('p-cc').value = 'conta@refatrix.com.mx';
+  d.getElementById('p-save').click(); await tick(60);
+  assert.deepEqual(st.printMail.sat_desc, { 25174203: 'Junta de bola', 25172000: 'Componentes de sistema de suspensión' });
+  assert.equal(st.printMail.mail_cc, 'conta@refatrix.com.mx'); assert.equal(st.printMail.mail_bcc, 'archivo@refatrix.com.mx');
+  assert.match(d.getElementById('p-msg').textContent, /저장했습니다/);
+  ok('설정 › 인쇄본·메일: 값 표시 · Clave SAT 설명 줄 검사 · 저장 본문');
+  // 매출 패널: PDF 다시 만들기 · 메일 창
+  const box = d.createElement('div'); d.body.appendChild(box);
+  await w.RfxCfdi.mountInvoicePanel(box, 5); await tick(40);
+  box.querySelector('[data-x="rpdf"]').click(); await tick(40);
+  assert.equal(st.rebuilt, true);
+  d.querySelectorAll('.rcf-modal').forEach((x) => x.remove());
+  box.querySelector('[data-x="mail"]').click(); await tick(40);
+  const mm = d.querySelector('.rcf-modal');
+  assert.match(mm.textContent, /facturacion@refatrix\.com\.mx/);
+  mm.querySelector('[data-k="to"]').value = 'x@y.mx'; mm.querySelector('[data-x="go"]').click(); await tick(40);
+  assert.deepEqual(st.sent, { email: 'x@y.mx' }); assert.match(mm.querySelector('.rcf-out').textContent, /보냈습니다/);
+  ok('매출 패널: PDF 다시 만들기 · 메일 창(보내는 주소 표시 · 받는 주소 입력)');
   w.close();
 }
 console.log(`\nCFDI 화면: ${pass} 통과`);

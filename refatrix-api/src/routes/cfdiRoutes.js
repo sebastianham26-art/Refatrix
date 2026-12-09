@@ -15,8 +15,9 @@ import {
 } from '../cfdi.js';
 import {
   canIssue, ISSUER_ROLES, loadSettings, previewIngreso, stampIngreso, retryDoc, cancelDoc, refreshStatus, sendEmail, getFile,
-  previewEgreso, stampEgreso, previewRep, stampRep, pendingSales, pendingNc, pendingRep, listDocs, invoiceDocs, kpis,
+  previewEgreso, stampEgreso, previewRep, stampRep, pendingSales, pendingNc, pendingRep, listDocs, invoiceDocs, kpis, rebuildPdf, abandonDoc,
 } from '../cfdiService.js';
+import { mailReady, smtpConfig, verifySmtp, sendMail, splitEmails } from '../cfdiMail.js';
 
 const VIEW = requirePageAny(['settlement', 'sales', 'transactions']);
 function needIssuer(req, reply, done) {
@@ -41,7 +42,9 @@ export default async function cfdiRoutes(app) {
       ready: faReady(), env: cfg.env, migrated: !!s && s.id === 1 && 'next_folio_i' in s,
       can_issue: canIssue(req.ctx.perm), is_director: req.ctx.perm.role === 'director', issuer_roles: ISSUER_ROLES,
       settings: s ? { issuer_id: s.issuer_id, issuer_name: s.issuer_name, issuer_rfc: s.issuer_rfc, expedition_zip: s.expedition_zip,
-        serie_i: s.serie_i, serie_e: s.serie_e, serie_p: s.serie_p, auto_email: s.auto_email, go_live: s.go_live || null } : null,
+        serie_i: s.serie_i, serie_e: s.serie_e, serie_p: s.serie_p, auto_email: s.auto_email, go_live: s.go_live || null,
+        mail_from: s.mail_from || null } : null,
+      mail_ready: mailReady(), smtp_user: smtpConfig().user || null,
       catalogs: { payment_forms: PAYMENT_FORMS, cancel_reasons: CANCEL_REASONS, tax_regimes: TAX_REGIMES, cfdi_uses: CFDI_USES },
     };
   });
@@ -66,6 +69,10 @@ export default async function cfdiRoutes(app) {
     if (!d) return reply.code(404).send({ error: 'not_found' });
     return send(reply, await sendEmail(d, (req.body && req.body.email) || d.email_to));
   });
+  // 인쇄본(PDF)만 다시 만들기 — 설정(은행·문의처·Clave SAT 설명)을 바꾼 뒤
+  app.post('/api/cfdi/docs/:id/pdf', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => send(reply, await rebuildPdf(Number(req.params.id))));
+  // 다른 환경(test↔live)에서 남은 「결과 모름」 정리 — 디렉터
+  app.post('/api/cfdi/docs/:id/abandon', { preHandler: [authGuard, requireDirector] }, async (req, reply) => send(reply, await abandonDoc(Number(req.params.id), uid(req))));
   app.get('/api/cfdi/docs/:id/file/:kind', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
     const kind = String(req.params.kind);
     if (!['xml', 'pdf', 'ack'].includes(kind)) return reply.code(400).send({ error: 'bad_kind' });
@@ -118,6 +125,49 @@ export default async function cfdiRoutes(app) {
         PAYMENT_FORMS[b.nc_payment_form] && b.nc_payment_form !== '99' ? b.nc_payment_form : '15', b.auto_email !== false, golive, req.ctx.perm.userId]);
     await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: 'cfdi_settings', detail: { expedition_zip: zip, issuer_id: b.issuer_id || undefined } });
     return { ok: true, settings: await loadSettings() };
+  });
+  // 인쇄본 표시 정보 · 메일 발송 주소 (2026-12-09 · 0372)
+  app.put('/api/cfdi/settings/print-mail', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
+    const b = req.body || {};
+    const t = (v, n = 200) => { const x = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n); return x || null; };
+    const one = (v, label) => {
+      const x = splitEmails(v);
+      if (x.bad.length) throw Object.assign(new Error('bad_email'), { note: `${label} 형식이 틀렸습니다: ${x.bad.join(', ')}` });
+      return x.ok;
+    };
+    let from, cc, bcc, replyTo, inqEmail;
+    try {
+      from = one(b.mail_from, '보내는 주소'); cc = one(b.mail_cc, '참조(CC)'); bcc = one(b.mail_bcc, '숨은참조(BCC)');
+      replyTo = one(b.mail_reply_to, '회신 주소'); inqEmail = one(b.inquiry_email, '문의 메일');
+    } catch (e) { return reply.code(400).send({ error: 'bad_email', note: e.note }); }
+    if (from.length > 1 || replyTo.length > 1 || inqEmail.length > 1) return reply.code(400).send({ error: 'bad_email', note: '보내는 주소·회신 주소·문의 메일은 하나만' });
+    const wa = t(b.inquiry_whatsapp, 30);
+    if (wa && String(wa).replace(/\D/g, '').length < 10) return reply.code(400).send({ error: 'bad_phone', note: '문의 WhatsApp 은 10자리 이상 번호(+52 81 …)' });
+    const clabe = t(b.bank_clabe, 30);
+    if (clabe && !/^\d{18}$/.test(clabe.replace(/\s/g, ''))) return reply.code(400).send({ error: 'bad_clabe', note: 'CLABE 는 숫자 18자리' });
+    const sat = {};
+    const src = b.sat_desc && typeof b.sat_desc === 'object' ? b.sat_desc : {};
+    for (const [k, v] of Object.entries(src)) { const code = String(k).trim(); const d = t(v, 80); if (/^\d{8}$/.test(code) && d) sat[code] = d; }
+    await query(
+      `UPDATE cfdi_settings SET issuer_display_name=$1, issuer_address=$2, bank_name=$3, bank_account=$4, bank_clabe=$5, bank_beneficiary=$6,
+              inquiry_label=$7, inquiry_whatsapp=$8, inquiry_email=$9, sat_desc=$10, mail_from=$11, mail_from_name=$12, mail_cc=$13, mail_bcc=$14, mail_reply_to=$15,
+              updated_by=$16, updated_at=now() WHERE id=1`,
+      [t(b.issuer_display_name, 80), t(b.issuer_address, 300), t(b.bank_name, 60), t(b.bank_account, 30), clabe ? clabe.replace(/\s/g, '') : null, t(b.bank_beneficiary, 120),
+        t(b.inquiry_label, 60), wa, inqEmail[0] || null, JSON.stringify(sat), from[0] || null, t(b.mail_from_name, 80),
+        cc.join(', ') || null, bcc.join(', ') || null, replyTo[0] || null, req.ctx.perm.userId]);
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: 'cfdi_settings', detail: { print_mail: true, mail_from: from[0] || null } });
+    return { ok: true, settings: await loadSettings() };
+  });
+  // 메일 시험 발송(디렉터) — SMTP 접속·보내는 주소가 맞는지 확인
+  app.post('/api/cfdi/mail/test', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
+    const to = String((req.body && req.body.to) || '').trim();
+    const v = await verifySmtp();
+    if (!v.ok) return reply.code(409).send({ error: 'smtp', note: v.note });
+    const s = await loadSettings();
+    const r = await sendMail({ settings: s, to, subject: 'Prueba de envío · Refatrix ERP (CFDI)',
+      html: '<p>Prueba de envío de correo desde Refatrix ERP. Si recibió este mensaje, la configuración de correo para facturas CFDI funciona.</p>',
+      text: 'Prueba de envío de correo desde Refatrix ERP. Si recibió este mensaje, la configuración de correo para facturas CFDI funciona.' });
+    return r.ok ? { ok: true, note: `${to} 로 시험 메일을 보냈습니다` } : reply.code(409).send({ error: 'mail_failed', note: r.note });
   });
   app.put('/api/cfdi/accounts/:id/payment-form', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
     const f = String((req.body && req.body.form) || '').trim();

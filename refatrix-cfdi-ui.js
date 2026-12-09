@@ -1,5 +1,5 @@
 /* =====================================================================
-   Refatrix ERP · refatrix-cfdi-ui.js — CFDI(SAT) 발행 공용 화면 조각 (build cfdi1208g · 0371)
+   Refatrix ERP · refatrix-cfdi-ui.js — CFDI(SAT) 발행 공용 화면 조각 (build cfdi1209a · 0371·0372)
    쓰는 곳: refatrix-cfdi.html(CFDI 발행 화면) · refatrix-sales.html(매출 세부 패널)
      RfxCfdi.init({ api, token })                → 세션
      RfxCfdi.mountInvoicePanel(el, invoiceId)    → 매출 세부의 「CFDI(SAT 인보이스)」 카드
@@ -155,11 +155,14 @@
     var M = await meta(); if (!M) { alertBox('CFDI 메타 정보를 불러오지 못했습니다(권한 또는 마이그레이션 확인).'); return; }
     var cat = M.catalogs;
     var m = modal('<h3>' + (opts.replace ? '대체 발행(04) · ' : '발행 전 점검 · ') + '매출 #' + esc(invoiceId) + ' ' + envBadge(M.env) + '</h3><div class="rcf-body">불러오는 중…</div>');
-    var state = { method: null, form: null, use: null, email: true, replace: !!opts.replace };
+    var state = { method: null, form: null, use: null, email: true, replace: !!opts.replace, po: null, emailTo: null };
     async function load() {
       var pv = await api('POST', '/api/cfdi/invoice/' + invoiceId + '/preview', { method: state.method, form: state.form, use: state.use, replace: state.replace });
       if (pv.error) { m.q('.rcf-body').innerHTML = resultHtml(pv) + '<div class="rcf-row"><button class="rcf-btn gh" data-x="close">닫기</button></div>'; bindClose(); return; }
       state.method = pv.method; state.form = pv.form; state.use = pv.use;
+      if (state.po === null) state.po = (pv.oc && pv.oc.customer_po) || '';
+      if (state.emailTo === null) state.emailTo = pv.email || '';
+      if (!state.emailTo) state.email = false;
       var html = '<div class="rcf-g">'
         + '<label class="rcf-f">Método de pago<select data-k="method"><option value="PPD"' + (pv.method === 'PPD' ? ' selected' : '') + '>PPD · 외상(나중에 입금 → REP)</option><option value="PUE"' + (pv.method === 'PUE' ? ' selected' : '') + '>PUE · 즉시 결제 완료</option></select></label>'
         + '<label class="rcf-f">Forma de pago<select data-k="form"' + (pv.method === 'PPD' ? ' disabled' : '') + '>' + (pv.method === 'PPD' ? '<option value="99">99 · Por definir</option>' : optList(cat.payment_forms, pv.form, ['99'])) + '</select></label>'
@@ -169,7 +172,13 @@
         + checksHtml(pv.checks)
         + fiscalBox(pv, M)
         + (pv.env !== 'live' ? '<div class="rcf-warn">지금 환경: <b>테스트</b> — SAT 에 실제로 신고되지 않는 연습 발행입니다.</div>' : '<div class="rcf-err">지금 환경: <b>운영</b> — 발행하면 SAT 에 신고되고 타임브레 1개가 쓰입니다.</div>')
-        + '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0"><input type="checkbox" data-k="email"' + (pv.email ? ' checked' : ' disabled') + '> 발행 후 ' + (pv.email ? esc(pv.email) + ' 로 XML·PDF 발송' : '고객 CFDI 메일이 없어 발송 안 함') + '</label>'
+        + '<div class="rcf-g">'
+        + '<label class="rcf-f">OC · 견적번호 (자동)<input value="' + esc((pv.oc && pv.oc.quote_no) || '— 견적 연결 없음') + '" disabled></label>'
+        + '<label class="rcf-f">OC · 고객 발주번호 (인쇄본에 표시)<input data-k="po" maxlength="60" placeholder="예: OC-4471 (없으면 비움)" value="' + esc(state.po) + '"></label>'
+        + '</div>'
+        + '<div class="rcf-g"><label class="rcf-f" style="grid-column:1/-1">발행 후 XML·PDF 받을 메일 (여러 개는 쉼표)<input data-k="emailto" placeholder="고객 CFDI 메일" value="' + esc(state.emailTo) + '"></label></div>'
+        + '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:0 0 8px"><input type="checkbox" data-k="email"' + (state.email ? ' checked' : '') + (M.mail_ready ? '' : ' disabled') + '> 발행 직후 위 주소로 메일 발송'
+        + (M.mail_ready ? (M.settings && M.settings.auto_email === false ? ' <span class="rcf-note">(설정: 자동 발송 꺼짐 — 문서의 「메일」로 보내세요)</span>' : '') : ' <span class="rcf-note">— 메일 서버(SMTP) 미설정: 관리 › 외부 서비스 키 「메일 발송(SMTP)」</span>') + '</label>'
         + '<div class="rcf-out"></div>'
         + '<div class="rcf-row"><button class="rcf-btn" data-x="go"' + (pv.blocking || !M.can_issue ? ' disabled' : '') + '>SAT 발행 (타임브라도)</button><button class="rcf-btn gh" data-x="close">닫기</button>'
         + (!M.can_issue ? '<span class="rcf-note">발행 권한: 디렉터·영업지원·재무 담당</span>' : '') + '</div>';
@@ -178,12 +187,16 @@
       var f = m.q('[data-k="form"]'); if (f) f.addEventListener('change', function (e) { state.form = e.target.value; load(); });
       m.q('[data-k="use"]').addEventListener('change', function (e) { state.use = e.target.value; load(); });
       m.q('[data-k="email"]').addEventListener('change', function (e) { state.email = e.target.checked; });
+      m.q('[data-k="po"]').addEventListener('input', function (e) { state.po = e.target.value; });
+      m.q('[data-k="emailto"]').addEventListener('input', function (e) { state.emailTo = e.target.value; var c = m.q('[data-k="email"]'); if (c && M.mail_ready) { c.checked = !!e.target.value.trim(); state.email = c.checked; } });
       bindFiscal(m, pv, M, function (use) { state.use = use || state.use; load(); });
       bindClose();
       var go = m.q('[data-x="go"]');
       if (go) go.addEventListener('click', async function () {
+        var em = String(state.emailTo || '').trim();
+        if (state.email && em && !em.split(/[,;\s]+/).filter(Boolean).every(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x); })) { m.q('.rcf-out').innerHTML = '<div class="rcf-err">메일 주소 형식이 틀렸습니다</div>'; return; }
         go.disabled = true; go.textContent = 'SAT 발행 중…';
-        var r = await api('POST', '/api/cfdi/invoice/' + invoiceId + '/stamp', { method: state.method, form: state.form, use: state.use, email: state.email, replace: state.replace });
+        var r = await api('POST', '/api/cfdi/invoice/' + invoiceId + '/stamp', { method: state.method, form: state.form, use: state.use, email: !!(state.email && em && M.mail_ready), email_to: em || null, customer_po: state.po || '', replace: state.replace });
         m.q('.rcf-out').innerHTML = resultHtml(r);
         if (r.ok) { go.style.display = 'none'; if (opts.onDone) opts.onDone(r); }
         else if (r.retry && r.cfdi_id) { go.textContent = '재시도(같은 요청으로 확인)'; go.disabled = false; go.replaceWith(go.cloneNode(true)); m.q('[data-x="go"]').addEventListener('click', function () { retry(r.cfdi_id, m, opts.onDone); }); }
@@ -290,10 +303,33 @@
     document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 100);
   }
   async function sendMail(doc, after) {
-    var to = window.prompt('보낼 메일 주소', doc.email_to || '');
-    if (!to) return;
-    var r = await api('POST', '/api/cfdi/docs/' + doc.id + '/send', { email: to });
-    alertBox(r.note || (r.ok ? '보냈습니다' : '발송 실패')); if (after) after();
+    var M = await meta();
+    var from = M ? ((M.settings && M.settings.mail_from) || M.smtp_user || '') : ''; var cc = from ? '보내는 주소: ' + from : '';
+    var m = modal('<h3>메일 발송 · ' + esc((doc.serie || '') + '-' + (doc.folio || '')) + '</h3><div class="rcf-body">'
+      + (M && !M.mail_ready ? '<div class="rcf-err">메일 서버(SMTP)가 설정돼 있지 않습니다 — 관리 › 외부 서비스 키 「메일 발송(SMTP)」</div>' : '')
+      + '<label class="rcf-f">받는 메일 (여러 개는 쉼표)<input data-k="to" value="' + esc(doc.email_to || '') + '"></label>'
+      + '<div class="rcf-note">ERP 인쇄본(PDF)과 XML 을 첨부합니다. ' + esc(cc) + ' · 참조(CC)·숨은참조는 CFDI 발행 › 설정에서.</div>'
+      + (doc.email_error ? '<div class="rcf-warn">지난 발송 실패: ' + esc(doc.email_error) + '</div>' : '')
+      + '<div class="rcf-out"></div><div class="rcf-row"><button class="rcf-btn" data-x="go"' + (M && !M.mail_ready ? ' disabled' : '') + '>보내기</button><button class="rcf-btn gh" data-x="close">닫기</button></div></div>');
+    m.q('[data-x="close"]').addEventListener('click', m.close);
+    m.q('[data-x="go"]').addEventListener('click', async function (e) {
+      var to = m.q('[data-k="to"]').value.trim(); if (!to) return;
+      e.target.disabled = true; e.target.textContent = '보내는 중…';
+      var r = await api('POST', '/api/cfdi/docs/' + doc.id + '/send', { email: to });
+      m.q('.rcf-out').innerHTML = r.ok ? '<div class="rcf-ok">' + esc(r.note || '보냈습니다') + '</div>' : '<div class="rcf-err">' + esc(r.note || r.error || '발송 실패') + '</div>';
+      e.target.disabled = false; e.target.textContent = '보내기';
+      if (r.ok) { e.target.style.display = 'none'; if (after) after(); }
+    });
+  }
+  async function rebuildPdf(doc, after) {
+    var r = await api('POST', '/api/cfdi/docs/' + doc.id + '/pdf');
+    alertBox(r.ok ? (r.note || '인쇄본을 다시 만들었습니다') : (r.note || r.error || '실패'));
+    if (r.ok && after) after();
+  }
+  async function abandon(doc, after) {
+    if (!window.confirm((doc.serie || '') + '-' + (doc.folio || '') + ' (' + doc.env + ') 를 오류로 정리할까요?')) return;
+    var r = await api('POST', '/api/cfdi/docs/' + doc.id + '/abandon');
+    alertBox(r.ok ? r.note : (r.note || r.error)); if (after) after();
   }
   async function checkStatus(doc, after) {
     var r = await api('POST', '/api/cfdi/docs/' + doc.id + '/status');
@@ -320,7 +356,8 @@
         + '<span>UUID</span><b class="rcf-uuid">' + esc(a.uuid || '— (확인 중)') + '</b>'
         + '<span>Método · Forma</span><b>' + esc((a.payment_method || '') + ' · ' + (a.payment_form || '')) + ' · Uso ' + esc(a.cfdi_use || '') + '</b>'
         + '<span>발행</span><b>' + esc(a.stamped || a.created || '') + ' · ' + esc(a.by_name || '') + '</b>'
-        + '<span>메일</span><b>' + (a.emailed_at ? esc(a.email_to) + ' · 발송됨' : esc(a.email_to || '—')) + '</b></div>';
+        + (a.quote_no || a.customer_po ? '<span>OC</span><b>' + esc([a.quote_no, a.customer_po].filter(Boolean).join(' · ')) + '</b>' : '')
+        + '<span>메일</span><b>' + (a.emailed_at ? esc(a.email_to) + ' · 발송됨' : esc(a.email_to || '—')) + (a.email_error ? ' <span style="color:#c00">· 실패: ' + esc(a.email_error.slice(0, 120)) + '</span>' : '') + '</b></div>';
       if (a.status === 'pending') h += '<div class="rcf-warn">발행 결과를 아직 확인하지 못했습니다' + (a.error_msg ? ' — ' + esc(a.error_msg) : '') + '. 「재시도」는 같은 요청으로 확인하므로 두 번 발행되지 않습니다.</div>';
       if (d.amount_differs) h += '<div class="rcf-err">ERP 매출 금액(' + fmt(d.invoice.total_mxn) + ')이 SAT 인보이스(' + fmt(a.total_mxn) + ')와 다릅니다 — 「대체 발행(04)」 후 원본을 사유 01 로 취소하세요.</div>';
       if (a.total_mismatch) h += '<div class="rcf-err">PAC 가 계산한 총액이 발행 당시 ERP 총액과 달랐습니다 — 확인 필요.</div>';
@@ -328,6 +365,7 @@
       if (a.status === 'pending' && M.can_issue) h += '<button class="rcf-btn" data-x="retry">재시도(결과 확인)</button>';
       if (a.status !== 'pending') h += '<button class="rcf-btn gh" data-x="xml">⬇ XML</button><button class="rcf-btn gh" data-x="pdf">⬇ PDF</button>';
       if (a.status === 'stamped' && M.can_issue) h += '<button class="rcf-btn gh" data-x="mail">✉ 메일</button>';
+      if (a.uuid && M.can_issue) h += '<button class="rcf-btn gh" data-x="rpdf" title="설정(은행·문의처·Clave SAT 설명)을 바꾼 뒤 인쇄본만 다시">PDF 다시 만들기</button>';
       if (a.status !== 'pending') h += '<button class="rcf-btn gh" data-x="st">SAT 상태 조회</button>';
       if (a.status === 'stamped' && M.can_issue) h += '<button class="rcf-btn gh" data-x="repl">대체 발행(04)</button>';
       if ((a.status === 'stamped' || a.status === 'cancel_rejected') && M.is_director) h += '<button class="rcf-btn dg" data-x="cancel">SAT 취소…</button>';
@@ -353,6 +391,7 @@
     on('xml', function () { download(a.id, 'xml'); });
     on('pdf', function () { download(a.id, 'pdf'); });
     on('mail', function () { sendMail(a, refresh); });
+    on('rpdf', function () { rebuildPdf(a, refresh); });
     on('st', function () { checkStatus(a, refresh); });
     on('cancel', function () { openCancel(a, { onDone: refresh }); });
   }
@@ -361,6 +400,6 @@
     init: function (o) { S.api = (o && o.api) || ''; S.token = (o && o.token) || ''; S.meta = null; S.metaP = null; css(); },
     api: api, meta: meta, esc: esc, fmt: fmt, badge: badge, envBadge: envBadge, KIND: KIND, STATUS: STATUS,
     mountInvoicePanel: mountInvoicePanel, openIngreso: openIngreso, openEgreso: openEgreso, openRep: openRep,
-    openCancel: openCancel, download: download, sendMail: sendMail, checkStatus: checkStatus, alertBox: alertBox, modal: modal, checksHtml: checksHtml,
+    openCancel: openCancel, download: download, sendMail: sendMail, rebuildPdf: rebuildPdf, abandon: abandon, checkStatus: checkStatus, alertBox: alertBox, modal: modal, checksHtml: checksHtml,
   };
 })();

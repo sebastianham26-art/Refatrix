@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1208g</title>
+<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1209a</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -141,7 +141,7 @@
 </div>
 </div>
 
-<script src="refatrix-cfdi-ui.js?v=cfdi1208g"></script>
+<script src="refatrix-cfdi-ui.js?v=cfdi1209a"></script>
 <script>
 (function(){
   'use strict';
@@ -205,10 +205,14 @@
       var extra=d.status==='error'&&d.error_msg?'<div class="muted" style="color:var(--bad)">'+esc(d.error_msg.slice(0,160))+'</div>':'';
       if(d.replaced) extra+='<div class="muted" style="color:var(--warn)">대체 발행됨 → 사유 01 로 취소 필요</div>';
       if(d.total_mismatch) extra+='<div class="muted" style="color:var(--bad)">PAC 총액 ≠ ERP</div>';
+      if(d.emailed_at) extra+='<div class="muted">✉ '+esc(d.email_to||'')+'</div>';
+      else if(d.email_error) extra+='<div class="muted" style="color:var(--bad)">✉ 실패: '+esc(d.email_error.slice(0,100))+'</div>';
       var acts='';
       if(d.status==='pending'&&M.can_issue) acts+='<button class="btn sm" data-a="retry" data-i="'+i+'">재시도</button> ';
       if(d.uuid){ acts+='<button class="btn gh sm" data-a="xml" data-i="'+i+'">XML</button> <button class="btn gh sm" data-a="pdf" data-i="'+i+'">PDF</button> <button class="btn gh sm" data-a="st" data-i="'+i+'">상태</button> '; }
       if(d.status==='stamped'&&M.can_issue) acts+='<button class="btn gh sm" data-a="mail" data-i="'+i+'">메일</button> ';
+      if(d.uuid&&M.can_issue) acts+='<button class="btn gh sm" data-a="rpdf" data-i="'+i+'" title="설정을 바꾼 뒤 인쇄본만 다시">PDF↻</button> ';
+      if(d.status==='pending'&&d.env!==M.env&&M.is_director) acts+='<button class="btn gh sm" data-a="abandon" data-i="'+i+'" title="다른 환경 문서 — 오류로 정리">정리</button> ';
       if((d.status==='stamped'||d.status==='cancel_rejected')&&M.is_director) acts+='<button class="btn gh sm" style="color:var(--bad);border-color:var(--bad)" data-a="cancel" data-i="'+i+'">취소</button>';
       return '<tr><td>'+esc(d.stamped||d.created)+'</td><td><b>'+esc((d.serie||'')+'-'+(d.folio||''))+'</b> '+(d.env==='test'?'<span class="muted">테스트</span>':'')+'</td>'
         +'<td>'+esc(d.kind)+' · '+esc(RfxCfdi.KIND[d.kind])+(d.payment_method?' · '+esc(d.payment_method):'')+'</td>'
@@ -221,6 +225,8 @@
     var b=e.target.closest('button[data-a]'); if(!b) return; var d=DOCS[Number(b.dataset.i)]; var a=b.dataset.a;
     if(a==='xml'||a==='pdf') return RfxCfdi.download(d.id,a);
     if(a==='mail') return RfxCfdi.sendMail(d,loadDocs);
+    if(a==='rpdf') return RfxCfdi.rebuildPdf(d,loadDocs);
+    if(a==='abandon') return RfxCfdi.abandon(d,after);
     if(a==='st') return RfxCfdi.checkStatus(d,after);
     if(a==='cancel') return RfxCfdi.openCancel(d,{reason:d.replaced?'01':'02',onDone:after});
     if(a==='retry'){ b.disabled=true; var r=await api('POST','/api/cfdi/docs/'+d.id+'/retry'); RfxCfdi.alertBox(r.ok?'발행이 확인됐습니다 · UUID '+(r.uuid||''):(r.note||r.error)); after(); }
@@ -349,6 +355,7 @@
       +'<label class="f">ERP 발행 시작일(이날부터 「미발행」 목록)<input type="date" id="s-live" value="'+esc(s.go_live_date||'')+'"'+dis+'></label>'
       +'</div><div class="note">다음 번호: '+esc(s.serie_i+'-'+s.next_folio_i)+' · '+esc(s.serie_e+'-'+s.next_folio_e)+' · '+esc(s.serie_p+'-'+s.next_folio_p)+'</div>'
       +(dir?'<div class="toolbar" style="margin-top:10px"><button class="btn" id="s-save">저장</button><span id="s-msg" class="note"></span></div>':'<div class="note">설정은 디렉터만 바꿀 수 있습니다.</div>')+'</div>'
+      +printMailCard(s,dir,dis)
       +'<div class="card"><h3>입금 계좌 → REP FormaDePagoP</h3><div class="tw"><table><thead><tr><th>계좌</th><th>유형</th><th>FormaDePagoP</th></tr></thead><tbody>'
       +r.accounts.map(function(a){return '<tr><td>'+esc(a.name)+'</td><td class="muted">'+esc(a.type||'')+'</td><td><select data-acc="'+a.id+'"'+dis+'>'+fopt(a.cfdi_payment_form||'')+'</select></td></tr>';}).join('')
       +'</tbody></table></div></div>'
@@ -375,6 +382,59 @@
     });
     $('setBody').querySelectorAll('select[data-acc]').forEach(function(s){ s.addEventListener('change',async function(){ var x=await api('PUT','/api/cfdi/accounts/'+s.dataset.acc+'/payment-form',{form:s.value}); if(!x.ok) RfxCfdi.alertBox(x.note||x.error); }); });
     var gs=$('go-sat'); if(gs) gs.addEventListener('click',function(){ show('sat'); });
+    bindPrintMail();
+  }
+
+  // ── 인쇄본(PDF) · 메일 발송 설정 (2026-12-09 · 0372) ──
+  function printMailCard(s,dir,dis){
+    var v=function(k){ return esc(s[k]||''); };
+    var sat=s.sat_desc&&typeof s.sat_desc==='object'?Object.keys(s.sat_desc).sort().map(function(k){return k+'\t'+s.sat_desc[k];}).join('\n'):'';
+    var mailState=M.mail_ready?'<span class="x ok">✓</span> 메일 서버 설정됨'+(M.smtp_user?' · 계정 '+esc(M.smtp_user):''):'<span class="x no">✕</span> 메일 서버(SMTP) 미설정 — <b>관리 › 외부 서비스 키 「메일 발송(SMTP)」</b>에 호스트·계정·비밀번호를 넣어야 보낼 수 있습니다';
+    return '<div class="card"><h3>인쇄본(PDF) · 메일 발송</h3>'
+      +'<div class="note">PDF 는 ERP 가 타임브라도된 XML 로 직접 만듭니다(지금 쓰는 Factura 양식). 여기 값을 바꾼 뒤 이미 발행된 문서는 목록의 「PDF↻」로 인쇄본만 다시 만들 수 있습니다(XML·UUID 는 그대로).</div>'
+      +'<h4 style="margin:12px 0 6px;font-size:14px">인쇄본 표시</h4><div class="grid">'
+      +'<label class="f">발행자 표시명<input type="text" id="p-dname" value="'+v('issuer_display_name')+'"'+dis+'></label>'
+      +'<label class="f" style="grid-column:span 2">발행자 주소(Domicilio)<input type="text" id="p-addr" value="'+v('issuer_address')+'"'+dis+'></label>'
+      +'<label class="f">은행<input type="text" id="p-bank" value="'+v('bank_name')+'"'+dis+'></label>'
+      +'<label class="f">계좌(Cuenta)<input type="text" id="p-acct" value="'+v('bank_account')+'"'+dis+'></label>'
+      +'<label class="f">CLABE (18자리)<input type="text" id="p-clabe" maxlength="18" value="'+v('bank_clabe')+'"'+dis+'></label>'
+      +'<label class="f">Beneficiario<input type="text" id="p-benef" value="'+v('bank_beneficiary')+'"'+dis+'></label>'
+      +'</div>'
+      +'<h4 style="margin:12px 0 6px;font-size:14px">인보이스 문의 연락처 <span class="muted">— 인쇄본 「Atención y dudas」 상자 · QR</span></h4><div class="grid">'
+      +'<label class="f">제목줄<input type="text" id="p-ilabel" placeholder="Facturación Refatrix" value="'+v('inquiry_label')+'"'+dis+'></label>'
+      +'<label class="f">WhatsApp (QR 로 인쇄)<input type="text" id="p-iwa" placeholder="+52 81 1234 5678" value="'+v('inquiry_whatsapp')+'"'+dis+'></label>'
+      +'<label class="f">문의 메일<input type="email" id="p-iem" placeholder="facturacion@refatrix.com.mx" value="'+v('inquiry_email')+'"'+dis+'></label>'
+      +'</div><div class="note">영업사원 이름·전화는 매출의 담당자(사용자의 WhatsApp 번호)에서 자동으로 넣습니다. 문의 WhatsApp 이 비어 있으면 QR 은 담당 영업사원 번호 → 문의 메일 순서로 만듭니다.</div>'
+      +'<label class="f" style="margin-top:8px">Clave SAT 설명 (품목표 Clave SAT 아래 작은 글씨 · 한 줄에 「코드 탭 설명」)<textarea id="p-sat" rows="5" style="width:100%;font:13px/1.5 monospace;border:1px solid #929292;border-radius:4px;padding:7px 9px"'+dis+'>'+esc(sat)+'</textarea></label>'
+      +'<h4 style="margin:14px 0 6px;font-size:14px">메일 발송</h4><div class="note">'+mailState+'</div><div class="grid" style="margin-top:6px">'
+      +'<label class="f">보내는 주소<input type="email" id="p-from" placeholder="'+esc(M.smtp_user||'facturacion@refatrix.com.mx')+'" value="'+v('mail_from')+'"'+dis+'></label>'
+      +'<label class="f">보내는 이름<input type="text" id="p-fname" value="'+v('mail_from_name')+'"'+dis+'></label>'
+      +'<label class="f">회신 주소(고객이 회신하면)<input type="email" id="p-reply" value="'+v('mail_reply_to')+'"'+dis+'></label>'
+      +'<label class="f">참조 CC (매번 · 쉼표 구분)<input type="text" id="p-cc" value="'+v('mail_cc')+'"'+dis+'></label>'
+      +'<label class="f">숨은참조 BCC (사내 보관용)<input type="text" id="p-bcc" value="'+v('mail_bcc')+'"'+dis+'></label>'
+      +'</div><div class="note">받는 사람은 고객 세무정보의 「CFDI 받는 메일」이 기본이고, 발행 창·「메일」 창에서 바꿔 넣을 수 있습니다. 보내는 주소는 SMTP 계정이 보낼 수 있는 주소여야 합니다(비우면 SMTP 계정 주소).</div>'
+      +(dir?'<div class="toolbar" style="margin-top:10px"><button class="btn" id="p-save">저장</button><span id="p-msg" class="note"></span>'
+        +'<span style="flex:1"></span><input type="email" id="p-testto" placeholder="시험 메일 받을 주소" style="width:230px"><button class="btn gh sm" id="p-test">시험 메일</button></div>':'')
+      +'</div>';
+  }
+  function bindPrintMail(){
+    var sv=$('p-save'); if(!sv) return;
+    sv.addEventListener('click',async function(){
+      var sat={}, bad=[];
+      $('p-sat').value.split(/\r?\n/).forEach(function(line){ var t=line.trim(); if(!t) return; var m=/^(\d{8})[\s\t:;,-]+(.+)$/.exec(t); if(m) sat[m[1]]=m[2].trim(); else bad.push(t); });
+      if(bad.length){ $('p-msg').textContent='Clave SAT 설명 줄 형식 확인: '+bad.slice(0,3).join(' / '); return; }
+      var body={issuer_display_name:$('p-dname').value,issuer_address:$('p-addr').value,bank_name:$('p-bank').value,bank_account:$('p-acct').value,bank_clabe:$('p-clabe').value,bank_beneficiary:$('p-benef').value,
+        inquiry_label:$('p-ilabel').value,inquiry_whatsapp:$('p-iwa').value,inquiry_email:$('p-iem').value,sat_desc:sat,
+        mail_from:$('p-from').value,mail_from_name:$('p-fname').value,mail_reply_to:$('p-reply').value,mail_cc:$('p-cc').value,mail_bcc:$('p-bcc').value};
+      sv.disabled=true; var x=await api('PUT','/api/cfdi/settings/print-mail',body); sv.disabled=false;
+      $('p-msg').textContent=x.ok?'저장했습니다.':(x.note||x.error);
+      if(x.ok){ RfxCfdi.init({api:session.api,token:session.token}); M=await RfxCfdi.meta(); }
+    });
+    $('p-test').addEventListener('click',async function(e){
+      var to=$('p-testto').value.trim(); if(!to){ $('p-testto').focus(); return; }
+      e.target.disabled=true; var x=await api('POST','/api/cfdi/mail/test',{to:to}); e.target.disabled=false;
+      RfxCfdi.alertBox(x.ok?x.note:(x.note||x.error));
+    });
   }
 
   // ── Clave SAT 붙여넣기 (2026-12-08f) ──

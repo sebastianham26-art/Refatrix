@@ -141,5 +141,28 @@ assert.deepEqual(await one(`SELECT sat_code, sat_unit FROM products WHERE code='
 assert.equal((await one(`SELECT sat_code FROM products WHERE code='PRO-CB'`)).sat_code, null);
 ok('Clave SAT 붙여넣기: 미리보기 · 디렉터 적용 · 코드>긴 앞자리 · 덮어쓰기 · 단위 · PRO 제외 · 오류/미일치 표시');
 
+// 인쇄본·메일 설정 (0372) — 디렉터만 · 형식 검사 · SMTP 키 등록부
+assert.ok(SERVICES.some((s) => s.key === 'smtp' && s.fields.some((f) => f.name === 'SMTP_PASS' && f.secret) && s.fields.some((f) => f.name === 'SMTP_HOST' && !f.secret)));
+const pm = { issuer_display_name: 'REFATRIX', issuer_address: 'Pedraplen 133', bank_name: 'BBVA', bank_account: '0119511938', bank_clabe: '012580001195119384', bank_beneficiary: 'Refatrix S de RL de CV',
+  inquiry_label: 'Facturación', inquiry_whatsapp: '+52 81 1111 2222', inquiry_email: 'facturacion@refatrix.com.mx', sat_desc: { 25174203: 'Junta de bola', bad: 'x', 123: 'y' },
+  mail_from: 'facturacion@refatrix.com.mx', mail_from_name: 'Refatrix Facturación', mail_cc: 'a@refatrix.com.mx; b@refatrix.com.mx', mail_bcc: '', mail_reply_to: 'cobranza@refatrix.com.mx' };
+r = await call(sup, 'PUT', '/api/cfdi/settings/print-mail', pm);
+assert.equal(r.code, 403);
+r = await call(dir, 'PUT', '/api/cfdi/settings/print-mail', { ...pm, bank_clabe: '0125' });
+assert.equal(r.code, 400); assert.equal(r.body.error, 'bad_clabe');
+r = await call(dir, 'PUT', '/api/cfdi/settings/print-mail', { ...pm, mail_cc: 'a@refatrix.com.mx, nope' });
+assert.equal(r.code, 400); assert.match(r.body.note, /nope/);
+r = await call(dir, 'PUT', '/api/cfdi/settings/print-mail', pm);
+assert.equal(r.code, 200, JSON.stringify(r.body));
+const sx = await one(`SELECT mail_cc, mail_bcc, sat_desc, inquiry_whatsapp, bank_clabe FROM cfdi_settings`);
+assert.equal(sx.mail_cc, 'a@refatrix.com.mx, b@refatrix.com.mx'); assert.equal(sx.mail_bcc, null); assert.deepEqual(sx.sat_desc, { 25174203: 'Junta de bola' });
+r = await call(sup, 'GET', '/api/cfdi/meta');
+assert.equal(r.body.mail_ready, false); assert.equal(r.body.settings.mail_from, 'facturacion@refatrix.com.mx');
+r = await call(dir, 'POST', '/api/cfdi/mail/test', { to: 'x@y.mx' });
+assert.equal(r.code, 409); assert.match(r.body.note, /SMTP/);
+r = await call(sup, 'POST', `/api/cfdi/docs/${docId}/abandon`);
+assert.equal(r.code, 403);
+ok('인쇄본·메일 설정: 디렉터만 · CLABE·메일 형식 검사 · Clave SAT 설명 8자리만 · SMTP 없으면 시험 메일 409 · 정리는 디렉터');
+
 console.log(`\nCFDI 라우트: ${pass} 통과`);
 await app.close(); await pool.end(); process.exit(0);

@@ -9,6 +9,23 @@ process.env.FISCALAPI_ENV = 'test';
 const { query, pool } = await import('../src/db.js');
 const { _setFetch } = await import('../src/fiscalapi.js');
 const S = await import('../src/cfdiService.js');
+const { _setTransport } = await import('../src/cfdiMail.js');
+const { parseCfdiXml } = await import('../src/cfdiPdf.js');
+const mails = [];
+_setTransport({ verify: async () => true, sendMail: async (m) => { mails.push(m); return { messageId: '<t' + mails.length + '@x>' }; } });
+
+// 가짜 PAC 가 돌려줄 타임브라도 XML(본문에서 만든다 — ERP 인쇄본 생성 시험용)
+const xa = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+function fakeXml(body, uuid, sub, iva) {
+  const r2 = (n) => (Math.round(n * 100) / 100).toFixed(2);
+  const items = (body.items || []).map((i) => {
+    const imp = Math.round(i.quantity * i.unitPrice * 100) / 100;
+    return `<cfdi:Concepto ClaveProdServ="${i.itemCode}" NoIdentificacion="${xa(i.itemSku || '')}" Cantidad="${i.quantity}" ClaveUnidad="${i.unitOfMeasurementCode}" Descripcion="${xa(i.description)}" ValorUnitario="${i.unitPrice}" Importe="${r2(imp)}" ObjetoImp="${i.taxObjectCode || '02'}"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${r2(imp)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${r2(imp * 0.16)}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`;
+  }).join('');
+  const rel = (body.relatedInvoices || []).map((r) => `<cfdi:CfdiRelacionados TipoRelacion="${r.relationshipTypeCode}"><cfdi:CfdiRelacionado UUID="${r.uuid}"/></cfdi:CfdiRelacionados>`).join('');
+  const pagos = body.typeCode === 'P' ? `<cfdi:Complemento><pago20:Pagos Version="2.0"><pago20:Totales MontoTotalPagos="${(body.payments || []).reduce((a, p) => a + p.amount, 0)}"/>${(body.payments || []).map((p) => `<pago20:Pago FechaPago="${p.paymentDate}" FormaDePagoP="${p.paymentFormCode}" MonedaP="MXN" Monto="${p.amount}">${(p.paidInvoices || []).map((d) => `<pago20:DoctoRelacionado IdDocumento="${d.uuid}" Serie="${d.series}" Folio="${d.number}" NumParcialidad="${d.partialityNumber}" ImpSaldoAnt="${d.previousBalance}" ImpPagado="${d.paymentAmount}" ImpSaldoInsoluto="${d.remainingBalance}"/>`).join('')}</pago20:Pago>`).join('')}</pago20:Pagos>` : '<cfdi:Complemento>';
+  return `<?xml version="1.0" encoding="utf-8"?><cfdi:Comprobante Version="4.0" Serie="${body.series}" Folio="${body.number}" Fecha="${body.date}" Sello="SELLOCFD${uuid.slice(-6)}xyz12345" NoCertificado="00001000000728289117" SubTotal="${r2(sub)}" Moneda="${body.currencyCode}" Total="${r2(sub + iva)}" TipoDeComprobante="${body.typeCode}" Exportacion="01"${body.paymentMethodCode ? ` MetodoPago="${body.paymentMethodCode}"` : ''}${body.paymentFormCode ? ` FormaPago="${body.paymentFormCode}"` : ''} LugarExpedicion="${body.expeditionZipCode}">${rel}<cfdi:Emisor Rfc="KPM2205119P7" Nombre="REFATRIX" RegimenFiscal="601"/><cfdi:Receptor Rfc="${body.recipient.tin}" Nombre="${xa(body.recipient.legalName)}" DomicilioFiscalReceptor="${body.recipient.zipCode}" RegimenFiscalReceptor="${body.recipient.taxRegimeCode}" UsoCFDI="${body.recipient.cfdiUseCode}"/><cfdi:Conceptos>${items}</cfdi:Conceptos>${body.typeCode === 'P' ? '' : `<cfdi:Impuestos TotalImpuestosTrasladados="${r2(iva)}"/>`}${pagos}<tfd:TimbreFiscalDigital Version="1.1" UUID="${uuid}" FechaTimbrado="${body.date}" RfcProvCertif="ICA050422AA6" SelloCFD="SELLOCFD${uuid.slice(-6)}xyz12345" NoCertificadoSAT="00001000000718099104" SelloSAT="SELLOSAT${uuid.slice(-6)}"/></cfdi:Complemento></cfdi:Comprobante>`;
+}
 
 // ── 가짜 FiscalAPI ─────────────────────────────────────────────
 const calls = [];
@@ -33,7 +50,7 @@ _setFetch(async (url, opts) => {
     const iva = body.typeCode === 'P' ? 0 : Math.round(body.items.reduce((s, i) => s + Math.round(i.quantity * i.unitPrice * 100) / 100 * 0.16, 0) * 100) / 100;
     const data = { id: 'fa-' + uuidN, uuid: `AAAAAAAA-0000-4000-8000-${String(uuidN).padStart(12, '0')}`, series: body.series, number: body.number,
       subtotal: Math.round(subtotal * 100) / 100, total: Math.round((subtotal + iva) * 100) / 100,
-      responses: [{ invoiceId: 'fa-' + uuidN, invoiceUuid: `AAAAAAAA-0000-4000-8000-${String(uuidN).padStart(12, '0')}`, invoiceBase64: Buffer.from('<cfdi:Comprobante/>').toString('base64') }] };
+      responses: [{ invoiceId: 'fa-' + uuidN, invoiceUuid: `AAAAAAAA-0000-4000-8000-${String(uuidN).padStart(12, '0')}`, invoiceBase64: Buffer.from(fakeXml(body, `AAAAAAAA-0000-4000-8000-${String(uuidN).padStart(12, '0')}`, subtotal, iva)).toString('base64') }] };
     seenIdem.set(idem, data);
     return ok(data);
   }
@@ -76,15 +93,20 @@ ok('점검 실패 시 FiscalAPI 호출 없음');
 
 await query(`UPDATE cfdi_settings SET issuer_id='iss-1', issuer_name='REFATRIX', expedition_zip='64000'`);
 await query(`UPDATE products SET sat_code='25174800' WHERE id=$1`, [p2.id]);
-await query(`UPDATE customers SET fiscal_name='REFACCIONARIA EL SOL DEL NORTE', tax_regime='601', fiscal_zip='64000', cfdi_email='compras@sol.mx' WHERE id=$1`, [cust.id]);
+await query(`UPDATE customers SET fiscal_name='REFACCIONARIA EL SOL DEL NORTE', tax_regime='601', fiscal_zip='64000', cfdi_email='compras@sol.mx', ship_address='Av. Colón 100, Monterrey NL 64000' WHERE id=$1`, [cust.id]);
+await query(`UPDATE cfdi_settings SET mail_from='facturacion@refatrix.com.mx', mail_bcc='archivo@refatrix.com.mx', inquiry_whatsapp='+52 81 1111 2222'`);
+await query(`UPDATE users SET wa_phone='8112345678' WHERE id=$1`, [U.id]);
+await query(`UPDATE sales_invoices SET seller_id=$1, due_date=CURRENT_DATE + 30 WHERE id=$2`, [U.id, inv.id]);
+await query(`INSERT INTO quotes (quote_no, customer_id, status, invoice_id, customer_po_no) VALUES ('Q-2026-0099', $1, 'converted', $2, 'OC-77')`, [cust.id, inv.id]);
 pv = await S.previewIngreso(invId, {});
 assert.equal(pv.blocking, false, JSON.stringify(pv.errors));
 assert.equal(pv.totals.total, 3496.24);
+assert.deepEqual(pv.oc, { quote_no: 'Q-2026-0099', customer_po: 'OC-77' });
 ok('점검 통과 · CFDI 총액 = ERP 총액 3,496.24');
 
 // 2) 결과 모름(네트워크) → pending → 재시도는 같은 키
 failNext = 'network';
-st = await S.stampIngreso(invId, {}, user);
+st = await S.stampIngreso(invId, { customer_po: ' PO 5521 ' }, user);
 assert.equal(st.error, 'unknown_result'); assert.equal(st.retry, true);
 let d1 = await one(`SELECT * FROM cfdi_documents WHERE id=$1`, [st.cfdi_id]);
 assert.equal(d1.status, 'pending'); assert.equal(d1.serie, 'R'); assert.equal(d1.folio, '1');
@@ -113,8 +135,36 @@ const files = (await query(`SELECT file_kind FROM cfdi_files WHERE cfdi_id=$1 OR
 assert.deepEqual(files, ['pdf', 'xml']);
 const sif = await one(`SELECT COUNT(*)::int AS n FROM sales_invoice_files WHERE invoice_id=$1`, [invId]);
 assert.equal(sif.n, 2);
-assert.ok(calls.some((c) => c.path === 'api/v4/invoices/send' && c.body.toEmail === 'compras@sol.mx'));
-ok('발행 완료: SAT 번호=UUID · Folio R-1 · XML/PDF 저장(매출 첨부에도) · 메일 발송');
+assert.equal(d1.quote_no, 'Q-2026-0099'); assert.equal(d1.customer_po, 'PO 5521');
+assert.ok(d1.pdf_built_at, 'ERP 인쇄본 생성');
+assert.ok(!calls.some((c) => c.path === 'api/v4/invoices/pdf'), 'FiscalAPI PDF 안 씀');
+assert.ok(!calls.some((c) => c.path === 'api/v4/invoices/send'), 'FiscalAPI 메일 안 씀');
+const pdfRow = await one(`SELECT file_data FROM cfdi_files WHERE cfdi_id=$1 AND file_kind='pdf'`, [d1.id]);
+const pdfBuf = Buffer.from(pdfRow.file_data.split('base64,')[1], 'base64');
+assert.equal(pdfBuf.slice(0, 5).toString(), '%PDF-'); assert.ok(pdfBuf.length > 4000);
+assert.equal(mails.length, 1);
+assert.deepEqual(mails[0].to, ['compras@sol.mx']); assert.deepEqual(mails[0].bcc, ['archivo@refatrix.com.mx']);
+assert.equal(mails[0].from.address, 'facturacion@refatrix.com.mx');
+assert.match(mails[0].subject, /^Factura R-1 · REFATRIX \[PRUEBA\]$/);
+assert.deepEqual(mails[0].attachments.map((a) => a.contentType), ['application/pdf', 'application/xml']);
+assert.ok(/Q|Maria/.test(mails[0].html) && /8112345678/.test(mails[0].html), '본문에 영업사원');
+d1 = await one(`SELECT * FROM cfdi_documents WHERE id=$1`, [st.cfdi_id]);
+assert.ok(d1.emailed_at); assert.equal(d1.email_to, 'compras@sol.mx');
+ok('발행 완료: SAT 번호=UUID · Folio R-1 · XML + ERP 인쇄본 저장(매출 첨부에도) · OC(견적+발주) · SMTP 메일(PDF·XML·BCC)');
+// 인쇄본 내용: XML 파싱 · 다시 만들기 · 같은 이름이면 매출 첨부 중복 없음
+const ctx = await S.pdfContext(d1, parseCfdiXml(Buffer.from((await one(`SELECT file_data FROM cfdi_files WHERE cfdi_id=$1 AND file_kind='xml'`, [d1.id])).file_data.split('base64,')[1], 'base64').toString()));
+assert.equal(ctx.erp.quoteNo, 'Q-2026-0099'); assert.equal(ctx.erp.customerPo, 'PO 5521'); assert.equal(ctx.erp.customerCode, 'C-0312');
+assert.equal(ctx.erp.seller.name, 'Maria'); assert.equal(ctx.erp.items['CBKH-28'].name, 'Rótula inferior'); assert.equal(ctx.erp.creditDays, 30); assert.ok(ctx.erp.dueDate);
+const rbp = await S.rebuildPdf(d1.id);
+assert.equal(rbp.ok, true, JSON.stringify(rbp));
+assert.equal((await one(`SELECT COUNT(*)::int AS n FROM sales_invoice_files WHERE invoice_id=$1`, [invId])).n, 2);
+ok('인쇄본 보조정보(견적·발주·고객코드·영업사원·품명·외상) · PDF 다시 만들기(첨부 중복 없음)');
+// 재발송: 여러 주소 · 틀린 주소
+let sm = await S.sendEmail(d1, 'a@sol.mx; b@sol.mx');
+assert.equal(sm.ok, true, JSON.stringify(sm)); assert.deepEqual(mails[1].to, ['a@sol.mx', 'b@sol.mx']);
+sm = await S.sendEmail(d1, 'a@sol');
+assert.equal(sm.ok, false); assert.match(sm.note, /형식/);
+ok('재발송: 여러 주소 · 형식 오류 차단');
 
 // 3) 가드: SAT 번호 수기 변경·삭제 차단
 let g = await S.invoiceCfdiGuard(query, invId);
@@ -267,6 +317,35 @@ assert.ok(k.month_stamped >= 5);
 const idoc = await S.invoiceDocs(invId);
 assert.equal(idoc.reps.length, 2); assert.equal(idoc.active.kind, 'I');
 ok('목록 · KPI · 인보이스 세부(REP 2줄)');
+
+// 11) 인쇄본: I·E·P 모두 ERP 가 만듦 · REP 는 결제 보완 표
+const built = (await query(`SELECT kind, COUNT(*)::int AS n, COUNT(pdf_built_at)::int AS b FROM cfdi_documents WHERE uuid IS NOT NULL GROUP BY kind ORDER BY kind`)).rows;
+for (const r of built) assert.equal(r.b, r.n, `${r.kind} 인쇄본`);
+assert.deepEqual(built.map((r) => r.kind), ['E', 'I', 'P']);
+const fs = await import('node:fs');
+for (const kind of ['I', 'E', 'P']) {
+  const dd = await one(`SELECT d.id, f.file_data FROM cfdi_documents d JOIN cfdi_files f ON f.cfdi_id=d.id AND f.file_kind='pdf' WHERE d.kind=$1 AND d.uuid IS NOT NULL ORDER BY d.id LIMIT 1`, [kind]);
+  const b = Buffer.from(dd.file_data.split('base64,')[1], 'base64');
+  assert.equal(b.slice(0, 5).toString(), '%PDF-');
+  if (process.env.CFDI_PDF_OUT) fs.writeFileSync(`${process.env.CFDI_PDF_OUT}/e2e_${kind}.pdf`, b);
+}
+ok('인쇄본: I · E · P 모두 ERP 생성(FiscalAPI PDF 미사용)');
+
+// 12) 환경 가드: test 문서가 pending 인 채 live 로 바뀌면 재시도·워커가 다시 보내지 않음 → 디렉터 정리
+await query(`UPDATE sales_invoices SET sat_no='TMP-0009' WHERE id=$1`, [invId]);
+const pend = await one(`INSERT INTO cfdi_documents (kind, sales_invoice_id, customer_id, env, status, idem_key, serie, folio, request_json)
+                        VALUES ('I',$1,$2,'test','pending','rfx-test-I-x-R999','R','999','{}') RETURNING id`, [invId, cust.id]);
+process.env.FISCALAPI_ENV = 'live';
+const nCalls = calls.length;
+const rr = await S.retryDoc(Number(pend.id), user);
+assert.equal(rr.error, 'env_mismatch');
+assert.equal(calls.length, nCalls, 'live 로 다시 보내지 않음');
+const ab = await S.abandonDoc(Number(pend.id), user);
+assert.equal(ab.ok, true);
+assert.equal((await one(`SELECT status FROM cfdi_documents WHERE id=$1`, [pend.id])).status, 'error');
+process.env.FISCALAPI_ENV = 'test';
+assert.equal((await S.abandonDoc(Number(pend.id), user)).error, 'not_pending');
+ok('환경 가드: test pending → live 재전송 안 함 · 디렉터 「정리」로 오류 처리');
 
 console.log(`\nCFDI E2E: ${pass} 통과`);
 await pool.end();

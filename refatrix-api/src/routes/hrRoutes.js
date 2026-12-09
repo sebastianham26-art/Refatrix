@@ -849,7 +849,21 @@ export default async function hrRoutes(app) {
   }));
 
   // 급여 기준(이력)
-  app.get('/api/hr/employees/:id/salaries', hg, async (req) => ({ rows: (await loadSalaries(query)).get(Number(req.params.id)) || [] }));
+  app.get('/api/hr/employees/:id/salaries', hg, async (req) => {
+    const id = Number(req.params.id);
+    const rows = (await loadSalaries(query)).get(id) || [];
+    // 참고: 그 세전 일급(SD)으로 받는 실수령 일급(기본급만 · ISR·IMSS 공제 후 · 영업 지원금·Infonavit 제외)
+    if (rows.length) {
+      const emp = (await loadEmployee(query, id)) || {}; const settings = await loadSettings(query);
+      for (const r of rows) {
+        try {
+          const w = weekPreview(r.daily_rate, { hire_date: emp.hire_date || r.effective_from, period_start: r.effective_from, period_end: r.effective_from, params: settings.nomina_params, sbc_override: emp.sbc_override });
+          r.net_day = round2(w.net / 7); r.net_month = round2(w.net * 30.4 / 7);
+        } catch { r.net_day = null; }
+      }
+    }
+    return { rows };
+  });
   app.post('/api/hr/employees/:id/salaries', hg, async (req, reply) => run(reply, async () => {
     const id = Number(req.params.id), b = req.body || {};
     const basis = ['daily', 'weekly', 'monthly'].includes(b.basis) ? b.basis : null;
@@ -888,6 +902,8 @@ export default async function hrRoutes(app) {
     const mx = salaryMatrix(g.daily, { hire_date: emp.hire_date, period_start: asOf, period_end: asOf, params: settings.nomina_params, sbc_override: emp.sbc_override, apoyos: apP.apoyos, sbc_extra: apP.sbc_extra },
       weekHoursOf(settings) / 7, infWeekNow(emp, settings, asOf));
     return { kind: g.net ? 'net' : 'gross', basis, amount_gross: g.amount, daily_rate: g.daily, sbc: w.sbc, matrix: mx,
+      // 기본급만의 실수령(영업 지원금·Infonavit 제외) — 급여 기준(SD)과 실수령을 구분해 보여 주기 위함
+      base_net: { day: round2(w.net / 7), week: w.net, month: round2(w.net * 30.4 / 7) }, apoyos_on: !!(apP.apoyos && apP.apoyos.length),
       week: { gross: w.perc.total, isr: w.ded.isr, subsidio: w.ded.subsidio_aplicado, imss: w.ded.imss, net: w.net, employer: w.patron.total },
       below_min_wage: g.daily < n(P.min_wage), min_wage: n(P.min_wage) };
   }));
