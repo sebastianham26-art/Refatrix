@@ -832,13 +832,54 @@ function hrWhoHtml(){
  if(W.employee)return `<div class="fld full"><label>신청 직원</label><div class="inp" style="background:var(--bg2,#f5f6f8)">${esc(W.employee.name)} (나)</div></div>`;
  return `<div class="fld full"><label>신청 직원</label><p class="sub" style="margin:0;color:#b42318">이 ERP 계정이 인사 「직원 정보」에 연결되어 있지 않습니다. 인사 담당에게 계정 연결을 요청하세요.</p></div>`;
 }
+// 휴가 잔여·모자라는 휴가·다음 발생 차감 미리보기 + 선사용 확인
+let HCVAC=null,hcVacT=null;
+function hcVacLoad(){
+ clearTimeout(hcVacT);hcVacT=setTimeout(async()=>{
+  const box=$('#hcVac');if(!box)return;
+  const S=$('#hcS'),E=$('#hcE'),emp=$('#hcEmp');
+  if(emp&&!emp.value){box.innerHTML='<p class="sub" style="margin:0">직원을 고르면 휴가 잔여가 나옵니다.</p>';HCVAC=null;return;}
+  const q='start='+encodeURIComponent(S?S.value:'')+'&end='+encodeURIComponent(E?E.value:'')+(emp&&emp.value?'&employee_id='+emp.value:'');
+  try{const v=await api('GET','/api/hr/leaves/preview?'+q);HCVAC=v;hcVacPaint();}
+  catch(e){box.innerHTML='<p class="sub" style="margin:0;color:#b42318">'+esc(errText(e))+'</p>';HCVAC=null;}
+ },200);
+}
+// 선사용 확인은 그 직원·그 기간에만 유효(기간을 바꾸면 다시 체크)
+function hcKey(){const v=HCVAC;return v?v.employee.id+'|'+(($('#hcS')||{}).value||'')+'|'+(($('#hcE')||{}).value||'')+'|'+v.shortage:'';}
+function hcAdvOk(){return !!HCVAC&&ui.hcAdvKey===hcKey();}
+function hcVacPaint(){
+ const box=$('#hcVac'),v=HCVAC;if(!box||!v)return;
+ const red='color:#b42318;font-weight:700',D=x=>x<0?'<span style="'+red+'">'+x+'일</span>':x+'일';
+ const row=(l,r,st)=>'<tr><td style="padding:3px 10px 3px 0;color:#555">'+l+'</td><td style="padding:3px 0;'+(st||'')+'">'+r+'</td></tr>';
+ let h='<div style="border:1px solid '+(v.shortage>0?'#f3b0a8':'#d0d5dd')+';background:'+(v.shortage>0?'#fff6f5':'#f8fafc')+';border-radius:10px;padding:10px 12px">'+
+  '<b>휴가 잔여 — '+esc(v.employee.name)+'</b> <span class="sub">근속 '+v.years+'년</span><table style="margin-top:6px;font-size:13.5px;border-collapse:collapse">'+
+  row('남은 휴가 (신청 가능)','<b>'+D(v.available)+'</b> <span class="sub">발생 '+v.granted+'일 · 사용 '+v.used+'일 · 결재 중 '+v.pending+'일</span>')+
+  (v.borrowed_before>0?row('이미 빌려 쓴 휴가',v.borrowed_before+'일 (선사용 중)',red):'')+
+  row('이번 신청',v.days>0?'<b>'+v.days+'일</b> <span class="sub">(근무일만 · 휴무일·공휴일 제외)</span>':'<span class="sub">기간을 고르세요</span>')+
+  row('신청 후 남는 휴가',D(v.after));
+ if(v.shortage>0){
+  h+=row('모자라는 휴가','<b>'+v.shortage+'일</b> → 다음 휴가에서 빌려 씀 (선사용)',red)+
+   (v.next_grant?row('다음 휴가 발생',v.next_grant.date+' · '+v.next_grant.days+'일 발생 → '+(v.shortage+v.borrowed_before)+'일 차감 → <b>'+v.after_grant+'일</b> 남음'):'');
+ }
+ h+='</table>';
+ if(v.over_limit){
+  h+='<p style="margin:8px 0 0;'+red+'">선사용 한도 초과 — 신청 후 잔여 '+v.after+'일. 최대 −'+v.advance_max+'일까지만 빌려 쓸 수 있습니다. 기간을 줄이세요.</p>';
+ }else if(v.shortage>0){
+  h+='<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-weight:600;cursor:pointer"><input type="checkbox" id="hcAdv" style="width:18px;height:18px;margin-top:1px"'+(hcAdvOk()?' checked':'')+'> <span>확인했습니다 — 모자라는 <b>'+v.shortage+'일</b>을 '+(v.next_grant?v.next_grant.date+' 발생 휴가':'다음 휴가')+'에서 차감합니다. (선사용 한도 '+v.advance_max+'일)</span></label>';
+ }
+ box.innerHTML=h+'</div>';
+ const btn=document.querySelector('[data-act="hrsubmit"][data-kind="leave"]');
+ if(btn){const block=v.over_limit||(v.shortage>0&&!hcAdvOk());btn.disabled=!!block;btn.title=block?(v.over_limit?'선사용 한도 초과':'선사용 확인을 체크하세요'):'';btn.style.opacity=block?.5:1;}
+}
 function hrComposeHtml(kind){
+ if(kind==='leave')setTimeout(hcVacLoad,0);
  const today=new Date(Date.now()-6*3600e3).toISOString().slice(0,10);
  const body=kind==='leave'?`
   <div class="fld full"><label>종류</label><div class="inp" style="background:var(--bg2,#f5f6f8)">연차 휴가 (Vacaciones) — 휴가 잔여에서 차감 · 급여 공제 없음</div></div>
   <div class="fld"><label>시작일 <span class="req">*</span></label><input class="inp" type="date" id="hcS" value="${today}"></div>
   <div class="fld"><label>종료일 <span class="req">*</span></label><input class="inp" type="date" id="hcE" value="${today}"></div>
   <div class="fld full"><label>사유</label><input class="inp" id="hcR" placeholder="예: 가족 행사 / 병원 진료"></div>
+  <div class="fld full" id="hcVac"><p class="sub" style="margin:0">휴가 잔여 불러오는 중…</p></div>
   <p class="sub fld full" style="margin:0">시간 단위 개인 용무(병원·은행 등)는 「외출신청」으로 올리세요. 제목은 자동으로 만들어집니다.</p>`:`
   <div class="fld"><label>외출일 <span class="req">*</span></label><input class="inp" type="date" id="hcD" value="${today}"></div>
   <div class="fld"><label>나가는 시각 <span class="req">*</span></label><input class="inp" type="time" id="hcF"></div>
@@ -1748,7 +1789,9 @@ const H={
   const kind=a.dataset.kind,v=id=>{const e=$('#'+id);return e?e.value:'';};
   const pr=document.querySelector('input[name="hcP"]:checked');
   let path,body;
-  if(kind==='leave'){path='/api/hr/leaves';body={leave_type:'vacaciones',start_date:v('hcS'),end_date:v('hcE'),reason:v('hcR')};}
+  if(kind==='leave'){path='/api/hr/leaves';body={leave_type:'vacaciones',start_date:v('hcS'),end_date:v('hcE'),reason:v('hcR')};
+   if(HCVAC&&HCVAC.over_limit){toast('선사용 한도('+HCVAC.advance_max+'일)를 넘습니다 — 기간을 줄이세요');return;}
+   if(HCVAC&&HCVAC.shortage>0){if(!hcAdvOk()){toast('모자라는 휴가 '+HCVAC.shortage+'일 선사용 확인을 체크하세요');return;}body.advance=true;}}
   else{path='/api/hr/outings';body={work_date:v('hcD'),time_from:v('hcF'),time_to:v('hcT')||null,reason:v('hcR'),deduct_pref:pr?pr.value:null,alt_plan:v('hcA')||null};}
   const emp=v('hcEmp');
   if($('#hcEmp')&&!emp){toast('신청 직원을 고르세요');return;}
@@ -1926,7 +1969,9 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const t=e.target;
- if(t.id==='hcEmp'&&ui.cd){ui.cd._hrEmp=t.value;return;}
+ if(t.id==='hcAdv'){ui.hcAdvKey=t.checked?hcKey():null;hcVacPaint();return;}
+ if(t.id==='hcS'||t.id==='hcE'){hcVacLoad();return;}
+ if(t.id==='hcEmp'){if(ui.cd)ui.cd._hrEmp=t.value;hcVacLoad();return;}
  if(t.dataset.f==='category_id'&&ui.cd&&!ui.cd.id&&!ui.cd.revise){const nw=HRCAT(t.value);ui.cd.category_id=t.value;if(nw||ui.cd._hr){ui.cd._hr=nw;render();return;}}
  if(t.dataset.fincat){const cid=Number(t.dataset.fincat);run(async()=>{await api('PUT',`/api/approvals/categories/${cid}`,{fin_category_code:t.value||null});await loadBoot();toast('재무 과목을 바꿨습니다 · 남은 자금계획 예정에도 반영');render();});return;}
  if(t.id==='ivaOn'&&ui.cd){ui.cd.iva_applied=t.checked;updateCompose();}
@@ -2001,6 +2046,6 @@ async function start(){
  else showLogin();
 })();
 </script>
-<script src="refatrix-nav.js?v=20261208a"></script>
+<script src="refatrix-nav.js?v=20261209r"></script>
 </body>
 </html>

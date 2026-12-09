@@ -100,6 +100,8 @@ import promoImgRoutes from './routes/promoImgRoutes.js';       // 2026-10-19 · 
 import salesTrendRoutes from './routes/salesTrendRoutes.js';     // 2026-10-16 · 구매 › 판매 이력·주기(디렉터·소시오)
 import cfdiRoutes from './routes/cfdiRoutes.js';               // 0371 · 2026-12-08 재무 › CFDI 발행(SAT) — FiscalAPI
 import { startCfdiWorker } from './cfdiService.js';             // 0371 · SAT 취소 상태 갱신 · 발행 결과 모름 재확인(15분)
+import satReceivedRoutes from './routes/satReceivedRoutes.js'; // 0373 · 2026-12-09 받은 CFDI(구매 인보이스) — SAT Descarga Masiva
+import { startSatWorker } from './satDownload.js';               // 0373 · 받은 CFDI 자동 수집(20분 간격)
 import uiI18nRoutes from './routes/uiI18nRoutes.js';       // 0361 · 2026-12-01 관리 › 화면 번역(한국어→스페인어 사전)
 import { startMetaAssignWorker } from './metaAssign.js';
 import { startReplyWorker } from './metaReply.js';   // 0331 · 답장 필요 표시(1분)   // 0329 · 광고 문의 영업사원 배분(5분)
@@ -220,6 +222,7 @@ export function buildApp() {
   app.register(promoImgRoutes);     // 2026-10-19 · GET /api/promo-img (R2·위키미디어·SYD 사진만)
   app.register(salesTrendRoutes);   // 2026-10-16 · 구매 › 판매 이력·주기 — 월별 판매 흐름·수요유형·예측·구매 제안
   app.register(cfdiRoutes);         // 0371 · /api/cfdi/* — 판매 I · 취소 · NC Egreso · REP · 고객 세무정보 · 설정
+  app.register(satReceivedRoutes);  // 0373 · /api/sat-received/* — 받은 CFDI 목록 · e.firma · 수집 요청
 
   // DB 에 저장된 외부 서비스 키를 process.env 에 심는다(없으면 기존 환경변수 그대로).
   startSecretRefresh(app);
@@ -239,6 +242,7 @@ export function buildApp() {
   startLeadNotifyWorker(app);       // 0268 · 웹 가입 신청 WhatsApp 알림 — 놓친 건 줍기(60초)
   startTreasuryWorker(app);         // 0240 · 일일 자금 스냅샷 누적 + WhatsApp 일일/월간 발송(5분 체크)
   startCfdiWorker(app);             // 0371 · SAT 취소 상태 갱신(3시간 간격) · 발행 결과 모름 재확인
+  startSatWorker();                 // 0373 · 받은 CFDI 매일 자동 수집(e.firma 등록 후)
 
   // 감사 로그 조회(디렉터 전용). 열람만 가능, 수정·삭제 API 없음(무결성).
   app.get('/api/audit', { preHandler: [authGuard, requireDirector] }, async (req) => {

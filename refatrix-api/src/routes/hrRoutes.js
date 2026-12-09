@@ -56,6 +56,17 @@ const ymd = (v) => (v == null ? null : (v instanceof Date ? v.toISOString().slic
 
 class HrStop extends Error { constructor(status, body) { super(body && body.error); this.status = status; this.body = body; } }
 const VAC_ADVANCE_MAX = 10;   // 휴가 선사용(다음 발생분에서 빌려 쓰기) 누적 한도(일) — 2026-12-09 디렉터 결정
+// 휴가 신청 계획: 남은 휴가 · 신청 일수 · 모자라는 일수(선사용) · 다음 발생에서 차감 후
+function vacPlan(bal, days) {
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const after = r1(bal.available - days);
+  const shortage = days > bal.available ? r1(days - Math.max(0, bal.available)) : 0;
+  const ng = bal.next_grant || null;
+  return { available: bal.available, balance: bal.balance, granted: r1(bal.opening + bal.granted), used: bal.used, pending: bal.pending,
+    days, after, shortage, advance: shortage, advance_max: VAC_ADVANCE_MAX, over_limit: after < -VAC_ADVANCE_MAX,
+    next_grant: ng, after_grant: ng ? r1(after + ng.days) : null,
+    borrowed_before: bal.available < 0 ? r1(-bal.available) : 0 };
+}
 const stop = (status, error, extra) => { throw new HrStop(status, { error, ...(extra || {}) }); };
 async function run(reply, fn) {
   try { return await fn(); } catch (e) {
@@ -711,7 +722,10 @@ export default async function hrRoutes(app) {
           next_salary: s.find((x) => x.effective_from > today) || null,
           contract: curC, contract_count: c.length, file_count: c.filter((x) => x.file_name).length,
           contract_alert: active && curC && curC.end_date ? (curC.end_date < today ? 'expired' : (curC.end_date <= soon ? 'soon' : null)) : null,
-          vacation: { balance: bal.balance, available: bal.available, years: bal.years, next_grant: bal.next_grant },
+          vacation: { balance: bal.balance, available: bal.available, years: bal.years, next_grant: bal.next_grant,
+            granted: Math.round((bal.opening + bal.granted) * 10) / 10, used: bal.used, pending: bal.pending,
+            borrowed: bal.available < 0 ? Math.round(-bal.available * 10) / 10 : 0,
+            after_grant: bal.next_grant ? Math.round((bal.available + bal.next_grant.days) * 10) / 10 : null },
         };
       }),
     };
@@ -1330,6 +1344,22 @@ export default async function hrRoutes(app) {
     const leaves = await loadLeaves(query, { employeeId: emp.id });
     return { employee: { id: emp.id, name: emp.name, hire_date: emp.hire_date }, balance: vacationBalance(emp, leaves, mxToday()), leaves };
   }));
+  // 휴가 신청 미리보기 — 결재 작성 화면에서 남은 휴가 · 신청 일수 · 모자라는 휴가 · 다음 발생 차감을 보여 줌
+  //   GET ?employee_id=(인사담당만 다른 직원)&start=&end=
+  app.get('/api/hr/leaves/preview', g, async (req, reply) => run(reply, async () => {
+    const qy = req.query || {}, uid = uidOf(req), hr = isHr(req.ctx.perm);
+    const emp = qy.employee_id && hr ? await loadEmployee(query, Number(qy.employee_id)) : await employeeOfUser(query, uid);
+    if (!emp) stop(404, 'no_employee');
+    const existing = (await loadLeaves(query, { employeeId: emp.id })).filter((l) => l.phase !== 'void');
+    const bal = vacationBalance(emp, existing, mxToday());
+    let days = 0;
+    if (isYmd(qy.start) && isYmd(qy.end) && qy.end >= qy.start && dateRange(qy.start, qy.end).length <= 60) {
+      const settings = await loadSettings(query);
+      const hol = await loadHolidays(query, qy.start, qy.end);
+      days = leaveWorkdays(qy.start, qy.end, settings.schedule, hol.set);
+    }
+    return { employee: { id: emp.id, name: emp.name, hire_date: emp.hire_date }, years: bal.years, ...vacPlan(bal, days) };
+  }));
   // 휴가 신청 → 전자결재 임시저장(본인이 기안). 상신은 화면이 이어서 /api/approvals/:id/submit 호출.
   //   body: { employee_id?(인사담당만 — 다른 직원 대신), leave_type, start_date, end_date, reason, force? }
   app.post('/api/hr/leaves', g, async (req, reply) => run(reply, async () => {
@@ -1357,11 +1387,11 @@ export default async function hrRoutes(app) {
     const bal = vacationBalance(emp, existing, today);
     // 2026-12-09 휴가 선사용(가불): 잔여가 모자라면 다음 휴가 발생분에서 빌려 씀 — 누적 최대 VAC_ADVANCE_MAX 일(잔여 −10 까지)
     //   기록은 일반 휴가와 같음(승인 → 사용) → 잔여가 음수로 남고, 다음 입사 기념일 발생분에서 자동 차감
-    const after = Math.round((bal.available - days) * 10) / 10;
-    const advance = b.leave_type === 'vacaciones' && days > bal.available ? Math.round((days - Math.max(0, bal.available)) * 10) / 10 : 0;
+    const plan = vacPlan(bal, days);
+    const after = plan.after, advance = plan.advance;
     if (advance > 0) {
-      const ng = bal.next_grant || null;
-      const info = { days, available: bal.available, after, advance, advance_max: VAC_ADVANCE_MAX, next_grant: ng, after_grant: ng ? Math.round((after + ng.days) * 10) / 10 : null };
+      const ng = plan.next_grant;
+      const info = plan;
       if (after < -VAC_ADVANCE_MAX && !(hr && b.force === true)) {
         stop(409, 'vac_advance_limit', { ...info, note: `선사용 한도 초과 — 신청 후 잔여 ${after}일 (최대 −${VAC_ADVANCE_MAX}일까지 빌려 쓸 수 있습니다)` });
       }

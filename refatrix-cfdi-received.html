@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<!-- __sessbridge --><script>(function(){try{var k="refatrix_session";if(!sessionStorage.getItem(k)){var v=localStorage.getItem(k);if(v)sessionStorage.setItem(k,v);}var _s=sessionStorage.setItem.bind(sessionStorage);sessionStorage.setItem=function(key,val){_s(key,val);if(key===k){try{localStorage.setItem(k,val);}catch(e){}}};}catch(e){}})();</script>
+<!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refatrix ERP · 받은 인보이스 (구매 CFDI) · build rcv1209a</title>
+<style>
+  :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:var(--ink);font-family:'Noto Sans KR','IBM Plex Sans KR',system-ui,sans-serif;font-size:14px}
+  .wrap{max-width:1280px;margin:0 auto;padding:18px 18px 60px}
+  header{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  header h1{font-size:26px;margin:0;font-weight:800}
+  .sub{color:var(--ink2);font-size:13px}
+  .who{margin-left:auto;font-size:12.5px;color:var(--ink2);text-align:right}
+  nav.tabs{display:flex;gap:8px;flex-wrap:wrap;padding:12px 0 14px;border-bottom:1px solid var(--line);margin-bottom:16px}
+  nav.tabs button{font:inherit;font-weight:700;border:1px solid var(--line);background:#fff;padding:8px 16px;cursor:pointer;border-radius:64px;white-space:normal}
+  nav.tabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+  nav.tabs .cnt{display:inline-block;min-width:18px;padding:0 6px;border-radius:64px;background:var(--yel);color:var(--ink);font-size:11px;margin-left:4px}
+  nav.tabs .cnt.red{background:var(--bad);color:#fff}
+  .sec{display:none}.sec.on{display:block}
+  .card{border:1px solid var(--line);border-radius:4px;padding:16px;margin-bottom:14px;min-width:0}
+  .card h3{margin:0 0 10px;font-size:16px}
+  .kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .kpi{background:var(--surf);border-radius:4px;padding:11px 15px;min-width:140px}
+  .kpi b{display:block;font-size:22px;font-weight:800}.kpi span{font-size:12px;color:var(--ink2)}
+  .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  .toolbar .sp{flex:1}
+  select,input[type=text],input[type=date],input[type=email],input[type=month]{font:inherit;font-size:13.5px;border:1px solid #929292;border-radius:4px;padding:7px 9px;background:#fff;max-width:100%}
+  .btn{font:inherit;font-size:13px;font-weight:700;border:1px solid var(--blue);background:var(--blue);color:#fff;padding:7px 15px;min-height:34px;border-radius:64px;cursor:pointer;white-space:normal}
+  .btn.gh{background:#fff;color:var(--ink);border-color:var(--ink)}.btn.sm{padding:5px 11px;min-height:28px;font-size:12.5px}
+  .btn.gold{background:var(--yel);color:var(--ink);border-color:var(--yel)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .tw{overflow:auto;border:1px solid var(--line);border-radius:4px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}
+  th{background:var(--surf);color:var(--ink2);font-size:12px;font-weight:700;border-bottom:2px solid var(--ink);white-space:nowrap}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr:hover>td{background:var(--yel-bg)}
+  .mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+  .muted{color:#767676;font-size:12px}
+  .note{font-size:12.5px;color:var(--ink2);line-height:1.7}
+  .hl{background:var(--yel-bg);border-left:4px solid var(--yel);padding:9px 13px;font-size:13px;line-height:1.7;margin:8px 0}
+  .errbox{background:#FDECEC;border-left:4px solid var(--bad);padding:9px 13px;font-size:13px;line-height:1.7;margin:8px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 14px}
+  .f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink2);min-width:0}
+  .f input,.f select{width:100%}
+  .dl{font-weight:700}.dl.red{color:var(--bad)}.dl.org{color:var(--warn)}
+  .idle{padding:24px;text-align:center;color:#767676}
+  .x{display:inline-block;width:18px;font-weight:800}.x.ok{color:var(--ok)}.x.no{color:var(--bad)}
+</style>
+<link rel="stylesheet" href="refatrix-i18n.css?v=20260621j">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="refatrix-theme.css?v=20261127k" id="rfx-theme">
+<style>
+  .stat{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+  .stat .card{flex:1 1 360px;margin:0}
+  .pill{display:inline-block;padding:2px 9px;border-radius:64px;font-size:11.5px;font-weight:700;background:var(--surf)}
+  .pill.ok{background:#E3F4E1;color:var(--ok)}.pill.warn{background:var(--yel-bg);color:#7a5a00}.pill.bad{background:#FDECEC;color:var(--bad)}
+  .rmodal{position:fixed;inset:0;background:rgba(17,17,17,.45);z-index:10050;display:flex;align-items:flex-start;justify-content:center;padding:28px 14px;overflow:auto}
+  .rmodal>div{background:#fff;border-radius:8px;max-width:880px;width:100%;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .rmodal h3{margin:0 0 12px;font-size:17px}
+  td.cancel{color:#999;text-decoration:line-through}
+  .lnk{color:var(--blue);cursor:pointer;text-decoration:underline}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>받은 인보이스 (구매 CFDI)</h1>
+  <div class="sub">공급업체가 Refatrix 앞으로 발행한 CFDI — SAT 「Descarga Masiva」로 매일 자동 수집</div>
+  <div class="who" id="who"></div>
+</header>
+<div id="bootMsg" class="idle">불러오는 중…</div>
+<div id="app" style="display:none">
+  <div class="stat" id="statBox"></div>
+  <nav class="tabs" id="tabs" style="margin-top:14px">
+    <button data-s="list" class="on">목록</button>
+    <button data-s="sup">공급업체별</button>
+    <button data-s="req">수집 기록</button>
+  </nav>
+
+  <section class="sec on" id="s-list">
+    <div class="toolbar">
+      <input type="date" id="f-from"> ~ <input type="date" id="f-to">
+      <select id="f-tipo"><option value="">전체 유형</option><option value="I">I · Ingreso(구매)</option><option value="E">E · Egreso(NC)</option><option value="P">P · Pago(REP)</option><option value="T">T · Traslado</option><option value="N">N · Nómina</option></select>
+      <select id="f-st"><option value="">전체 상태</option><option value="vigente">Vigente</option><option value="cancelado">Cancelado</option></select>
+      <input type="text" id="f-q" placeholder="공급업체 · RFC · UUID · Serie-Folio · 내용" style="min-width:240px">
+      <button class="btn gh sm" id="f-go">조회</button>
+      <span id="f-issuer"></span>
+      <span class="sp"></span>
+      <button class="btn gh sm" id="f-xls">⬇ 엑셀</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="tw"><table><thead><tr><th>일자</th><th>공급업체</th><th>Serie-Folio</th><th>유형</th><th>내용</th><th>통화</th><th class="n">S/IVA</th><th class="n">IVA</th><th class="n">원천징수</th><th class="n">C/IVA</th><th>Método · Forma</th><th>상태</th><th></th></tr></thead><tbody id="listBody"></tbody></table></div>
+    <div class="note" id="listNote" style="margin-top:6px"></div>
+  </section>
+
+  <section class="sec" id="s-sup">
+    <div class="note" style="margin-bottom:8px">목록 탭의 기간·유형·상태 조건으로 묶습니다. 공급업체 이름을 누르면 그 공급업체만 목록으로 봅니다. 금액 = Vigente Ingreso C/IVA(MXN 환산).</div>
+    <div class="tw"><table><thead><tr><th>공급업체</th><th>RFC</th><th class="n">건수</th><th class="n">C/IVA 합계 (MXN)</th></tr></thead><tbody id="supBody"></tbody></table></div>
+  </section>
+
+  <section class="sec" id="s-req">
+    <div class="note" style="margin-bottom:8px">SAT 요청 → 확인 → 패키지 받기 순서로 진행됩니다. SAT 가 패키지를 만드는 데 몇 분에서 몇 시간 걸리고, ERP 는 20분마다 확인합니다. XML = 인보이스 원본, 메타데이터 = 취소 여부 갱신용.</div>
+    <div class="tw"><table><thead><tr><th>#</th><th>요청일시</th><th>종류</th><th>기간</th><th>출처</th><th>상태</th><th class="n">패키지</th><th class="n">SAT 건수</th><th class="n">저장(신규)</th><th>SAT 메시지</th></tr></thead><tbody id="reqBody"></tbody></table></div>
+  </section>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+  'use strict';
+  var $=function(id){return document.getElementById(id);};
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+  var fmt=function(v){ if(v==null||v==='') return '—'; return Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); };
+  var session=null;
+  try{ var raw=sessionStorage.getItem('refatrix_session'); if(raw){ var o=JSON.parse(raw); if(o&&o.token) session=o; } }catch(e){}
+  try{ if(!session){ var h=location.hash.slice(1); if(h){ var p=new URLSearchParams(h); var t=p.get('token'); if(t){ session={token:t,api:p.get('api')||'',user:JSON.parse(p.get('user')||'{}')}; try{sessionStorage.setItem('refatrix_session',JSON.stringify(session));}catch(e){} } } } }catch(e){}
+  if(!session){ $('bootMsg').textContent='세션이 없습니다. 포털에서 로그인한 뒤 여세요.'; return; }
+  if(!session.api) session.api='https://refatrix-production.up.railway.app';
+  async function api(method, path, body){
+    try{
+      var r=await fetch(session.api+path,{method:method,headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},body:body===undefined?undefined:JSON.stringify(body)});
+      var j=await r.json().catch(function(){return {};});
+      if(!r.ok&&!j.error) j.error='http_'+r.status;
+      j._status=r.status; return j;
+    }catch(e){ return {error:'network',note:'서버에 연결하지 못했습니다'}; }
+  }
+  $('who').innerHTML='<b>'+esc((session.user&&session.user.name)||'')+'</b> · '+esc((session.user&&session.user.role)||'');
+  var M=null, ITEMS=[], ISSUER='';
+  var TIPO={I:'Ingreso',E:'Egreso',P:'Pago',T:'Traslado',N:'Nómina'};
+  var RSTAT={new:['대기','warn'],accepted:['SAT 접수','warn'],in_progress:['SAT 생성 중','warn'],finished:['받는 중','warn'],downloaded:['완료','ok'],failed:['실패','bad'],rejected:['거절','bad'],expired:['만료','bad']};
+
+  // 기본 기간: 이번 달
+  (function(){ var d=new Date(Date.now()-360*60000); var y=d.getUTCFullYear(), m=d.getUTCMonth()+1; $('f-from').value=y+'-'+String(m).padStart(2,'0')+'-01'; $('f-to').value=d.toISOString().slice(0,10); })();
+
+  document.querySelectorAll('#tabs button').forEach(function(b){ b.addEventListener('click',function(){ show(b.dataset.s); }); });
+  function show(s){
+    document.querySelectorAll('#tabs button').forEach(function(x){ x.classList.toggle('on',x.dataset.s===s); });
+    document.querySelectorAll('.sec').forEach(function(x){ x.classList.toggle('on',x.id==='s-'+s); });
+    ({list:loadList,sup:loadSup,req:renderReq})[s]();
+  }
+
+  async function boot(){
+    M=await api('GET','/api/sat-received/meta');
+    if(M.error){ $('bootMsg').innerHTML=M._status===403?'이 화면 권한이 없습니다 — 디렉터에게 「받은 인보이스」 권한을 요청하세요.':'화면을 열 수 없습니다 — 서버 업데이트(migration 0373)를 확인하세요 ('+esc(M.error)+').'; return; }
+    $('bootMsg').style.display='none'; $('app').style.display='block';
+    renderStat(); loadList();
+  }
+  async function reloadMeta(){ var m=await api('GET','/api/sat-received/meta'); if(!m.error){ M=m; renderStat(); renderReq(); } }
+
+  function renderStat(){
+    var f=M.fiel||{}, dir=M.is_director, h='';
+    var fs;
+    if(!f.configured) fs='<span class="pill bad">미등록</span>';
+    else if(f.expired) fs='<span class="pill bad">만료됨</span>';
+    else if(f.days_left!=null&&f.days_left<45) fs='<span class="pill warn">'+f.days_left+'일 뒤 만료</span>';
+    else fs='<span class="pill ok">사용 중</span>';
+    h+='<div class="card"><h3>SAT 연결 (e.firma) '+fs+'</h3>';
+    if(f.configured){
+      h+='<div class="note">RFC <b>'+esc(f.rfc||'')+'</b> · '+esc(f.legal_name||'')+'<br>유효기간 ~ <b>'+esc(String(f.valid_to||'').slice(0,10))+'</b> · 등록 '+esc(String(f.uploaded_at||'').slice(0,10))+(f.uploaded_by?' ('+esc(f.uploaded_by)+')':'')
+        +'<br>자동 수집: <b>'+(f.auto_enabled?'켜짐 — 매일 최근 4일 XML · 7일마다 90일 취소 확인':'꺼짐')+'</b>'
+        +(f.last_run_at?'<br>마지막 확인: '+esc(String(f.last_run_at).replace('T',' ').slice(0,16))+' (UTC)':'')+'</div>';
+      if(f.last_error) h+='<div class="errbox">'+esc(f.last_error)+'</div>';
+    } else {
+      h+='<div class="note">SAT 에서 받은 인보이스를 내려받으려면 Refatrix 의 <b>e.firma(FIEL)</b> — .cer · .key · 비밀번호 — 가 필요합니다. 인보이스 발행용 CSD(Sello)와는 다른 파일입니다.'+(dir?'':' 디렉터가 등록합니다.')+'</div>';
+    }
+    if(!f.master_key) h+='<div class="errbox">서버에 APP_SECRET_KEY 가 없어 e.firma 를 암호화 보관할 수 없습니다.</div>';
+    if(dir){
+      h+='<div class="toolbar" style="margin:10px 0 0">'
+        +'<button class="btn sm" id="b-fiel">'+(f.configured?'e.firma 교체':'e.firma 등록')+'</button>'
+        +(f.configured?'<button class="btn gh sm" id="b-run">지금 수집</button><button class="btn gh sm" id="b-range">기간 수집…</button>'
+          +'<label style="font-size:12.5px;display:flex;align-items:center;gap:5px"><input type="checkbox" id="b-auto"'+(f.auto_enabled?' checked':'')+'> 매일 자동</label>'
+          +'<span class="sp"></span><button class="btn gh sm" id="b-del" style="color:var(--bad);border-color:var(--bad)">e.firma 삭제</button>':'')
+        +'</div><div id="statMsg" class="note"></div>';
+    }
+    h+='</div>';
+    h+='<div class="card"><h3>보관 현황</h3><div class="note">받은 CFDI <b>'+Number(M.total||0).toLocaleString()+'</b>건'
+      +(M.last_fecha?' · 가장 최근 발행일 '+esc(String(M.last_fecha).slice(0,10)):'')
+      +(M.last_import?' · 마지막 저장 '+esc(String(M.last_import).replace('T',' ').slice(0,16))+' (UTC)':'')
+      +'<br>처음 연결하면 「기간 수집…」으로 지난 기간(예: 올해 1월부터)을 한 번 채우세요. 그다음은 매일 자동입니다.</div></div>';
+    $('statBox').innerHTML=h;
+    if(!dir) return;
+    $('b-fiel').addEventListener('click',openFiel);
+    var b;
+    if((b=$('b-run'))) b.addEventListener('click',async function(e){ e.target.disabled=true; $('statMsg').textContent='SAT 에 확인하는 중…'; var r=await api('POST','/api/sat-received/run'); e.target.disabled=false; $('statMsg').textContent=r.error?(r.note||r.error):'확인했습니다. 새 요청은 SAT 가 패키지를 만들면(몇 분~몇 시간) 다음 확인 때 저장됩니다.'; reloadMeta(); loadList(); });
+    if((b=$('b-range'))) b.addEventListener('click',openRange);
+    if((b=$('b-auto'))) b.addEventListener('change',async function(e){ await api('PUT','/api/sat-received/settings',{auto_enabled:e.target.checked}); reloadMeta(); });
+    if((b=$('b-del'))) b.addEventListener('click',async function(){ if(!window.confirm('등록된 e.firma 를 ERP 에서 지울까요? 자동 수집이 멈춥니다(받아 둔 인보이스는 그대로).')) return; await api('DELETE','/api/sat-received/fiel'); reloadMeta(); });
+  }
+
+  function modal(html){
+    var w=document.createElement('div'); w.className='rmodal'; w.innerHTML='<div>'+html+'</div>';
+    document.body.appendChild(w);
+    var close=function(){ var f=w.querySelector('iframe'); if(f&&f.dataset.url) URL.revokeObjectURL(f.dataset.url); w.remove(); };
+    w.addEventListener('click',function(e){ if(e.target===w) close(); });
+    return {el:w, q:function(s){return w.querySelector(s);}, close:close};
+  }
+  function readB64(file){ return new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(String(r.result).split('base64,')[1]||''); }; r.onerror=rej; r.readAsDataURL(file); }); }
+
+  function openFiel(){
+    var m=modal('<h3>e.firma (FIEL) 등록</h3>'
+      +'<div class="hl">SAT 에서 받은 인보이스를 내려받는 데만 씁니다. 파일과 비밀번호는 서버에 <b>암호화</b>해 보관하고 화면·로그에 다시 보여주지 않습니다. 메일·WhatsApp 으로 주고받지 말고 이 화면에서 직접 올리세요.<br>인보이스 발행용 CSD(Sello digital)가 아니라 <b>e.firma</b>(보통 대표자가 SAT 에서 받은 .cer/.key)입니다.</div>'
+      +'<div class="grid"><label class="f">인증서 (.cer)<input type="file" id="m-cer" accept=".cer"></label><label class="f">개인키 (.key)<input type="file" id="m-key" accept=".key"></label>'
+      +'<label class="f">비밀번호<input type="password" id="m-pass" autocomplete="new-password"></label></div>'
+      +'<div id="m-out" style="margin-top:8px"></div><div class="toolbar" style="margin-top:12px"><button class="btn" id="m-go">확인 · 등록</button><button class="btn gh" id="m-x">닫기</button></div>');
+    m.q('#m-x').addEventListener('click',m.close);
+    m.q('#m-go').addEventListener('click',async function(e){
+      var c=m.q('#m-cer').files[0], k=m.q('#m-key').files[0], pw=m.q('#m-pass').value;
+      if(!c||!k||!pw){ m.q('#m-out').innerHTML='<div class="errbox">.cer · .key · 비밀번호를 모두 넣어 주세요</div>'; return; }
+      e.target.disabled=true; e.target.textContent='확인 중…';
+      var r=await api('POST','/api/sat-received/fiel',{cer_b64:await readB64(c), key_b64:await readB64(k), password:pw});
+      m.q('#m-pass').value='';
+      e.target.disabled=false; e.target.textContent='확인 · 등록';
+      if(r.error){ m.q('#m-out').innerHTML='<div class="errbox">'+esc(r.note||r.error)+'</div>'; return; }
+      m.close(); M.fiel=r.fiel; reloadMeta();
+    });
+  }
+
+  function openRange(){
+    var y=new Date(Date.now()-360*60000).getUTCFullYear();
+    var m=modal('<h3>기간 수집 (지난 인보이스 채우기)</h3>'
+      +'<div class="note">한 달 단위로 나눠 SAT 에 요청합니다(최대 24개월). 결과는 SAT 가 준비되면 자동으로 저장됩니다. SAT 는 같은 기간 요청을 제한하므로 이미 받은 기간은 다시 요청하지 않는 것이 좋습니다.</div>'
+      +'<div class="grid" style="margin-top:10px"><label class="f">시작일<input type="date" id="r-from" value="'+y+'-01-01"></label><label class="f">종료일<input type="date" id="r-to" value="'+new Date(Date.now()-360*60000-86400000).toISOString().slice(0,10)+'"></label>'
+      +'<label class="f">종류<select id="r-type"><option value="xml">XML (인보이스 원본)</option><option value="metadata">메타데이터 (취소 여부만)</option></select></label></div>'
+      +'<div id="r-out" style="margin-top:8px"></div><div class="toolbar" style="margin-top:12px"><button class="btn" id="r-go">SAT 에 요청</button><button class="btn gh" id="r-x">닫기</button></div>');
+    m.q('#r-x').addEventListener('click',m.close);
+    m.q('#r-go').addEventListener('click',async function(e){
+      e.target.disabled=true;
+      var r=await api('POST','/api/sat-received/requests',{from:m.q('#r-from').value,to:m.q('#r-to').value,type:m.q('#r-type').value});
+      e.target.disabled=false;
+      if(r.error){ m.q('#r-out').innerHTML='<div class="errbox">'+esc(r.note||r.error)+'</div>'; return; }
+      m.q('#r-out').innerHTML='<div class="hl">'+r.chunks+'개 요청을 만들었습니다. 「수집 기록」 탭에서 진행을 볼 수 있습니다.</div>';
+      reloadMeta();
+    });
+  }
+
+  function qs(extra){
+    var p=new URLSearchParams();
+    if($('f-from').value) p.set('from',$('f-from').value);
+    if($('f-to').value) p.set('to',$('f-to').value);
+    if($('f-tipo').value) p.set('tipo',$('f-tipo').value);
+    if($('f-st').value) p.set('status',$('f-st').value);
+    if($('f-q').value.trim()) p.set('q',$('f-q').value.trim());
+    if(ISSUER&&!(extra&&extra.noIssuer)) p.set('issuer',ISSUER);
+    return p.toString();
+  }
+  $('f-go').addEventListener('click',loadList);
+  $('f-q').addEventListener('keydown',function(e){ if(e.key==='Enter') loadList(); });
+  $('f-issuer').addEventListener('click',function(e){ if(e.target.dataset.x==='clr'){ ISSUER=''; loadList(); } });
+
+  async function loadList(){
+    $('listBody').innerHTML='<tr><td colspan="13" class="idle">불러오는 중…</td></tr>';
+    $('f-issuer').innerHTML=ISSUER?'<span class="pill warn">공급업체 '+esc(ISSUER)+' <span class="lnk" data-x="clr">✕</span></span>':'';
+    var r=await api('GET','/api/sat-received/list?'+qs());
+    if(r.error){ $('listBody').innerHTML='<tr><td colspan="13" class="idle">'+esc(r.note||r.error)+'</td></tr>'; return; }
+    ITEMS=r.items||[]; var t=r.totals||{};
+    $('kpis').innerHTML='<div class="kpi"><b>'+Number(t.n||0).toLocaleString()+'</b><span>건수'+(t.n_cancel?' (취소 '+t.n_cancel+')':'')+'</span></div>'
+      +'<div class="kpi"><b>'+fmt(t.subtotal_i)+'</b><span>구매 S/IVA (MXN)</span></div><div class="kpi"><b>'+fmt(t.iva_i)+'</b><span>IVA (MXN)</span></div>'
+      +'<div class="kpi"><b>'+fmt(t.total_i)+'</b><span>구매 C/IVA (MXN)</span></div>'+(t.total_e?'<div class="kpi"><b>'+fmt(t.total_e)+'</b><span>받은 NC(Egreso)</span></div>':'');
+    if(!ITEMS.length){ $('listBody').innerHTML='<tr><td colspan="13" class="idle">'+(M.total?'조건에 맞는 인보이스가 없습니다.':'아직 받은 인보이스가 없습니다 — e.firma 등록 후 「기간 수집…」을 실행하세요.')+'</td></tr>'; $('listNote').textContent=''; return; }
+    $('listBody').innerHTML=ITEMS.map(function(x,i){
+      var c=x.sat_status==='cancelado';
+      return '<tr><td style="white-space:nowrap">'+esc(String(x.fecha||'').slice(0,10))+'</td>'
+        +'<td><b>'+esc(x.issuer_name||'')+'</b><div class="muted mono">'+esc(x.issuer_rfc)+'</div></td>'
+        +'<td'+(c?' class="cancel"':'')+'>'+esc([x.serie,x.folio].filter(Boolean).join('-')||'—')+'<div class="muted mono" title="'+esc(x.uuid)+'">'+esc(String(x.uuid).slice(0,8))+'…</div></td>'
+        +'<td>'+esc(x.tipo)+' <span class="muted">'+esc(TIPO[x.tipo]||'')+'</span></td>'
+        +'<td style="max-width:260px">'+esc(x.concept_summary||'')+'</td>'
+        +'<td>'+esc(x.moneda||'')+(x.moneda&&x.moneda!=='MXN'&&x.tipo_cambio?'<div class="muted">TC '+esc(x.tipo_cambio)+'</div>':'')+'</td>'
+        +'<td class="n'+(c?' cancel':'')+'">'+fmt(x.subtotal)+'</td><td class="n'+(c?' cancel':'')+'">'+fmt(x.traslados)+'</td><td class="n">'+(Number(x.retenciones)?fmt(x.retenciones):'—')+'</td>'
+        +'<td class="n'+(c?' cancel':'')+'"><b>'+fmt(x.total)+'</b></td>'
+        +'<td>'+esc([x.metodo_pago,x.forma_pago].filter(Boolean).join(' · '))+'</td>'
+        +'<td>'+(c?'<span class="pill bad">Cancelado</span>'+(x.cancelled_at?'<div class="muted">'+esc(x.cancelled_at)+'</div>':''):'<span class="pill ok">Vigente</span>')+'</td>'
+        +'<td style="white-space:nowrap"><button class="btn gh sm" data-a="pdf" data-i="'+i+'">PDF</button> <button class="btn gh sm" data-a="xml" data-i="'+i+'">XML</button></td></tr>';
+    }).join('');
+    $('listNote').textContent=r.truncated?'건수가 많아 최근 '+ITEMS.length+'건만 표시합니다 — 기간을 좁히세요(합계는 전체 기준).':'';
+  }
+  $('listBody').addEventListener('click',async function(e){
+    var b=e.target.closest('button[data-a]'); if(!b) return;
+    var x=ITEMS[Number(b.dataset.i)]; var lbl=b.textContent; b.disabled=true; b.textContent='…';
+    var r=await api('GET','/api/sat-received/'+x.id+'/'+b.dataset.a);
+    b.disabled=false; b.textContent=lbl;
+    if(r.error){ window.alert(r.note||r.error); return; }
+    if(b.dataset.a==='xml'){ var a=document.createElement('a'); a.href=r.data; a.download=r.file_name; document.body.appendChild(a); a.click(); setTimeout(function(){a.remove();},100); return; }
+    var bin=atob(r.data.split('base64,')[1]), arr=new Uint8Array(bin.length); for(var k=0;k<bin.length;k++) arr[k]=bin.charCodeAt(k);
+    var url=URL.createObjectURL(new Blob([arr],{type:'application/pdf'}));
+    var m=modal('<div class="toolbar"><b style="flex:1">'+esc(x.issuer_name||x.issuer_rfc)+' · '+esc([x.serie,x.folio].filter(Boolean).join('-'))+'</b><a class="btn sm" href="'+url+'" download="'+esc(r.file_name)+'">PDF 다운로드</a><button class="btn gh sm" id="p-x">닫기</button></div>'
+      +'<iframe src="'+url+'" data-url="'+url+'" title="PDF" style="width:100%;height:78vh;border:1px solid var(--line);border-radius:4px"></iframe>');
+    m.q('#p-x').addEventListener('click',m.close);
+  });
+  $('f-xls').addEventListener('click',function(){
+    if(!window.XLSX||!ITEMS.length) return;
+    var rows=ITEMS.map(function(x){ return {'Fecha':String(x.fecha||'').slice(0,10),'RFC emisor':x.issuer_rfc,'Emisor':x.issuer_name,'Serie':x.serie||'','Folio':x.folio||'','UUID':x.uuid,'Tipo':x.tipo,'Concepto':x.concept_summary||'','Moneda':x.moneda,'TC':x.tipo_cambio||'','Subtotal':x.subtotal,'Descuento':x.descuento||0,'IVA/Traslados':x.traslados,'Retenciones':x.retenciones||0,'Total':x.total,'Método':x.metodo_pago||'','Forma':x.forma_pago||'','Uso CFDI':x.uso_cfdi||'','Estatus':x.sat_status,'Cancelación':x.cancelled_at||''}; });
+    var ws=XLSX.utils.json_to_sheet(rows), wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'CFDI recibidos');
+    XLSX.writeFile(wb,'CFDI_recibidos_'+($('f-from').value||'')+'_'+($('f-to').value||'')+'.xlsx');
+  });
+
+  async function loadSup(){
+    $('supBody').innerHTML='<tr><td colspan="4" class="idle">불러오는 중…</td></tr>';
+    var r=await api('GET','/api/sat-received/suppliers?'+qs({noIssuer:true}));
+    var it=r.items||[];
+    $('supBody').innerHTML=it.length?it.map(function(x){ return '<tr><td><span class="lnk" data-rfc="'+esc(x.issuer_rfc)+'">'+esc(x.issuer_name||x.issuer_rfc)+'</span></td><td class="mono">'+esc(x.issuer_rfc)+'</td><td class="n">'+x.n+'</td><td class="n"><b>'+fmt(x.total_i)+'</b></td></tr>'; }).join(''):'<tr><td colspan="4" class="idle">없음</td></tr>';
+  }
+  $('supBody').addEventListener('click',function(e){ var s=e.target.closest('[data-rfc]'); if(!s) return; ISSUER=s.dataset.rfc; show('list'); });
+
+  function renderReq(){
+    var rq=(M&&M.requests)||[];
+    $('reqBody').innerHTML=rq.length?rq.map(function(x){ var s=RSTAT[x.status]||[x.status,'']; return '<tr><td>'+x.id+'</td><td>'+esc(x.created||'')+'</td><td>'+(x.request_type==='xml'?'XML':'메타데이터')+'</td><td>'+esc(x.from_d)+' ~ '+esc(x.to_d)+'</td><td>'+(x.origin==='auto'?'자동':'수동')+'</td><td><span class="pill '+s[1]+'">'+esc(s[0])+'</span></td><td class="n">'+(x.pkgs||0)+'</td><td class="n">'+(x.cfdi_count==null?'—':x.cfdi_count)+'</td><td class="n">'+(x.imported||0)+(x.new_count?' ('+x.new_count+')':'')+'</td><td class="muted" style="max-width:320px">'+esc(x.message||'')+'</td></tr>'; }).join(''):'<tr><td colspan="10" class="idle">아직 요청이 없습니다.</td></tr>';
+  }
+
+  boot();
+})();
+</script>
+<script src="refatrix-nav.js?v=20261209r"></script>
+</body>
+</html>

@@ -83,6 +83,7 @@ export function parseCfdiXml(xmlIn) {
     exportacion: c.Exportacion || '', lugar: c.LugarExpedicion || '',
     emisor: first(xml, 'cfdi:Emisor') || {}, receptor: first(xml, 'cfdi:Receptor') || {},
     conceptos, relacionados: relBlocks,
+    retenidos: (() => { const x = all(xml, 'cfdi:Impuestos').filter((i) => i.TotalImpuestosRetenidos != null); return x.length ? Number(x[x.length - 1].TotalImpuestosRetenidos || 0) : 0; })(),
     iva: impAll.length ? Number(impAll[impAll.length - 1].TotalImpuestosTrasladados || 0) : conceptos.reduce((s, x) => s + x.traslados.reduce((a, t) => a + t.importe, 0), 0),
     pagos, pagoTotales: first(xml, 'pago20:Totales') || null,
     tfd: { uuid: (tfd.UUID || '').toUpperCase(), fecha: tfd.FechaTimbrado || '', rfcProv: tfd.RfcProvCertif || '', selloCFD: tfd.SelloCFD || '', noCertSat: tfd.NoCertificadoSAT || '', selloSAT: tfd.SelloSAT || '', version: tfd.Version || '1.1' },
@@ -193,6 +194,7 @@ const withName = (map, code) => (code ? `${code}${map[code] ? ' - ' + map[code] 
 //           items: { [code]: { scode, ean, name } }, cancel:{reason, replacementUuid}|null }
 export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   const draft = !!erp.draft;
+  const generic = !!erp.generic;   // 받은 CFDI(공급업체 발행) — Refatrix 로고·은행·문의 상자·OC 없이
   if (!cfdi || !cfdi.tfd || (!draft && !cfdi.tfd.uuid)) throw new Error('타임브라도된 XML 이 아닙니다');
   const doc = new PDFDocument({ size: 'LETTER', margins: { top: 30, left: 36, right: 36, bottom: 20 }, bufferPages: true, autoFirstPage: true,
     info: { Title: `${draft ? 'Prefactura' : 'CFDI'} ${cfdi.serie}-${cfdi.folio}`, Author: 'Refatrix ERP', Subject: cfdi.tfd.uuid || 'Prefactura (sin timbrar)' } });
@@ -212,8 +214,9 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   const ensure = (h) => { if (doc.y + h > BOTTOM) { doc.addPage(); doc.y = 34; return true; } return false; };
 
   // 1) 머리 — 로고 + 증명 정보
-  const lg = logo();
-  if (lg) doc.image(lg, L, 30, { width: 165 });
+  const lg = generic ? null : logo();
+  if (generic) text(cfdi.emisor.Nombre || cfdi.emisor.Rfc || '', L, 34, { bold: true, size: 14, width: 190 });
+  else if (lg) doc.image(lg, L, 30, { width: 165 });
   else text('REFATRIX', L, 40, { bold: true, size: 22 });
   const metaRows = draft ? [
     ['Tipo de Comprobante:', TIPO[cfdi.tipo] || cfdi.tipo],
@@ -252,7 +255,7 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   text(`Serie-Folio: ${ref}${draft ? ' (provisional)' : ''}`, rx, y, { bold: true, size: draft ? 10.5 : 12.5, width: rw, align: 'center' });
   let ry = doc.y + 1;
   const ocParts = [erp.quoteNo ? `Cotización ${erp.quoteNo}` : null, erp.customerPo ? `OC cliente ${erp.customerPo}` : null].filter(Boolean);
-  if (cfdi.tipo !== 'P') { text(`OC: ${ocParts.length ? ocParts.join(' · ') : '—'}`, rx, ry, { size: 9, width: rw, align: 'center' }); ry = doc.y; }
+  if (cfdi.tipo !== 'P' && !generic) { text(`OC: ${ocParts.length ? ocParts.join(' · ') : '—'}`, rx, ry, { size: 9, width: rw, align: 'center' }); ry = doc.y; }
   ry += 6;
   const rightLine = (label, value) => {
     const v = String(value == null || value === '' ? '—' : value);
@@ -289,9 +292,10 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   if (erp.address) ry2 = kv('Domicilio:', erp.address, L, ry2, 330);
 
   const bx = 384, bw = R - bx, by = y;
+  let boxH = 0;
+  if (!generic) {
   const contactUrl = contactQrUrl({ whatsapp: settings.inquiry_whatsapp || (erp.seller && erp.seller.phone), email: settings.inquiry_email, ref });
   const qrSize = 58;
-  let boxH = 0;
   {
     const tx = contactUrl ? bx + qrSize + 12 : bx + 6, tw = contactUrl ? bw - qrSize - 16 : bw - 12;
     text('Atención y dudas', tx, by + 5, { bold: true, size: 8.5, width: tw });
@@ -302,6 +306,7 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
     boxH = Math.max(doc.y - by + 5, contactUrl ? qrSize + 10 : 0);
     if (contactUrl) await drawQr(doc, contactUrl, bx + 5, by + 5, qrSize);
     doc.lineWidth(0.6).strokeColor('#999').roundedRect(bx, by, bw, boxH, 3).stroke();
+  }
   }
   y = Math.max(ry2, by + boxH) + 8;
 
@@ -424,12 +429,13 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
     tline('Subtotal:', money(cfdi.subTotal));
     tline('Descuentos:', money(cfdi.descuento));
     tline('I.V.A. 16%:', money(cfdi.iva));
+    if (cfdi.retenidos) tline('Retenciones:', '-' + money(cfdi.retenidos));
     tline('Total:', money(cfdi.total), true);
   } else {
     tline('Total pagado:', money(cfdi.pagos.reduce((s, p) => s + p.monto, 0)), true);
   }
   let rightBottom = yy;
-  if (cfdi.tipo === 'I' && settings.bank_name) {
+  if (cfdi.tipo === 'I' && settings.bank_name && !generic) {
     yy += 6;
     text('DATOS BANCARIOS', tx, yy, { bold: true, size: 9 }); yy = doc.y + 2;
     const lines = [`Banco: ${settings.bank_name}`, settings.bank_account ? `Cuenta: ${settings.bank_account}` : null, settings.bank_clabe ? `CLABE: ${settings.bank_clabe}` : null,
@@ -466,7 +472,7 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
     band('Sello del SAT', cfdi.tfd.selloSAT);
     band('Cadena original del complemento de certificación digital del SAT', tfdCadena(cfdi.tfd));
   }
-  if (cfdi.tipo === 'I' && cfdi.metodoPago === 'PPD') {
+  if (cfdi.tipo === 'I' && cfdi.metodoPago === 'PPD' && !generic) {
     ensure(34);
     const y0 = doc.y; doc.rect(L, y0, W, 11).fill('#dddddd');
     text('Pago en parcialidades o diferido (PPD)', L, y0 + 2, { bold: true, size: 8, width: W, align: 'center' });

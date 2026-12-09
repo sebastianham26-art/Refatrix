@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261209d</title>
+<title>Refatrix ERP · RH · build hr20261209e</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -1018,8 +1018,12 @@
   function bindOutingCancel(root,after){root.querySelectorAll('[data-otcancel]').forEach(b=>b.addEventListener('click',async()=>{if(!await askOk('이 외출 신청을 취소할까요?'))return;try{await api('POST','/api/hr/outings/'+b.dataset.otcancel+'/cancel');say(true,'취소했습니다.');after();}catch(x){say(false,errText(x));}}));}
   async function loadLeave(){
     if(!S.emps.length){const d=await api('GET','/api/hr/employees');S.emps=d.rows;S.today=d.today;}
-    $('vacTbl').innerHTML='<thead><tr><th>직원</th><th>입사일</th><th class="n">근속</th><th class="n">잔여</th><th class="n">신청 가능</th><th>다음 부여</th></tr></thead><tbody>'+
-      S.emps.filter(e=>e.active).map(e=>'<tr><td>'+esc(e.name)+'</td><td>'+e.hire_date+'</td><td class="n">'+e.vacation.years+'년</td><td class="n"><b>'+VD(e.vacation.balance)+'</b></td><td class="n">'+VD(e.vacation.available)+'</td><td>'+(e.vacation.next_grant?e.vacation.next_grant.date+' · '+e.vacation.next_grant.days+'일':'')+'</td></tr>').join('')+'</tbody>';
+    // 휴가 현황: 발생·사용·결재 중·남은 휴가·모자라는(선사용) 휴가·다음 발생 후 예상
+    $('vacTbl').innerHTML='<thead><tr><th>직원</th><th>입사일</th><th class="n">근속</th><th class="n">발생 합계</th><th class="n">사용<br><span class="muted" style="font-weight:400">승인</span></th><th class="n">결재 중</th><th class="n">남은 휴가<br><span class="muted" style="font-weight:400">신청 가능</span></th><th class="n">모자라는 휴가<br><span class="muted" style="font-weight:400">선사용 · 다음 발생에서 차감</span></th><th>다음 발생</th><th class="n">발생 후 예상</th></tr></thead><tbody>'+
+      S.emps.filter(e=>e.active).map(e=>{const v=e.vacation;return '<tr><td>'+esc(e.name)+'</td><td>'+e.hire_date+'</td><td class="n">'+v.years+'년</td><td class="n">'+(v.granted!=null?v.granted+'일':'')+'</td><td class="n">'+(v.used!=null?v.used+'일':'')+'</td><td class="n">'+(v.pending?v.pending+'일':'')+'</td>'+
+        '<td class="n"><b>'+(v.available<0?'0일':v.available+'일')+'</b></td><td class="n">'+(v.borrowed>0?'<b style="color:var(--bad)">'+v.borrowed+'일</b>':'')+'</td>'+
+        '<td>'+(v.next_grant?v.next_grant.date+' · '+v.next_grant.days+'일':'')+'</td><td class="n">'+(v.after_grant!=null?(v.borrowed>0?'<span class="muted">'+v.next_grant.days+' − '+v.borrowed+' = </span>':'')+'<b>'+v.after_grant+'일</b>':'')+'</td></tr>';}).join('')+'</tbody>'+
+      '<caption style="caption-side:bottom;text-align:left;padding-top:6px" class="muted">남은 휴가가 모자라면 다음 휴가에서 최대 10일까지 빌려 쓸 수 있습니다(선사용). 빌려 쓴 일수는 「모자라는 휴가」에 남고, 다음 발생일에 자동으로 차감됩니다.</caption>';
     const [d,od,ud]=await Promise.all([api('GET','/api/hr/leaves'),api('GET','/api/hr/outings').catch(()=>({rows:[]})),api('GET','/api/hr/approval-docs').catch(()=>({rows:[]}))]);
     S.rec={leaves:d.rows,outings:od.rows||[],docs:ud.rows||[]};
     renderRec();
@@ -1494,6 +1498,6 @@
   if(portalSession())login();
 })();
 </script>
-<script src="refatrix-nav.js?v=20261208a"></script>
+<script src="refatrix-nav.js?v=20261209r"></script>
 </body>
 </html>

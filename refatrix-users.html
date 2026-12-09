@@ -327,7 +327,7 @@
     ['영업', [['quote','견적(작성·목록)'],['sales','매출 등록'],['devrequest','개발 요청'],['pipeline','영업활동(파이프라인)'],['customers','고객'],['targets','매출목표']]],
     ['영업지원', [['settlement','수금/정산(AR)'],['stock','재고 이동'],['shortage','부족분'],['inventory','수입원가·입고']]],
     ['구매', [['purchase','구매 내역']]],
-    ['재무', [['transactions','재무(거래·캐시플로)'],['commission','커미션'],['budget','예산']]],
+    ['재무', [['transactions','재무(거래·캐시플로)'],['commission','커미션'],['budget','예산'],['cfdi_received','받은 인보이스 (구매 CFDI · SAT 자동 수집)']]],   // 0373 · 2026-12-09
     ['제품·마케팅', [['products','제품'],['marketing','마케팅'],['pricemaster','가격 마스터 (FOB 구매가 포함)'],['wapromo','WhatsApp 마케팅 (발송·대화 · 디렉터·소시오는 항상)'],['leadassign','Meta 문의 할당 · 실적 관리 (수정 = 대상자·목표·분배·담당 바꾸기 · 디렉터·소시오는 항상)']]],   // 2026-09-24 — 열람=조회 · 수정=가격 변경(본인 PIN)
     ['창고', [['warehouse','창고(입고·피킹·패킹)'],['whmap','창고 도면 수정 (수정=구역·랙 배치 저장 · 열람=보기만 · 디렉터는 항상)']]],   // 2026-10-19
     ['안내 문서', [['guiacom','커미셔너 안내서 (Guía del Comisionista)']]],
@@ -1068,6 +1068,6 @@
   // 포털 자동 로그인
   (function(){ const ps=portalSession(); if(ps&&ps.token){ if(ps.api)$('api').value=ps.api; $('lid').value='-'; $('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
-<script src="refatrix-nav.js?v=20261208a"></script>
+<script src="refatrix-nav.js?v=20261209r"></script>
 </body>
 </html>
