@@ -14,6 +14,7 @@ import * as SW from '@nodecfdi/sat-ws-descarga-masiva';
 import { query } from './db.js';
 import { encryptValue, decryptValue, masterKeyReady } from './secrets.js';
 import { parseCfdiXml } from './cfdiPdf.js';
+import { linkSatIssued } from './cfdiService.js';
 
 // ── 테스트 주입: SAT 대신 가짜 서비스 ─────────────────────────────────────
 //   { query(params) → {accepted, message, requestId}, verify(id) → {accepted, message, state, packageIds},
@@ -50,7 +51,7 @@ export function inspectFiel(cerBuf, keyBuf, pass) {
 }
 
 export async function fielStatus() {
-  const f = (await query(`SELECT rfc, legal_name, serial, valid_from, valid_to, uploaded_at, auto_enabled, last_error, last_run_at,
+  const f = (await query(`SELECT rfc, legal_name, serial, valid_from, valid_to, uploaded_at, auto_enabled, issued_enabled, last_error, last_run_at,
                                  (key_enc IS NOT NULL) AS has_key, u.name AS uploaded_by_name
                             FROM sat_fiel LEFT JOIN users u ON u.id = sat_fiel.uploaded_by WHERE sat_fiel.id=1`)).rows[0] || {};
   const now = new Date();
@@ -59,7 +60,7 @@ export async function fielStatus() {
     valid_from: f.valid_from || null, valid_to: f.valid_to || null, expired: f.valid_to ? new Date(f.valid_to) <= now : null,
     days_left: f.valid_to ? Math.floor((new Date(f.valid_to) - now) / 86400000) : null,
     uploaded_at: f.uploaded_at || null, uploaded_by: f.uploaded_by_name || null,
-    auto_enabled: f.auto_enabled !== false, last_error: f.last_error || null, last_run_at: f.last_run_at || null,
+    auto_enabled: f.auto_enabled !== false, issued_enabled: f.issued_enabled !== false, last_error: f.last_error || null, last_run_at: f.last_run_at || null,
     master_key: masterKeyReady(),
   };
 }
@@ -104,12 +105,12 @@ async function getService() {
   if (!f.ok) return f;
   const lib = new SW.Service(new SW.FielRequestBuilder(f.fiel), new SW.HttpsWebClient(), undefined, SW.ServiceEndpoints.cfdi());
   const svc = {
-    async query({ from, to, requestType }) {
+    async query({ from, to, requestType, downloadType = 'received' }) {
       let p = SW.QueryParameters.create()
         .withPeriod(SW.DateTimePeriod.createFromValues(from, to))
-        .withDownloadType(new SW.DownloadType('received'))
+        .withDownloadType(new SW.DownloadType(downloadType === 'issued' ? 'issued' : 'received'))
         .withRequestType(new SW.RequestType(requestType === 'metadata' ? 'metadata' : 'xml'));
-      if (requestType !== 'metadata') p = p.withDocumentStatus(new SW.DocumentStatus('active'));   // 받은 XML 은 Vigente 만 내려받을 수 있음
+      if (requestType !== 'metadata' && downloadType !== 'issued') p = p.withDocumentStatus(new SW.DocumentStatus('active'));   // 받은 XML 은 Vigente 만 내려받을 수 있음
       const errs = p.validate();
       if (errs && errs.length) return { accepted: false, message: errs.join(' · ') };
       const r = await lib.query(p);
@@ -133,7 +134,8 @@ async function getService() {
 // ── 요청 만들기 ──────────────────────────────────────────────────────────
 const PERIOD_RE = /^\d{4}-\d{2}-\d{2}$/;
 // 수동: from~to(날짜) — 한 달씩 나눈다. 최대 24개월.
-export async function createRequests({ from, to, requestType = 'xml', origin = 'manual' }, user) {
+export async function createRequests({ from, to, requestType = 'xml', origin = 'manual', downloadType = 'received' }, user) {
+  downloadType = downloadType === 'issued' ? 'issued' : 'received';
   if (!PERIOD_RE.test(String(from)) || !PERIOD_RE.test(String(to))) return { error: 'bad_period', note: '기간(YYYY-MM-DD)을 확인하세요' };
   if (from > to) return { error: 'bad_period', note: '시작일이 종료일보다 늦습니다' };
   const today = ymd(mxNow());
@@ -149,8 +151,8 @@ export async function createRequests({ from, to, requestType = 'xml', origin = '
   if (a <= to) return { error: 'too_long', note: '한 번에 24개월까지 요청할 수 있습니다' };
   const ids = [];
   for (const [x, y] of chunks) {
-    const r = (await query(`INSERT INTO sat_dl_requests (request_type, period_from, period_to, origin, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-      [requestType, `${x} 00:00:00`, `${y} 23:59:59`, origin, user ? user.userId : null])).rows[0];
+    const r = (await query(`INSERT INTO sat_dl_requests (request_type, period_from, period_to, origin, created_by, download_type) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [requestType, `${x} 00:00:00`, `${y} 23:59:59`, origin, user ? user.userId : null, downloadType])).rows[0];
     ids.push(Number(r.id));
   }
   return { ok: true, ids, chunks: chunks.length };
@@ -160,8 +162,14 @@ export async function createRequests({ from, to, requestType = 'xml', origin = '
 export async function scheduleAuto(now = new Date()) {
   const today = ymd(mxNow(now));
   const made = [];
-  const xmlToday = (await query(`SELECT 1 FROM sat_dl_requests WHERE origin='auto' AND request_type='xml' AND (created_at AT TIME ZONE 'UTC' - interval '6 hours')::date = $1::date LIMIT 1`, [today])).rows[0];
+  const xmlToday = (await query(`SELECT 1 FROM sat_dl_requests WHERE origin='auto' AND request_type='xml' AND download_type='received' AND (created_at AT TIME ZONE 'UTC' - interval '6 hours')::date = $1::date LIMIT 1`, [today])).rows[0];
   if (!xmlToday) { const r = await createRequests({ from: addDays(today, -4), to: addDays(today, -1), requestType: 'xml', origin: 'auto' }, null); if (r.ok) made.push('xml'); }
+  // 발행분(Contpaqi 등 다른 프로그램 포함) — 매일 최근 4일
+  const iss = (await query(`SELECT issued_enabled FROM sat_fiel WHERE id=1`)).rows[0];
+  if (iss && iss.issued_enabled !== false) {
+    const issToday = (await query(`SELECT 1 FROM sat_dl_requests WHERE origin='auto' AND request_type='xml' AND download_type='issued' AND (created_at AT TIME ZONE 'UTC' - interval '6 hours')::date = $1::date LIMIT 1`, [today])).rows[0];
+    if (!issToday) { const r = await createRequests({ from: addDays(today, -4), to: addDays(today, -1), requestType: 'xml', origin: 'auto', downloadType: 'issued' }, null); if (r.ok) made.push('issued'); }
+  }
   const metaRecent = (await query(`SELECT 1 FROM sat_dl_requests WHERE origin='auto' AND request_type='metadata' AND created_at > now() - interval '7 days' LIMIT 1`)).rows[0];
   if (!metaRecent) {
     // 메타데이터는 한 요청으로 90일
@@ -207,6 +215,72 @@ export async function importXml(xml, requestId = null, source = 'sat') {
   return { inserted: !!(r && r.inserted) };
 }
 
+// ── 발행분(Refatrix 가 발행) 매출에 연결 ─────────────────────────────────────
+//   ① 이미 ERP 에 그 UUID 의 CFDI 가 있으면 건너뜀  ② 매출 SAT 번호 = UUID 이면 연결
+//   ③ 고객 RFC 같고 · 총액 ±0.01 · 발행일 ±5일 · CFDI 없는 매출이 딱 하나면 연결  ④ 아니면 「미연결」(후보와 함께)
+const RFC_SQL = (col) => `upper(regexp_replace(coalesce(${col},''),'[^A-Za-z0-9&Ññ]','','g'))`;
+export async function matchIssued(c) {
+  const uuid = c.tfd.uuid.toUpperCase();
+  const bySat = (await query(`SELECT id FROM sales_invoices WHERE deleted_at IS NULL AND upper(trim(sat_no))=$1`, [uuid])).rows;
+  if (bySat.length === 1) return { invoiceId: Number(bySat[0].id), how: 'sat_no' };
+  const rfc = String(c.receptor.Rfc || '').toUpperCase().replace(/[^A-Z0-9&Ñ]/g, '');
+  const generic = rfc === 'XAXX010101000' || rfc === 'XEXX010101000';
+  const fecha = String(c.fecha || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { candidates: [] };
+  const cand = (await query(
+    `SELECT s.id FROM sales_invoices s LEFT JOIN customers cu ON cu.id=s.customer_id
+      WHERE s.deleted_at IS NULL AND s.status='posted'
+        AND abs(s.total_mxn - $1) <= 0.01
+        AND s.inv_date BETWEEN ($2::date - 5) AND ($2::date + 5)
+        AND ${generic ? `${RFC_SQL('cu.rfc')} IN ('', 'XAXX010101000')` : `${RFC_SQL('cu.rfc')} = $3`}
+        AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.sales_invoice_id=s.id AND d.status IN ('pending','stamped','cancel_requested'))
+        AND NOT (COALESCE(s.sat_no,'') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+      ORDER BY abs(s.inv_date - $2::date), s.id LIMIT 10`,
+    generic ? [Number(c.total), fecha] : [Number(c.total), fecha, rfc])).rows.map((r) => Number(r.id));
+  if (cand.length === 1) return { invoiceId: cand[0], how: 'rfc_total_date' };
+  return { candidates: cand };
+}
+
+export async function importIssuedXml(xml, requestId = null) {
+  const c = parseCfdiXml(xml);
+  if (!c || !c.tfd || !c.tfd.uuid) return { skipped: 'bad_xml' };
+  const own = (await query(`SELECT issuer_rfc FROM cfdi_settings WHERE id=1`)).rows[0];
+  const ownRfc = String((own && own.issuer_rfc) || '').toUpperCase();
+  if (ownRfc && String(c.emisor.Rfc || '').toUpperCase() !== ownRfc) return { skipped: 'not_ours' };
+  if (c.tipo !== 'I') return { skipped: 'not_ingreso' };          // NC·REP 는 발행한 프로그램에서
+  const uuid = c.tfd.uuid.toUpperCase();
+  const exists = (await query(`SELECT id FROM cfdi_documents WHERE upper(uuid)=$1 LIMIT 1`, [uuid])).rows[0];
+  if (exists) return { already: true };
+  const m = await matchIssued(c);
+  if (m.invoiceId) {
+    const r = await linkSatIssued(xml, m.invoiceId, null);
+    if (r.ok) { await query(`DELETE FROM cfdi_issued_unmatched WHERE uuid=$1`, [uuid]); return { linked: true, how: m.how, cfdi_id: r.cfdi_id }; }
+  }
+  await query(
+    `INSERT INTO cfdi_issued_unmatched (uuid, receiver_rfc, receiver_name, serie, folio, fecha, total, moneda, metodo_pago, xml, reason, candidates, request_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+     ON CONFLICT (uuid) DO UPDATE SET candidates=EXCLUDED.candidates, reason=EXCLUDED.reason`,
+    [uuid, String(c.receptor.Rfc || '').toUpperCase(), c.receptor.Nombre || null, c.serie || null, c.folio || null, c.fecha ? c.fecha.replace('T', ' ') : null,
+      Number(c.total), c.moneda || null, c.metodoPago || null, xml, (m.candidates || []).length ? 'many_candidates' : 'no_candidate', m.candidates || [], requestId]);
+  return { unmatched: true, candidates: m.candidates || [] };
+}
+
+// 손으로 연결(미연결 목록) — 고객 RFC 가 다르면 거절(일반대중 XAXX 는 RFC 없는 고객만)
+export async function resolveUnmatched(id, invoiceId, user) {
+  const u = (await query(`SELECT * FROM cfdi_issued_unmatched WHERE id=$1`, [id])).rows[0];
+  if (!u) return { error: 'not_found' };
+  if (u.resolved_invoice_id) return { error: 'resolved', note: '이미 연결됐습니다' };
+  const inv = (await query(`SELECT s.id, ${RFC_SQL('c.rfc')} AS rfc FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.id=$1 AND s.deleted_at IS NULL`, [invoiceId])).rows[0];
+  if (!inv) return { error: 'no_invoice', note: '매출 번호를 찾지 못했습니다' };
+  const rfc = String(u.receiver_rfc || '');
+  const generic = rfc === 'XAXX010101000' || rfc === 'XEXX010101000';
+  if (generic ? !['', 'XAXX010101000'].includes(inv.rfc) : inv.rfc !== rfc) return { error: 'other_customer', note: `매출 고객 RFC(${inv.rfc || '없음'})가 CFDI 수신자 RFC(${rfc})와 다릅니다` };
+  const r = await linkSatIssued(u.xml, invoiceId, user);
+  if (!r.ok) return r;
+  await query(`UPDATE cfdi_issued_unmatched SET resolved_invoice_id=$2, resolved_by=$3, resolved_at=now() WHERE id=$1`, [id, invoiceId, user ? user.userId : null]);
+  return { ok: true, cfdi_id: r.cfdi_id, total_mismatch: r.total_mismatch };
+}
+
 // 메타데이터 한 줄 → 취소 반영(이미 받은 XML 만)
 export async function applyMetadata(item) {
   const uuid = String(item.uuid || '').toUpperCase();
@@ -241,7 +315,7 @@ export async function advanceRequest(req, svc) {
   const upd = (set, vals) => query(`UPDATE sat_dl_requests SET ${set}, updated_at=now() WHERE id=$1`, [req.id, ...vals]);
   try {
     if (req.status === 'new') {
-      const r = await svc.query({ from: fmt(req.period_from), to: fmt(req.period_to), requestType: req.request_type });
+      const r = await svc.query({ from: fmt(req.period_from), to: fmt(req.period_to), requestType: req.request_type, downloadType: req.download_type });
       if (!r.accepted) {
         // 5002: 같은 기간 요청 한도 · 5004: 결과 없음 등 — 재시도해도 같으므로 닫는다
         await upd(`status='rejected', message=$2, tries=tries+1`, [String(r.message || '').slice(0, 500)]);
@@ -271,6 +345,7 @@ export async function advanceRequest(req, svc) {
         if (!d.accepted) { await upd(`message=$2, tries=tries+1`, [`패키지 ${pkg}: ${String(d.message || '').slice(0, 300)}`]); return 'finished'; }
         const items = await packageReader(d.content, req.request_type);
         if (req.request_type === 'metadata') { for (const it of items) imported += await applyMetadata(it); }
+        else if (req.download_type === 'issued') { for (const xml of items) { const x = await importIssuedXml(xml, req.id); if (!x.skipped) { imported++; if (x.linked) inserted++; } } }
         else { for (const xml of items) { const x = await importXml(xml, req.id); if (!x.skipped) { imported++; if (x.inserted) inserted++; } } }
         done.add(pkg);
         await upd(`packages_done=$2, imported=imported+$3, new_count=new_count+$4`, [[...done], imported, inserted]);

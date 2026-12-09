@@ -42,11 +42,12 @@ assert.equal((await S.createRequests({ from: '2026-03-10', to: '2026-01-01' }, n
 assert.equal((await S.createRequests({ from: '2023-01-01', to: '2026-01-01' }, null)).error, 'too_long');
 await query(`DELETE FROM sat_dl_requests`);
 const made = await S.scheduleAuto(new Date('2026-12-09T18:00:00Z'));
-assert.deepEqual(made, ['xml', 'metadata']);
+assert.deepEqual(made, ['xml', 'issued', 'metadata']);
 assert.deepEqual(await S.scheduleAuto(new Date('2026-12-09T20:00:00Z')), [], '같은 날 두 번 만들지 않음');
-const auto = (await query(`SELECT request_type, to_char(period_from,'YYYY-MM-DD') a, to_char(period_to,'YYYY-MM-DD') b FROM sat_dl_requests ORDER BY id`)).rows;
-assert.deepEqual(auto.map((x) => `${x.request_type} ${x.a}~${x.b}`), ['xml 2026-12-05~2026-12-08', 'metadata 2026-09-10~2026-12-08']);
-ok('요청: 한 달씩 나눔 · 기간 검사 · 자동(매일 최근 4일 XML · 7일마다 90일 메타데이터) · 하루 한 번');
+const auto = (await query(`SELECT request_type, download_type, to_char(period_from,'YYYY-MM-DD') a, to_char(period_to,'YYYY-MM-DD') b FROM sat_dl_requests ORDER BY id`)).rows;
+assert.deepEqual(auto.map((x) => `${x.download_type} ${x.request_type} ${x.a}~${x.b}`), ['received xml 2026-12-05~2026-12-08', 'issued xml 2026-12-05~2026-12-08', 'received metadata 2026-09-10~2026-12-08']);
+await query(`DELETE FROM sat_dl_requests WHERE download_type='issued'`);
+ok('요청: 한 달씩 나눔 · 기간 검사 · 자동(매일 최근 4일 받은·발행 XML · 7일마다 90일 메타데이터) · 하루 한 번');
 
 // 3) 가짜 SAT 로 한 바퀴씩
 const supXml = (uuid, folio, total, tipo = 'I', moneda = 'MXN', tc = null) => `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="F" Folio="${folio}" Fecha="2026-12-06T11:20:00" Sello="AAAA" NoCertificado="0001" SubTotal="${(total / 1.16).toFixed(2)}" Moneda="${moneda}"${tc ? ` TipoCambio="${tc}"` : ''} Total="${total.toFixed(2)}" TipoDeComprobante="${tipo}" Exportacion="01" MetodoPago="PPD" FormaPago="99" LugarExpedicion="64000"><cfdi:Emisor Rfc="TRA850101AB1" Nombre="TRANSPORTES DEL NORTE &amp; CIA" RegimenFiscal="601"/><cfdi:Receptor Rfc="KPM2205119P7" Nombre="REFATRIX" DomicilioFiscalReceptor="66603" RegimenFiscalReceptor="601" UsoCFDI="G03"/><cfdi:Conceptos><cfdi:Concepto ClaveProdServ="78101802" Cantidad="1" ClaveUnidad="E48" Descripcion="Flete Monterrey - Mérida" ValorUnitario="${(total / 1.16).toFixed(2)}" Importe="${(total / 1.16).toFixed(2)}" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${(total / 1.16).toFixed(2)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${(total - total / 1.16).toFixed(2)}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto><cfdi:Concepto ClaveProdServ="78101802" Cantidad="1" ClaveUnidad="E48" Descripcion="Maniobras" ValorUnitario="0" Importe="0" ObjetoImp="01"/></cfdi:Conceptos><cfdi:Impuestos TotalImpuestosRetenidos="12.00" TotalImpuestosTrasladados="${(total - total / 1.16).toFixed(2)}"/><cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="${uuid}" FechaTimbrado="2026-12-06T11:21:00" RfcProvCertif="SAT970701NN3" SelloCFD="AAAA" NoCertificadoSAT="0002" SelloSAT="BBBB"/></cfdi:Complemento></cfdi:Comprobante>`;
@@ -129,6 +130,75 @@ assert.equal(x.code, 400); assert.equal(x.body.error, 'bad_key');
 x = await call(dir, 'PUT', '/api/sat-received/settings', { auto_enabled: false });
 assert.equal(x.body.fiel.auto_enabled, false);
 ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·합계(USD 환산·취소 제외)·공급업체별 · XML·PDF · 비밀값 비노출 · 요청·e.firma·설정은 디렉터만');
+
+// 5) 발행분(Contpaqi 등 다른 프로그램) — SAT 에서 내려받아 매출에 연결
+{
+  const C = await import('../src/cfdiService.js');
+  await query(`UPDATE cfdi_settings SET issuer_rfc='KPM2205119P7', expedition_zip='66603'`);
+  const cA = await one(`INSERT INTO customers (code, name, rfc) VALUES ('C-0059','Eduardo Morales','MOPE740712KD6') RETURNING id`);
+  const cB = await one(`INSERT INTO customers (code, name, rfc) VALUES ('C-0072','Taller Gemelo','TGE010101AA1') RETURNING id`);
+  const cG = await one(`INSERT INTO customers (code, name) VALUES ('C-0100','Mostrador') RETURNING id`);
+  const mkInv = async (cust, date, total, sat) => Number((await one(`INSERT INTO sales_invoices (customer_id, inv_date, credit_days, subtotal_mxn, iva_mxn, total_mxn, status, sat_no) VALUES ($1,$2,30,$3,$4,$5,'posted',$6) RETURNING id`,
+    [cust, date, Math.round(total / 1.16 * 100) / 100, Math.round((total - total / 1.16) * 100) / 100, total, sat])).id);
+  const U = (n) => `725DB30E-312D-450B-B560-${String(n).padStart(12, '0')}`;
+  const iBySat = await mkInv(cA.id, '2026-11-03', 3719.98, U(1).toLowerCase());          // ② SAT 번호 = UUID
+  const iByRfc = await mkInv(cA.id, '2026-11-10', 500, 'A-1201');                        // ③ RFC·총액·날짜 하나
+  const iTw1 = await mkInv(cB.id, '2026-11-15', 1160, 'A-1300'), iTw2 = await mkInv(cB.id, '2026-11-16', 1160, 'A-1301');   // ④ 후보 둘
+  const iGen = await mkInv(cG.id, '2026-11-20', 232, 'A-1400');                         // 일반대중 XAXX
+  const ix = (uuid, rfc, total, fecha, tipo = 'I', emisor = 'KPM2205119P7') => `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante Version="4.0" Serie="A" Folio="${uuid.slice(-3)}" Fecha="${fecha}T10:00:00" Sello="S" NoCertificado="1" SubTotal="${(total / 1.16).toFixed(2)}" Moneda="MXN" Total="${total.toFixed(2)}" TipoDeComprobante="${tipo}" Exportacion="01" MetodoPago="PPD" FormaPago="99" LugarExpedicion="66603"><cfdi:Emisor Rfc="${emisor}" Nombre="REFATRIX" RegimenFiscal="601"/><cfdi:Receptor Rfc="${rfc}" Nombre="CLIENTE" DomicilioFiscalReceptor="64000" RegimenFiscalReceptor="612" UsoCFDI="G01"/><cfdi:Conceptos><cfdi:Concepto ClaveProdServ="25174203" NoIdentificacion="CL0477" Cantidad="4" ClaveUnidad="H87" Descripcion="TORNILLO" ValorUnitario="1" Importe="1" ObjetoImp="02"/></cfdi:Conceptos><cfdi:Impuestos TotalImpuestosTrasladados="${(total - total / 1.16).toFixed(2)}"/><cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="${uuid}" FechaTimbrado="${fecha}T10:00:10" RfcProvCertif="ABC" SelloCFD="S" NoCertificadoSAT="2" SelloSAT="T"/></cfdi:Complemento></cfdi:Comprobante>`;
+  S._setServiceFactory(() => ({
+    async query(p) { return { accepted: true, message: '5000', requestId: 'ISS-' + p.downloadType }; },
+    async verify() { return { accepted: true, message: '5000', state: 'Finished', packageIds: ['PI1'], cfdiCount: 6 }; },
+    async download(pkg) { return { accepted: true, message: '5000', content: Buffer.from(pkg) }; },
+  }));
+  S._setPackageReader(async () => [
+    ix(U(1), 'MOPE740712KD6', 3719.98, '2026-11-03'),
+    ix(U(2), 'MOPE740712KD6', 500, '2026-11-12'),
+    ix(U(3), 'TGE010101AA1', 1160, '2026-11-15'),
+    ix(U(4), 'XAXX010101000', 232, '2026-11-20'),
+    ix(U(5), 'MOPE740712KD6', 999, '2026-11-20', 'E'),
+    ix(U(6), 'MOPE740712KD6', 77, '2026-11-20', 'I', 'OTR010101AA1'),
+  ]);
+  await query(`UPDATE sat_dl_requests SET status='downloaded'`);
+  const rr = await S.createRequests({ from: '2026-11-01', to: '2026-11-30', downloadType: 'issued' }, { userId: dir.id });
+  assert.equal(rr.ok, true);
+  assert.equal((await one(`SELECT download_type FROM sat_dl_requests WHERE id=$1`, [rr.ids[0]])).download_type, 'issued');
+  for (let i = 0; i < 3; i++) await S.runCycle({ auto: false });
+  const req = await one(`SELECT status, imported, new_count FROM sat_dl_requests WHERE id=$1`, [rr.ids[0]]);
+  assert.equal(req.status, 'downloaded'); assert.equal(req.new_count, 3);
+  const linked = (await query(`SELECT sales_invoice_id, uuid, source, env, status FROM cfdi_documents WHERE source='sat' ORDER BY sales_invoice_id`)).rows;
+  assert.deepEqual(linked.map((x) => Number(x.sales_invoice_id)), [iBySat, iByRfc, iGen]);
+  assert.ok(linked.every((x) => x.env === 'live' && x.status === 'stamped'));
+  const un = (await query(`SELECT uuid, reason, candidates FROM cfdi_issued_unmatched`)).rows;
+  assert.equal(un.length, 1); assert.equal(un[0].uuid, U(3)); assert.equal(un[0].reason, 'many_candidates');
+  assert.deepEqual(un[0].candidates.map(Number).sort(), [iTw1, iTw2].sort());
+  ok('발행분: SAT 번호=UUID 연결 · RFC·총액·날짜 하나면 연결 · 일반대중(XAXX) · 후보 둘이면 미연결 · NC(E)·다른 발행자 건너뜀');
+
+  // 인보이스 출력: 연결된 매출은 ERP 양식 PDF
+  let d = await C.invoiceDocs(iBySat);
+  assert.equal(d.manual, false); assert.equal(d.active.source, 'sat');
+  const g = await C.getFile(d.active.id, 'pdf');
+  assert.equal(Buffer.from(g.data.split('base64,')[1], 'base64').slice(0, 5).toString(), '%PDF-');
+  // REP·NC·취소 대상 아님
+  const cx = await C.cancelDoc(d.active.id, { reason: '02' }, { userId: dir.id });
+  assert.equal(cx.error, 'external_doc');
+  assert.equal((await C.refreshStatus(d.active.id)).error, 'external_doc');
+  ok('연결된 발행분: 인보이스 출력 ERP 양식 · SAT 취소·상태조회 막힘(발행 프로그램에서)');
+
+  // 미연결 손으로 연결
+  const uid = (await one(`SELECT id FROM cfdi_issued_unmatched WHERE uuid=$1`, [U(3)])).id;
+  let x = await S.resolveUnmatched(uid, iBySat, { userId: dir.id });
+  assert.equal(x.error, 'other_customer');
+  x = await S.resolveUnmatched(uid, iTw2, { userId: dir.id });
+  assert.equal(x.ok, true, JSON.stringify(x));
+  assert.equal(Number((await one(`SELECT sales_invoice_id FROM cfdi_documents WHERE uuid=$1`, [U(3)])).sales_invoice_id), iTw2);
+  assert.equal((await S.resolveUnmatched(uid, iTw1, { userId: dir.id })).error, 'resolved');
+  // 같은 패키지를 다시 받아도 중복 없음
+  const before = (await one(`SELECT COUNT(*)::int AS n FROM cfdi_documents WHERE source='sat'`)).n;
+  await S.importIssuedXml(ix(U(1), 'MOPE740712KD6', 3719.98, '2026-11-03'));
+  assert.equal((await one(`SELECT COUNT(*)::int AS n FROM cfdi_documents WHERE source='sat'`)).n, before);
+  ok('미연결: 다른 고객 거절 · 후보로 연결 · 두 번 연결 안 됨 · 다시 받아도 중복 없음');
+}
 
 console.log(`\n받은 CFDI: ${pass} 통과`);
 process.exit(0);

@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 받은 인보이스 (구매 CFDI) · build rcv1209a</title>
+<title>Refatrix ERP · 받은 인보이스 (구매 CFDI) · build rcv1209b</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -80,6 +80,7 @@
   <nav class="tabs" id="tabs" style="margin-top:14px">
     <button data-s="list" class="on">목록</button>
     <button data-s="sup">공급업체별</button>
+    <button data-s="iss">발행분 연결 <span class="cnt" id="c-iss" style="display:none">0</span></button>
     <button data-s="req">수집 기록</button>
   </nav>
 
@@ -104,9 +105,16 @@
     <div class="tw"><table><thead><tr><th>공급업체</th><th>RFC</th><th class="n">건수</th><th class="n">C/IVA 합계 (MXN)</th></tr></thead><tbody id="supBody"></tbody></table></div>
   </section>
 
+  <section class="sec" id="s-iss">
+    <div class="hl">Refatrix 가 <b>발행한</b> 인보이스(Contpaqi·Aspel 등 다른 프로그램 발행분 포함)를 SAT 에서 내려받아 매출에 자동 연결합니다 — 연결되면 매출 확정 목록 「인보이스 출력」이 ERP 양식으로 나옵니다.<br>
+      자동 연결: ① 매출 SAT 번호 = UUID ② 고객 RFC · 총액(±0.01) · 발행일(±5일)이 맞는 CFDI 없는 매출이 하나뿐. 그 밖의 건은 아래에서 골라 연결하세요. REP·NC·취소는 발행한 프로그램에서 합니다.</div>
+    <div class="note" id="issSum" style="margin-bottom:8px"></div>
+    <div class="tw"><table><thead><tr><th>발행일</th><th>Serie-Folio</th><th>고객(수신자)</th><th class="n">총액</th><th>Método</th><th>후보 매출</th><th></th></tr></thead><tbody id="issBody"></tbody></table></div>
+  </section>
+
   <section class="sec" id="s-req">
     <div class="note" style="margin-bottom:8px">SAT 요청 → 확인 → 패키지 받기 순서로 진행됩니다. SAT 가 패키지를 만드는 데 몇 분에서 몇 시간 걸리고, ERP 는 20분마다 확인합니다. XML = 인보이스 원본, 메타데이터 = 취소 여부 갱신용.</div>
-    <div class="tw"><table><thead><tr><th>#</th><th>요청일시</th><th>종류</th><th>기간</th><th>출처</th><th>상태</th><th class="n">패키지</th><th class="n">SAT 건수</th><th class="n">저장(신규)</th><th>SAT 메시지</th></tr></thead><tbody id="reqBody"></tbody></table></div>
+    <div class="tw"><table><thead><tr><th>#</th><th>요청일시</th><th>대상</th><th>종류</th><th>기간</th><th>출처</th><th>상태</th><th class="n">패키지</th><th class="n">SAT 건수</th><th class="n">저장(신규)</th><th>SAT 메시지</th></tr></thead><tbody id="reqBody"></tbody></table></div>
   </section>
 </div>
 </div>
@@ -143,7 +151,7 @@
   function show(s){
     document.querySelectorAll('#tabs button').forEach(function(x){ x.classList.toggle('on',x.dataset.s===s); });
     document.querySelectorAll('.sec').forEach(function(x){ x.classList.toggle('on',x.id==='s-'+s); });
-    ({list:loadList,sup:loadSup,req:renderReq})[s]();
+    ({list:loadList,sup:loadSup,iss:loadIss,req:renderReq})[s]();
   }
 
   async function boot(){
@@ -164,7 +172,7 @@
     h+='<div class="card"><h3>SAT 연결 (e.firma) '+fs+'</h3>';
     if(f.configured){
       h+='<div class="note">RFC <b>'+esc(f.rfc||'')+'</b> · '+esc(f.legal_name||'')+'<br>유효기간 ~ <b>'+esc(String(f.valid_to||'').slice(0,10))+'</b> · 등록 '+esc(String(f.uploaded_at||'').slice(0,10))+(f.uploaded_by?' ('+esc(f.uploaded_by)+')':'')
-        +'<br>자동 수집: <b>'+(f.auto_enabled?'켜짐 — 매일 최근 4일 XML · 7일마다 90일 취소 확인':'꺼짐')+'</b>'
+        +'<br>자동 수집: <b>'+(f.auto_enabled?'켜짐 — 매일 최근 4일 받은'+(f.issued_enabled?'·발행':'')+' XML · 7일마다 90일 취소 확인':'꺼짐')+'</b>'
         +(f.last_run_at?'<br>마지막 확인: '+esc(String(f.last_run_at).replace('T',' ').slice(0,16))+' (UTC)':'')+'</div>';
       if(f.last_error) h+='<div class="errbox">'+esc(f.last_error)+'</div>';
     } else {
@@ -176,11 +184,13 @@
         +'<button class="btn sm" id="b-fiel">'+(f.configured?'e.firma 교체':'e.firma 등록')+'</button>'
         +(f.configured?'<button class="btn gh sm" id="b-run">지금 수집</button><button class="btn gh sm" id="b-range">기간 수집…</button>'
           +'<label style="font-size:12.5px;display:flex;align-items:center;gap:5px"><input type="checkbox" id="b-auto"'+(f.auto_enabled?' checked':'')+'> 매일 자동</label>'
+          +'<label style="font-size:12.5px;display:flex;align-items:center;gap:5px"><input type="checkbox" id="b-iss"'+(f.issued_enabled?' checked':'')+'> 발행분도</label>'
           +'<span class="sp"></span><button class="btn gh sm" id="b-del" style="color:var(--bad);border-color:var(--bad)">e.firma 삭제</button>':'')
         +'</div><div id="statMsg" class="note"></div>';
     }
     h+='</div>';
-    h+='<div class="card"><h3>보관 현황</h3><div class="note">받은 CFDI <b>'+Number(M.total||0).toLocaleString()+'</b>건'
+    var ci=$('c-iss'); if(ci){ ci.textContent=M.issued_unmatched||0; ci.style.display=M.issued_unmatched?'inline-block':'none'; }
+    h+='<div class="card"><h3>보관 현황</h3><div class="note">받은 CFDI <b>'+Number(M.total||0).toLocaleString()+'</b>건 · 발행분 매출 연결 <b>'+Number(M.issued_linked||0).toLocaleString()+'</b>건'+(M.issued_unmatched?' · <b style="color:var(--bad)">미연결 '+M.issued_unmatched+'건</b>':'')
       +(M.last_fecha?' · 가장 최근 발행일 '+esc(String(M.last_fecha).slice(0,10)):'')
       +(M.last_import?' · 마지막 저장 '+esc(String(M.last_import).replace('T',' ').slice(0,16))+' (UTC)':'')
       +'<br>처음 연결하면 「기간 수집…」으로 지난 기간(예: 올해 1월부터)을 한 번 채우세요. 그다음은 매일 자동입니다.</div></div>';
@@ -191,6 +201,7 @@
     if((b=$('b-run'))) b.addEventListener('click',async function(e){ e.target.disabled=true; $('statMsg').textContent='SAT 에 확인하는 중…'; var r=await api('POST','/api/sat-received/run'); e.target.disabled=false; $('statMsg').textContent=r.error?(r.note||r.error):'확인했습니다. 새 요청은 SAT 가 패키지를 만들면(몇 분~몇 시간) 다음 확인 때 저장됩니다.'; reloadMeta(); loadList(); });
     if((b=$('b-range'))) b.addEventListener('click',openRange);
     if((b=$('b-auto'))) b.addEventListener('change',async function(e){ await api('PUT','/api/sat-received/settings',{auto_enabled:e.target.checked}); reloadMeta(); });
+    if((b=$('b-iss'))) b.addEventListener('change',async function(e){ await api('PUT','/api/sat-received/settings',{issued_enabled:e.target.checked}); reloadMeta(); });
     if((b=$('b-del'))) b.addEventListener('click',async function(){ if(!window.confirm('등록된 e.firma 를 ERP 에서 지울까요? 자동 수집이 멈춥니다(받아 둔 인보이스는 그대로).')) return; await api('DELETE','/api/sat-received/fiel'); reloadMeta(); });
   }
 
@@ -227,12 +238,13 @@
     var m=modal('<h3>기간 수집 (지난 인보이스 채우기)</h3>'
       +'<div class="note">한 달 단위로 나눠 SAT 에 요청합니다(최대 24개월). 결과는 SAT 가 준비되면 자동으로 저장됩니다. SAT 는 같은 기간 요청을 제한하므로 이미 받은 기간은 다시 요청하지 않는 것이 좋습니다.</div>'
       +'<div class="grid" style="margin-top:10px"><label class="f">시작일<input type="date" id="r-from" value="'+y+'-01-01"></label><label class="f">종료일<input type="date" id="r-to" value="'+new Date(Date.now()-360*60000-86400000).toISOString().slice(0,10)+'"></label>'
+      +'<label class="f">대상<select id="r-dl"><option value="received">받은 인보이스 (공급업체)</option><option value="issued">발행한 인보이스 (Contpaqi 등 포함 → 매출 연결)</option></select></label>'
       +'<label class="f">종류<select id="r-type"><option value="xml">XML (인보이스 원본)</option><option value="metadata">메타데이터 (취소 여부만)</option></select></label></div>'
       +'<div id="r-out" style="margin-top:8px"></div><div class="toolbar" style="margin-top:12px"><button class="btn" id="r-go">SAT 에 요청</button><button class="btn gh" id="r-x">닫기</button></div>');
     m.q('#r-x').addEventListener('click',m.close);
     m.q('#r-go').addEventListener('click',async function(e){
       e.target.disabled=true;
-      var r=await api('POST','/api/sat-received/requests',{from:m.q('#r-from').value,to:m.q('#r-to').value,type:m.q('#r-type').value});
+      var r=await api('POST','/api/sat-received/requests',{from:m.q('#r-from').value,to:m.q('#r-to').value,type:m.q('#r-type').value,download_type:m.q('#r-dl').value});
       e.target.disabled=false;
       if(r.error){ m.q('#r-out').innerHTML='<div class="errbox">'+esc(r.note||r.error)+'</div>'; return; }
       m.q('#r-out').innerHTML='<div class="hl">'+r.chunks+'개 요청을 만들었습니다. 「수집 기록」 탭에서 진행을 볼 수 있습니다.</div>';
@@ -310,8 +322,37 @@
 
   function renderReq(){
     var rq=(M&&M.requests)||[];
-    $('reqBody').innerHTML=rq.length?rq.map(function(x){ var s=RSTAT[x.status]||[x.status,'']; return '<tr><td>'+x.id+'</td><td>'+esc(x.created||'')+'</td><td>'+(x.request_type==='xml'?'XML':'메타데이터')+'</td><td>'+esc(x.from_d)+' ~ '+esc(x.to_d)+'</td><td>'+(x.origin==='auto'?'자동':'수동')+'</td><td><span class="pill '+s[1]+'">'+esc(s[0])+'</span></td><td class="n">'+(x.pkgs||0)+'</td><td class="n">'+(x.cfdi_count==null?'—':x.cfdi_count)+'</td><td class="n">'+(x.imported||0)+(x.new_count?' ('+x.new_count+')':'')+'</td><td class="muted" style="max-width:320px">'+esc(x.message||'')+'</td></tr>'; }).join(''):'<tr><td colspan="10" class="idle">아직 요청이 없습니다.</td></tr>';
+    $('reqBody').innerHTML=rq.length?rq.map(function(x){ var s=RSTAT[x.status]||[x.status,'']; return '<tr><td>'+x.id+'</td><td>'+esc(x.created||'')+'</td><td>'+(x.download_type==='issued'?'<b>발행</b>':'받은')+'</td><td>'+(x.request_type==='xml'?'XML':'메타데이터')+'</td><td>'+esc(x.from_d)+' ~ '+esc(x.to_d)+'</td><td>'+(x.origin==='auto'?'자동':'수동')+'</td><td><span class="pill '+s[1]+'">'+esc(s[0])+'</span></td><td class="n">'+(x.pkgs||0)+'</td><td class="n">'+(x.cfdi_count==null?'—':x.cfdi_count)+'</td><td class="n">'+(x.imported||0)+(x.new_count?' ('+x.new_count+')':'')+'</td><td class="muted" style="max-width:320px">'+esc(x.message||'')+'</td></tr>'; }).join(''):'<tr><td colspan="11" class="idle">아직 요청이 없습니다.</td></tr>';
   }
+
+  // ── 발행분 미연결 ──
+  var ISS=[];
+  async function loadIss(){
+    $('issBody').innerHTML='<tr><td colspan="7" class="idle">불러오는 중…</td></tr>';
+    var r=await api('GET','/api/sat-received/unmatched');
+    ISS=r.items||[];
+    $('issSum').innerHTML='매출에 연결된 발행분 <b>'+Number(M.issued_linked||0).toLocaleString()+'</b>건 · 아래 미연결 <b>'+ISS.length+'</b>건'+(r.can_link?'':' — 연결은 디렉터·영업지원·재무가 합니다');
+    if(!ISS.length){ $('issBody').innerHTML='<tr><td colspan="7" class="idle">미연결 발행분이 없습니다.</td></tr>'; return; }
+    $('issBody').innerHTML=ISS.map(function(u,i){
+      var cands=(u.candidates||[]).map(function(c){ return '<div style="margin:2px 0">'+(r.can_link?'<button class="btn gh sm" data-a="link" data-i="'+i+'" data-inv="'+c.id+'">연결</button> ':'')+'#'+c.id+' · '+esc(c.sat_no||'')+' · '+esc(c.inv_date)+' · '+fmt(c.total_mxn)+' · '+esc((c.code||'')+' '+(c.name||''))+'</div>'; }).join('')||'<span class="muted">맞는 매출 없음 — 매출 # 를 직접 입력</span>';
+      return '<tr><td>'+esc(u.fecha||'')+'</td><td>'+esc([u.serie,u.folio].filter(Boolean).join('-'))+'<div class="muted mono" title="'+esc(u.uuid)+'">'+esc(String(u.uuid).slice(0,8))+'…</div></td>'
+        +'<td>'+esc(u.receiver_name||'')+'<div class="muted mono">'+esc(u.receiver_rfc||'')+'</div></td><td class="n"><b>'+fmt(u.total)+'</b> <span class="muted">'+esc(u.moneda||'')+'</span></td><td>'+esc(u.metodo_pago||'')+'</td>'
+        +'<td style="min-width:300px">'+cands+'</td>'
+        +'<td style="white-space:nowrap">'+(r.can_link?'<input type="text" placeholder="매출 #" data-k="inv" data-i="'+i+'" style="width:80px"> <button class="btn sm" data-a="linkm" data-i="'+i+'">연결</button> <button class="btn gh sm" data-a="ign" data-i="'+i+'">무시</button>':'')+'</td></tr>';
+    }).join('');
+  }
+  $('issBody').addEventListener('click',async function(e){
+    var b=e.target.closest('button[data-a]'); if(!b) return;
+    var u=ISS[Number(b.dataset.i)]; if(!u) return;
+    if(b.dataset.a==='ign'){ await api('POST','/api/sat-received/unmatched/'+u.id+'/ignore',{}); reloadMeta(); loadIss(); return; }
+    var inv=b.dataset.a==='link'?b.dataset.inv:(($('issBody').querySelector('input[data-k="inv"][data-i="'+b.dataset.i+'"]')||{}).value||'').replace(/[^0-9]/g,'');
+    if(!inv) return;
+    b.disabled=true;
+    var r=await api('POST','/api/sat-received/unmatched/'+u.id+'/link',{invoice_id:Number(inv)});
+    b.disabled=false;
+    if(r.error){ window.alert(r.note||r.error); return; }
+    reloadMeta(); loadIss();
+  });
 
   boot();
 })();

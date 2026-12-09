@@ -379,9 +379,11 @@
       if (a.status !== 'pending') h += '<button class="rcf-btn gh" data-x="xml">⬇ XML</button><button class="rcf-btn gh" data-x="pdf">⬇ PDF</button>';
       if (a.status === 'stamped' && M.can_issue) h += '<button class="rcf-btn gh" data-x="mail">✉ 메일</button>';
       if (a.uuid && M.can_issue) h += '<button class="rcf-btn gh" data-x="rpdf" title="설정(은행·문의처·Clave SAT 설명)을 바꾼 뒤 인쇄본만 다시">PDF 다시 만들기</button>';
-      if (a.status !== 'pending') h += '<button class="rcf-btn gh" data-x="st">SAT 상태 조회</button>';
-      if (a.status === 'stamped' && M.can_issue) h += '<button class="rcf-btn gh" data-x="repl">대체 발행(04)</button>';
-      if ((a.status === 'stamped' || a.status === 'cancel_rejected') && M.is_director) h += '<button class="rcf-btn dg" data-x="cancel">SAT 취소…</button>';
+      var ext = a.source === 'sat';
+      if (ext) h += '<span class="rcf-note">다른 프로그램 발행 · SAT 에서 가져옴 — 취소·대체·REP 는 발행한 프로그램에서</span> ';
+      if (a.status !== 'pending' && !ext) h += '<button class="rcf-btn gh" data-x="st">SAT 상태 조회</button>';
+      if (a.status === 'stamped' && M.can_issue && !ext) h += '<button class="rcf-btn gh" data-x="repl">대체 발행(04)</button>';
+      if ((a.status === 'stamped' || a.status === 'cancel_rejected') && M.is_director && !ext) h += '<button class="rcf-btn dg" data-x="cancel">SAT 취소…</button>';
       h += '</div>';
     } else {
       if (d.manual) h += '<div class="rcf-note">SAT 번호 ' + esc(d.invoice.sat_no) + ' 가 수기로 입력돼 있습니다(다른 프로그램에서 발행). 이 매출의 REP·취소는 그 프로그램에서 하세요.</div>';

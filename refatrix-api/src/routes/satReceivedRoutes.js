@@ -6,10 +6,12 @@
 import { query } from '../db.js';
 import { authGuard, requirePageAny, requireDirector } from '../middleware/authGuard.js';
 import { logEvent } from '../audit.js';
-import { fielStatus, saveFiel, deleteFiel, createRequests, runCycle } from '../satDownload.js';
+import { fielStatus, saveFiel, deleteFiel, createRequests, runCycle, resolveUnmatched } from '../satDownload.js';
 import { parseCfdiXml, buildCfdiPdf } from '../cfdiPdf.js';
 
 const VIEW = requirePageAny(['cfdi_received']);
+// 발행분 미연결 손으로 연결/무시 — 디렉터 · 영업지원 · 재무 · 인사총무재무
+const canLink = (req) => ['director', 'sales_support', 'treasury', 'hr_admin'].includes(req.ctx.perm.role);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const n2 = (v) => (v == null ? null : Math.round(Number(v) * 100) / 100);
 
@@ -33,14 +35,16 @@ export default async function satReceivedRoutes(app) {
   app.get('/api/sat-received/meta', { preHandler: [authGuard, VIEW] }, async (req) => {
     const fiel = await fielStatus();
     const reqs = (await query(
-      `SELECT id, request_type, origin, status, to_char(period_from,'YYYY-MM-DD') AS from_d, to_char(period_to,'YYYY-MM-DD') AS to_d,
+      `SELECT id, request_type, download_type, origin, status, to_char(period_from,'YYYY-MM-DD') AS from_d, to_char(period_to,'YYYY-MM-DD') AS to_d,
               message, cfdi_count, imported, new_count, array_length(package_ids,1) AS pkgs,
               to_char(created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created,
               to_char(updated_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS updated
          FROM sat_dl_requests ORDER BY id DESC LIMIT 30`)).rows;
+    const un = (await query(`SELECT COUNT(*)::int AS n FROM cfdi_issued_unmatched WHERE resolved_invoice_id IS NULL AND NOT ignored`)).rows[0];
+    const linked = (await query(`SELECT COUNT(*)::int AS n FROM cfdi_documents WHERE source='sat'`)).rows[0];
     const c = (await query(`SELECT COUNT(*)::int AS n, MAX(fecha) AS last_fecha, MAX(imported_at) AS last_import FROM cfdi_received`)).rows[0];
     const own = (await query(`SELECT issuer_rfc FROM cfdi_settings WHERE id=1`).catch(() => ({ rows: [] }))).rows[0];
-    return { fiel, requests: reqs, total: c.n, last_fecha: c.last_fecha, last_import: c.last_import,
+    return { fiel, requests: reqs, total: c.n, issued_unmatched: un.n, issued_linked: linked.n, can_link: canLink(req), last_fecha: c.last_fecha, last_import: c.last_import,
       is_director: req.ctx.perm.role === 'director', company_rfc: own ? own.issuer_rfc : null };
   });
 
@@ -111,13 +115,14 @@ export default async function satReceivedRoutes(app) {
     return { ok: true, fiel: await fielStatus() };
   });
   app.put('/api/sat-received/settings', { preHandler: [authGuard, requireDirector] }, async (req) => {
-    const on = !!(req.body && req.body.auto_enabled);
-    await query(`UPDATE sat_fiel SET auto_enabled=$1 WHERE id=1`, [on]);
+    const b = req.body || {};
+    if (b.auto_enabled !== undefined) await query(`UPDATE sat_fiel SET auto_enabled=$1 WHERE id=1`, [!!b.auto_enabled]);
+    if (b.issued_enabled !== undefined) await query(`UPDATE sat_fiel SET issued_enabled=$1 WHERE id=1`, [!!b.issued_enabled]);
     return { ok: true, fiel: await fielStatus() };
   });
   app.post('/api/sat-received/requests', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
     const b = req.body || {};
-    const r = await createRequests({ from: b.from, to: b.to, requestType: b.type === 'metadata' ? 'metadata' : 'xml', origin: 'manual' }, { userId: req.ctx.perm.userId });
+    const r = await createRequests({ from: b.from, to: b.to, requestType: b.type === 'metadata' ? 'metadata' : 'xml', origin: 'manual', downloadType: b.download_type === 'issued' ? 'issued' : 'received' }, { userId: req.ctx.perm.userId });
     if (r.error) return reply.code(400).send(r);
     await logEvent({ userId: req.ctx.perm.userId, action: 'create', target: 'sat_dl_requests', detail: { from: b.from, to: b.to, n: r.chunks } });
     runCycle({ auto: false }).catch(() => {});   // 바로 SAT 에 요청(결과는 몇 분~몇 시간 뒤)
@@ -127,5 +132,37 @@ export default async function satReceivedRoutes(app) {
     const r = await runCycle({ auto: true });
     if (r.error) return reply.code(409).send(r);
     return r;
+  });
+
+  // ── 발행분(다른 프로그램) 미연결 ─────────────────────────────────────
+  app.get('/api/sat-received/unmatched', { preHandler: [authGuard, VIEW] }, async (req) => {
+    const all = req.query && req.query.all === '1';
+    const rows = (await query(
+      `SELECT u.id, u.uuid, u.receiver_rfc, u.receiver_name, u.serie, u.folio, to_char(u.fecha,'YYYY-MM-DD') AS fecha, u.total, u.moneda, u.metodo_pago,
+              u.reason, u.candidates, u.resolved_invoice_id, u.ignored, to_char(u.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD') AS created
+         FROM cfdi_issued_unmatched u ${all ? '' : 'WHERE u.resolved_invoice_id IS NULL AND NOT u.ignored'}
+        ORDER BY u.fecha DESC NULLS LAST, u.id DESC LIMIT 500`)).rows;
+    const ids = [...new Set(rows.flatMap((r) => (r.candidates || []).map(Number)))];
+    const cand = {};
+    if (ids.length) {
+      for (const x of (await query(
+        `SELECT s.id, s.sat_no, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date, s.total_mxn, c.code, c.name
+           FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.id = ANY($1::bigint[])`, [ids])).rows) cand[x.id] = { ...x, id: Number(x.id), total_mxn: n2(x.total_mxn) };
+    }
+    return { items: rows.map((r) => ({ ...r, total: n2(r.total), candidates: (r.candidates || []).map((i) => cand[Number(i)]).filter(Boolean) })), can_link: canLink(req) };
+  });
+  app.post('/api/sat-received/unmatched/:id/link', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
+    if (!canLink(req)) return reply.code(403).send({ error: 'forbidden', note: '연결 권한이 없습니다' });
+    const invoiceId = Number(req.body && req.body.invoice_id);
+    if (!invoiceId) return reply.code(400).send({ error: 'invoice_required', note: '매출 번호(#)를 입력하세요' });
+    const r = await resolveUnmatched(Number(req.params.id), invoiceId, { userId: req.ctx.perm.userId });
+    if (r.error) return reply.code(r.error === 'not_found' ? 404 : 409).send(r);
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `cfdi_issued_unmatched:${req.params.id}`, detail: { invoice_id: invoiceId, cfdi_id: r.cfdi_id } });
+    return r;
+  });
+  app.post('/api/sat-received/unmatched/:id/ignore', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
+    if (!canLink(req)) return reply.code(403).send({ error: 'forbidden' });
+    await query(`UPDATE cfdi_issued_unmatched SET ignored=$2 WHERE id=$1`, [Number(req.params.id), !(req.body && req.body.undo)]);
+    return { ok: true };
   });
 }

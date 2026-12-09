@@ -54,7 +54,8 @@ export async function activeInvoiceDoc(q, invoiceId) {
   } catch (e) { if (missingTable(e)) return null; throw e; }
 }
 async function currentStampedInvoiceDoc(q, invoiceId) {
-  return (await q(`SELECT * FROM cfdi_documents WHERE kind='I' AND sales_invoice_id=$1 AND status='stamped' ORDER BY id DESC LIMIT 1`, [invoiceId])).rows[0] || null;
+  // SAT 에서 내려받은(다른 프로그램 발행) 문서는 REP·NC 의 원 인보이스로 쓰지 않는다 — 그 프로그램에서 (2026-12-08 결정)
+  return (await q(`SELECT * FROM cfdi_documents WHERE kind='I' AND sales_invoice_id=$1 AND status='stamped' AND source <> 'sat' ORDER BY id DESC LIMIT 1`, [invoiceId])).rows[0] || null;
 }
 
 // 다른 화면의 삭제·수정을 막는 가드 — 표가 아직 없으면(마이그레이션 전) 막지 않는다
@@ -433,6 +434,7 @@ export async function getFile(docId, kind) {
 export async function cancelDoc(docId, { reason, replacementUuid }, user) {
   const doc = (await query(`SELECT * FROM cfdi_documents WHERE id=$1`, [docId])).rows[0];
   if (!doc) return { error: 'not_found' };
+  if (doc.source === 'sat') return { error: 'external_doc', note: '다른 프로그램(Contpaqi 등)에서 발행해 SAT 에서 가져온 CFDI 입니다 — 취소는 발행한 프로그램에서 하세요' };
   if (!['stamped', 'cancel_rejected'].includes(doc.status)) return { error: 'not_cancelable', note: `상태 ${doc.status} — 취소할 수 없습니다` };
   if (!['01', '02', '03', '04'].includes(reason)) return { error: 'bad_reason' };
   let repl = null;
@@ -470,6 +472,7 @@ export async function cancelDoc(docId, { reason, replacementUuid }, user) {
 
 export async function refreshStatus(docId) {
   const doc = (await query(`SELECT * FROM cfdi_documents WHERE id=$1`, [docId])).rows[0];
+  if (doc && doc.source === 'sat') return { error: 'external_doc', note: 'SAT 에서 가져온 CFDI — 취소 여부는 매주 SAT 메타데이터로 갱신됩니다' };
   if (!doc || !doc.fiscalapi_id) return { error: 'not_found' };
   const r = await fa.status(doc.fiscalapi_id);
   if (!r.ok) return { error: 'status_failed', note: r.message };
@@ -623,7 +626,7 @@ export async function pendingNc() {
     `SELECT n.id, n.invoice_id, n.concepto, n.base_mxn, n.iva_mxn, n.total_mxn, n.status, to_char(n.approved_at,'YYYY-MM-DD') AS approved_at,
             c.code AS customer_code, c.name AS customer_name, d.serie, d.folio, d.uuid
        FROM notas_credito n JOIN customers c ON c.id=n.customer_id
-       JOIN LATERAL (SELECT serie, folio, uuid FROM cfdi_documents WHERE kind='I' AND sales_invoice_id=n.invoice_id AND status='stamped' ORDER BY id DESC LIMIT 1) d ON true
+       JOIN LATERAL (SELECT serie, folio, uuid FROM cfdi_documents WHERE kind='I' AND sales_invoice_id=n.invoice_id AND status='stamped' AND source <> 'sat' ORDER BY id DESC LIMIT 1) d ON true
       WHERE n.status IN ('approved','applied') AND n.cfdi_uuid IS NULL
         AND NOT EXISTS (SELECT 1 FROM cfdi_documents e WHERE e.kind='E' AND e.nota_credito_id=n.id AND e.status IN ('pending','stamped','cancel_requested'))
       ORDER BY n.id DESC LIMIT 200`)).rows;
@@ -638,7 +641,7 @@ export async function pendingRep() {
        JOIN customers c ON c.id=p.customer_id
        LEFT JOIN accounts a ON a.id=p.account_id
       WHERE COALESCE(al.kind,'cash')='cash'
-        AND EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.sales_invoice_id=al.invoice_id AND d.status='stamped' AND d.payment_method='PPD')
+        AND EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.sales_invoice_id=al.invoice_id AND d.status='stamped' AND d.payment_method='PPD' AND d.source <> 'sat')
         AND al.id NOT IN (SELECT unnest(pd.allocation_ids) FROM cfdi_payment_docs pd JOIN cfdi_documents x ON x.id=pd.cfdi_id WHERE x.status IN ('pending','stamped','cancel_requested'))
       GROUP BY p.id, p.pay_date, p.amount, c.code, c.name, a.name
       ORDER BY p.pay_date ASC, p.id ASC LIMIT 300`)).rows;
@@ -657,7 +660,7 @@ export async function listDocs({ ym, kind, status, q: kw } = {}) {
   if (kw) { args.push('%' + String(kw).trim() + '%'); where.push(`(d.uuid ILIKE $${args.length} OR (d.serie||'-'||d.folio) ILIKE $${args.length} OR c.name ILIKE $${args.length} OR c.code ILIKE $${args.length})`); }
   const rows = (await query(
     `SELECT d.id, d.kind, d.status, d.env, d.serie, d.folio, d.uuid, d.subtotal_mxn, d.iva_mxn, d.total_mxn, d.payment_method, d.payment_form,
-            d.sales_invoice_id, d.nota_credito_id, d.payment_id, d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.email_error, d.quote_no, d.customer_po,
+            d.sales_invoice_id, d.nota_credito_id, d.payment_id, d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.email_error, d.quote_no, d.customer_po, d.source,
             to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created,
             to_char(d.stamped_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS stamped,
             d.cancel_reason, c.code AS customer_code, c.name AS customer_name, u.name AS by_name,
@@ -674,7 +677,7 @@ export async function invoiceDocs(invoiceId) {
   if (!inv) return { error: 'not_found' };
   const docs = (await query(
     `SELECT d.id, d.kind, d.status, d.env, d.serie, d.folio, d.uuid, d.total_mxn, d.payment_method, d.payment_form, d.cfdi_use,
-            d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.email_error, d.replaces_id, d.cancel_reason, d.quote_no, d.customer_po,
+            d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.email_error, d.replaces_id, d.cancel_reason, d.quote_no, d.customer_po, d.source,
             to_char(d.stamped_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS stamped,
             to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created, u.name AS by_name
        FROM cfdi_documents d LEFT JOIN users u ON u.id=COALESCE(d.stamped_by,d.created_by)
@@ -706,7 +709,7 @@ export function isUuid(v) { return UUID_RE.test(String(v || '').trim()); }
 async function docByUuid(uuid) {
   return (await query(
     `SELECT d.id, d.kind, d.status, d.env, d.serie, d.folio, d.uuid, d.total_mxn, d.payment_method, d.payment_form, d.cfdi_use,
-            d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.email_error, d.replaces_id, d.cancel_reason, d.quote_no, d.customer_po,
+            d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.email_error, d.replaces_id, d.cancel_reason, d.quote_no, d.customer_po, d.source,
             d.sales_invoice_id,
             to_char(d.stamped_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS stamped,
             to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created
@@ -725,16 +728,31 @@ export async function importByUuid(invoiceId, user, { maxPages = 40 } = {}) {
   if (own) return { ok: true, cfdi_id: Number(own.id), already: true };
   const other = await docByUuid(uuid);
   if (other) return { ok: true, cfdi_id: Number(other.id), linked_by_uuid: true };
+  // ERP 에 그 UUID 기록이 상태 무관하게 있는지(오류 정리·다른 매출 등) — 진단용
+  const anyDoc = (await query(`SELECT id, status, env, sales_invoice_id FROM cfdi_documents WHERE upper(uuid)=$1 ORDER BY id DESC LIMIT 1`, [uuid])).rows[0];
   if (!faReady()) return { error: 'not_configured', note: 'FiscalAPI 키가 없습니다' };
-  let found = null, lastErr = null;
+  let found = null, lastErr = null, scanned = 0, shape = null, newest = null;
+  const uuidOf = (x) => String(x.uuid || x.invoiceUuid || (x.stamp && x.stamp.uuid) || (x.timbre && x.timbre.uuid) || '').toUpperCase();
   for (let page = 1; page <= maxPages && !found; page++) {
     const r = await fa.invoices(page, 50);
-    if (!r.ok) { lastErr = r.message; break; }
+    if (!r.ok) { lastErr = `${r.status || ''} ${r.message || ''}`.trim(); break; }
     const items = (r.data && (r.data.items || r.data.data)) || (Array.isArray(r.data) ? r.data : []);
-    found = items.find((x) => String(x.uuid || x.invoiceUuid || '').toUpperCase() === uuid) || null;
+    if (page === 1) {
+      shape = r.data && !Array.isArray(r.data) ? Object.keys(r.data).slice(0, 8).join(',') : (Array.isArray(r.data) ? 'array' : typeof r.data);
+      if (items[0]) { newest = `${items[0].series || ''}-${items[0].number || ''} ${uuidOf(items[0]).slice(0, 8)} ${items[0].date || items[0].createdAt || ''}`.trim(); shape += ` · item: ${Object.keys(items[0]).slice(0, 12).join(',')}`; }
+    }
+    scanned += items.length;
+    found = items.find((x) => uuidOf(x) === uuid) || null;
     if (items.length < 50) break;
   }
-  if (!found) return { error: 'not_in_fiscalapi', note: lastErr ? `FiscalAPI 목록을 받지 못했습니다 — ${lastErr}` : `FiscalAPI(${faConfig().env})에서 UUID ${uuid} 를 찾지 못했습니다 — 다른 PAC(Contpaqi 등)나 다른 환경(test/live)에서 발행된 것 같습니다` };
+  if (!found) {
+    const env = faConfig().env;
+    const why = lastErr ? `FiscalAPI 목록을 받지 못했습니다 — ${lastErr}`
+      : `FiscalAPI(${env})의 인보이스 ${scanned}건 중 UUID ${uuid} 가 없습니다${newest ? ` (가장 최근: ${newest})` : ''}`;
+    const erp = anyDoc ? ` · ERP 기록 #${anyDoc.id}(${anyDoc.env}·${anyDoc.status}·매출 #${anyDoc.sales_invoice_id || '-'}) 있음` : ' · ERP 에도 이 UUID 기록 없음';
+    const hint = scanned === 0 && !lastErr ? ` · 응답 형식: ${shape || '없음'}` : ` · ${env === 'test' ? '운영(live)이나 다른 PAC(Contpaqi 등)에서 발행했다면 지금 테스트 키로는 찾을 수 없습니다' : '다른 PAC(Contpaqi 등)에서 발행한 것 같습니다'}`;
+    return { error: 'not_in_fiscalapi', note: why + erp + hint, scanned, shape };
+  }
   const x = await fa.xml(found.id);
   const b64 = x.ok && x.data && x.data.base64File ? String(x.data.base64File).replace(/^data:[^,]*,/, '') : null;
   if (!b64) return { error: 'no_xml', note: `FiscalAPI 에서 XML 을 받지 못했습니다${x.message ? ' — ' + x.message : ''}` };
@@ -750,8 +768,8 @@ export async function importByUuid(invoiceId, user, { maxPages = 40 } = {}) {
   const doc = (await query(
     `INSERT INTO cfdi_documents (kind, sales_invoice_id, customer_id, env, status, idem_key, fiscalapi_id, uuid, serie, folio,
                                  subtotal_mxn, iva_mxn, total_mxn, payment_method, payment_form, cfdi_use, recipient_rfc, recipient_name,
-                                 request_json, total_mismatch, stamped_at, stamped_by, created_by, error_msg)
-     VALUES ('I',$1,$2,$3,'stamped',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'{}'::jsonb,$17,($18::timestamp AT TIME ZONE 'America/Mexico_City'),$19,$19,$20)
+                                 request_json, total_mismatch, stamped_at, stamped_by, created_by, error_msg, source)
+     VALUES ('I',$1,$2,$3,'stamped',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'{}'::jsonb,$17,($18::timestamp AT TIME ZONE 'America/Mexico_City'),$19,$19,$20,'fiscalapi')
      ON CONFLICT (idem_key) DO NOTHING RETURNING *`,
     [invoiceId, inv.customer_id, env, `import-${env}-${uuid}`, String(found.id), uuid, c.serie || null, c.folio || null,
       r2(c.subTotal), r2(c.iva), r2(c.total), c.metodoPago || null, c.formaPago || null, c.receptor.UsoCFDI || null, recRfc, c.receptor.Nombre || null,
@@ -791,3 +809,30 @@ export function startCfdiWorker(app) {
 }
 
 export { recipientChecks, summarize, isZip };
+
+// ── SAT 에서 내려받은 「발행」 CFDI 를 매출에 연결 (2026-12-09 · 0374) ─────────────────
+//   다른 프로그램(Contpaqi 등) 발행분 — source='sat'. 보기·출력·메일만(REP·NC·취소는 그 프로그램에서).
+export async function linkSatIssued(xml, invoiceId, user = null, { cancelled = false } = {}) {
+  const c = parseCfdiXml(xml);
+  if (!c || !c.tfd.uuid) return { error: 'bad_xml' };
+  const uuid = c.tfd.uuid.toUpperCase();
+  const inv = (await query(`SELECT s.id, s.total_mxn, s.customer_id, c.rfc FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.id=$1 AND s.deleted_at IS NULL`, [invoiceId])).rows[0];
+  if (!inv) return { error: 'not_found', note: '매출을 찾지 못했습니다' };
+  const act = await activeInvoiceDoc(query, invoiceId);
+  if (act) return { error: 'has_cfdi', note: `이 매출에는 이미 CFDI(${act.serie || ''}-${act.folio || ''})가 연결돼 있습니다` };
+  const mismatch = Math.abs(r2(c.total) - r2(Number(inv.total_mxn))) > 0.005;
+  const doc = (await query(
+    `INSERT INTO cfdi_documents (kind, sales_invoice_id, customer_id, env, status, idem_key, uuid, serie, folio,
+                                 subtotal_mxn, iva_mxn, total_mxn, payment_method, payment_form, cfdi_use, recipient_rfc, recipient_name,
+                                 request_json, total_mismatch, stamped_at, stamped_by, created_by, error_msg, source, cancelled_at)
+     VALUES ('I',$1,$2,'live',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'{}'::jsonb,$16,($17::timestamp AT TIME ZONE 'America/Mexico_City'),$18,$18,
+             '다른 프로그램 발행 · SAT 에서 가져옴','sat', CASE WHEN $3='cancelled' THEN now() END)
+     ON CONFLICT (idem_key) DO NOTHING RETURNING *`,
+    [invoiceId, inv.customer_id, cancelled ? 'cancelled' : 'stamped', `sat-${uuid}`, uuid, c.serie || null, c.folio || null,
+      r2(c.subTotal), r2(c.iva), r2(c.total), c.metodoPago || null, c.formaPago || null, c.receptor.UsoCFDI || null, normRfc(c.receptor.Rfc), c.receptor.Nombre || null,
+      mismatch, c.tfd.fecha || null, user ? user.userId : null])).rows[0];
+  if (!doc) return { ok: true, already: true };
+  await storeFile(doc, 'xml', Buffer.from(xml, 'utf8').toString('base64'), baseName(doc) + '.xml');
+  await buildPdf(doc).catch(() => {});
+  return { ok: true, cfdi_id: Number(doc.id), total_mismatch: mismatch };
+}

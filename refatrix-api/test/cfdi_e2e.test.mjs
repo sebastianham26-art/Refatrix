@@ -407,7 +407,8 @@ ok('환경 가드: test pending → live 재전송 안 함 · 디렉터 「정�
   assert.ok((await one(`SELECT pdf_built_at FROM cfdi_documents WHERE id=$1`, [d.active.id])).pdf_built_at, 'ERP 양식');
   assert.equal((await S.importByUuid(a, user)).already, true);
   assert.equal((await S.importByUuid(b, user)).error, 'other_customer');
-  assert.equal((await S.importByUuid(cc, user)).error, 'not_in_fiscalapi');
+  const nf = await S.importByUuid(cc, user);
+  assert.equal(nf.error, 'not_in_fiscalapi'); assert.match(nf.note, /인보이스 62건 중/); assert.match(nf.note, /ERP 에도 이 UUID 기록 없음/); console.log('    ', nf.note);
   assert.equal((await S.importByUuid(await mk('A-12345'), user)).error, 'not_uuid');
   ok('ERP 밖 발행분: UUID 로 FiscalAPI 목록(여러 쪽)에서 찾아 XML 가져와 연결 · ERP 인쇄본 · 다른 고객 RFC·못 찾음·UUID 아님 거절 · 두 번째는 그대로');
 }
