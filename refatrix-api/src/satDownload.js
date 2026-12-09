@@ -170,12 +170,13 @@ export async function scheduleAuto(now = new Date()) {
     const issToday = (await query(`SELECT 1 FROM sat_dl_requests WHERE origin='auto' AND request_type='xml' AND download_type='issued' AND (created_at AT TIME ZONE 'UTC' - interval '6 hours')::date = $1::date LIMIT 1`, [today])).rows[0];
     if (!issToday) { const r = await createRequests({ from: addDays(today, -4), to: addDays(today, -1), requestType: 'xml', origin: 'auto', downloadType: 'issued' }, null); if (r.ok) made.push('issued'); }
   }
-  const metaRecent = (await query(`SELECT 1 FROM sat_dl_requests WHERE origin='auto' AND request_type='metadata' AND created_at > now() - interval '7 days' LIMIT 1`)).rows[0];
-  if (!metaRecent) {
-    // 메타데이터는 한 요청으로 90일
-    const r = (await query(`INSERT INTO sat_dl_requests (request_type, period_from, period_to, origin) VALUES ('metadata',$1,$2,'auto') RETURNING id`,
-      [`${addDays(today, -90)} 00:00:00`, `${addDays(today, -1)} 23:59:59`])).rows[0];
-    if (r) made.push('metadata');
+  // 메타데이터(취소 확인)는 한 요청으로 90일 — 받은 것, 그리고 발행분도 켜져 있으면 발행분
+  for (const dt of (iss && iss.issued_enabled !== false) ? ['received', 'issued'] : ['received']) {
+    const metaRecent = (await query(`SELECT 1 FROM sat_dl_requests WHERE origin='auto' AND request_type='metadata' AND download_type=$1 AND created_at > now() - interval '7 days' LIMIT 1`, [dt])).rows[0];
+    if (metaRecent) continue;
+    const r = (await query(`INSERT INTO sat_dl_requests (request_type, period_from, period_to, origin, download_type) VALUES ('metadata',$1,$2,'auto',$3) RETURNING id`,
+      [`${addDays(today, -90)} 00:00:00`, `${addDays(today, -1)} 23:59:59`, dt])).rows[0];
+    if (r) made.push(dt === 'issued' ? 'issued-metadata' : 'metadata');
   }
   return made;
 }
@@ -200,18 +201,18 @@ export function receivedRowFromXml(xml) {
   };
 }
 
-export async function importXml(xml, requestId = null, source = 'sat') {
+export async function importXml(xml, requestId = null, source = 'sat', direction = 'received') {
   const row = receivedRowFromXml(xml);
   if (!row) return { skipped: true };
   const r = (await query(
     `INSERT INTO cfdi_received (uuid, issuer_rfc, issuer_name, receiver_rfc, receiver_name, tipo, serie, folio, fecha, fecha_timbrado, moneda, tipo_cambio,
-                                subtotal, descuento, traslados, retenciones, total, metodo_pago, forma_pago, uso_cfdi, n_items, concept_summary, xml, source, request_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+                                subtotal, descuento, traslados, retenciones, total, metodo_pago, forma_pago, uso_cfdi, n_items, concept_summary, xml, source, request_id, direction)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
      ON CONFLICT (uuid) DO UPDATE SET xml=EXCLUDED.xml, updated_at=now()
      RETURNING (xmax = 0) AS inserted`,
     [row.uuid, row.issuer_rfc, row.issuer_name, row.receiver_rfc, row.receiver_name, row.tipo, row.serie, row.folio, row.fecha, row.fecha_timbrado,
       row.moneda, row.tipo_cambio, row.subtotal, row.descuento, row.traslados, row.retenciones, row.total, row.metodo_pago, row.forma_pago, row.uso_cfdi,
-      row.n_items, row.concept_summary, xml, source, requestId])).rows[0];
+      row.n_items, row.concept_summary, xml, source, requestId, direction === 'issued' ? 'issued' : 'received'])).rows[0];
   return { inserted: !!(r && r.inserted) };
 }
 
@@ -247,14 +248,16 @@ export async function importIssuedXml(xml, requestId = null) {
   const own = (await query(`SELECT issuer_rfc FROM cfdi_settings WHERE id=1`)).rows[0];
   const ownRfc = String((own && own.issuer_rfc) || '').toUpperCase();
   if (ownRfc && String(c.emisor.Rfc || '').toUpperCase() !== ownRfc) return { skipped: 'not_ours' };
-  if (c.tipo !== 'I') return { skipped: 'not_ingreso' };          // NC·REP 는 발행한 프로그램에서
+  // 발행한 인보이스 목록 — I·E·P 모두
+  const listed = await importXml(xml, requestId, 'sat', 'issued');
+  if (c.tipo !== 'I') return { listed: true, inserted: listed.inserted };   // NC·REP 는 목록만 (매출 연결·처리는 발행한 프로그램에서)
   const uuid = c.tfd.uuid.toUpperCase();
   const exists = (await query(`SELECT id FROM cfdi_documents WHERE upper(uuid)=$1 LIMIT 1`, [uuid])).rows[0];
-  if (exists) return { already: true };
+  if (exists) return { already: true, inserted: listed.inserted };
   const m = await matchIssued(c);
   if (m.invoiceId) {
     const r = await linkSatIssued(xml, m.invoiceId, null);
-    if (r.ok) { await query(`DELETE FROM cfdi_issued_unmatched WHERE uuid=$1`, [uuid]); return { linked: true, how: m.how, cfdi_id: r.cfdi_id }; }
+    if (r.ok) { await query(`DELETE FROM cfdi_issued_unmatched WHERE uuid=$1`, [uuid]); return { linked: true, how: m.how, cfdi_id: r.cfdi_id, inserted: listed.inserted }; }
   }
   await query(
     `INSERT INTO cfdi_issued_unmatched (uuid, receiver_rfc, receiver_name, serie, folio, fecha, total, moneda, metodo_pago, xml, reason, candidates, request_id)
@@ -262,7 +265,21 @@ export async function importIssuedXml(xml, requestId = null) {
      ON CONFLICT (uuid) DO UPDATE SET candidates=EXCLUDED.candidates, reason=EXCLUDED.reason`,
     [uuid, String(c.receptor.Rfc || '').toUpperCase(), c.receptor.Nombre || null, c.serie || null, c.folio || null, c.fecha ? c.fecha.replace('T', ' ') : null,
       Number(c.total), c.moneda || null, c.metodoPago || null, xml, (m.candidates || []).length ? 'many_candidates' : 'no_candidate', m.candidates || [], requestId]);
-  return { unmatched: true, candidates: m.candidates || [] };
+  return { unmatched: true, candidates: m.candidates || [], inserted: listed.inserted };
+}
+
+// 이전에 내려받아 매출 연결·미연결에만 남은 발행분을 목록에 채움 (한 번, 이후엔 빈 결과)
+export async function backfillIssuedList() {
+  const rows = (await query(
+    `SELECT u.xml FROM cfdi_issued_unmatched u WHERE NOT EXISTS (SELECT 1 FROM cfdi_received r WHERE r.uuid=u.uuid)
+     UNION ALL
+     SELECT convert_from(decode(split_part(f.file_data, 'base64,', 2), 'base64'), 'UTF8') AS xml
+       FROM cfdi_documents d JOIN cfdi_files f ON f.cfdi_id=d.id AND f.file_kind='xml'
+      WHERE d.source='sat' AND NOT EXISTS (SELECT 1 FROM cfdi_received r WHERE r.uuid=upper(d.uuid))
+     LIMIT 2000`)).rows;
+  let n = 0;
+  for (const r of rows) { if (r.xml) { const x = await importXml(r.xml, null, 'sat', 'issued'); if (x.inserted) n++; } }
+  return n;
 }
 
 // 손으로 연결(미연결 목록) — 고객 RFC 가 다르면 거절(일반대중 XAXX 는 RFC 없는 고객만)
@@ -290,6 +307,9 @@ export async function applyMetadata(item) {
     `UPDATE cfdi_received SET sat_status=$2, cancelled_at=$3, updated_at=now()
       WHERE uuid=$1 AND (sat_status IS DISTINCT FROM $2 OR cancelled_at IS DISTINCT FROM $3)`,
     [uuid, cancelled ? 'cancelado' : 'vigente', cancelled && item.fechaCancelacion ? String(item.fechaCancelacion).replace('T', ' ') : null]);
+  // 다른 프로그램에서 취소된 발행분 → 매출에 연결된 CFDI 도 취소로
+  if (cancelled) await query(`UPDATE cfdi_documents SET status='cancelled', cancelled_at=COALESCE(cancelled_at, now())
+                               WHERE source='sat' AND upper(uuid)=$1 AND status <> 'cancelled'`, [uuid]);
   return r.rowCount || 0;
 }
 
@@ -345,7 +365,7 @@ export async function advanceRequest(req, svc) {
         if (!d.accepted) { await upd(`message=$2, tries=tries+1`, [`패키지 ${pkg}: ${String(d.message || '').slice(0, 300)}`]); return 'finished'; }
         const items = await packageReader(d.content, req.request_type);
         if (req.request_type === 'metadata') { for (const it of items) imported += await applyMetadata(it); }
-        else if (req.download_type === 'issued') { for (const xml of items) { const x = await importIssuedXml(xml, req.id); if (!x.skipped) { imported++; if (x.linked) inserted++; } } }
+        else if (req.download_type === 'issued') { for (const xml of items) { const x = await importIssuedXml(xml, req.id); if (!x.skipped) { imported++; if (x.inserted) inserted++; } } }
         else { for (const xml of items) { const x = await importXml(xml, req.id); if (!x.skipped) { imported++; if (x.inserted) inserted++; } } }
         done.add(pkg);
         await upd(`packages_done=$2, imported=imported+$3, new_count=new_count+$4`, [[...done], imported, inserted]);
@@ -368,6 +388,7 @@ export async function runCycle({ auto = true, now = new Date() } = {}) {
   running = true;
   try {
     const f = (await query(`SELECT (key_enc IS NOT NULL) AS has_key, auto_enabled, valid_to FROM sat_fiel WHERE id=1`)).rows[0];
+    await backfillIssuedList().catch(() => 0);
     if (!f || !f.has_key) return { skipped: 'no_fiel' };
     if (auto && f.auto_enabled !== false) await scheduleAuto(now);
     const s = await getService();

@@ -42,12 +42,12 @@ assert.equal((await S.createRequests({ from: '2026-03-10', to: '2026-01-01' }, n
 assert.equal((await S.createRequests({ from: '2023-01-01', to: '2026-01-01' }, null)).error, 'too_long');
 await query(`DELETE FROM sat_dl_requests`);
 const made = await S.scheduleAuto(new Date('2026-12-09T18:00:00Z'));
-assert.deepEqual(made, ['xml', 'issued', 'metadata']);
+assert.deepEqual(made, ['xml', 'issued', 'metadata', 'issued-metadata']);
 assert.deepEqual(await S.scheduleAuto(new Date('2026-12-09T20:00:00Z')), [], '같은 날 두 번 만들지 않음');
 const auto = (await query(`SELECT request_type, download_type, to_char(period_from,'YYYY-MM-DD') a, to_char(period_to,'YYYY-MM-DD') b FROM sat_dl_requests ORDER BY id`)).rows;
-assert.deepEqual(auto.map((x) => `${x.download_type} ${x.request_type} ${x.a}~${x.b}`), ['received xml 2026-12-05~2026-12-08', 'issued xml 2026-12-05~2026-12-08', 'received metadata 2026-09-10~2026-12-08']);
+assert.deepEqual(auto.map((x) => `${x.download_type} ${x.request_type} ${x.a}~${x.b}`), ['received xml 2026-12-05~2026-12-08', 'issued xml 2026-12-05~2026-12-08', 'received metadata 2026-09-10~2026-12-08', 'issued metadata 2026-09-10~2026-12-08']);
 await query(`DELETE FROM sat_dl_requests WHERE download_type='issued'`);
-ok('요청: 한 달씩 나눔 · 기간 검사 · 자동(매일 최근 4일 받은·발행 XML · 7일마다 90일 메타데이터) · 하루 한 번');
+ok('요청: 한 달씩 나눔 · 기간 검사 · 자동(매일 최근 4일 받은·발행 XML · 7일마다 90일 받은·발행 메타데이터) · 하루 한 번');
 
 // 3) 가짜 SAT 로 한 바퀴씩
 const supXml = (uuid, folio, total, tipo = 'I', moneda = 'MXN', tc = null) => `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="F" Folio="${folio}" Fecha="2026-12-06T11:20:00" Sello="AAAA" NoCertificado="0001" SubTotal="${(total / 1.16).toFixed(2)}" Moneda="${moneda}"${tc ? ` TipoCambio="${tc}"` : ''} Total="${total.toFixed(2)}" TipoDeComprobante="${tipo}" Exportacion="01" MetodoPago="PPD" FormaPago="99" LugarExpedicion="64000"><cfdi:Emisor Rfc="TRA850101AB1" Nombre="TRANSPORTES DEL NORTE &amp; CIA" RegimenFiscal="601"/><cfdi:Receptor Rfc="KPM2205119P7" Nombre="REFATRIX" DomicilioFiscalReceptor="66603" RegimenFiscalReceptor="601" UsoCFDI="G03"/><cfdi:Conceptos><cfdi:Concepto ClaveProdServ="78101802" Cantidad="1" ClaveUnidad="E48" Descripcion="Flete Monterrey - Mérida" ValorUnitario="${(total / 1.16).toFixed(2)}" Importe="${(total / 1.16).toFixed(2)}" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${(total / 1.16).toFixed(2)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${(total - total / 1.16).toFixed(2)}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto><cfdi:Concepto ClaveProdServ="78101802" Cantidad="1" ClaveUnidad="E48" Descripcion="Maniobras" ValorUnitario="0" Importe="0" ObjetoImp="01"/></cfdi:Conceptos><cfdi:Impuestos TotalImpuestosRetenidos="12.00" TotalImpuestosTrasladados="${(total - total / 1.16).toFixed(2)}"/><cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="${uuid}" FechaTimbrado="2026-12-06T11:21:00" RfcProvCertif="SAT970701NN3" SelloCFD="AAAA" NoCertificadoSAT="0002" SelloSAT="BBBB"/></cfdi:Complemento></cfdi:Comprobante>`;
@@ -165,7 +165,7 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   assert.equal((await one(`SELECT download_type FROM sat_dl_requests WHERE id=$1`, [rr.ids[0]])).download_type, 'issued');
   for (let i = 0; i < 3; i++) await S.runCycle({ auto: false });
   const req = await one(`SELECT status, imported, new_count FROM sat_dl_requests WHERE id=$1`, [rr.ids[0]]);
-  assert.equal(req.status, 'downloaded'); assert.equal(req.new_count, 3);
+  assert.equal(req.status, 'downloaded'); assert.equal(req.new_count, 5);   // 목록에 새로 5건(I 4 · E 1) · 다른 발행자 건너뜀
   const linked = (await query(`SELECT sales_invoice_id, uuid, source, env, status FROM cfdi_documents WHERE source='sat' ORDER BY sales_invoice_id`)).rows;
   assert.deepEqual(linked.map((x) => Number(x.sales_invoice_id)), [iBySat, iByRfc, iGen]);
   assert.ok(linked.every((x) => x.env === 'live' && x.status === 'stamped'));
@@ -198,6 +198,42 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   await S.importIssuedXml(ix(U(1), 'MOPE740712KD6', 3719.98, '2026-11-03'));
   assert.equal((await one(`SELECT COUNT(*)::int AS n FROM cfdi_documents WHERE source='sat'`)).n, before);
   ok('미연결: 다른 고객 거절 · 후보로 연결 · 두 번 연결 안 됨 · 다시 받아도 중복 없음');
+
+  // 발행한 인보이스 목록
+  let y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&from=2026-11-01&to=2026-11-30');
+  assert.equal(y.code, 200); assert.equal(y.body.items.length, 5);
+  assert.ok(y.body.items.every((i) => i.direction === 'issued'));
+  const byU = Object.fromEntries(y.body.items.map((i) => [i.uuid, i]));
+  assert.equal(byU[U(1)].invoice_id, iBySat); assert.equal(byU[U(1)].doc_source, 'sat');
+  assert.equal(byU[U(3)].invoice_id, iTw2);
+  assert.equal(byU[U(5)].tipo, 'E'); assert.equal(byU[U(5)].invoice_id, null);
+  assert.equal(byU[U(2)].receiver_rfc, 'MOPE740712KD6');
+  y = await call(mau, 'GET', '/api/sat-received/list?from=2026-11-01&to=2026-11-30');
+  assert.equal(y.body.items.length, 0, '받은 목록에는 발행분 안 섞임');
+  y = await call(mau, 'GET', '/api/sat-received/suppliers?dir=issued&from=2026-11-01&to=2026-11-30');
+  assert.equal(y.body.items[0].issuer_rfc, 'MOPE740712KD6');   // 고객별(수신자)
+  y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&q=TGE010101');
+  assert.equal(y.body.items.length, 1);
+  y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&link=linked&from=2026-11-01&to=2026-11-30');
+  assert.equal(y.body.items.length, 4);
+  y = await call(mau, 'GET', `/api/sat-received/${byU[U(1)].id}/pdf`);
+  assert.equal(y.body.erp, true); assert.equal(Buffer.from(y.body.data.split('base64,')[1], 'base64').slice(0, 5).toString(), '%PDF-');
+  y = await call(mau, 'GET', `/api/sat-received/${byU[U(5)].id}/pdf`);
+  assert.equal(y.code, 200); assert.ok(!y.body.erp);
+  y = await call(mau, 'GET', '/api/sat-received/meta');
+  assert.equal(y.body.issued_total, 5); assert.equal(y.body.total, 3);
+  ok('발행한 인보이스 목록: I·E 모두 · 받은 목록과 분리 · 매출 연결 표시·필터 · 고객별 · 연결분 PDF 는 ERP 양식');
+
+  // 다른 프로그램에서 취소 → 메타데이터로 목록·연결 CFDI 모두 취소
+  await S.applyMetadata({ uuid: U(2), estatus: '0', fechaCancelacion: '2026-11-25T10:00:00' });
+  assert.equal((await one(`SELECT sat_status FROM cfdi_received WHERE uuid=$1`, [U(2)])).sat_status, 'cancelado');
+  assert.equal((await one(`SELECT status FROM cfdi_documents WHERE uuid=$1`, [U(2)])).status, 'cancelled');
+  // 이전 버전에서 연결만 되고 목록에 없던 발행분 → 채움
+  await query(`DELETE FROM cfdi_received WHERE uuid IN ($1,$2)`, [U(1), U(3)]);
+  assert.equal(await S.backfillIssuedList(), 2);
+  assert.equal(await S.backfillIssuedList(), 0);
+  assert.equal((await one(`SELECT direction FROM cfdi_received WHERE uuid=$1`, [U(1)])).direction, 'issued');
+  ok('발행분 취소(메타데이터) → 목록·매출 CFDI 취소 반영 · 이전 자료 목록 채우기(한 번만)');
 }
 
 console.log(`\n받은 CFDI: ${pass} 통과`);

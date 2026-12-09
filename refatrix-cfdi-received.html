@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 받은 인보이스 (구매 CFDI) · build rcv1209b</title>
+<title>Refatrix ERP · 받은 인보이스 (구매 CFDI) · build rcv1209c</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -70,8 +70,8 @@
 <body>
 <div class="wrap">
 <header>
-  <h1>받은 인보이스 (구매 CFDI)</h1>
-  <div class="sub">공급업체가 Refatrix 앞으로 발행한 CFDI — SAT 「Descarga Masiva」로 매일 자동 수집</div>
+  <h1 id="pgTitle">받은 인보이스 (구매 CFDI)</h1>
+  <div class="sub" id="pgSub">공급업체가 Refatrix 앞으로 발행한 CFDI — SAT 「Descarga Masiva」로 매일 자동 수집</div>
   <div class="who" id="who"></div>
 </header>
 <div id="bootMsg" class="idle">불러오는 중…</div>
@@ -79,30 +79,32 @@
   <div class="stat" id="statBox"></div>
   <nav class="tabs" id="tabs" style="margin-top:14px">
     <button data-s="list" class="on">목록</button>
-    <button data-s="sup">공급업체별</button>
+    <button data-s="sup" id="tabSup">공급업체별</button>
     <button data-s="iss">발행분 연결 <span class="cnt" id="c-iss" style="display:none">0</span></button>
     <button data-s="req">수집 기록</button>
   </nav>
 
   <section class="sec on" id="s-list">
     <div class="toolbar">
+      <span id="f-dir" style="display:inline-flex;gap:0"><button class="btn sm" data-d="received" style="border-radius:16px 0 0 16px">받은 인보이스</button><button class="btn gh sm" data-d="issued" style="border-radius:0 16px 16px 0">발행한 인보이스</button></span>
       <input type="date" id="f-from"> ~ <input type="date" id="f-to">
       <select id="f-tipo"><option value="">전체 유형</option><option value="I">I · Ingreso(구매)</option><option value="E">E · Egreso(NC)</option><option value="P">P · Pago(REP)</option><option value="T">T · Traslado</option><option value="N">N · Nómina</option></select>
       <select id="f-st"><option value="">전체 상태</option><option value="vigente">Vigente</option><option value="cancelado">Cancelado</option></select>
       <input type="text" id="f-q" placeholder="공급업체 · RFC · UUID · Serie-Folio · 내용" style="min-width:240px">
+      <select id="f-link" style="display:none"><option value="">매출 연결 전체</option><option value="linked">연결됨</option><option value="unmatched">미연결</option></select>
       <button class="btn gh sm" id="f-go">조회</button>
       <span id="f-issuer"></span>
       <span class="sp"></span>
       <button class="btn gh sm" id="f-xls">⬇ 엑셀</button>
     </div>
     <div class="kpis" id="kpis"></div>
-    <div class="tw"><table><thead><tr><th>일자</th><th>공급업체</th><th>Serie-Folio</th><th>유형</th><th>내용</th><th>통화</th><th class="n">S/IVA</th><th class="n">IVA</th><th class="n">원천징수</th><th class="n">C/IVA</th><th>Método · Forma</th><th>상태</th><th></th></tr></thead><tbody id="listBody"></tbody></table></div>
+    <div class="tw"><table><thead id="listHead"></thead><tbody id="listBody"></tbody></table></div>
     <div class="note" id="listNote" style="margin-top:6px"></div>
   </section>
 
   <section class="sec" id="s-sup">
-    <div class="note" style="margin-bottom:8px">목록 탭의 기간·유형·상태 조건으로 묶습니다. 공급업체 이름을 누르면 그 공급업체만 목록으로 봅니다. 금액 = Vigente Ingreso C/IVA(MXN 환산).</div>
-    <div class="tw"><table><thead><tr><th>공급업체</th><th>RFC</th><th class="n">건수</th><th class="n">C/IVA 합계 (MXN)</th></tr></thead><tbody id="supBody"></tbody></table></div>
+    <div class="note" style="margin-bottom:8px" id="supNote">목록 탭의 기간·유형·상태 조건으로 묶습니다. 공급업체 이름을 누르면 그 공급업체만 목록으로 봅니다. 금액 = Vigente Ingreso C/IVA(MXN 환산).</div>
+    <div class="tw"><table><thead><tr><th id="supTh">공급업체</th><th>RFC</th><th class="n">건수</th><th class="n">C/IVA 합계 (MXN)</th></tr></thead><tbody id="supBody"></tbody></table></div>
   </section>
 
   <section class="sec" id="s-iss">
@@ -190,7 +192,7 @@
     }
     h+='</div>';
     var ci=$('c-iss'); if(ci){ ci.textContent=M.issued_unmatched||0; ci.style.display=M.issued_unmatched?'inline-block':'none'; }
-    h+='<div class="card"><h3>보관 현황</h3><div class="note">받은 CFDI <b>'+Number(M.total||0).toLocaleString()+'</b>건 · 발행분 매출 연결 <b>'+Number(M.issued_linked||0).toLocaleString()+'</b>건'+(M.issued_unmatched?' · <b style="color:var(--bad)">미연결 '+M.issued_unmatched+'건</b>':'')
+    h+='<div class="card"><h3>보관 현황</h3><div class="note">받은 CFDI <b>'+Number(M.total||0).toLocaleString()+'</b>건 · 발행한 CFDI <b>'+Number(M.issued_total||0).toLocaleString()+'</b>건 · 그중 매출 연결 <b>'+Number(M.issued_linked||0).toLocaleString()+'</b>건'+(M.issued_unmatched?' · <b style="color:var(--bad)">미연결 '+M.issued_unmatched+'건</b>':'')
       +(M.last_fecha?' · 가장 최근 발행일 '+esc(String(M.last_fecha).slice(0,10)):'')
       +(M.last_import?' · 마지막 저장 '+esc(String(M.last_import).replace('T',' ').slice(0,16))+' (UTC)':'')
       +'<br>처음 연결하면 「기간 수집…」으로 지난 기간(예: 올해 1월부터)을 한 번 채우세요. 그다음은 매일 자동입니다.</div></div>';
@@ -260,26 +262,50 @@
     if($('f-st').value) p.set('status',$('f-st').value);
     if($('f-q').value.trim()) p.set('q',$('f-q').value.trim());
     if(ISSUER&&!(extra&&extra.noIssuer)) p.set('issuer',ISSUER);
+    if(DIR==='issued'){ p.set('dir','issued'); if($('f-link').value) p.set('link',$('f-link').value); }
     return p.toString();
   }
+  // 받은 ↔ 발행한
+  var DIR=(new URLSearchParams(location.search).get('dir')==='issued')?'issued':'received';
+  function setDir(d){
+    DIR=d==='issued'?'issued':'received'; ISSUER='';
+    var iss=DIR==='issued';
+    Array.prototype.forEach.call($('f-dir').querySelectorAll('button'),function(b){ b.className='btn sm'+(b.dataset.d===DIR?'':' gh'); });
+    $('pgTitle').textContent=iss?'발행한 인보이스 (매출 CFDI)':'받은 인보이스 (구매 CFDI)';
+    $('pgSub').textContent=iss?'Refatrix 가 발행한 CFDI 전체(ERP·Contpaqi 등 다른 프로그램 포함) — SAT 「Descarga Masiva」로 매일 자동 수집':'공급업체가 Refatrix 앞으로 발행한 CFDI — SAT 「Descarga Masiva」로 매일 자동 수집';
+    $('tabSup').textContent=iss?'고객별':'공급업체별';
+    $('supTh').textContent=iss?'고객':'공급업체';
+    $('supNote').textContent='목록 탭의 기간·유형·상태 조건으로 묶습니다. '+(iss?'고객':'공급업체')+' 이름을 누르면 그 '+(iss?'고객':'공급업체')+'만 목록으로 봅니다. 금액 = Vigente Ingreso C/IVA(MXN 환산).';
+    $('f-q').placeholder=iss?'고객 · RFC · UUID · Serie-Folio · 내용':'공급업체 · RFC · UUID · Serie-Folio · 내용';
+    $('f-link').style.display=iss?'':'none'; if(!iss) $('f-link').value='';
+    $('f-tipo').options[1].text=iss?'I · Ingreso(매출)':'I · Ingreso(구매)';
+    $('listHead').innerHTML='<tr><th>일자</th><th>'+(iss?'고객':'공급업체')+'</th><th>Serie-Folio</th><th>유형</th><th>내용</th><th>통화</th><th class="n">S/IVA</th><th class="n">IVA</th><th class="n">원천징수</th><th class="n">C/IVA</th><th>Método · Forma</th><th>상태</th>'+(iss?'<th>매출 연결</th>':'')+'<th></th></tr>';
+    try{ var u=new URL(location.href); if(iss) u.searchParams.set('dir','issued'); else u.searchParams.delete('dir'); history.replaceState(null,'',u.toString()); }catch(e){}
+  }
+  $('f-dir').addEventListener('click',function(e){ var b=e.target.closest('button[data-d]'); if(!b||b.dataset.d===DIR) return; setDir(b.dataset.d); var on=document.querySelector('#tabs button.on'); var sec=on?on.dataset.s:'list'; if(sec==='sup') loadSup(); else { show('list'); } });
+  $('f-link').addEventListener('change',loadList);
+  setDir(DIR);
   $('f-go').addEventListener('click',loadList);
   $('f-q').addEventListener('keydown',function(e){ if(e.key==='Enter') loadList(); });
   $('f-issuer').addEventListener('click',function(e){ if(e.target.dataset.x==='clr'){ ISSUER=''; loadList(); } });
 
   async function loadList(){
-    $('listBody').innerHTML='<tr><td colspan="13" class="idle">불러오는 중…</td></tr>';
-    $('f-issuer').innerHTML=ISSUER?'<span class="pill warn">공급업체 '+esc(ISSUER)+' <span class="lnk" data-x="clr">✕</span></span>':'';
+    var iss=DIR==='issued', COLS=iss?14:13;
+    $('listBody').innerHTML='<tr><td colspan="'+COLS+'" class="idle">불러오는 중…</td></tr>';
+    $('f-issuer').innerHTML=ISSUER?'<span class="pill warn">'+(iss?'고객 ':'공급업체 ')+esc(ISSUER)+' <span class="lnk" data-x="clr">✕</span></span>':'';
     var r=await api('GET','/api/sat-received/list?'+qs());
-    if(r.error){ $('listBody').innerHTML='<tr><td colspan="13" class="idle">'+esc(r.note||r.error)+'</td></tr>'; return; }
+    if(r.error){ $('listBody').innerHTML='<tr><td colspan="'+COLS+'" class="idle">'+esc(r.note||r.error)+'</td></tr>'; return; }
     ITEMS=r.items||[]; var t=r.totals||{};
     $('kpis').innerHTML='<div class="kpi"><b>'+Number(t.n||0).toLocaleString()+'</b><span>건수'+(t.n_cancel?' (취소 '+t.n_cancel+')':'')+'</span></div>'
-      +'<div class="kpi"><b>'+fmt(t.subtotal_i)+'</b><span>구매 S/IVA (MXN)</span></div><div class="kpi"><b>'+fmt(t.iva_i)+'</b><span>IVA (MXN)</span></div>'
-      +'<div class="kpi"><b>'+fmt(t.total_i)+'</b><span>구매 C/IVA (MXN)</span></div>'+(t.total_e?'<div class="kpi"><b>'+fmt(t.total_e)+'</b><span>받은 NC(Egreso)</span></div>':'');
-    if(!ITEMS.length){ $('listBody').innerHTML='<tr><td colspan="13" class="idle">'+(M.total?'조건에 맞는 인보이스가 없습니다.':'아직 받은 인보이스가 없습니다 — e.firma 등록 후 「기간 수집…」을 실행하세요.')+'</td></tr>'; $('listNote').textContent=''; return; }
+      +'<div class="kpi"><b>'+fmt(t.subtotal_i)+'</b><span>'+(iss?'매출':'구매')+' S/IVA (MXN)</span></div><div class="kpi"><b>'+fmt(t.iva_i)+'</b><span>IVA (MXN)</span></div>'
+      +'<div class="kpi"><b>'+fmt(t.total_i)+'</b><span>'+(iss?'매출':'구매')+' C/IVA (MXN)</span></div>'+(t.total_e?'<div class="kpi"><b>'+fmt(t.total_e)+'</b><span>'+(iss?'발행한':'받은')+' NC(Egreso)</span></div>':'')
+      +(iss&&t.n_unmatched?'<div class="kpi"><b style="color:var(--bad)">'+t.n_unmatched+'</b><span>매출 미연결 Ingreso</span></div>':'');
+    var have=iss?M.issued_total:M.total;
+    if(!ITEMS.length){ $('listBody').innerHTML='<tr><td colspan="'+COLS+'" class="idle">'+(have?'조건에 맞는 인보이스가 없습니다.':(iss?'아직 발행한 인보이스가 없습니다 — 「기간 수집…」에서 대상 「발행한 인보이스」로 요청하세요.':'아직 받은 인보이스가 없습니다 — e.firma 등록 후 「기간 수집…」을 실행하세요.'))+'</td></tr>'; $('listNote').textContent=''; return; }
     $('listBody').innerHTML=ITEMS.map(function(x,i){
       var c=x.sat_status==='cancelado';
       return '<tr><td style="white-space:nowrap">'+esc(String(x.fecha||'').slice(0,10))+'</td>'
-        +'<td><b>'+esc(x.issuer_name||'')+'</b><div class="muted mono">'+esc(x.issuer_rfc)+'</div></td>'
+        +'<td><b>'+esc((iss?x.receiver_name:x.issuer_name)||'')+'</b><div class="muted mono">'+esc(iss?x.receiver_rfc:x.issuer_rfc)+'</div></td>'
         +'<td'+(c?' class="cancel"':'')+'>'+esc([x.serie,x.folio].filter(Boolean).join('-')||'—')+'<div class="muted mono" title="'+esc(x.uuid)+'">'+esc(String(x.uuid).slice(0,8))+'…</div></td>'
         +'<td>'+esc(x.tipo)+' <span class="muted">'+esc(TIPO[x.tipo]||'')+'</span></td>'
         +'<td style="max-width:260px">'+esc(x.concept_summary||'')+'</td>'
@@ -288,11 +314,19 @@
         +'<td class="n'+(c?' cancel':'')+'"><b>'+fmt(x.total)+'</b></td>'
         +'<td>'+esc([x.metodo_pago,x.forma_pago].filter(Boolean).join(' · '))+'</td>'
         +'<td>'+(c?'<span class="pill bad">Cancelado</span>'+(x.cancelled_at?'<div class="muted">'+esc(x.cancelled_at)+'</div>':''):'<span class="pill ok">Vigente</span>')+'</td>'
+        +(iss?'<td style="white-space:nowrap">'+linkCell(x)+'</td>':'')
         +'<td style="white-space:nowrap"><button class="btn gh sm" data-a="pdf" data-i="'+i+'">PDF</button> <button class="btn gh sm" data-a="xml" data-i="'+i+'">XML</button></td></tr>';
     }).join('');
     $('listNote').textContent=r.truncated?'건수가 많아 최근 '+ITEMS.length+'건만 표시합니다 — 기간을 좁히세요(합계는 전체 기준).':'';
   }
+  function linkCell(x){
+    if(x.invoice_id) return '<span class="pill ok">매출 #'+x.invoice_id+'</span>'+(x.doc_source==='sat'?'<div class="muted">SAT 가져옴</div>':(x.doc_source?'<div class="muted">ERP 발행</div>':''))+(x.invoice_sat_no&&x.invoice_sat_no.length<20?'<div class="muted">'+esc(x.invoice_sat_no)+'</div>':'');
+    if(x.unmatched_id) return '<span class="pill warn lnk" data-go="iss">미연결 → 연결하기</span>';
+    if(x.tipo!=='I') return '<span class="muted">—</span>';
+    return '<span class="muted">연결 없음</span>';
+  }
   $('listBody').addEventListener('click',async function(e){
+    if(e.target.closest('[data-go="iss"]')){ show('iss'); return; }
     var b=e.target.closest('button[data-a]'); if(!b) return;
     var x=ITEMS[Number(b.dataset.i)]; var lbl=b.textContent; b.disabled=true; b.textContent='…';
     var r=await api('GET','/api/sat-received/'+x.id+'/'+b.dataset.a);
@@ -301,15 +335,17 @@
     if(b.dataset.a==='xml'){ var a=document.createElement('a'); a.href=r.data; a.download=r.file_name; document.body.appendChild(a); a.click(); setTimeout(function(){a.remove();},100); return; }
     var bin=atob(r.data.split('base64,')[1]), arr=new Uint8Array(bin.length); for(var k=0;k<bin.length;k++) arr[k]=bin.charCodeAt(k);
     var url=URL.createObjectURL(new Blob([arr],{type:'application/pdf'}));
-    var m=modal('<div class="toolbar"><b style="flex:1">'+esc(x.issuer_name||x.issuer_rfc)+' · '+esc([x.serie,x.folio].filter(Boolean).join('-'))+'</b><a class="btn sm" href="'+url+'" download="'+esc(r.file_name)+'">PDF 다운로드</a><button class="btn gh sm" id="p-x">닫기</button></div>'
+    var nm=DIR==='issued'?(x.receiver_name||x.receiver_rfc):(x.issuer_name||x.issuer_rfc);
+    var m=modal('<div class="toolbar"><b style="flex:1">'+esc(nm)+' · '+esc([x.serie,x.folio].filter(Boolean).join('-'))+'</b><a class="btn sm" href="'+url+'" download="'+esc(r.file_name)+'">PDF 다운로드</a><button class="btn gh sm" id="p-x">닫기</button></div>'
       +'<iframe src="'+url+'" data-url="'+url+'" title="PDF" style="width:100%;height:78vh;border:1px solid var(--line);border-radius:4px"></iframe>');
     m.q('#p-x').addEventListener('click',m.close);
   });
   $('f-xls').addEventListener('click',function(){
     if(!window.XLSX||!ITEMS.length) return;
-    var rows=ITEMS.map(function(x){ return {'Fecha':String(x.fecha||'').slice(0,10),'RFC emisor':x.issuer_rfc,'Emisor':x.issuer_name,'Serie':x.serie||'','Folio':x.folio||'','UUID':x.uuid,'Tipo':x.tipo,'Concepto':x.concept_summary||'','Moneda':x.moneda,'TC':x.tipo_cambio||'','Subtotal':x.subtotal,'Descuento':x.descuento||0,'IVA/Traslados':x.traslados,'Retenciones':x.retenciones||0,'Total':x.total,'Método':x.metodo_pago||'','Forma':x.forma_pago||'','Uso CFDI':x.uso_cfdi||'','Estatus':x.sat_status,'Cancelación':x.cancelled_at||''}; });
-    var ws=XLSX.utils.json_to_sheet(rows), wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'CFDI recibidos');
-    XLSX.writeFile(wb,'CFDI_recibidos_'+($('f-from').value||'')+'_'+($('f-to').value||'')+'.xlsx');
+    var iss=DIR==='issued';
+    var rows=ITEMS.map(function(x){ var o={'Fecha':String(x.fecha||'').slice(0,10)}; if(iss){ o['RFC receptor']=x.receiver_rfc; o['Receptor']=x.receiver_name; } else { o['RFC emisor']=x.issuer_rfc; o['Emisor']=x.issuer_name; } return Object.assign(o,{'Serie':x.serie||'','Folio':x.folio||'','UUID':x.uuid,'Tipo':x.tipo,'Concepto':x.concept_summary||'','Moneda':x.moneda,'TC':x.tipo_cambio||'','Subtotal':x.subtotal,'Descuento':x.descuento||0,'IVA/Traslados':x.traslados,'Retenciones':x.retenciones||0,'Total':x.total,'Método':x.metodo_pago||'','Forma':x.forma_pago||'','Uso CFDI':x.uso_cfdi||'','Estatus':x.sat_status,'Cancelación':x.cancelled_at||''},iss?{'Venta ERP':x.invoice_id||'','Vinculación':x.invoice_id?'vinculada':(x.unmatched_id?'sin vincular':'')}:{}); });
+    var ws=XLSX.utils.json_to_sheet(rows), wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,iss?'CFDI emitidos':'CFDI recibidos');
+    XLSX.writeFile(wb,(iss?'CFDI_emitidos_':'CFDI_recibidos_')+($('f-from').value||'')+'_'+($('f-to').value||'')+'.xlsx');
   });
 
   async function loadSup(){
