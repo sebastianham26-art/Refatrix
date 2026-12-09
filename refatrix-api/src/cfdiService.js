@@ -682,7 +682,13 @@ export async function invoiceDocs(invoiceId) {
   const reps = (await query(
     `SELECT pd.partiality, pd.prev_balance, pd.amount, pd.remaining, d.id, d.serie, d.folio, d.uuid, d.status, d.payment_id
        FROM cfdi_payment_docs pd JOIN cfdi_documents d ON d.id=pd.cfdi_id WHERE pd.sales_invoice_id=$1 ORDER BY d.id`, [invoiceId])).rows;
-  const active = docs.find((d) => d.kind === 'I' && ACTIVE.includes(d.status)) || null;
+  let active = docs.find((d) => d.kind === 'I' && ACTIVE.includes(d.status)) || null;
+  // 2026-12-09 · 매출 SAT 번호가 UUID 인데 이 매출에 연결된 기록이 없으면 UUID 로 찾는다(다른 매출 행에 붙어 있던 경우)
+  let linkedByUuid = false;
+  if (!active && isUuid(inv.sat_no)) {
+    const byUuid = await docByUuid(inv.sat_no);
+    if (byUuid) { active = byUuid; linkedByUuid = true; }
+  }
   const erpTotal = r2(Number(inv.total_mxn));
   return {
     invoice: { id: Number(inv.id), total_mxn: erpTotal, sat_no: inv.sat_no, folio_no: inv.folio_no, status: inv.status, credit_days: Number(inv.credit_days) },
@@ -690,7 +696,71 @@ export async function invoiceDocs(invoiceId) {
     reps: reps.map((x) => ({ ...x, prev_balance: r2(Number(x.prev_balance)), amount: r2(Number(x.amount)), remaining: r2(Number(x.remaining)) })),
     active, amount_differs: !!(active && active.status === 'stamped' && active.total_mxn != null && Math.abs(r2(Number(active.total_mxn)) - erpTotal) > 0.005),
     manual: !!(inv.sat_no && !String(inv.sat_no).startsWith('TMP-') && !active),
+    sat_no_is_uuid: isUuid(inv.sat_no), linked_by_uuid: linkedByUuid,
   };
+}
+
+// ── ERP 밖(FiscalAPI 대시보드 등)에서 발행한 UUID 를 매출에 연결 (2026-12-09) ─────────────
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function isUuid(v) { return UUID_RE.test(String(v || '').trim()); }
+async function docByUuid(uuid) {
+  return (await query(
+    `SELECT d.id, d.kind, d.status, d.env, d.serie, d.folio, d.uuid, d.total_mxn, d.payment_method, d.payment_form, d.cfdi_use,
+            d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.email_error, d.replaces_id, d.cancel_reason, d.quote_no, d.customer_po,
+            d.sales_invoice_id,
+            to_char(d.stamped_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS stamped,
+            to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created
+       FROM cfdi_documents d WHERE d.kind='I' AND upper(d.uuid)=upper($1) AND d.status IN ('stamped','cancel_requested','cancel_rejected','cancelled')
+      ORDER BY d.id DESC LIMIT 1`, [String(uuid).trim()])).rows[0] || null;
+}
+
+//   FiscalAPI 목록에서 UUID 를 찾아 XML 을 받아 ERP 기록(cfdi_documents · stamped)을 만들고 인쇄본을 만든다.
+//   안전장치: XML 의 UUID 가 같아야 하고, 수신자 RFC 가 고객 RFC(없으면 XAXX010101000)와 같아야 한다. 총액 차이는 total_mismatch 표시.
+export async function importByUuid(invoiceId, user, { maxPages = 40 } = {}) {
+  const inv = (await query(`SELECT s.id, s.sat_no, s.total_mxn, s.customer_id, c.rfc FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.id=$1`, [invoiceId])).rows[0];
+  if (!inv) return { error: 'not_found' };
+  if (!isUuid(inv.sat_no)) return { error: 'not_uuid', note: 'SAT 번호가 UUID 형식이 아닙니다(Contpaqi 등 다른 프로그램 번호)' };
+  const uuid = String(inv.sat_no).trim().toUpperCase();
+  const own = (await query(`SELECT id FROM cfdi_documents WHERE sales_invoice_id=$1 AND kind='I' AND upper(uuid)=$2 LIMIT 1`, [invoiceId, uuid])).rows[0];
+  if (own) return { ok: true, cfdi_id: Number(own.id), already: true };
+  const other = await docByUuid(uuid);
+  if (other) return { ok: true, cfdi_id: Number(other.id), linked_by_uuid: true };
+  if (!faReady()) return { error: 'not_configured', note: 'FiscalAPI 키가 없습니다' };
+  let found = null, lastErr = null;
+  for (let page = 1; page <= maxPages && !found; page++) {
+    const r = await fa.invoices(page, 50);
+    if (!r.ok) { lastErr = r.message; break; }
+    const items = (r.data && (r.data.items || r.data.data)) || (Array.isArray(r.data) ? r.data : []);
+    found = items.find((x) => String(x.uuid || x.invoiceUuid || '').toUpperCase() === uuid) || null;
+    if (items.length < 50) break;
+  }
+  if (!found) return { error: 'not_in_fiscalapi', note: lastErr ? `FiscalAPI 목록을 받지 못했습니다 — ${lastErr}` : `FiscalAPI(${faConfig().env})에서 UUID ${uuid} 를 찾지 못했습니다 — 다른 PAC(Contpaqi 등)나 다른 환경(test/live)에서 발행된 것 같습니다` };
+  const x = await fa.xml(found.id);
+  const b64 = x.ok && x.data && x.data.base64File ? String(x.data.base64File).replace(/^data:[^,]*,/, '') : null;
+  if (!b64) return { error: 'no_xml', note: `FiscalAPI 에서 XML 을 받지 못했습니다${x.message ? ' — ' + x.message : ''}` };
+  const xml = Buffer.from(b64, 'base64').toString('utf8');
+  const c = parseCfdiXml(xml);
+  if (!c || c.tfd.uuid !== uuid) return { error: 'bad_xml', note: '받은 XML 의 UUID 가 매출 SAT 번호와 다릅니다' };
+  if (c.tipo !== 'I') return { error: 'not_ingreso', note: `이 UUID 는 ${c.tipo} 유형 CFDI 입니다` };
+  const custRfc = normRfc(inv.rfc) || 'XAXX010101000';
+  const recRfc = normRfc(c.receptor.Rfc);
+  if (recRfc !== custRfc) return { error: 'other_customer', note: `CFDI 수신자 RFC(${recRfc})가 이 매출 고객 RFC(${custRfc})와 다릅니다 — SAT 번호를 확인하세요` };
+  const mismatch = Math.abs(r2(c.total) - r2(Number(inv.total_mxn))) > 0.005;
+  const env = faConfig().env;
+  const doc = (await query(
+    `INSERT INTO cfdi_documents (kind, sales_invoice_id, customer_id, env, status, idem_key, fiscalapi_id, uuid, serie, folio,
+                                 subtotal_mxn, iva_mxn, total_mxn, payment_method, payment_form, cfdi_use, recipient_rfc, recipient_name,
+                                 request_json, total_mismatch, stamped_at, stamped_by, created_by, error_msg)
+     VALUES ('I',$1,$2,$3,'stamped',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'{}'::jsonb,$17,($18::timestamp AT TIME ZONE 'America/Mexico_City'),$19,$19,$20)
+     ON CONFLICT (idem_key) DO NOTHING RETURNING *`,
+    [invoiceId, inv.customer_id, env, `import-${env}-${uuid}`, String(found.id), uuid, c.serie || null, c.folio || null,
+      r2(c.subTotal), r2(c.iva), r2(c.total), c.metodoPago || null, c.formaPago || null, c.receptor.UsoCFDI || null, recRfc, c.receptor.Nombre || null,
+      mismatch, c.tfd.fecha || null, user ? user.userId : null, 'ERP 밖(FiscalAPI)에서 발행 → UUID 로 가져옴'])).rows[0];
+  if (!doc) { const d = (await query(`SELECT id FROM cfdi_documents WHERE idem_key=$1`, [`import-${env}-${uuid}`])).rows[0]; return { ok: true, cfdi_id: Number(d.id), already: true }; }
+  await storeFile(doc, 'xml', b64, baseName(doc) + '.xml');
+  await buildPdf(doc).catch(() => {});
+  await logEvent({ userId: user ? user.userId : null, action: 'create', target: `cfdi:${doc.id}`, detail: { imported_uuid: uuid, sales_invoice_id: invoiceId, total_mismatch: mismatch } });
+  return { ok: true, cfdi_id: Number(doc.id), imported: true, total_mismatch: mismatch };
 }
 
 export async function kpis() {

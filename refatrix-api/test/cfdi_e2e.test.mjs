@@ -32,6 +32,7 @@ const calls = [];
 const seenIdem = new Map();
 let failNext = null;   // 'network' | 'reject'
 let uuidN = 0;
+const extList = [], extXml = {};
 _setFetch(async (url, opts) => {
   const path = url.replace(/^https:\/\/test\.fiscalapi\.com\//, '');
   const body = opts.body ? JSON.parse(opts.body) : null;
@@ -53,6 +54,12 @@ _setFetch(async (url, opts) => {
       responses: [{ invoiceId: 'fa-' + uuidN, invoiceUuid: `AAAAAAAA-0000-4000-8000-${String(uuidN).padStart(12, '0')}`, invoiceBase64: Buffer.from(fakeXml(body, `AAAAAAAA-0000-4000-8000-${String(uuidN).padStart(12, '0')}`, subtotal, iva)).toString('base64') }] };
     seenIdem.set(idem, data);
     return ok(data);
+  }
+  if (!opts.method || opts.method === 'GET') {
+    const lm = /^api\/v4\/invoices\?PageNumber=(\d+)/.exec(path);
+    if (lm) { const pg = Number(lm[1]); return ok({ items: extList.slice((pg - 1) * 50, pg * 50), pageNumber: pg }); }
+    const xm = /^api\/v4\/invoices\/([^/]+)\/xml$/.exec(path);
+    if (xm && extXml[decodeURIComponent(xm[1])]) return ok({ base64File: Buffer.from(extXml[decodeURIComponent(xm[1])]).toString('base64') });
   }
   if (opts.method === 'POST' && path === 'api/v4/invoices/pdf') return ok({ base64File: Buffer.from('%PDF-1.4').toString('base64'), fileName: 'x.pdf' });
   if (opts.method === 'POST' && path === 'api/v4/invoices/send') return ok(true);
@@ -378,6 +385,32 @@ assert.equal((await one(`SELECT status FROM cfdi_documents WHERE id=$1`, [pend.i
 process.env.FISCALAPI_ENV = 'test';
 assert.equal((await S.abandonDoc(Number(pend.id), user)).error, 'not_pending');
 ok('환경 가드: test pending → live 재전송 안 함 · 디렉터 「정리」로 오류 처리');
+
+// 13) ERP 밖(FiscalAPI 대시보드)에서 발행해 UUID 만 입력한 매출 → 인쇄 때 FiscalAPI 에서 가져와 연결
+{
+  const extX = (uuid, rfc, total) => `<?xml version="1.0" encoding="utf-8"?><cfdi:Comprobante Version="4.0" Serie="R" Folio="57" Fecha="2026-12-08T10:00:00" Sello="SELLOEXT12345678" NoCertificado="0001" SubTotal="${(total / 1.16).toFixed(2)}" Moneda="MXN" Total="${total.toFixed(2)}" TipoDeComprobante="I" Exportacion="01" MetodoPago="PUE" FormaPago="03" LugarExpedicion="66603"><cfdi:Emisor Rfc="KPM2205119P7" Nombre="REFATRIX" RegimenFiscal="601"/><cfdi:Receptor Rfc="${rfc}" Nombre="EL SOL" DomicilioFiscalReceptor="64000" RegimenFiscalReceptor="601" UsoCFDI="G01"/><cfdi:Conceptos><cfdi:Concepto ClaveProdServ="25174800" NoIdentificacion="CBKH-28" Cantidad="1" ClaveUnidad="H87" Descripcion="CBKH-28 Rótula" ValorUnitario="${(total / 1.16).toFixed(2)}" Importe="${(total / 1.16).toFixed(2)}" ObjetoImp="02"/></cfdi:Conceptos><cfdi:Impuestos TotalImpuestosTrasladados="${(total - total / 1.16).toFixed(2)}"/><cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="${uuid}" FechaTimbrado="2026-12-08T10:00:30" RfcProvCertif="ICA050422AA6" SelloCFD="SELLOEXT12345678" NoCertificadoSAT="0002" SelloSAT="SATSELLO"/></cfdi:Complemento></cfdi:Comprobante>`;
+  for (let i = 0; i < 60; i++) extList.push({ id: 'pad-' + i, uuid: `DDDDDDDD-0000-4000-8000-${String(i).padStart(12, '0')}` });   // 2쪽째에서 찾기
+  const U1 = 'CCCCCCCC-0000-4000-8000-000000000001', U2 = 'CCCCCCCC-0000-4000-8000-000000000002';
+  extList.push({ id: 'ext-1', uuid: U1 }, { id: 'ext-2', uuid: U2 });
+  extXml['ext-1'] = extX(U1, 'SON120515AB3', 116);
+  extXml['ext-2'] = extX(U2, 'OTR990101AA1', 116);
+  const mk = async (sat) => Number((await one(`INSERT INTO sales_invoices (customer_id, inv_date, credit_days, subtotal_mxn, iva_mxn, total_mxn, status, sat_no) VALUES ($1, CURRENT_DATE, 0, 100, 16, 116, 'posted', $2) RETURNING id`, [cust.id, sat])).id);
+  const a = await mk(U1.toLowerCase()), b = await mk(U2), cc = await mk('EEEEEEEE-0000-4000-8000-000000000009');
+  let d = await S.invoiceDocs(a);
+  assert.equal(d.manual, true); assert.equal(d.sat_no_is_uuid, true);
+  let im = await S.importByUuid(a, user);
+  assert.equal(im.ok, true, JSON.stringify(im)); assert.equal(im.imported, true); assert.equal(im.total_mismatch, false);
+  d = await S.invoiceDocs(a);
+  assert.equal(d.manual, false); assert.equal(d.active.uuid, U1); assert.equal(d.active.status, 'stamped');
+  const g = await S.getFile(d.active.id, 'pdf');
+  assert.equal(g.ok, true); assert.equal(Buffer.from(g.data.split('base64,')[1], 'base64').slice(0, 5).toString(), '%PDF-');
+  assert.ok((await one(`SELECT pdf_built_at FROM cfdi_documents WHERE id=$1`, [d.active.id])).pdf_built_at, 'ERP 양식');
+  assert.equal((await S.importByUuid(a, user)).already, true);
+  assert.equal((await S.importByUuid(b, user)).error, 'other_customer');
+  assert.equal((await S.importByUuid(cc, user)).error, 'not_in_fiscalapi');
+  assert.equal((await S.importByUuid(await mk('A-12345'), user)).error, 'not_uuid');
+  ok('ERP 밖 발행분: UUID 로 FiscalAPI 목록(여러 쪽)에서 찾아 XML 가져와 연결 · ERP 인쇄본 · 다른 고객 RFC·못 찾음·UUID 아님 거절 · 두 번째는 그대로');
+}
 
 console.log(`\nCFDI E2E: ${pass} 통과`);
 await pool.end();

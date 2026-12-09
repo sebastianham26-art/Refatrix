@@ -102,6 +102,7 @@ export const fa = {
   status: (id) => faRequest('POST', 'api/v4/invoices/status', { id }),
   pdf: (invoiceId) => faRequest('POST', 'api/v4/invoices/pdf', { invoiceId }),
   xml: (id) => faRequest('GET', `api/v4/invoices/${encodeURIComponent(id)}/xml`),
+  invoices: (page = 1, size = 50) => faRequest('GET', `api/v4/invoices?PageNumber=${page}&PageSize=${Math.min(50, size)}`),   // 2026-12-09 · UUID 로 찾기(ERP 밖 발행분 가져오기)
   send: (invoiceId, toEmail) => faRequest('POST', 'api/v4/invoices/send', { invoiceId, toEmail }),
 };
 

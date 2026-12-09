@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 수주 흐름 세부 · build 20261209fj</title>
+<title>Refatrix ERP · 수주 흐름 세부 · build 20261209fk</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;--income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;--brand:#0058A3;--gold:#B8893B;--purple:#6B4FB0;--radius:12px;}
   *{box-sizing:border-box}
@@ -517,7 +517,8 @@
       return {status:r.status, ok:r.ok, j};
     }catch(e){ return {status:0, ok:false, j:{}}; }
   }
-  async function openInvoiceStatement(id){
+  async function openInvoiceStatement(id, opts){
+    opts=opts||{};
     stmtInvId=id;
     showInvMsg('<div class="hint" style="padding:14px">인보이스를 만드는 중…</div>');
     const info=await cfdiJson('GET','/api/cfdi/invoice/'+id);
@@ -527,6 +528,13 @@
       const f=await cfdiJson('GET','/api/cfdi/docs/'+a.id+'/file/pdf');
       if(f.ok&&f.j&&f.j.data) return showPdfInModal(f.j.data, f.j.file_name, 'CFDI '+(a.serie||'')+'-'+(a.folio||'')+' · UUID '+a.uuid+(a.env==='test'?' · 테스트 환경':''));
       return showInvMsg('<div style="padding:12px;border:1px solid #f1c0c0;background:#fdf0f0;border-radius:8px;color:#a00;font-size:13px">발행본 PDF 를 받지 못했습니다'+(f.j&&f.j.note?' — '+esc(f.j.note):'')+'.</div>'+legacyBtn());
+    }
+    if(info.j.manual&&info.j.sat_no_is_uuid&&!opts.noImport){
+      // SAT 번호가 UUID 인데 ERP 기록이 없음 → FiscalAPI 에서 찾아 가져와 연결한 뒤 다시
+      showInvMsg('<div class="hint" style="padding:14px">FiscalAPI 에서 이 UUID 의 CFDI 를 찾는 중…</div>');
+      const im=await cfdiJson('POST','/api/cfdi/invoice/'+id+'/import-uuid',{});
+      if(im.ok&&im.j&&im.j.ok) return openInvoiceStatement(id,{noImport:true});
+      return openLegacyStatement(id, (im.j&&(im.j.note||im.j.error))||('가져오기 실패 (HTTP '+im.status+')'));
     }
     if(info.j.manual) return openLegacyStatement(id, 'ERP 에서 발행한 CFDI 기록이 없는 SAT 번호(다른 프로그램 발행분)'+(info.j.docs&&info.j.docs.length?' · 이 매출의 CFDI 기록: '+info.j.docs.map(d=>d.kind+' '+(d.serie||'')+'-'+(d.folio||'')+' '+d.status).join(', '):''));
     const dr=await cfdiJson('POST','/api/cfdi/invoice/'+id+'/draft-pdf',{});

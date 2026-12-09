@@ -17,7 +17,7 @@ import {
 } from '../cfdi.js';
 import {
   canIssue, ISSUER_ROLES, loadSettings, previewIngreso, stampIngreso, retryDoc, cancelDoc, refreshStatus, sendEmail, getFile,
-  previewEgreso, stampEgreso, previewRep, stampRep, pendingSales, pendingNc, pendingRep, listDocs, invoiceDocs, kpis, rebuildPdf, abandonDoc, draftIngresoPdf,
+  previewEgreso, stampEgreso, previewRep, stampRep, pendingSales, pendingNc, pendingRep, listDocs, invoiceDocs, kpis, rebuildPdf, abandonDoc, draftIngresoPdf, importByUuid,
 } from '../cfdiService.js';
 import { mailReady, smtpConfig, verifySmtp, sendMail, splitEmails } from '../cfdiMail.js';
 
@@ -96,6 +96,11 @@ export default async function cfdiRoutes(app) {
     if (!(await printTeamOk(req, { invoiceId: Number(req.params.id) }))) return reply.code(403).send({ error: 'forbidden_team' });
     const b = req.body || {};
     return send(reply, await draftIngresoPdf(Number(req.params.id), { method: b.method, form: b.form, use: b.use, customer_po: b.customer_po }));
+  });
+  // ERP 밖(FiscalAPI 대시보드 등)에서 발행해 SAT 번호(UUID)만 입력한 매출 → FiscalAPI 에서 찾아 XML 가져와 연결 (2026-12-09)
+  app.post('/api/cfdi/invoice/:id/import-uuid', { preHandler: [authGuard, PRINT] }, async (req, reply) => {
+    if (!(await printTeamOk(req, { invoiceId: Number(req.params.id) }))) return reply.code(403).send({ error: 'forbidden_team' });
+    return send(reply, await importByUuid(Number(req.params.id), uid(req)));
   });
   // 인쇄본(PDF)만 다시 만들기 — 설정(은행·문의처·Clave SAT 설명)을 바꾼 뒤
   app.post('/api/cfdi/docs/:id/pdf', { preHandler: [authGuard, VIEW, needIssuer] }, async (req, reply) => send(reply, await rebuildPdf(Number(req.params.id))));
