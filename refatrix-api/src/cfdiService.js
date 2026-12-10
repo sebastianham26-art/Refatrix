@@ -46,6 +46,9 @@ async function nextFolio(c, kind) {
   return Number(r.folio);
 }
 
+// 다른 프로그램(Contpaqi 등)이 발행한 CFDI 와 ERP 매출 비교 허용 오차 — 품목별 IVA 반올림 차이(센타보) (2026-12-09)
+export const EXT_AMOUNT_TOL = 1.00;
+
 // ── 조회 도우미 ─────────────────────────────────────────────────────────
 export async function activeInvoiceDoc(q, invoiceId) {
   if (!(await cfdiTablesExist(q))) return null;
@@ -713,7 +716,7 @@ export async function invoiceDocs(invoiceId) {
     invoice: { id: Number(inv.id), total_mxn: erpTotal, sat_no: inv.sat_no, folio_no: inv.folio_no, status: inv.status, credit_days: Number(inv.credit_days) },
     docs: docs.map((d) => ({ ...d, total_mxn: d.total_mxn == null ? null : r2(Number(d.total_mxn)) })),
     reps: reps.map((x) => ({ ...x, prev_balance: r2(Number(x.prev_balance)), amount: r2(Number(x.amount)), remaining: r2(Number(x.remaining)) })),
-    active, amount_differs: !!(active && active.status === 'stamped' && active.total_mxn != null && Math.abs(r2(Number(active.total_mxn)) - erpTotal) > 0.005),
+    active, amount_differs: !!(active && active.status === 'stamped' && active.total_mxn != null && Math.abs(r2(Number(active.total_mxn)) - erpTotal) > (active && active.source && active.source !== 'erp' ? EXT_AMOUNT_TOL : 0.005)),
     manual: !!(inv.sat_no && !String(inv.sat_no).startsWith('TMP-') && !active),
     sat_no_is_uuid: isUuid(inv.sat_no), linked_by_uuid: linkedByUuid,
   };
@@ -779,7 +782,7 @@ export async function importByUuid(invoiceId, user, { maxPages = 40 } = {}) {
   const custRfc = normRfc(inv.rfc) || 'XAXX010101000';
   const recRfc = normRfc(c.receptor.Rfc);
   if (recRfc !== custRfc) return { error: 'other_customer', note: `CFDI 수신자 RFC(${recRfc})가 이 매출 고객 RFC(${custRfc})와 다릅니다 — SAT 번호를 확인하세요` };
-  const mismatch = Math.abs(r2(c.total) - r2(Number(inv.total_mxn))) > 0.005;
+  const mismatch = Math.abs(r2(c.total) - r2(Number(inv.total_mxn))) > EXT_AMOUNT_TOL;
   const env = faConfig().env;
   const doc = (await query(
     `INSERT INTO cfdi_documents (kind, sales_invoice_id, customer_id, env, status, idem_key, fiscalapi_id, uuid, serie, folio,
@@ -845,7 +848,7 @@ export async function linkSatIssued(xml, invoiceIds, user = null, { cancelled = 
   const inv = invs[0];                                     // 대표 매출(고객·담당자·PDF 정보)
   const invoiceId = Number(inv.id);
   const sum = r2(invs.reduce((a, x) => a + Number(x.total_mxn), 0));
-  const mismatch = Math.abs(r2(c.total) - sum) > 0.005;
+  const mismatch = Math.abs(r2(c.total) - sum) > EXT_AMOUNT_TOL;
   const qns = [];
   for (const id of ids) { const qq = await quoteOf(query, id); if (qq && qq.quote_no && !qns.includes(qq.quote_no)) qns.push(qq.quote_no); }
   const doc = (await query(

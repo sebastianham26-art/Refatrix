@@ -14,7 +14,7 @@ import * as SW from '@nodecfdi/sat-ws-descarga-masiva';
 import { query } from './db.js';
 import { encryptValue, decryptValue, masterKeyReady } from './secrets.js';
 import { parseCfdiXml } from './cfdiPdf.js';
-import { linkSatIssued, unlinkSatIssued } from './cfdiService.js';
+import { linkSatIssued, unlinkSatIssued, EXT_AMOUNT_TOL } from './cfdiService.js';
 
 // ── 테스트 주입: SAT 대신 가짜 서비스 ─────────────────────────────────────
 //   { query(params) → {accepted, message, requestId}, verify(id) → {accepted, message, state, packageIds},
@@ -224,6 +224,18 @@ export async function matchIssued(c) {
   const uuid = c.tfd.uuid.toUpperCase();
   const bySat = (await query(`SELECT id FROM sales_invoices WHERE deleted_at IS NULL AND upper(trim(sat_no))=$1`, [uuid])).rows;
   if (bySat.length === 1) return { invoiceId: Number(bySat[0].id), how: 'sat_no' };
+  // 매출 SAT 번호 = 인보이스 폴리오(Contpaqi 번호) · 금액 ±허용오차 · 날짜 ±31일 · CFDI 없음 → 하나면 연결
+  const fk = folioKeys(c.serie, c.folio);
+  if (fk.length && c.fecha) {
+    const byFolio = (await query(
+      `SELECT s.id FROM sales_invoices s
+        WHERE s.deleted_at IS NULL AND ${SATNO_SQL} = ANY($1::text[]) AND abs(s.total_mxn - $2) <= ${EXT_AMOUNT_TOL}
+          AND abs(s.inv_date - $3::date) <= 31
+          AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested')
+                            AND (d.sales_invoice_id=s.id OR EXISTS (SELECT 1 FROM cfdi_doc_invoices x WHERE x.cfdi_id=d.id AND x.sales_invoice_id=s.id)))`,
+      [fk, Number(c.total), String(c.fecha).slice(0, 10)])).rows;
+    if (byFolio.length === 1) return { invoiceId: Number(byFolio[0].id), how: 'folio' };
+  }
   const rfc = String(c.receptor.Rfc || '').toUpperCase().replace(/[^A-Z0-9&Ñ]/g, '');
   const generic = rfc === 'XAXX010101000' || rfc === 'XEXX010101000';
   const fecha = String(c.fecha || '').slice(0, 10);
@@ -231,7 +243,7 @@ export async function matchIssued(c) {
   const cand = (await query(
     `SELECT s.id FROM sales_invoices s LEFT JOIN customers cu ON cu.id=s.customer_id
       WHERE s.deleted_at IS NULL AND s.status='posted'
-        AND abs(s.total_mxn - $1) <= 0.01
+        AND abs(s.total_mxn - $1) <= ${EXT_AMOUNT_TOL}
         AND s.inv_date BETWEEN ($2::date - 5) AND ($2::date + 5)
         AND ${generic ? `${RFC_SQL('cu.rfc')} IN ('', 'XAXX010101000')` : `${RFC_SQL('cu.rfc')} = $3`}
         AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested')
@@ -291,29 +303,66 @@ export async function backfillIssuedList() {
 //   검색어 없으면: 같은 RFC 고객(일반대중 XAXX 는 RFC 없는 고객)의 CFDI 없는 매출, 금액·날짜 가까운 순
 //   검색어 있으면: 모든 고객에서 견적번호 · SAT 번호 · 고객명/코드 · 금액 · 매출 #
 const UUID_RE_SQL = `'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`;
+// 인보이스 폴리오로 ERP 매출 SAT 번호 맞추기: '52' · 'A-52' · 'A52' · 'FPG-6'
+function folioKeys(serie, folio) {
+  const f = String(folio || '').trim().toUpperCase(), sr = String(serie || '').trim().toUpperCase();
+  if (!f) return [];
+  const k = new Set([f]);
+  if (sr) { k.add(`${sr}-${f}`); k.add(`${sr}${f}`); k.add(`${sr} ${f}`); }
+  return [...k];
+}
+const SATNO_SQL = `upper(regexp_replace(trim(COALESCE(s.sat_no,'')), '\\s+', ' ', 'g'))`;
+// 고객명 비교용 단어(회사 형태·관사 제외)
+const NAME_STOP = new Set(['SA', 'DE', 'CV', 'RL', 'SAPI', 'SC', 'LA', 'EL', 'LOS', 'LAS', 'Y', 'DEL', 'S', 'A', 'C', 'V', 'R', 'L', 'SRL', 'SAS', 'MI', 'CO']);
+function nameTokens(name) {
+  return String(name || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^A-Z0-9Ñ]+/)
+    .filter((w) => w.length >= 3 && !NAME_STOP.has(w)).slice(0, 2);
+}
+
 export async function unmatchedOptions(id, q = '') {
   const u = (await query(`SELECT id, uuid, receiver_rfc, receiver_name, serie, folio, to_char(fecha,'YYYY-MM-DD') AS fecha, total, resolved_invoice_id FROM cfdi_issued_unmatched WHERE id=$1`, [id])).rows[0];
   if (!u) return { error: 'not_found' };
+  const first = await optionsQuery(u, q, 'normal');
+  // 검색어 없이 같은 RFC 매출이 없으면 → 이름·폴리오·금액이 비슷한 매출 (ERP 고객 RFC 가 비어 있을 때가 많음)
+  if (!String(q || '').trim() && !first.items.length) {
+    const sim = await optionsQuery(u, '', 'similar');
+    return { ...sim, mode: 'similar', customers: first.customers };
+  }
+  return { ...first, mode: String(q || '').trim() ? 'search' : 'rfc' };
+}
+
+async function optionsQuery(u, q, how) {
   const rfc = String(u.receiver_rfc || '').toUpperCase();
   const generic = rfc === 'XAXX010101000' || rfc === 'XEXX010101000';
   const custs = generic ? [] : (await query(`SELECT id, code, name FROM customers WHERE ${RFC_SQL('rfc')} = $1 ORDER BY id LIMIT 20`, [rfc])).rows;
   const term = String(q || '').trim().slice(0, 60);
   const args = [Number(u.total), u.fecha || null];
   let filter;
-  if (term) {
+  if (how === 'similar') {
+    const ors = [];
+    const fk = folioKeys(u.serie, u.folio);
+    if (fk.length) { args.push(fk); ors.push(`${SATNO_SQL} = ANY($${args.length}::text[])`); }
+    const tk = generic ? [] : nameTokens(u.receiver_name);
+    if (tk.length) {
+      const parts = tk.map((t) => { args.push('%' + t + '%'); return `(upper(COALESCE(c.name,'')) || ' ' || upper(COALESCE(c.fiscal_name,''))) LIKE $${args.length}`; });
+      ors.push('(' + parts.join(' AND ') + ')');
+    }
+    ors.push(`(abs(s.total_mxn - $1) <= ${EXT_AMOUNT_TOL} AND abs(s.inv_date - COALESCE($2::date, s.inv_date)) <= 60)`);
+    filter = '(' + ors.join(' OR ') + ')';
+  } else if (term) {
     args.push('%' + term.replace(/[%_]/g, '') + '%');
     const i = '$' + args.length;
     const num = Number(term.replace(/[,$\s]/g, ''));
     let numSql = '';
     if (Number.isFinite(num) && num > 0) { args.push(num); numSql = ` OR abs(s.total_mxn - $${args.length}) < 1 OR s.id = $${args.length}::numeric`; }
-    filter = `(qt.quote_no ILIKE ${i} OR s.sat_no ILIKE ${i} OR c.name ILIKE ${i} OR c.code ILIKE ${i} OR c.rfc ILIKE ${i}${numSql})`;
+    filter = `(qt.quote_no ILIKE ${i} OR s.sat_no ILIKE ${i} OR c.name ILIKE ${i} OR c.fiscal_name ILIKE ${i} OR c.code ILIKE ${i} OR c.rfc ILIKE ${i}${numSql})`;
   } else {
     if (generic) filter = `${RFC_SQL('c.rfc')} IN ('', 'XAXX010101000')`;
     else { args.push(rfc); filter = `${RFC_SQL('c.rfc')} = $${args.length}`; }
   }
   const rows = (await query(
     `SELECT s.id, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date, s.total_mxn, s.sat_no, s.status, c.code, c.name, c.rfc,
-            qt.quote_no, ${RFC_SQL('c.rfc')} AS nrfc,
+            qt.quote_no, ${RFC_SQL('c.rfc')} AS nrfc, c.fiscal_name,
             abs(s.total_mxn - $1) AS diff, abs(s.inv_date - COALESCE($2::date, s.inv_date)) AS days
        FROM sales_invoices s
        LEFT JOIN customers c ON c.id=s.customer_id
@@ -323,7 +372,7 @@ export async function unmatchedOptions(id, q = '') {
                           AND (d.sales_invoice_id=s.id OR EXISTS (SELECT 1 FROM cfdi_doc_invoices x WHERE x.cfdi_id=d.id AND x.sales_invoice_id=s.id)))
         AND NOT (COALESCE(s.sat_no,'') ~* ${UUID_RE_SQL})
         AND ${filter}
-      ORDER BY (abs(s.total_mxn - $1) < 0.01) DESC, abs(s.total_mxn - $1) + abs(s.inv_date - COALESCE($2::date, s.inv_date)) * 50, s.id DESC
+      ORDER BY (abs(s.total_mxn - $1) <= ${EXT_AMOUNT_TOL}) DESC, abs(s.total_mxn - $1) + abs(s.inv_date - COALESCE($2::date, s.inv_date)) * 50, s.id DESC
       LIMIT 40`, args)).rows;
   const sameRfc = (r) => generic ? ['', 'XAXX010101000'].includes(r.nrfc) : r.nrfc === rfc;
   return {
@@ -331,7 +380,8 @@ export async function unmatchedOptions(id, q = '') {
     customers: custs.map((c) => ({ id: Number(c.id), code: c.code, name: c.name })),
     generic,
     items: rows.map((r) => ({ id: Number(r.id), inv_date: r.inv_date, total_mxn: Number(r.total_mxn), sat_no: r.sat_no, status: r.status, quote_no: r.quote_no,
-      customer_code: r.code, customer_name: r.name, customer_rfc: r.rfc, rfc_ok: sameRfc(r), diff: Math.round(Number(r.diff) * 100) / 100, days: Number(r.days) })),
+      customer_code: r.code, customer_name: r.name, customer_fiscal_name: r.fiscal_name, customer_rfc: r.rfc, rfc_ok: sameRfc(r),
+      folio_match: folioKeys(u.serie, u.folio).includes(String(r.sat_no || '').trim().toUpperCase().replace(/\s+/g, ' ')), diff: Math.round(Number(r.diff) * 100) / 100, days: Number(r.days) })),
   };
 }
 
@@ -355,6 +405,22 @@ export async function resolveUnmatched(id, invoiceIds, user, { force = false } =
   if (!r.ok) return r;
   await query(`UPDATE cfdi_issued_unmatched SET resolved_invoice_id=$2, resolved_invoice_ids=$3, resolved_by=$4, resolved_at=now() WHERE id=$1`, [id, ids[0], ids, user ? user.userId : null]);
   return { ok: true, cfdi_id: r.cfdi_id, total_mismatch: r.total_mismatch, invoice_ids: ids, quote_no: r.quote_no, erp_total: r.erp_total };
+}
+
+// 목록에만 있고 연결 대기 행이 없는 발행분 → 대기 행 만들기(손으로 연결하려고)
+export async function ensureUnmatched(uuid) {
+  uuid = String(uuid || '').toUpperCase();
+  const ex = (await query(`SELECT id FROM cfdi_issued_unmatched WHERE uuid=$1`, [uuid])).rows[0];
+  if (ex) return { ok: true, unmatched_id: Number(ex.id) };
+  const r = (await query(`SELECT xml FROM cfdi_received WHERE uuid=$1 AND direction='issued' AND tipo='I'`, [uuid])).rows[0];
+  if (!r || !r.xml) return { error: 'not_found', note: '발행한 인보이스(Ingreso)를 찾지 못했습니다' };
+  const c = parseCfdiXml(r.xml);
+  const row = (await query(
+    `INSERT INTO cfdi_issued_unmatched (uuid, receiver_rfc, receiver_name, serie, folio, fecha, total, moneda, metodo_pago, xml, reason, candidates)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'manual','{}') ON CONFLICT (uuid) DO UPDATE SET reason=cfdi_issued_unmatched.reason RETURNING id`,
+    [uuid, String(c.receptor.Rfc || '').toUpperCase(), c.receptor.Nombre || null, c.serie || null, c.folio || null, c.fecha ? c.fecha.replace('T', ' ') : null,
+      Number(c.total), c.moneda || null, c.metodoPago || null, r.xml])).rows[0];
+  return { ok: true, unmatched_id: Number(row.id) };
 }
 
 // 연결 취소 → 다시 「미연결」로 (자동 연결 안 함)

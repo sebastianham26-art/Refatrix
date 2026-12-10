@@ -6,7 +6,7 @@
 import { query } from '../db.js';
 import { authGuard, requirePageAny, requireDirector } from '../middleware/authGuard.js';
 import { logEvent } from '../audit.js';
-import { fielStatus, saveFiel, deleteFiel, createRequests, runCycle, resolveUnmatched, unmatchedOptions, unlinkIssued } from '../satDownload.js';
+import { fielStatus, saveFiel, deleteFiel, createRequests, runCycle, resolveUnmatched, unmatchedOptions, unlinkIssued, ensureUnmatched } from '../satDownload.js';
 import { parseCfdiXml, buildCfdiPdf } from '../cfdiPdf.js';
 import { getFile } from '../cfdiService.js';
 
@@ -204,6 +204,68 @@ export default async function satReceivedRoutes(app) {
     if (!cfdi || !cfdi.tfd.uuid) return reply.code(409).send({ error: 'bad_xml' });
     const buf = await buildCfdiPdf({ cfdi, erp: { generic: true, items: {} }, settings: {} });
     return { ok: true, file_name: `${r.receiver_rfc}_${[r.serie, r.folio].filter(Boolean).join('-') || uuid}.pdf`.replace(/[^A-Za-z0-9._-]/g, '_'), data: 'data:application/pdf;base64,' + buf.toString('base64') };
+  });
+  // ── 발행분 연결 탭: 발행한 Ingreso 전체 + 연결 상태 (2026-12-09) ─────────────────
+  //   status = all | linked | unmatched | ignored · q = 고객·RFC·Serie-Folio·UUID·견적번호 · from/to
+  app.get('/api/sat-received/issued-links', { preHandler: [authGuard, VIEW] }, async (req) => {
+    const q = req.query || {};
+    const w = [`r.direction='issued'`, `r.tipo='I'`], a = [];
+    const add = (sql, v) => { a.push(v); w.push(sql.replace('?', '$' + a.length)); };
+    if (DATE_RE.test(String(q.from || ''))) add(`r.fecha >= ?::date`, q.from);
+    if (DATE_RE.test(String(q.to || ''))) add(`r.fecha < (?::date + 1)`, q.to);
+    if (q.q) {
+      a.push('%' + String(q.q).trim().replace(/[%_]/g, '') + '%'); const i = '$' + a.length;
+      w.push(`(r.receiver_name ILIKE ${i} OR r.receiver_rfc ILIKE ${i} OR r.uuid ILIKE ${i} OR COALESCE(r.serie,'') || '-' || COALESCE(r.folio,'') ILIKE ${i} OR COALESCE(r.folio,'') ILIKE ${i} OR COALESCE(lk.quote_no,'') ILIKE ${i})`);
+    }
+    const STATUS_SQL = `CASE WHEN lk.cfdi_id IS NOT NULL THEN 'linked' WHEN u.ignored THEN 'ignored' ELSE 'unmatched' END`;
+    const base = `FROM cfdi_received r
+         LEFT JOIN LATERAL (SELECT d.id AS cfdi_id, d.source, d.sales_invoice_id, d.total_mismatch, d.status AS doc_status,
+                                   COALESCE(d.quote_no, (SELECT quote_no FROM quotes qq WHERE qq.invoice_id=d.sales_invoice_id AND qq.deleted_at IS NULL ORDER BY qq.id DESC LIMIT 1)) AS quote_no,
+                                   GREATEST((SELECT COUNT(*)::int FROM cfdi_doc_invoices x WHERE x.cfdi_id=d.id), 1) AS n_invoices,
+                                   COALESCE((SELECT SUM(s.total_mxn) FROM cfdi_doc_invoices x JOIN sales_invoices s ON s.id=x.sales_invoice_id WHERE x.cfdi_id=d.id),
+                                            (SELECT s.total_mxn FROM sales_invoices s WHERE s.id=d.sales_invoice_id)) AS erp_total
+                              FROM cfdi_documents d WHERE upper(d.uuid)=r.uuid AND d.kind='I' ORDER BY d.id DESC LIMIT 1) lk ON TRUE
+         LEFT JOIN cfdi_issued_unmatched u ON u.uuid=r.uuid
+        WHERE ${w.join(' AND ')}`;
+    const counts = (await query(`SELECT ${STATUS_SQL} AS st, COUNT(*)::int AS n ${base} GROUP BY 1`, a)).rows;
+    const cnt = { all: 0, linked: 0, unmatched: 0, ignored: 0 };
+    for (const c of counts) { cnt[c.st] = c.n; cnt.all += c.n; }
+    const st = ['linked', 'unmatched', 'ignored'].includes(q.status) ? q.status : null;
+    const rows = (await query(
+      `SELECT r.id, r.uuid, r.serie, r.folio, to_char(r.fecha,'YYYY-MM-DD') AS fecha, r.receiver_rfc, r.receiver_name, r.total, r.moneda, r.metodo_pago, r.sat_status,
+              ${STATUS_SQL} AS link_status, lk.cfdi_id, lk.source AS doc_source, lk.sales_invoice_id AS invoice_id, lk.quote_no, lk.n_invoices, lk.total_mismatch, lk.erp_total,
+              u.id AS unmatched_id, u.candidates, u.no_auto
+         ${base} ${st ? `AND ${STATUS_SQL} = '${st}'` : ''}
+        ORDER BY r.fecha DESC NULLS LAST, r.id DESC LIMIT 500`, a)).rows;
+    const ids = [...new Set(rows.filter((r) => r.link_status === 'unmatched').flatMap((r) => (r.candidates || []).map(Number)))];
+    const cand = {};
+    if (ids.length) {
+      for (const x of (await query(
+        `SELECT s.id, s.sat_no, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date, s.total_mxn, c.code, c.name,
+                (SELECT quote_no FROM quotes WHERE invoice_id=s.id AND deleted_at IS NULL ORDER BY id DESC LIMIT 1) AS quote_no
+           FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id
+          WHERE s.id = ANY($1::bigint[]) AND s.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested')
+                              AND (d.sales_invoice_id=s.id OR EXISTS (SELECT 1 FROM cfdi_doc_invoices x WHERE x.cfdi_id=d.id AND x.sales_invoice_id=s.id)))`, [ids])).rows) cand[x.id] = { ...x, id: Number(x.id), total_mxn: n2(x.total_mxn) };
+    }
+    return {
+      counts: cnt, can_link: canLink(req), truncated: rows.length >= 500,
+      items: rows.map((r) => ({
+        id: Number(r.id), uuid: r.uuid, serie: r.serie, folio: r.folio, fecha: r.fecha, receiver_rfc: r.receiver_rfc, receiver_name: r.receiver_name,
+        total: n2(r.total), moneda: r.moneda, metodo_pago: r.metodo_pago, sat_status: r.sat_status, link_status: r.link_status,
+        cfdi_id: r.cfdi_id == null ? null : Number(r.cfdi_id), doc_source: r.doc_source, invoice_id: r.invoice_id == null ? null : Number(r.invoice_id),
+        quote_no: r.quote_no, n_invoices: r.n_invoices == null ? null : Number(r.n_invoices), total_mismatch: !!r.total_mismatch, erp_total: n2(r.erp_total),
+        unmatched_id: r.unmatched_id == null ? null : Number(r.unmatched_id), no_auto: !!r.no_auto,
+        candidates: r.link_status === 'unmatched' ? (r.candidates || []).map((i) => cand[Number(i)]).filter(Boolean) : [],
+      })),
+    };
+  });
+
+  app.post('/api/sat-received/issued/:uuid/prepare', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
+    if (!canLink(req)) return reply.code(403).send({ error: 'forbidden' });
+    const r = await ensureUnmatched(req.params.uuid);
+    if (r.error) return reply.code(404).send(r);
+    return r;
   });
   // 연결 취소 (SAT 에서 가져온 발행분만) → 미연결로 돌아가고 자동 연결 안 함
   app.post('/api/sat-received/issued/:uuid/unlink', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
