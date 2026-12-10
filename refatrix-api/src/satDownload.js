@@ -14,7 +14,7 @@ import * as SW from '@nodecfdi/sat-ws-descarga-masiva';
 import { query } from './db.js';
 import { encryptValue, decryptValue, masterKeyReady } from './secrets.js';
 import { parseCfdiXml } from './cfdiPdf.js';
-import { linkSatIssued } from './cfdiService.js';
+import { linkSatIssued, unlinkSatIssued } from './cfdiService.js';
 
 // ── 테스트 주입: SAT 대신 가짜 서비스 ─────────────────────────────────────
 //   { query(params) → {accepted, message, requestId}, verify(id) → {accepted, message, state, packageIds},
@@ -234,7 +234,8 @@ export async function matchIssued(c) {
         AND abs(s.total_mxn - $1) <= 0.01
         AND s.inv_date BETWEEN ($2::date - 5) AND ($2::date + 5)
         AND ${generic ? `${RFC_SQL('cu.rfc')} IN ('', 'XAXX010101000')` : `${RFC_SQL('cu.rfc')} = $3`}
-        AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.sales_invoice_id=s.id AND d.status IN ('pending','stamped','cancel_requested'))
+        AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested')
+                          AND (d.sales_invoice_id=s.id OR EXISTS (SELECT 1 FROM cfdi_doc_invoices x WHERE x.cfdi_id=d.id AND x.sales_invoice_id=s.id)))
         AND NOT (COALESCE(s.sat_no,'') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
       ORDER BY abs(s.inv_date - $2::date), s.id LIMIT 10`,
     generic ? [Number(c.total), fecha] : [Number(c.total), fecha, rfc])).rows.map((r) => Number(r.id));
@@ -254,6 +255,9 @@ export async function importIssuedXml(xml, requestId = null) {
   const uuid = c.tfd.uuid.toUpperCase();
   const exists = (await query(`SELECT id FROM cfdi_documents WHERE upper(uuid)=$1 LIMIT 1`, [uuid])).rows[0];
   if (exists) return { already: true, inserted: listed.inserted };
+  // 손으로 연결 취소한 건은 자동 연결하지 않음
+  const held = (await query(`SELECT id FROM cfdi_issued_unmatched WHERE uuid=$1 AND (no_auto OR ignored)`, [uuid])).rows[0];
+  if (held) return { unmatched: true, held: true, inserted: listed.inserted };
   const m = await matchIssued(c);
   if (m.invoiceId) {
     const r = await linkSatIssued(xml, m.invoiceId, null);
@@ -315,7 +319,8 @@ export async function unmatchedOptions(id, q = '') {
        LEFT JOIN customers c ON c.id=s.customer_id
        LEFT JOIN LATERAL (SELECT quote_no FROM quotes WHERE invoice_id=s.id AND deleted_at IS NULL ORDER BY id DESC LIMIT 1) qt ON TRUE
       WHERE s.deleted_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.sales_invoice_id=s.id AND d.status IN ('pending','stamped','cancel_requested'))
+        AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested')
+                          AND (d.sales_invoice_id=s.id OR EXISTS (SELECT 1 FROM cfdi_doc_invoices x WHERE x.cfdi_id=d.id AND x.sales_invoice_id=s.id)))
         AND NOT (COALESCE(s.sat_no,'') ~* ${UUID_RE_SQL})
         AND ${filter}
       ORDER BY (abs(s.total_mxn - $1) < 0.01) DESC, abs(s.total_mxn - $1) + abs(s.inv_date - COALESCE($2::date, s.inv_date)) * 50, s.id DESC
@@ -330,19 +335,52 @@ export async function unmatchedOptions(id, q = '') {
   };
 }
 
-export async function resolveUnmatched(id, invoiceId, user, { force = false } = {}) {
+export async function resolveUnmatched(id, invoiceIds, user, { force = false } = {}) {
   const u = (await query(`SELECT * FROM cfdi_issued_unmatched WHERE id=$1`, [id])).rows[0];
   if (!u) return { error: 'not_found' };
   if (u.resolved_invoice_id) return { error: 'resolved', note: '이미 연결됐습니다' };
-  const inv = (await query(`SELECT s.id, ${RFC_SQL('c.rfc')} AS rfc FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.id=$1 AND s.deleted_at IS NULL`, [invoiceId])).rows[0];
-  if (!inv) return { error: 'no_invoice', note: '매출 번호를 찾지 못했습니다' };
+  const ids = [...new Set((Array.isArray(invoiceIds) ? invoiceIds : [invoiceIds]).map(Number).filter((x) => x > 0))];
+  if (!ids.length) return { error: 'invoice_required', note: '매출을 고르세요' };
+  if (ids.length > 50) return { error: 'too_many', note: '한 번에 50건까지 묶을 수 있습니다' };
   const rfc = String(u.receiver_rfc || '');
   const generic = rfc === 'XAXX010101000' || rfc === 'XEXX010101000';
-  if (!force && (generic ? !['', 'XAXX010101000'].includes(inv.rfc) : inv.rfc !== rfc)) return { error: 'other_customer', need_confirm: true, note: `매출 고객 RFC(${inv.rfc || '없음'})가 CFDI 수신자 RFC(${rfc})와 다릅니다` };
-  const r = await linkSatIssued(u.xml, invoiceId, user);
+  const bad = [];
+  for (const invId of ids) {
+    const inv = (await query(`SELECT s.id, ${RFC_SQL('c.rfc')} AS rfc FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.id=$1 AND s.deleted_at IS NULL`, [invId])).rows[0];
+    if (!inv) return { error: 'no_invoice', note: `매출 #${invId} 을(를) 찾지 못했습니다` };
+    if (generic ? !['', 'XAXX010101000'].includes(inv.rfc) : inv.rfc !== rfc) bad.push(`#${invId}(${inv.rfc || 'RFC 없음'})`);
+  }
+  if (bad.length && !force) return { error: 'other_customer', need_confirm: true, note: `매출 고객 RFC 가 CFDI 수신자 RFC(${rfc})와 다릅니다: ${bad.join(', ')}` };
+  const r = await linkSatIssued(u.xml, ids, user);
   if (!r.ok) return r;
-  await query(`UPDATE cfdi_issued_unmatched SET resolved_invoice_id=$2, resolved_by=$3, resolved_at=now() WHERE id=$1`, [id, invoiceId, user ? user.userId : null]);
-  return { ok: true, cfdi_id: r.cfdi_id, total_mismatch: r.total_mismatch };
+  await query(`UPDATE cfdi_issued_unmatched SET resolved_invoice_id=$2, resolved_invoice_ids=$3, resolved_by=$4, resolved_at=now() WHERE id=$1`, [id, ids[0], ids, user ? user.userId : null]);
+  return { ok: true, cfdi_id: r.cfdi_id, total_mismatch: r.total_mismatch, invoice_ids: ids, quote_no: r.quote_no, erp_total: r.erp_total };
+}
+
+// 연결 취소 → 다시 「미연결」로 (자동 연결 안 함)
+export async function unlinkIssued(uuid) {
+  uuid = String(uuid || '').toUpperCase();
+  const d = (await query(`SELECT id, source FROM cfdi_documents WHERE upper(uuid)=$1 AND kind='I' ORDER BY id DESC LIMIT 1`, [uuid])).rows[0];
+  if (!d) return { error: 'not_linked', note: '연결된 매출이 없습니다' };
+  const xml = (await query(`SELECT xml FROM cfdi_received WHERE uuid=$1 AND xml IS NOT NULL
+                            UNION ALL SELECT xml FROM cfdi_issued_unmatched WHERE uuid=$1 LIMIT 1`, [uuid])).rows[0];
+  if (d.source === 'sat' && !xml) {
+    // XML 원본을 잃지 않도록 문서 파일에서 목록에 먼저 채움
+    await backfillIssuedList().catch(() => 0);
+  }
+  const r = await unlinkSatIssued(Number(d.id));
+  if (!r.ok) return r;
+  const src = (await query(`SELECT xml FROM cfdi_received WHERE uuid=$1 AND xml IS NOT NULL
+                            UNION ALL SELECT xml FROM cfdi_issued_unmatched WHERE uuid=$1 LIMIT 1`, [uuid])).rows[0];
+  const c = src ? parseCfdiXml(src.xml) : null;
+  await query(
+    `INSERT INTO cfdi_issued_unmatched (uuid, receiver_rfc, receiver_name, serie, folio, fecha, total, moneda, metodo_pago, xml, reason, candidates, no_auto)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'unlinked','{}',TRUE)
+     ON CONFLICT (uuid) DO UPDATE SET resolved_invoice_id=NULL, resolved_invoice_ids='{}', resolved_by=NULL, resolved_at=NULL, ignored=FALSE, no_auto=TRUE, reason='unlinked'`,
+    [uuid, c ? String(c.receptor.Rfc || '').toUpperCase() : null, c ? c.receptor.Nombre || null : null, c ? c.serie || null : null, c ? c.folio || null : null,
+      c && c.fecha ? c.fecha.replace('T', ' ') : null, c ? Number(c.total) : 0, c ? c.moneda || null : null, c ? c.metodoPago || null : null, src ? src.xml : '']);
+  const un = (await query(`SELECT id FROM cfdi_issued_unmatched WHERE uuid=$1`, [uuid])).rows[0];
+  return { ok: true, uuid, invoice_ids: r.invoice_ids, unmatched_id: un ? Number(un.id) : null };
 }
 
 // 메타데이터 한 줄 → 취소 반영(이미 받은 XML 만)

@@ -238,9 +238,58 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   assert.equal(z.body.items[0].invoice_id, iN); assert.equal(z.body.items[0].quote_no, 'Q-2026-0901');
   ok('RFC 없는 고객: 검색(이름·금액)으로 찾기 · RFC 다르면 확인 후 연결 · 연결 후 견적번호 표시 · UUID 로 인보이스 보기(ERP 양식/일반)');
 
+  // 여러 매출을 하나의 인보이스로 묶어 연결 → 묶음 합계로 비교 · 묶인 매출 모두 인보이스 출력 · 연결 취소
+  const C2 = await import('../src/cfdiService.js');
+  const g1 = await mkInv(cA.id, '2026-11-21', 1000, 'A-2001'), g2 = await mkInv(cA.id, '2026-11-22', 2000, 'A-2002'), g3 = await mkInv(cA.id, '2026-11-23', 500, 'A-2003');
+  await query(`INSERT INTO quotes (quote_no, invoice_id) VALUES ('Q-2026-2001',$1),('Q-2026-2002',$2),('Q-2026-2003',$3)`, [g1, g2, g3]);
+  const xg = await S.importIssuedXml(ix(U(8), 'MOPE740712KD6', 3500, '2026-11-24'));
+  assert.equal(xg.unmatched, true, '합계만 맞으면 자동 연결 안 함(하나가 아님)');
+  const uG = (await one(`SELECT id FROM cfdi_issued_unmatched WHERE uuid=$1`, [U(8)])).id;
+  let w = await call(dir, 'POST', `/api/sat-received/unmatched/${uG}/link`, { invoice_ids: [g1, g2, g3] });
+  assert.equal(w.code, 200, JSON.stringify(w.body));
+  assert.equal(w.body.total_mismatch, false); assert.equal(w.body.erp_total, 3500);
+  assert.equal(w.body.quote_no, 'Q-2026-2001, Q-2026-2002, Q-2026-2003');
+  for (const g of [g1, g2, g3]) {
+    const dd = await C2.invoiceDocs(g);
+    assert.equal(dd.active && dd.active.uuid, U(8)); assert.equal(dd.amount_differs, false); assert.equal(dd.group.length, 3); assert.equal(dd.group_total, 3500);
+    assert.ok(await C2.activeInvoiceDoc(query, g), '묶인 매출 모두 CFDI 있음');
+  }
+  op = await S.unmatchedOptions(uN, 'Q-2026-200');
+  assert.equal(op.items.length, 0, '이미 묶인 매출은 후보에 안 나옴');
+  w = await call(mau, 'GET', `/api/sat-received/list?dir=issued&q=${U(8).slice(-6)}`);
+  assert.equal(w.body.items[0].n_invoices, 3); assert.equal(w.body.items[0].quote_no, 'Q-2026-2001, Q-2026-2002, Q-2026-2003');
+  ok('여러 매출 묶어 연결: 합계 비교(금액 일치) · 견적번호 모두 표시 · 묶인 매출 모두 인보이스 출력 · 후보에서 빠짐');
+
+  // 연결 취소
+  w = await call(ven, 'POST', `/api/sat-received/issued/${U(8)}/unlink`, {});
+  assert.equal(w.code, 403);
+  w = await call(dir, 'POST', `/api/sat-received/issued/${U(8)}/unlink`, {});
+  assert.equal(w.code, 200, JSON.stringify(w.body)); assert.deepEqual(w.body.invoice_ids.sort(), [g1, g2, g3].sort());
+  for (const g of [g1, g2, g3]) assert.equal(await C2.activeInvoiceDoc(query, g), null);
+  assert.equal((await one(`SELECT COUNT(*)::int n FROM cfdi_documents WHERE uuid=$1`, [U(8)])).n, 0);
+  const back = await one(`SELECT resolved_invoice_id, no_auto FROM cfdi_issued_unmatched WHERE uuid=$1`, [U(8)]);
+  assert.equal(back.resolved_invoice_id, null); assert.equal(back.no_auto, true);
+  w = await call(mau, 'GET', `/api/sat-received/unmatched`);
+  assert.ok(w.body.items.some((i) => i.uuid === U(8)), '미연결 목록으로 돌아옴');
+  // 자동 연결됐던 건(SAT 번호=UUID)도 취소 → 다시 받아도 자동 연결 안 함
+  w = await call(dir, 'POST', `/api/sat-received/issued/${U(1)}/unlink`, {});
+  assert.equal(w.code, 200, JSON.stringify(w.body));
+  const again = await S.importIssuedXml(ix(U(1), 'MOPE740712KD6', 3719.98, '2026-11-03'));
+  assert.equal(again.held, true);
+  assert.equal(await C2.activeInvoiceDoc(query, iBySat), null);
+  // 다시 연결 가능
+  const uB = (await one(`SELECT id FROM cfdi_issued_unmatched WHERE uuid=$1`, [U(1)])).id;
+  w = await call(dir, 'POST', `/api/sat-received/unmatched/${uB}/link`, { invoice_ids: [iBySat] });
+  assert.equal(w.code, 200, JSON.stringify(w.body));
+  // ERP 발행분은 연결 취소 불가
+  const erpDoc = await one(`INSERT INTO cfdi_documents (kind, sales_invoice_id, env, status, idem_key, uuid, source) VALUES ('I',$1,'live','stamped','t-erp','11111111-2222-4333-8444-555555555555','erp') RETURNING id`, [g3]);
+  w = await call(dir, 'POST', `/api/sat-received/issued/11111111-2222-4333-8444-555555555555/unlink`, {});
+  assert.equal(w.code, 409); assert.equal(w.body.error, 'not_sat');
+  ok('연결 취소: 권한 · 묶인 매출 모두 풀림 · 미연결로 돌아감 · 다시 받아도 자동 연결 안 함 · 다시 연결 가능 · ERP 발행분은 불가');
+
   // 발행한 인보이스 목록
   let y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&from=2026-11-01&to=2026-11-30');
-  assert.equal(y.code, 200); assert.equal(y.body.items.length, 5);
+  assert.equal(y.code, 200); assert.equal(y.body.items.length, 6);
   assert.ok(y.body.items.every((i) => i.direction === 'issued'));
   const byU = Object.fromEntries(y.body.items.map((i) => [i.uuid, i]));
   assert.equal(byU[U(1)].invoice_id, iBySat); assert.equal(byU[U(1)].doc_source, 'sat');
@@ -260,7 +309,7 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   y = await call(mau, 'GET', `/api/sat-received/${byU[U(5)].id}/pdf`);
   assert.equal(y.code, 200); assert.ok(!y.body.erp);
   y = await call(mau, 'GET', '/api/sat-received/meta');
-  assert.equal(y.body.issued_total, 6); assert.equal(y.body.total, 3);
+  assert.equal(y.body.issued_total, 7); assert.equal(y.body.total, 3);
   ok('발행한 인보이스 목록: I·E 모두 · 받은 목록과 분리 · 매출 연결 표시·필터 · 고객별 · 연결분 PDF 는 ERP 양식');
 
   // 다른 프로그램에서 취소 → 메타데이터로 목록·연결 CFDI 모두 취소

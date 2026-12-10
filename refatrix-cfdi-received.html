@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 받은 인보이스 (구매 CFDI) · build rcv1209d</title>
+<title>Refatrix ERP · 받은 인보이스 (구매 CFDI) · build rcv1209e</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -320,13 +320,17 @@
     $('listNote').textContent=r.truncated?'건수가 많아 최근 '+ITEMS.length+'건만 표시합니다 — 기간을 좁히세요(합계는 전체 기준).':'';
   }
   function linkCell(x){
-    if(x.invoice_id) return '<button class="btn sm" data-a="pdf" data-i="'+ITEMS.indexOf(x)+'" title="인보이스 보기 (ERP 양식)">🧾 '+esc(x.quote_no||('매출 #'+x.invoice_id))+'</button>'+(x.doc_source==='sat'?'<div class="muted">SAT 가져옴</div>':(x.doc_source?'<div class="muted">ERP 발행</div>':''));
+    if(x.invoice_id) return '<button class="btn sm" data-a="pdf" data-i="'+ITEMS.indexOf(x)+'" title="인보이스 보기 (ERP 양식)" style="max-width:220px;white-space:normal;text-align:left">🧾 '+esc(x.quote_no||('매출 #'+x.invoice_id))+'</button>'
+      +'<div class="muted">'+(x.n_invoices>1?'매출 '+x.n_invoices+'건 묶음 · ':'')+(x.doc_source==='sat'?'SAT 가져옴':(x.doc_source?'ERP 발행':''))+(x.total_mismatch?' · <b style="color:var(--bad)">금액 다름</b>':'')+'</div>'
+      +(x.doc_source==='sat'&&M.can_link?'<span class="lnk muted" data-unlink="'+esc(x.uuid)+'" style="font-size:12px">연결 취소</span>':'');
     if(x.unmatched_id) return '<span class="pill warn lnk" data-go="iss">미연결 → 연결하기</span>';
     if(x.tipo!=='I') return '<span class="muted">—</span>';
     return '<span class="muted">연결 없음</span>';
   }
   $('listBody').addEventListener('click',async function(e){
     if(e.target.closest('[data-go="iss"]')){ show('iss'); return; }
+    var ul=e.target.closest('[data-unlink]');
+    if(ul){ if(await unlinkUuid(ul.dataset.unlink)) loadList(); return; }
     var b=e.target.closest('button[data-a]'); if(!b) return;
     var x=ITEMS[Number(b.dataset.i)]; var lbl=b.textContent; b.disabled=true; b.textContent='…';
     var r=await api('GET','/api/sat-received/'+x.id+'/'+b.dataset.a);
@@ -386,38 +390,54 @@
     $('issBody').innerHTML=ISS.map(function(u,i){
       var mid;
       if(u._linked){
-        mid='<span class="pill ok">✓ 연결됨</span> <b>'+esc(u._linked.quote_no||('매출 #'+u._linked.invoice_id))+'</b>'+(u._linked.total_mismatch?' <span class="pill warn">금액 다름</span>':'');
+        mid='<span class="pill ok">✓ 연결됨</span> <b>'+esc(u._linked.quote_no||('매출 #'+u._linked.invoice_id))+'</b>'+(u._linked.n>1?' <span class="muted">(매출 '+u._linked.n+'건 · 합계 '+fmt(u._linked.erp_total)+')</span>':'')+(u._linked.total_mismatch?' <span class="pill warn">금액 다름</span>':'');
       } else {
         mid=(u.candidates||[]).map(function(c){ return '<div style="margin:2px 0">'+(ISSCAN?'<button class="btn gh sm" data-a="link" data-i="'+i+'" data-inv="'+c.id+'">연결</button> ':'')+'<b>'+esc(c.quote_no||'견적 없음')+'</b> · '+esc(c.inv_date)+' · '+fmt(c.total_mxn)+(c.sat_no?' · '+esc(c.sat_no):'')+' · '+esc((c.code||'')+' '+(c.name||''))+'</div>'; }).join('')||'<span class="muted">자동 후보 없음 — 「매출 찾기」</span>';
       }
       var act='<button class="btn gh sm" data-a="view" data-i="'+i+'">'+(u._linked?'🧾 인보이스 보기':'PDF')+'</button>';
       if(!u._linked&&ISSCAN) act='<button class="btn sm" data-a="find" data-i="'+i+'">매출 찾기</button> '+act+' <button class="btn gh sm" data-a="ign" data-i="'+i+'">무시</button>';
+      if(u._linked&&ISSCAN) act+=' <button class="btn gh sm" data-a="unlink" data-i="'+i+'">연결 취소</button>';
       return '<tr'+(u._linked?' style="background:#f3faf4"':'')+'><td>'+esc(u.fecha||'')+'</td><td>'+esc([u.serie,u.folio].filter(Boolean).join('-'))+'<div class="muted mono" title="'+esc(u.uuid)+'">'+esc(String(u.uuid).slice(0,8))+'…</div></td>'
         +'<td>'+esc(u.receiver_name||'')+'<div class="muted mono">'+esc(u.receiver_rfc||'')+'</div></td><td class="n"><b>'+fmt(u.total)+'</b> <span class="muted">'+esc(u.moneda||'')+'</span></td><td>'+esc(u.metodo_pago||'')+'</td>'
         +'<td style="min-width:300px">'+mid+'</td>'
         +'<td style="white-space:nowrap">'+act+'</td></tr>';
     }).join('');
   }
-  async function doLink(u,invId,btn){
+  async function doLink(u,ids,btn){
+    ids=[].concat(ids).map(Number);
     if(btn) btn.disabled=true;
-    var r=await api('POST','/api/sat-received/unmatched/'+u.id+'/link',{invoice_id:Number(invId)});
+    var r=await api('POST','/api/sat-received/unmatched/'+u.id+'/link',{invoice_ids:ids});
     if(r.error&&r.need_confirm){
-      if(!window.confirm((r.note||'')+'\n\n그래도 이 매출에 연결할까요? (ERP 고객 RFC 가 비어 있거나 다를 때)')){ if(btn) btn.disabled=false; return null; }
-      r=await api('POST','/api/sat-received/unmatched/'+u.id+'/link',{invoice_id:Number(invId),force:true});
+      if(!window.confirm((r.note||'')+'\n\n그래도 연결할까요? (ERP 고객 RFC 가 비어 있거나 다를 때)')){ if(btn) btn.disabled=false; return null; }
+      r=await api('POST','/api/sat-received/unmatched/'+u.id+'/link',{invoice_ids:ids,force:true});
     }
     if(btn) btn.disabled=false;
     if(r.error){ window.alert(r.note||r.error); return null; }
-    u._linked={invoice_id:r.invoice_id,quote_no:r.quote_no,total_mismatch:r.total_mismatch};
+    u._linked={invoice_id:r.invoice_id,quote_no:r.quote_no,total_mismatch:r.total_mismatch,n:ids.length,erp_total:r.erp_total};
     renderIss(); reloadMeta();
     return r;
+  }
+  async function unlinkUuid(uuid){
+    if(!window.confirm('이 인보이스와 매출의 연결을 취소할까요?\n\n인보이스는 「발행분 연결」 목록으로 돌아가고, 다시 받아도 자동으로 연결하지 않습니다. 매출 자료는 바뀌지 않습니다.')) return false;
+    var r=await api('POST','/api/sat-received/issued/'+encodeURIComponent(uuid)+'/unlink',{});
+    if(r.error){ window.alert(r.note||r.error); return false; }
+    reloadMeta(); return true;
   }
   function openFind(u){
     var m=modal('<h3>매출 찾기 — '+esc(issFolio(u))+' · '+esc(u.receiver_name||'')+'</h3>'
       +'<div class="note" style="margin-bottom:8px">CFDI: 발행일 <b>'+esc(u.fecha||'')+'</b> · 총액 <b>'+fmt(u.total)+'</b> '+esc(u.moneda||'')+' · RFC <span class="mono">'+esc(u.receiver_rfc||'')+'</span> <button class="btn gh sm" id="f-view">CFDI 보기</button></div>'
       +'<div class="toolbar"><input type="text" id="f-sq" placeholder="견적번호 · 고객명/코드 · SAT 번호 · 금액" style="flex:1;min-width:260px"><button class="btn sm" id="f-sgo">검색</button><button class="btn gh sm" id="f-sx">닫기</button></div>'
       +'<div class="note" id="f-info" style="margin:6px 0"></div>'
-      +'<div class="tw" style="max-height:60vh;overflow:auto"><table><thead><tr><th>견적번호</th><th>매출일</th><th>고객</th><th class="n">금액</th><th class="n">차이</th><th>SAT 번호</th><th></th></tr></thead><tbody id="f-body"><tr><td colspan="7" class="idle">불러오는 중…</td></tr></tbody></table></div>');
-    var ITEMSF=[];
+      +'<div class="tw" style="max-height:52vh;overflow:auto"><table><thead><tr><th></th><th>견적번호</th><th>매출일</th><th>고객</th><th class="n">금액</th><th class="n">차이</th><th>SAT 번호</th></tr></thead><tbody id="f-body"><tr><td colspan="7" class="idle">불러오는 중…</td></tr></tbody></table></div>'
+      +'<div class="toolbar" id="f-foot" style="margin-top:8px;align-items:center"><span id="f-sum" style="flex:1" class="note">매출을 골라 체크하세요 — 여러 건을 고르면 하나의 인보이스로 묶어 연결합니다.</span><button class="btn sm" id="fs-link" disabled>선택한 매출 연결</button></div>');
+    var ITEMSF=[], SEL={};   // 선택은 검색을 바꿔도 유지
+    function selList(){ return Object.keys(SEL).map(function(k){ return SEL[k]; }); }
+    function updSum(){
+      var L=selList(), sum=L.reduce(function(a,x){ return a+Number(x.total_mxn); },0), diff=Math.round((sum-Number(u.total))*100)/100;
+      m.q('#fs-link').disabled=!L.length;
+      m.q('#fs-link').textContent=L.length>1?'선택한 '+L.length+'건 묶어서 연결':'선택한 매출 연결';
+      m.q('#f-sum').innerHTML=L.length?'선택 <b>'+L.length+'</b>건 ('+L.map(function(x){ return esc(x.quote_no||('#'+x.id)); }).join(', ')+') · 합계 <b>'+fmt(sum)+'</b> · 인보이스 <b>'+fmt(u.total)+'</b> · '+(Math.abs(diff)<0.01?'<span class="pill ok">금액 일치</span>':'<b style="color:var(--bad)">차이 '+fmt(diff)+'</b>'):'매출을 골라 체크하세요 — 여러 건을 고르면 하나의 인보이스로 묶어 연결합니다.';
+    }
     async function run(){
       var qv=m.q('#f-sq').value.trim();
       m.q('#f-body').innerHTML='<tr><td colspan="7" class="idle">불러오는 중…</td></tr>';
@@ -432,23 +452,32 @@
       ITEMSF=r.items||[];
       m.q('#f-body').innerHTML=ITEMSF.length?ITEMSF.map(function(x,i){
         var exact=x.diff<0.01;
-        return '<tr><td><b>'+esc(x.quote_no||'—')+'</b><div class="muted">매출 #'+x.id+'</div></td><td>'+esc(x.inv_date)+(x.days?' <span class="muted">('+x.days+'일)</span>':'')+'</td>'
+        return '<tr><td>'+(r.can_link?'<input type="checkbox" data-fi="'+i+'"'+(SEL[x.id]?' checked':'')+' style="width:18px;height:18px">':'')+'</td><td><b>'+esc(x.quote_no||'—')+'</b><div class="muted">매출 #'+x.id+'</div></td><td>'+esc(x.inv_date)+(x.days?' <span class="muted">('+x.days+'일)</span>':'')+'</td>'
           +'<td>'+esc((x.customer_code||'')+' '+(x.customer_name||''))+(x.rfc_ok?'':'<div class="muted" style="color:var(--bad)">RFC '+esc(x.customer_rfc||'없음')+'</div>')+'</td>'
           +'<td class="n"><b>'+fmt(x.total_mxn)+'</b></td><td class="n">'+(exact?'<span class="pill ok">일치</span>':fmt(x.total_mxn-u.total))+'</td>'
-          +'<td>'+esc(x.sat_no||'')+'</td><td>'+(r.can_link?'<button class="btn sm" data-fi="'+i+'">연결</button>':'')+'</td></tr>';
+          +'<td>'+esc(x.sat_no||'')+'</td></tr>';
       }).join(''):'<tr><td colspan="7" class="idle">CFDI 없는 매출이 없습니다'+(qv?' (검색 결과 없음)':'')+'.</td></tr>';
+      updSum();
     }
     m.q('#f-sgo').addEventListener('click',run);
     m.q('#f-sq').addEventListener('keydown',function(e){ if(e.key==='Enter') run(); });
     m.q('#f-sx').addEventListener('click',m.close);
     m.q('#f-view').addEventListener('click',function(e){ pdfByUuid(u.uuid,issFolio(u)+' · '+(u.receiver_name||''),e.target); });
-    m.q('#f-body').addEventListener('click',async function(e){
-      var b=e.target.closest('button[data-fi]'); if(!b) return;
-      var x=ITEMSF[Number(b.dataset.fi)];
-      var r=await doLink(u,x.id,b);
+    m.q('#f-body').addEventListener('change',function(e){
+      var c=e.target.closest('input[data-fi]'); if(!c) return;
+      var x=ITEMSF[Number(c.dataset.fi)];
+      if(c.checked) SEL[x.id]=x; else delete SEL[x.id];
+      updSum();
+    });
+    m.q('#fs-link').addEventListener('click',async function(e){
+      var L=selList(); if(!L.length) return;
+      var r=await doLink(u,L.map(function(x){ return x.id; }),e.target);
       if(!r) return;
-      m.q('#f-body').innerHTML='<tr><td colspan="7"><div class="hl">✓ <b>'+esc(x.quote_no||('매출 #'+x.id))+'</b> 에 연결했습니다'+(r.total_mismatch?' — <b>금액이 달라</b> 인보이스 출력에 차이 표시가 붙습니다':'')+'. <button class="btn sm" id="f-open">🧾 인보이스 보기</button></div></td></tr>';
-      m.q('#f-open').addEventListener('click',function(ev){ pdfByUuid(u.uuid,(x.quote_no||issFolio(u))+' · '+(u.receiver_name||''),ev.target); });
+      var label=r.quote_no||L.map(function(x){ return x.quote_no||('#'+x.id); }).join(', ');
+      m.q('#f-foot').style.display='none';
+      m.q('#f-body').innerHTML='<tr><td colspan="7"><div class="hl">✓ <b>'+esc(label)+'</b>'+(L.length>1?' ('+L.length+'건 묶음 · 합계 '+fmt(r.erp_total)+')':'')+' 에 연결했습니다'+(r.total_mismatch?' — <b>금액이 달라</b> 인보이스 출력에 차이 표시가 붙습니다':'')+'. <button class="btn sm" id="f-open">🧾 인보이스 보기</button> <button class="btn gh sm" id="f-undo">연결 취소</button></div></td></tr>';
+      m.q('#f-open').addEventListener('click',function(ev){ pdfByUuid(u.uuid,label+' · '+(u.receiver_name||''),ev.target); });
+      m.q('#f-undo').addEventListener('click',async function(){ if(await unlinkUuid(u.uuid)){ u._linked=null; renderIss(); m.close(); } });
     });
     run();
   }
@@ -458,7 +487,8 @@
     if(b.dataset.a==='ign'){ await api('POST','/api/sat-received/unmatched/'+u.id+'/ignore',{}); reloadMeta(); loadIss(); return; }
     if(b.dataset.a==='find'){ openFind(u); return; }
     if(b.dataset.a==='view'){ pdfByUuid(u.uuid,(u._linked&&u._linked.quote_no?u._linked.quote_no+' · ':'')+issFolio(u)+' · '+(u.receiver_name||''),b); return; }
-    if(b.dataset.a==='link') await doLink(u,b.dataset.inv,b);
+    if(b.dataset.a==='link') await doLink(u,[b.dataset.inv],b);
+    if(b.dataset.a==='unlink'){ if(await unlinkUuid(u.uuid)){ u._linked=null; renderIss(); } }
   });
 
   boot();

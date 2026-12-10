@@ -50,7 +50,10 @@ async function nextFolio(c, kind) {
 export async function activeInvoiceDoc(q, invoiceId) {
   if (!(await cfdiTablesExist(q))) return null;
   try {
-    return (await q(`SELECT * FROM cfdi_documents WHERE kind='I' AND sales_invoice_id=$1 AND status = ANY($2::text[]) ORDER BY id DESC LIMIT 1`, [invoiceId, ACTIVE])).rows[0] || null;
+    // 0376: SAT 에서 가져온 발행분은 매출 여러 건에 묶일 수 있음(cfdi_doc_invoices)
+    return (await q(`SELECT * FROM cfdi_documents WHERE kind='I' AND status = ANY($2::text[])
+                        AND (sales_invoice_id=$1 OR id IN (SELECT cfdi_id FROM cfdi_doc_invoices WHERE sales_invoice_id=$1))
+                      ORDER BY id DESC LIMIT 1`, [invoiceId, ACTIVE])).rows[0] || null;
   } catch (e) { if (missingTable(e)) return null; throw e; }
 }
 async function currentStampedInvoiceDoc(q, invoiceId) {
@@ -681,7 +684,7 @@ export async function invoiceDocs(invoiceId) {
             to_char(d.stamped_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS stamped,
             to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created, u.name AS by_name
        FROM cfdi_documents d LEFT JOIN users u ON u.id=COALESCE(d.stamped_by,d.created_by)
-      WHERE d.sales_invoice_id=$1 ORDER BY d.id DESC`, [invoiceId])).rows;
+      WHERE d.sales_invoice_id=$1 OR d.id IN (SELECT cfdi_id FROM cfdi_doc_invoices WHERE sales_invoice_id=$1) ORDER BY d.id DESC`, [invoiceId])).rows;
   const reps = (await query(
     `SELECT pd.partiality, pd.prev_balance, pd.amount, pd.remaining, d.id, d.serie, d.folio, d.uuid, d.status, d.payment_id
        FROM cfdi_payment_docs pd JOIN cfdi_documents d ON d.id=pd.cfdi_id WHERE pd.sales_invoice_id=$1 ORDER BY d.id`, [invoiceId])).rows;
@@ -692,8 +695,21 @@ export async function invoiceDocs(invoiceId) {
     const byUuid = await docByUuid(inv.sat_no);
     if (byUuid) { active = byUuid; linkedByUuid = true; }
   }
-  const erpTotal = r2(Number(inv.total_mxn));
+  let erpTotal = r2(Number(inv.total_mxn));
+  // 여러 매출을 묶은 발행분이면 금액 비교는 묶음 합계로
+  let group = null;
+  if (active) {
+    const g = (await query(
+      `SELECT s.id, s.total_mxn, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date,
+              (SELECT quote_no FROM quotes WHERE invoice_id=s.id AND deleted_at IS NULL ORDER BY id DESC LIMIT 1) AS quote_no
+         FROM cfdi_doc_invoices x JOIN sales_invoices s ON s.id=x.sales_invoice_id WHERE x.cfdi_id=$1 ORDER BY s.inv_date, s.id`, [active.id])).rows;
+    if (g.length > 1) {
+      group = g.map((x) => ({ id: Number(x.id), total_mxn: r2(Number(x.total_mxn)), inv_date: x.inv_date, quote_no: x.quote_no }));
+      erpTotal = r2(group.reduce((a, x) => a + x.total_mxn, 0));
+    }
+  }
   return {
+    group, group_total: group ? erpTotal : null,
     invoice: { id: Number(inv.id), total_mxn: erpTotal, sat_no: inv.sat_no, folio_no: inv.folio_no, status: inv.status, credit_days: Number(inv.credit_days) },
     docs: docs.map((d) => ({ ...d, total_mxn: d.total_mxn == null ? null : r2(Number(d.total_mxn)) })),
     reps: reps.map((x) => ({ ...x, prev_balance: r2(Number(x.prev_balance)), amount: r2(Number(x.amount)), remaining: r2(Number(x.remaining)) })),
@@ -812,27 +828,52 @@ export { recipientChecks, summarize, isZip };
 
 // ── SAT 에서 내려받은 「발행」 CFDI 를 매출에 연결 (2026-12-09 · 0374) ─────────────────
 //   다른 프로그램(Contpaqi 등) 발행분 — source='sat'. 보기·출력·메일만(REP·NC·취소는 그 프로그램에서).
-export async function linkSatIssued(xml, invoiceId, user = null, { cancelled = false } = {}) {
+export async function linkSatIssued(xml, invoiceIds, user = null, { cancelled = false } = {}) {
   const c = parseCfdiXml(xml);
   if (!c || !c.tfd.uuid) return { error: 'bad_xml' };
   const uuid = c.tfd.uuid.toUpperCase();
-  const inv = (await query(`SELECT s.id, s.total_mxn, s.customer_id, c.rfc FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.id=$1 AND s.deleted_at IS NULL`, [invoiceId])).rows[0];
-  if (!inv) return { error: 'not_found', note: '매출을 찾지 못했습니다' };
-  const act = await activeInvoiceDoc(query, invoiceId);
-  if (act) return { error: 'has_cfdi', note: `이 매출에는 이미 CFDI(${act.serie || ''}-${act.folio || ''})가 연결돼 있습니다` };
-  const mismatch = Math.abs(r2(c.total) - r2(Number(inv.total_mxn))) > 0.005;
+  const ids = [...new Set((Array.isArray(invoiceIds) ? invoiceIds : [invoiceIds]).map(Number).filter((x) => x > 0))];
+  if (!ids.length) return { error: 'invoice_required', note: '매출을 고르세요' };
+  const invs = [];
+  for (const id of ids) {
+    const inv = (await query(`SELECT s.id, s.total_mxn, s.customer_id FROM sales_invoices s WHERE s.id=$1 AND s.deleted_at IS NULL`, [id])).rows[0];
+    if (!inv) return { error: 'not_found', note: `매출 #${id} 을(를) 찾지 못했습니다` };
+    const act = await activeInvoiceDoc(query, id);
+    if (act) return { error: 'has_cfdi', note: `매출 #${id} 에는 이미 CFDI(${act.serie || ''}-${act.folio || ''})가 연결돼 있습니다` };
+    invs.push(inv);
+  }
+  const inv = invs[0];                                     // 대표 매출(고객·담당자·PDF 정보)
+  const invoiceId = Number(inv.id);
+  const sum = r2(invs.reduce((a, x) => a + Number(x.total_mxn), 0));
+  const mismatch = Math.abs(r2(c.total) - sum) > 0.005;
+  const qns = [];
+  for (const id of ids) { const qq = await quoteOf(query, id); if (qq && qq.quote_no && !qns.includes(qq.quote_no)) qns.push(qq.quote_no); }
   const doc = (await query(
     `INSERT INTO cfdi_documents (kind, sales_invoice_id, customer_id, env, status, idem_key, uuid, serie, folio,
                                  subtotal_mxn, iva_mxn, total_mxn, payment_method, payment_form, cfdi_use, recipient_rfc, recipient_name,
-                                 request_json, total_mismatch, stamped_at, stamped_by, created_by, error_msg, source, cancelled_at)
+                                 request_json, total_mismatch, stamped_at, stamped_by, created_by, error_msg, source, cancelled_at, quote_no)
      VALUES ('I',$1,$2,'live',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'{}'::jsonb,$16,($17::timestamp AT TIME ZONE 'America/Mexico_City'),$18,$18,
-             '다른 프로그램 발행 · SAT 에서 가져옴','sat', CASE WHEN $3='cancelled' THEN now() END)
+             '다른 프로그램 발행 · SAT 에서 가져옴','sat', CASE WHEN $3='cancelled' THEN now() END, $19)
      ON CONFLICT (idem_key) DO NOTHING RETURNING *`,
     [invoiceId, inv.customer_id, cancelled ? 'cancelled' : 'stamped', `sat-${uuid}`, uuid, c.serie || null, c.folio || null,
       r2(c.subTotal), r2(c.iva), r2(c.total), c.metodoPago || null, c.formaPago || null, c.receptor.UsoCFDI || null, normRfc(c.receptor.Rfc), c.receptor.Nombre || null,
-      mismatch, c.tfd.fecha || null, user ? user.userId : null])).rows[0];
+      mismatch, c.tfd.fecha || null, user ? user.userId : null, qns.length ? qns.join(', ').slice(0, 200) : null])).rows[0];
   if (!doc) return { ok: true, already: true };
+  for (const id of ids) await query(`INSERT INTO cfdi_doc_invoices (cfdi_id, sales_invoice_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [doc.id, id]);
   await storeFile(doc, 'xml', Buffer.from(xml, 'utf8').toString('base64'), baseName(doc) + '.xml');
   await buildPdf(doc).catch(() => {});
-  return { ok: true, cfdi_id: Number(doc.id), total_mismatch: mismatch };
+  return { ok: true, cfdi_id: Number(doc.id), total_mismatch: mismatch, invoice_ids: ids, quote_no: qns.join(', ') || null, erp_total: sum };
+}
+
+// 연결 취소 — SAT 에서 가져온 발행분만(ERP·FiscalAPI 발행분은 SAT 취소로)
+export async function unlinkSatIssued(cfdiId) {
+  const doc = (await query(`SELECT * FROM cfdi_documents WHERE id=$1`, [cfdiId])).rows[0];
+  if (!doc) return { error: 'not_found' };
+  if (doc.source !== 'sat') return { error: 'not_sat', note: 'ERP 에서 발행한 CFDI 는 연결 취소할 수 없습니다 — SAT 취소를 쓰세요' };
+  const ids = (await query(`SELECT sales_invoice_id FROM cfdi_doc_invoices WHERE cfdi_id=$1`, [cfdiId])).rows.map((r) => Number(r.sales_invoice_id));
+  if (doc.sales_invoice_id && !ids.includes(Number(doc.sales_invoice_id))) ids.push(Number(doc.sales_invoice_id));
+  const base = baseName(doc);
+  if (doc.sales_invoice_id) await query(`DELETE FROM sales_invoice_files WHERE invoice_id=$1 AND file_name IN ($2,$3)`, [doc.sales_invoice_id, base + '.xml', base + '.pdf']);
+  await query(`DELETE FROM cfdi_documents WHERE id=$1`, [cfdiId]);   // cfdi_files · cfdi_doc_invoices 함께 삭제
+  return { ok: true, uuid: String(doc.uuid || '').toUpperCase(), invoice_ids: ids };
 }
