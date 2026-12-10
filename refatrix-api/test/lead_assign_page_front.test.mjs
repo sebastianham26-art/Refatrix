@@ -51,6 +51,8 @@ function boot(cfg) {
         if (u.includes('/api/meta-funnel/list')) { const it = new URL(u).searchParams.get('item'); calls.push({ u: 'FNLIST:' + it });
           return json({ items: [{ id: it === 'set' ? 92 : 91, name: 'Taller ' + it, platform: 'messenger', at: NOW, tipo: 'Refaccionaria', vehicles: 'Versa 2018', parts: 'Horquilla', codes: ['CQ0280L'], status: 'nuevo', stage: it === 'price' ? 'price' : 'code', loss: it === 'price' ? 'nosale' : it, assigned_name: 'María' }] }); }
         if (u.includes('/api/meta-funnel')) return json(FUNNEL);
+        if (/\/api\/meta-leads\/91$/.test(u)) return json({ id: 91, platform: 'messenger', name: 'Taller price', status: 'contactado', assign: { assigned_name: 'María' },
+          messages: [{ at: NOW, me: false, text: 'Precio horquilla Versa' }, { at: NOW, me: true, kind: 'auto', text: 'Gracias por escribir' }, { at: NOW, me: true, text: 'Le queda en $1,250', by: 'María' }, { at: NOW, kind: 'event', text: 'Cliente hizo clic en anuncio' }] });
         return json({}); };
     },
   });
@@ -61,7 +63,7 @@ function boot(cfg) {
 test('영업 할당 · 실적 화면', { skip: SKIP && 'jsdom 또는 HTML 없음' }, async (t) => {
   await t.test('KPI · 사람별 · 날짜×사람 · 목록 필터 · 열기 · 엑셀', async () => {
     const c = boot(CFG); await c.ready; await tick(600);
-    assert.match(c.d.title, /la-1209b/);
+    assert.match(c.d.title, /la-1209c/);
     assert.match(c.d.getElementById('kpis').textContent, /할당5/); assert.match(c.d.getElementById('kpis').textContent, /60%/);
     assert.match(c.d.getElementById('cfgLine').textContent, /대상 2명/);
     const ppl = c.d.getElementById('people'); assert.match(ppl.textContent, /Clarisa/); assert.match(ppl.textContent, /팀 전체/);
@@ -144,8 +146,20 @@ test('영업 할당 · 실적 화면', { skip: SKIP && 'jsdom 또는 HTML 없음
     assert.ok(!c.d.getElementById('fnListBox').classList.contains('hidden')); assert.ok(c.d.getElementById('fnListBox').classList.contains('fn-modal'), '팝업');
     assert.match(c.d.getElementById('fnListTitle').textContent, /Meta_261207 · 가격 나감 — 1건/);
     assert.match(c.d.getElementById('fnList').textContent, /Taller price/);
-    c.d.querySelector('#fnList tr[data-open]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true }));
-    assert.ok(c.calls.some((x) => x.u === 'OPEN:refatrix-metaleads.html#open=91'));
+    c.d.querySelector('#fnList tr[data-open]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true })); await tick(300);
+    // 1209c · 대화를 두 번째 팝업으로
+    const cv = c.d.getElementById('fnConv'); assert.ok(!cv.classList.contains('hidden'), '대화 팝업');
+    assert.ok(!c.d.getElementById('fnListBox').classList.contains('hidden'), '목록 팝업은 그대로');
+    assert.ok(c.calls.some((x) => x.u === 'https://api.test/api/meta-leads/91'));
+    assert.ok(!c.calls.some((x) => x.u.startsWith('OPEN:')), '새 창 안 열림');
+    assert.match(c.d.getElementById('fnConvTitle').textContent, /Taller price · FB/);
+    assert.match(c.d.getElementById('fnConvHead').textContent, /판정매출 안 됨/); assert.match(c.d.getElementById('fnConvHead').textContent, /담당María/);
+    const ms = [...c.d.querySelectorAll('#fnConvBody .m')];
+    assert.deepEqual(ms.map((m) => m.className.replace('m ', '')), ['in', 'out', 'out', 'sys']);
+    assert.match(ms[1].textContent, /자동 응답/); assert.match(ms[2].textContent, /María/);
+    assert.equal(c.d.getElementById('fnConvFull').getAttribute('href'), 'refatrix-metaleads.html#open=91');
+    c.d.dispatchEvent(new c.w.KeyboardEvent('keydown', { key: 'Escape' }));
+    assert.ok(cv.classList.contains('hidden'), 'Esc = 대화 팝업만 닫힘'); assert.ok(!c.d.getElementById('fnListBox').classList.contains('hidden'));
     // 재고 부족 카드 줄 → 재고 없음 + 세트 미구성 두 목록
     c.d.querySelector('#fnKpis .fn-k:nth-child(2) .cl[data-fk]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true })); await tick(300);
     assert.ok(c.calls.some((x) => x.u === 'FNLIST:nostock') && c.calls.some((x) => x.u === 'FNLIST:set'));
