@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · Meta 광고 문의 · build mtl-1119f</title>
+<title>Refatrix ERP · Meta 광고 문의 · build mtl-1210</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
@@ -84,6 +84,16 @@
   .chat{background:#efeae2;border-radius:10px;padding:10px;max-height:62vh;overflow:auto;display:flex;flex-direction:column;gap:6px}
   .bub{max-width:80%;padding:7px 10px;border-radius:10px;font-size:12.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
   .bub.in{background:#fff;align-self:flex-start}.bub.me{background:#d9fdd3;align-self:flex-end}
+  /* 1210 · 🔎 부품번호 찾기 · 재고 · 오퍼 */
+  .offer{border:1.5px solid #d6e6dc;border-radius:10px;background:#f7fbf8;padding:10px 12px;margin-top:10px}
+  .offer table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}.offer th,.offer td{padding:5px 6px;border-bottom:1px solid #e6eee9;text-align:left;vertical-align:middle}
+  .offer th{font-size:11px;color:var(--muted);font-weight:600}.offer td.r{text-align:right;white-space:nowrap}
+  .offer input[type=number]{width:56px;text-align:right;padding:3px 5px}
+  .offer .src{display:inline-block;font-size:10.5px;border-radius:6px;padding:0 5px;margin:1px 2px 0 0;background:#eef0f2;color:#555;white-space:nowrap}
+  .offer .src.chat{background:#e7f0fe;color:var(--fb)}.offer .src.match{background:#e6f4ea;color:#0b6b3a}.offer .src.cand{background:#fdf3e3;color:var(--warn)}
+  .offer .stk{font-weight:800;white-space:nowrap}.offer .stk.ok{color:#0b6b3a}.offer .stk.no{color:#b42318}
+  .offer tr.off td{opacity:.55}
+  .offer textarea{width:100%;min-height:150px;font-size:13px;margin-top:6px}
   .mcomp{display:flex;gap:6px;margin-top:6px;align-items:stretch}.mcomp textarea{flex:1;min-height:46px}.mcomp .btn{white-space:nowrap}
   .mevt{align-self:stretch;display:flex;align-items:center;gap:8px;font-size:11px;color:#7a7f87;font-style:italic;margin:2px 0}
   .mevt:before,.mevt:after{content:"";flex:1;border-top:1px dotted #c9ced6}.mevt span{max-width:80%;text-align:center}
@@ -456,7 +466,7 @@
 <div class="modal" id="mOne"><div class="mbox">
   <div class="mtop"><b id="oTitle" style="color:var(--brand)"></b><span id="oCh"></span><span id="oHideBox" style="margin-left:auto"></span><button type="button" class="btn ghost sm" data-close="mOne">닫기 ✕</button></div>
   <div class="mbody">
-    <div><div class="chat" id="oChat"></div><div id="oComp"></div></div>
+    <div><div class="chat" id="oChat"></div><div id="oComp"></div><div id="oOffer"></div></div>
     <div class="ed">
       <div id="oAi"></div>
       <div id="oPortal"></div>
@@ -484,7 +494,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script>
-  const MTL_BUILD='mtl-1119f';
+  const MTL_BUILD='mtl-1210';
   try{ console.log('[metaleads] build '+MTL_BUILD); }catch(e){}
   let session={token:null,user:null,api:''};
   const S={items:[],status:null,cur:null,poll:null,tab:'list'};
@@ -680,6 +690,82 @@
     if(d.platform!=='messenger'){ comp.innerHTML=''; return; }
     comp.innerHTML='<div class="mcomp"><textarea id="oText" rows="2" maxlength="2000" placeholder="Facebook 으로 손님에게 답장 (Refatrix 페이지 이름으로 나갑니다)"></textarea><button type="button" class="btn" id="oSend">보내기</button></div><div class="msg" id="oSendMsg"></div>';
   }
+  // ───── 1210 · 🔎 부품번호 찾기 · 재고 · 오퍼 — 단추 하나로: 차종 매칭 다시 + 대화 전체의 번호(CTR · SYD · 경쟁사 · OE) + 가용재고 · 입고 예정 · 가격 → 스페인어 오퍼 문구 → 답장 칸 ─────
+  const OF={res:null,sel:new Set(),qty:{},disc:0,iva:true};
+  const money=v=>'$'+Number(v||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
+  function renderOfferIdle(){ const el=$('oOffer'); if(!el) return; OF.res=null;
+    el.innerHTML='<div class="offer"><div class="row" style="align-items:center;gap:8px"><button type="button" class="btn" id="oScan">🔎 부품번호 찾기 · 재고 · 오퍼</button>'
+      +'<span class="hint">대화 전체에서 부품번호(CTR · SYD · 경쟁사 · OE 번호 + 차종 · 부품 매칭)를 찾고 재고를 바로 확인해 오퍼 문구를 만듭니다.</span></div><div class="msg" id="oScanMsg"></div></div>'; }
+  async function offerScanRun(){
+    const d=S.cur; if(!d) return; const b=$('oScan'); if(b){ b.disabled=true; b.textContent='⏳ 찾는 중…'; }
+    try{
+      const r=await api('POST','/api/meta-leads/'+d.id+'/offer-scan',{discount:OF.disc});
+      OF.res=r; OF.sel=new Set(r.lines.filter(l=>l.avail>0).map(l=>l.code)); OF.qty={}; r.lines.forEach(l=>OF.qty[l.code]=Math.max(1,l.qty||1));
+      if(Array.isArray(r.items)){ d.items=r.items; if(r.items_manual!=null) d.items_manual=r.items_manual; renderItemsBox(d); }
+      renderOffer();
+    }catch(e){ if(b){ b.disabled=false; b.textContent='🔎 부품번호 찾기 · 재고 · 오퍼'; } const m=$('oScanMsg'); if(m){ m.className='msg err'; m.textContent=errText(e); } }
+  }
+  const SRC_KO={chat:'💬 대화',match:'🚗 차종 매칭',cand:'후보'};
+  function offerPrice(l){ const p=Number(l.list||0)*(1-(Number(OF.disc)||0)/100); return Math.round(p*(OF.iva?1.16:1)*100)/100; }
+  function renderOffer(){
+    const el=$('oOffer'); const r=OF.res; if(!el||!r) return;
+    const L=r.lines;
+    const rows=L.map(l=>{ const on=OF.sel.has(l.code); const q=OF.qty[l.code]||1;
+      const stk=l.avail>0?'<span class="stk ok">✅ 재고 '+l.avail+'</span>'+(l.avail<q?'<br><span class="warn-t" style="font-size:11px">요청 '+q+'개보다 적음</span>':'')
+        :'<span class="stk no">❌ 없음</span>'+(l.incoming?'<br><span class="hint">입고 예정 '+l.incoming+(l.eta?' · '+esc(l.eta.slice(5).replace('-','/')):'')+'</span>':'');
+      return '<tr class="'+(on?'':'off')+'"><td><input type="checkbox" data-osel="'+esc(l.code)+'"'+(on?' checked':'')+'></td>'
+        +'<td><span class="code">'+esc(l.code)+'</span><br>'+l.src.map(s=>'<span class="src '+s+'" title="'+(s==='chat'&&l.said?'대화에 적힌 번호: '+esc(l.said)+(l.brand?' ('+esc(l.brand)+')':''):'')+'">'+SRC_KO[s]+(s==='chat'&&l.said&&l.said.toUpperCase()!==l.code?' '+esc(l.said):'')+'</span>').join('')+'</td>'
+        +'<td>'+esc(l.name||'')+(l.veh?'<br><span class="hint">'+esc(l.veh)+'</span>':'')+'</td>'
+        +'<td class="r"><input type="number" min="1" step="1" data-oqty="'+esc(l.code)+'" value="'+q+'"></td>'
+        +'<td>'+stk+'</td>'
+        +'<td class="r">'+money(offerPrice(l))+(OF.disc?'<br><span class="hint" style="text-decoration:line-through">'+money(Number(l.list||0)*(OF.iva?1.16:1))+'</span>':'')+'</td></tr>'; }).join('');
+    const miss=(r.missing||[]).length?'<div class="hint" style="margin-top:6px">⚠ 부품번호를 못 정한 수요: '+r.missing.map(m=>esc((m.pieza||'?')+(m.veh?' · '+m.veh:''))+(m.status==='sin_catalogo'?' (카탈로그 없음)':' (차종 미상)')).join(' · ')+'</div>':'';
+    el.innerHTML='<div class="offer"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b>🔎 찾은 부품번호 '+L.length+'개</b>'
+      +'<span class="hint">재고 있음 '+L.filter(l=>l.avail>0).length+' · 없음 '+L.filter(l=>!(l.avail>0)).length+(r.rematch===false?' · <span class="warn-t">차종 매칭 다시 하기 실패 — 저장된 값으로</span>':'')+'</span>'
+      +'<span style="margin-left:auto"></span><label class="hint" style="display:inline-flex;align-items:center;gap:4px">할인 <input type="number" id="oDisc" min="0" max="90" step="1" value="'+(OF.disc||0)+'" style="width:52px">%</label>'
+      +'<label class="hint" style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="oIva"'+(OF.iva?' checked':'')+'> IVA 포함</label>'
+      +'<button type="button" class="btn ghost sm" id="oScan" title="다시 찾기">⟳</button></div>'
+      +(L.length?'<table><thead><tr><th></th><th>부품번호 · 출처</th><th>제품 · 차종</th><th class="r">수량</th><th>재고</th><th class="r">단가</th></tr></thead><tbody>'+rows+'</tbody></table>'
+        :'<div class="hint" style="margin-top:6px">대화와 차종 · 부품에서 CTR 부품번호를 찾지 못했습니다.</div>')+miss
+      +(L.length?'<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn" id="oMake">📝 오퍼 문구 만들기</button><span class="hint">체크한 부품으로 · 재고 없는 것은 「입고 예정」으로 따로 적음</span></div>':'')
+      +'<div id="oOfferOut"></div><div class="msg" id="oScanMsg"></div></div>';
+  }
+  function offerText(){
+    const d=S.cur||{}; const r=OF.res; const L=r.lines.filter(l=>OF.sel.has(l.code));
+    const first=String(d.m_name||d.name||'').trim().split(/\s+/)[0]||'';
+    const have=L.filter(l=>l.avail>0), none=L.filter(l=>!(l.avail>0));
+    const line=l=>{ const q=OF.qty[l.code]||1; const p=offerPrice(l);
+      return '• '+(l.name?l.name+' ':'')+l.code+(l.veh?' ('+l.veh+')':'')+' — '+money(p)+' c/u'+(q>1?' × '+q+' = '+money(p*q):''); };
+    let t='Hola'+(first?' '+first:'')+', gracias por escribirnos. 🙌\n';
+    if(have.length){ t+='Tenemos disponible en CTR (calidad equipo original):\n'+have.map(line).join('\n')+'\n';
+      const tot=have.reduce((a,l)=>a+offerPrice(l)*(OF.qty[l.code]||1),0); if(have.length>1||(OF.qty[have[0].code]||1)>1) t+='Total: '+money(tot)+'\n'; }
+    if(none.length) t+=(have.length?'\n':'')+'Por el momento sin existencia'+(none.some(l=>l.incoming)?' (le aviso en cuanto llegue)':'')+':\n'+none.map(l=>'• '+(l.name?l.name+' ':'')+l.code+(l.incoming&&l.eta?' — llega aprox. '+l.eta.slice(8,10)+'/'+l.eta.slice(5,7):'')).join('\n')+'\n';
+    t+='\nPrecios '+(OF.iva?'con IVA incluido':'+ IVA')+'.'+(have.length?' ¿Se las apartamos? Podemos enviarlas o puede recogerlas.':'');
+    return t;
+  }
+  function offerMake(){
+    const out=$('oOfferOut'); if(!out) return;
+    if(!OF.sel.size){ const m=$('oScanMsg'); m.className='msg err'; m.textContent='오퍼에 넣을 부품을 체크하세요.'; return; }
+    const box=$('oText')||$('oWaText');
+    out.innerHTML='<textarea id="oOfferText">'+esc(offerText())+'</textarea><div class="row" style="gap:6px;margin-top:4px">'
+      +(box?'<button type="button" class="btn" id="oOfferIns">⬆ 답장 칸에 넣기</button>':'<span class="warn-t" style="font-size:12px">이 대화는 지금 ERP 에서 보낼 수 없습니다 — 복사해서 보내세요.</span>')
+      +'<button type="button" class="btn ghost" id="oOfferCopy">📋 복사</button><span class="hint">고친 뒤 넣어도 됩니다 · 보내기는 답장 칸에서</span></div>';
+  }
+  document.addEventListener('click',e=>{
+    const t=e.target.closest&&e.target.closest('#oScan,#oMake,#oOfferIns,#oOfferCopy'); if(!t) return;
+    if(t.id==='oScan') return offerScanRun();
+    if(t.id==='oMake') return offerMake();
+    const txt=$('oOfferText')?$('oOfferText').value:'';
+    if(t.id==='oOfferIns'){ const box=$('oText')||$('oWaText'); if(!box) return; box.value=txt; box.focus(); box.scrollIntoView({block:'center'}); const m=$('oScanMsg'); m.className='msg ok'; m.textContent='답장 칸에 넣었습니다 — 확인하고 「보내기」를 누르세요.'; return; }
+    try{ navigator.clipboard&&navigator.clipboard.writeText(txt); }catch(_){} const m=$('oScanMsg'); m.className='msg ok'; m.textContent='복사했습니다.';
+  });
+  document.addEventListener('change',e=>{
+    const t=e.target; if(!t||!t.closest||!t.closest('#oOffer')) return;
+    if(t.dataset.osel){ if(t.checked) OF.sel.add(t.dataset.osel); else OF.sel.delete(t.dataset.osel); renderOffer(); }
+    else if(t.dataset.oqty){ OF.qty[t.dataset.oqty]=Math.max(1,Math.round(Number(t.value)||1)); renderOffer(); }
+    else if(t.id==='oDisc'){ OF.disc=Math.max(0,Math.min(90,Number(t.value)||0)); renderOffer(); }
+    else if(t.id==='oIva'){ OF.iva=t.checked; renderOffer(); }
+  });
   // ───── 1111 · ERP 번호(8128806680) WhatsApp — 사진 · 음성 · PDF 보기 · 답장(글 · 📎 사진 · PDF) · 24시간 창 닫히면 📞 전화 ─────
   const WA_PH=/^\((imagen|audio|video|documento|sticker)\)$/;
   function waMediaHTML(m){
@@ -810,6 +896,7 @@
     $('oCh').innerHTML='<span class="tag ch-'+d.platform+'">'+(CH[d.platform]||['',d.platform])[1]+'</span> <span class="hint">첫 메시지 '+esc(d.first_mx||'—')+' · 메시지 '+(d.msg_count||0)+'</span>';
     $('oAi').innerHTML=d.summary?'<div class="aisum">🤖 '+esc(d.summary)+(d.intent?'<br><span class="muted">관심: '+esc(d.intent)+'</span>':'')+'</div>':(d.ai_error?'<div class="aisum bad-t">AI 분석 오류: '+esc(d.ai_error)+'</div>':'');
     renderChat(d);
+    renderOfferIdle();   // 1210 · 🔎 부품번호 찾기 · 재고 · 오퍼
     renderPortalInfo(d);
     renderHide(d);
     fillAdSelect(d);

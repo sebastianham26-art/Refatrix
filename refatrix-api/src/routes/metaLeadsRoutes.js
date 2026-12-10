@@ -41,6 +41,7 @@ import { chatReady, sendMessengerSmart, commentRefOf } from '../metaPageMsgs.js'
 import metaAssignRoutes, { assignInfoFor, assignMap, assigneeCond, kickDone } from './metaAssignRoutes.js';
 import { assignReady } from '../metaAssign.js';
 import { NEED_SQL, unreadSql, replyReady, markSeen, kickReplyForPsid } from '../metaReply.js';   // 0331
+import { offerScan } from '../metaOffer.js';   // 1210 · 부품번호 찾기 · 재고 · 오퍼
 
 // 제품·마케팅 그룹 화면들이 쓰는 권한키 — refatrix-nav.js 의 metaleads 와 같은 목록(제품 · 마케팅 · 가격 마스터 · 개발 요청(견적 · 영업 포함))
 export const PM_KEYS = ['products', 'marketing', 'pricemaster', 'devrequest', 'quote', 'sales', 'leadassign'];
@@ -336,6 +337,25 @@ export default async function metaLeadsRoutes(app) {
     const all = !!(req.body && req.body.all); const id = idOf(req.body && req.body.id);
     analyzeThreads({ all, ids: id ? [id] : null }).catch((e) => app.log.warn({ err: String(e && e.message) }, '[meta-leads] ai failed'));
     return { started: true };
+  });
+
+  // 1210 · 🔎 부품번호 찾기 · 재고 · 오퍼 — ① 차종 · 부품 카탈로그 매칭(이 문의만 다시) ② 대화 전체에 적힌 번호(CTR · SYD · 경쟁사 · OE) ③ 가용재고 · 입고 예정 · 가격
+  //   body {discount} = 오퍼 할인율(%) · 답장 권한(R)으로 — 손님에게 오퍼를 쓰는 사람
+  app.post('/api/meta-leads/:id/offer-scan', R, async (req, reply) => {
+    const id = idOf(req.params.id); if (!id) return reply.code(400).send({ error: 'bad_id' });
+    const base = (await query(`SELECT t.id, t.platform, t.thread_id, t.user_id AS psid, t.messages FROM meta_threads t WHERE t.id = $1`, [id])).rows[0];
+    if (!base) return reply.code(404).send({ error: 'not_found' });
+    let rematch = true;
+    try { await matchThreads({ ids: [id] }); } catch (e) { rematch = false; req.log.warn({ err: String(e && e.message) }, '[meta-leads] offer rematch failed'); }
+    const it = (await query(`SELECT COALESCE(t.m_items, t.ai_items) AS items, (t.m_items IS NOT NULL) AS items_manual FROM meta_threads t WHERE t.id = $1`, [id])).rows[0] || {};
+    let messages = Array.isArray(base.messages) ? base.messages : [];
+    try {
+      if (base.platform === 'messenger') messages = mergeConversation(messages, await liveMessages(base.psid));
+      else if (base.platform === 'whatsapp' && String(base.thread_id || '').startsWith('wa:')) messages = await waThreadMessages(base.psid);
+    } catch (_) { /* 저장된 대화로 */ }
+    const discount = Math.max(0, Math.min(90, Number(req.body && req.body.discount) || 0));
+    const r = await offerScan({ items: it.items, messages }, { discount });
+    return { id, rematch, discount, items: it.items || [], items_manual: !!it.items_manual, ...r };
   });
 
   // 0272 · 부품번호 매칭 — all=true 면 전부 다시(카탈로그 바뀐 뒤), id 면 한 건. 백그라운드(줄 세움) — 진행은 status.match
