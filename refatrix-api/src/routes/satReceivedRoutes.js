@@ -6,7 +6,7 @@
 import { query } from '../db.js';
 import { authGuard, requirePageAny, requireDirector } from '../middleware/authGuard.js';
 import { logEvent } from '../audit.js';
-import { fielStatus, saveFiel, deleteFiel, createRequests, runCycle, resolveUnmatched } from '../satDownload.js';
+import { fielStatus, saveFiel, deleteFiel, createRequests, runCycle, resolveUnmatched, unmatchedOptions } from '../satDownload.js';
 import { parseCfdiXml, buildCfdiPdf } from '../cfdiPdf.js';
 import { getFile } from '../cfdiService.js';
 
@@ -66,10 +66,11 @@ export default async function satReceivedRoutes(app) {
               r.moneda, r.tipo_cambio, r.subtotal, r.descuento, r.traslados, r.retenciones, r.total, r.metodo_pago, r.forma_pago, r.uso_cfdi,
               r.n_items, r.concept_summary, r.sat_status, to_char(r.cancelled_at,'YYYY-MM-DD') AS cancelled_at,
               to_char(r.imported_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD') AS imported,
-              lk.invoice_id, lk.doc_source, lk.sat_no AS invoice_sat_no,
+              lk.invoice_id, lk.doc_source, lk.sat_no AS invoice_sat_no, lk.quote_no,
               (SELECT u.id FROM cfdi_issued_unmatched u WHERE u.uuid=r.uuid AND u.resolved_invoice_id IS NULL AND NOT u.ignored) AS unmatched_id
          FROM cfdi_received r
-         LEFT JOIN LATERAL (SELECT d.sales_invoice_id AS invoice_id, d.source AS doc_source, s.sat_no
+         LEFT JOIN LATERAL (SELECT d.sales_invoice_id AS invoice_id, d.source AS doc_source, s.sat_no,
+                                   (SELECT quote_no FROM quotes qq WHERE qq.invoice_id=d.sales_invoice_id AND qq.deleted_at IS NULL ORDER BY qq.id DESC LIMIT 1) AS quote_no
                               FROM cfdi_documents d LEFT JOIN sales_invoices s ON s.id=d.sales_invoice_id
                              WHERE r.direction='issued' AND upper(d.uuid)=r.uuid ORDER BY d.id DESC LIMIT 1) lk ON TRUE
          ${where} ORDER BY r.fecha DESC NULLS LAST, r.id DESC LIMIT ${limit}`, args)).rows;
@@ -169,7 +170,8 @@ export default async function satReceivedRoutes(app) {
     const cand = {};
     if (ids.length) {
       for (const x of (await query(
-        `SELECT s.id, s.sat_no, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date, s.total_mxn, c.code, c.name
+        `SELECT s.id, s.sat_no, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date, s.total_mxn, c.code, c.name,
+                (SELECT quote_no FROM quotes WHERE invoice_id=s.id AND deleted_at IS NULL ORDER BY id DESC LIMIT 1) AS quote_no
            FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id WHERE s.id = ANY($1::bigint[])`, [ids])).rows) cand[x.id] = { ...x, id: Number(x.id), total_mxn: n2(x.total_mxn) };
     }
     return { items: rows.map((r) => ({ ...r, total: n2(r.total), candidates: (r.candidates || []).map((i) => cand[Number(i)]).filter(Boolean) })), can_link: canLink(req) };
@@ -178,10 +180,29 @@ export default async function satReceivedRoutes(app) {
     if (!canLink(req)) return reply.code(403).send({ error: 'forbidden', note: '연결 권한이 없습니다' });
     const invoiceId = Number(req.body && req.body.invoice_id);
     if (!invoiceId) return reply.code(400).send({ error: 'invoice_required', note: '매출 번호(#)를 입력하세요' });
-    const r = await resolveUnmatched(Number(req.params.id), invoiceId, { userId: req.ctx.perm.userId });
+    const force = !!(req.body && req.body.force);
+    const r = await resolveUnmatched(Number(req.params.id), invoiceId, { userId: req.ctx.perm.userId }, { force });
     if (r.error) return reply.code(r.error === 'not_found' ? 404 : 409).send(r);
-    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `cfdi_issued_unmatched:${req.params.id}`, detail: { invoice_id: invoiceId, cfdi_id: r.cfdi_id } });
-    return r;
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `cfdi_issued_unmatched:${req.params.id}`, detail: { invoice_id: invoiceId, cfdi_id: r.cfdi_id, force } });
+    const qn = (await query(`SELECT quote_no FROM quotes WHERE invoice_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`, [invoiceId])).rows[0];
+    return { ...r, invoice_id: invoiceId, quote_no: qn ? qn.quote_no : null };
+  });
+  app.get('/api/sat-received/unmatched/:id/options', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
+    const r = await unmatchedOptions(Number(req.params.id), (req.query && req.query.q) || '');
+    if (r.error) return reply.code(404).send(r);
+    return { ...r, can_link: canLink(req) };
+  });
+  // UUID 로 인보이스 PDF — 매출에 연결된 발행분은 ERP 양식, 아니면 XML 로 만든 일반 양식
+  app.get('/api/sat-received/by-uuid/:uuid/pdf', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
+    const uuid = String(req.params.uuid || '').toUpperCase();
+    const d = (await query(`SELECT id FROM cfdi_documents WHERE upper(uuid)=$1 AND kind='I' ORDER BY id DESC LIMIT 1`, [uuid])).rows[0];
+    if (d) { const g = await getFile(Number(d.id), 'pdf').catch(() => null); if (g && g.data) return { ok: true, file_name: g.file_name, data: g.data, erp: true }; }
+    const r = (await query(`SELECT xml, receiver_rfc, serie, folio FROM cfdi_received WHERE uuid=$1 UNION ALL SELECT xml, receiver_rfc, serie, folio FROM cfdi_issued_unmatched WHERE uuid=$1 LIMIT 1`, [uuid])).rows[0];
+    if (!r || !r.xml) return reply.code(404).send({ error: 'not_found', note: '인보이스를 찾지 못했습니다' });
+    const cfdi = parseCfdiXml(r.xml);
+    if (!cfdi || !cfdi.tfd.uuid) return reply.code(409).send({ error: 'bad_xml' });
+    const buf = await buildCfdiPdf({ cfdi, erp: { generic: true, items: {} }, settings: {} });
+    return { ok: true, file_name: `${r.receiver_rfc}_${[r.serie, r.folio].filter(Boolean).join('-') || uuid}.pdf`.replace(/[^A-Za-z0-9._-]/g, '_'), data: 'data:application/pdf;base64,' + buf.toString('base64') };
   });
   app.post('/api/sat-received/unmatched/:id/ignore', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
     if (!canLink(req)) return reply.code(403).send({ error: 'forbidden' });

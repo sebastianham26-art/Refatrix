@@ -185,6 +185,17 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   assert.equal((await C.refreshStatus(d.active.id)).error, 'external_doc');
   ok('연결된 발행분: 인보이스 출력 ERP 양식 · SAT 취소·상태조회 막힘(발행 프로그램에서)');
 
+  // 「매출 찾기」: 같은 RFC 고객의 CFDI 없는 매출 · 견적번호 표시
+  await query(`INSERT INTO quotes (quote_no, invoice_id) VALUES ('Q-2026-0311',$1),('Q-2026-0312',$2)`, [iTw1, iTw2]);
+  const uid0 = (await one(`SELECT id FROM cfdi_issued_unmatched WHERE uuid=$1`, [U(3)])).id;
+  let op = await S.unmatchedOptions(uid0);
+  assert.deepEqual(op.customers.map((c) => c.code), ['C-0072']);
+  assert.deepEqual(op.items.map((i) => i.quote_no).sort(), ['Q-2026-0311', 'Q-2026-0312']);
+  assert.ok(op.items.every((i) => i.rfc_ok && i.diff === 0));
+  op = await S.unmatchedOptions(uid0, 'Q-2026-0312');
+  assert.deepEqual(op.items.map((i) => i.id), [iTw2]);
+  ok('매출 찾기: 같은 RFC 고객 매출(견적번호·금액 차이) · 견적번호 검색');
+
   // 미연결 손으로 연결
   const uid = (await one(`SELECT id FROM cfdi_issued_unmatched WHERE uuid=$1`, [U(3)])).id;
   let x = await S.resolveUnmatched(uid, iBySat, { userId: dir.id });
@@ -198,6 +209,34 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   await S.importIssuedXml(ix(U(1), 'MOPE740712KD6', 3719.98, '2026-11-03'));
   assert.equal((await one(`SELECT COUNT(*)::int AS n FROM cfdi_documents WHERE source='sat'`)).n, before);
   ok('미연결: 다른 고객 거절 · 후보로 연결 · 두 번 연결 안 됨 · 다시 받아도 중복 없음');
+
+  // ERP 고객에 RFC 가 없을 때: 검색해서 찾고, 확인 후(force) 연결 · 라우트 · UUID 로 인보이스 보기
+  const cN = await one(`INSERT INTO customers (code, name) VALUES ('C-0200','Refaccionaria Sin RFC') RETURNING id`);
+  const iN = await mkInv(cN.id, '2026-10-01', 4321, 'A-0901');
+  await query(`INSERT INTO quotes (quote_no, invoice_id) VALUES ('Q-2026-0901',$1)`, [iN]);
+  const xr = await S.importIssuedXml(ix(U(7), 'SINR010101AA1', 4300, '2026-10-02'));
+  assert.equal(xr.unmatched, true);
+  const uN = (await one(`SELECT id FROM cfdi_issued_unmatched WHERE uuid=$1`, [U(7)])).id;
+  op = await S.unmatchedOptions(uN);
+  assert.equal(op.customers.length, 0); assert.equal(op.items.length, 0);
+  let z = await call(mau, 'GET', `/api/sat-received/unmatched/${uN}/options?q=${encodeURIComponent('Sin RFC')}`);
+  assert.equal(z.code, 200); assert.equal(z.body.items.length, 1);
+  assert.equal(z.body.items[0].quote_no, 'Q-2026-0901'); assert.equal(z.body.items[0].rfc_ok, false); assert.equal(z.body.items[0].diff, 21);
+  z = await call(mau, 'GET', `/api/sat-received/unmatched/${uN}/options?q=4321`);
+  assert.equal(z.body.items.length, 1);
+  z = await call(ven, 'GET', `/api/sat-received/unmatched/${uN}/options`);
+  assert.equal(z.code, 403);
+  z = await call(dir, 'POST', `/api/sat-received/unmatched/${uN}/link`, { invoice_id: iN });
+  assert.equal(z.code, 409); assert.equal(z.body.need_confirm, true);
+  z = await call(dir, 'POST', `/api/sat-received/unmatched/${uN}/link`, { invoice_id: iN, force: true });
+  assert.equal(z.code, 200, JSON.stringify(z.body)); assert.equal(z.body.quote_no, 'Q-2026-0901'); assert.equal(z.body.total_mismatch, true);
+  z = await call(mau, 'GET', `/api/sat-received/by-uuid/${U(7).toLowerCase()}/pdf`);
+  assert.equal(z.body.erp, true); assert.equal(Buffer.from(z.body.data.split('base64,')[1], 'base64').slice(0, 5).toString(), '%PDF-');
+  z = await call(mau, 'GET', `/api/sat-received/by-uuid/${U(5)}/pdf`);
+  assert.equal(z.code, 200); assert.ok(!z.body.erp);
+  z = await call(mau, 'GET', `/api/sat-received/list?dir=issued&q=SINR010101`);
+  assert.equal(z.body.items[0].invoice_id, iN); assert.equal(z.body.items[0].quote_no, 'Q-2026-0901');
+  ok('RFC 없는 고객: 검색(이름·금액)으로 찾기 · RFC 다르면 확인 후 연결 · 연결 후 견적번호 표시 · UUID 로 인보이스 보기(ERP 양식/일반)');
 
   // 발행한 인보이스 목록
   let y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&from=2026-11-01&to=2026-11-30');
@@ -221,7 +260,7 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   y = await call(mau, 'GET', `/api/sat-received/${byU[U(5)].id}/pdf`);
   assert.equal(y.code, 200); assert.ok(!y.body.erp);
   y = await call(mau, 'GET', '/api/sat-received/meta');
-  assert.equal(y.body.issued_total, 5); assert.equal(y.body.total, 3);
+  assert.equal(y.body.issued_total, 6); assert.equal(y.body.total, 3);
   ok('발행한 인보이스 목록: I·E 모두 · 받은 목록과 분리 · 매출 연결 표시·필터 · 고객별 · 연결분 PDF 는 ERP 양식');
 
   // 다른 프로그램에서 취소 → 메타데이터로 목록·연결 CFDI 모두 취소

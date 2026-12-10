@@ -121,7 +121,7 @@ test('🎯 배분 · 실적 (디렉터)', { skip: SKIP && 'jsdom 또는 HTML 없
     c.close();
   });
   await t.test('1209b · 고객유형별 고정 담당 — 대화할 영업사원만 · 여러 명 선택 · 저장 본문', async () => {
-    const CFG_T = { ...CFG_ADMIN, type_ready: true, tipos: ['Refaccionaria', 'Particular'],
+    const CFG_T = { ...CFG_ADMIN, type_ready: true, tipos: ['Refaccionaria', 'Mayorista', 'Particular'],
       settings: { ...CFG_ADMIN.settings, type_rules: [{ tipo: 'Refaccionaria', user_ids: [7, 9] }] },
       members: [...CFG_ADMIN.members, { user_id: 8, name: 'Beto', daily_target: 10, active: true, today_assigned: 1, today_type: 2 }] };
     const c = boot((u, m, b, json) => (u.endsWith('/api/meta-assign/config') && m === 'GET' ? json(CFG_T) : route(u, m, b, json)));
@@ -130,11 +130,17 @@ test('🎯 배분 · 실적 (디렉터)', { skip: SKIP && 'jsdom 또는 HTML 없
     assert.deepEqual(ref.map((x) => x.dataset.tu), ['7', '8'], '대화할 영업사원(Ana · Beto)만 — Sebastian · Ciro 안 보임');
     assert.ok(ref[0].classList.contains('on')); assert.ok(!ref[1].classList.contains('on'));
     ref[1].click(); await tick(50);   // Beto 추가 → 2명
-    assert.match(c.d.getElementById('aTypes').textContent, /2명이 번갈아 받음/);
+    assert.match(c.d.getElementById('aTypes').textContent, /2명이 비율대로 나눠 받음/);
+    const pin = c.d.querySelectorAll('#aTypes [data-tpct="Refaccionaria"]'); assert.equal(pin.length, 2); assert.deepEqual([...pin].map((i) => i.value), ['50', '50'], '기본 똑같이');
+    pin[0].value = '70'; pin[0].dispatchEvent(new c.w.Event('input', { bubbles: true })); pin[0].dispatchEvent(new c.w.Event('change', { bubbles: true })); await tick(50);
+    assert.match(c.d.getElementById('aTypes').textContent, /합계 120%/);
+    c.d.querySelector('#aTypes [data-tpct="Refaccionaria"][data-tpu="8"]').value = '30';
+    c.d.querySelector('#aTypes [data-tpct="Refaccionaria"][data-tpu="8"]').dispatchEvent(new c.w.Event('input', { bubbles: true }));
+    assert.ok(!c.d.getElementById('aTypeNote').classList.contains('hidden'), '위 비율은 유형 미확인 · 담당 없는 유형에만'); assert.match(c.d.getElementById('aTypeNote').textContent, /Mayorista/);
     c.d.querySelector('#aTypes [data-tipo="Particular"][data-tu="8"]').click(); await tick(50);
     c.d.getElementById('asgSave').click(); await tick();
     const put = c.calls.find((x) => x.method === 'PUT');
-    assert.deepEqual(put.body.type_rules, [{ tipo: 'Refaccionaria', user_ids: [7, 8] }, { tipo: 'Particular', user_ids: [8] }], '대상 아닌 9 는 저장 안 함');
+    assert.deepEqual(put.body.type_rules, [{ tipo: 'Refaccionaria', user_ids: [7, 8], pcts: [70, 30] }, { tipo: 'Particular', user_ids: [8], pcts: [100] }], '대상 아닌 9 는 저장 안 함');
     // 대상에서 빼면 유형 칩에서도 사라짐
     c.d.querySelector('#aPeople [data-uid="8"]').click(); await tick(50);
     assert.deepEqual([...c.d.querySelectorAll('#aTypes [data-tipo="Refaccionaria"]')].map((x) => x.dataset.tu), ['7']);

@@ -283,7 +283,54 @@ export async function backfillIssuedList() {
 }
 
 // 손으로 연결(미연결 목록) — 고객 RFC 가 다르면 거절(일반대중 XAXX 는 RFC 없는 고객만)
-export async function resolveUnmatched(id, invoiceId, user) {
+// 「매출 찾기」 — 미연결 발행분에 연결할 매출 고르기
+//   검색어 없으면: 같은 RFC 고객(일반대중 XAXX 는 RFC 없는 고객)의 CFDI 없는 매출, 금액·날짜 가까운 순
+//   검색어 있으면: 모든 고객에서 견적번호 · SAT 번호 · 고객명/코드 · 금액 · 매출 #
+const UUID_RE_SQL = `'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`;
+export async function unmatchedOptions(id, q = '') {
+  const u = (await query(`SELECT id, uuid, receiver_rfc, receiver_name, serie, folio, to_char(fecha,'YYYY-MM-DD') AS fecha, total, resolved_invoice_id FROM cfdi_issued_unmatched WHERE id=$1`, [id])).rows[0];
+  if (!u) return { error: 'not_found' };
+  const rfc = String(u.receiver_rfc || '').toUpperCase();
+  const generic = rfc === 'XAXX010101000' || rfc === 'XEXX010101000';
+  const custs = generic ? [] : (await query(`SELECT id, code, name FROM customers WHERE ${RFC_SQL('rfc')} = $1 ORDER BY id LIMIT 20`, [rfc])).rows;
+  const term = String(q || '').trim().slice(0, 60);
+  const args = [Number(u.total), u.fecha || null];
+  let filter;
+  if (term) {
+    args.push('%' + term.replace(/[%_]/g, '') + '%');
+    const i = '$' + args.length;
+    const num = Number(term.replace(/[,$\s]/g, ''));
+    let numSql = '';
+    if (Number.isFinite(num) && num > 0) { args.push(num); numSql = ` OR abs(s.total_mxn - $${args.length}) < 1 OR s.id = $${args.length}::numeric`; }
+    filter = `(qt.quote_no ILIKE ${i} OR s.sat_no ILIKE ${i} OR c.name ILIKE ${i} OR c.code ILIKE ${i} OR c.rfc ILIKE ${i}${numSql})`;
+  } else {
+    if (generic) filter = `${RFC_SQL('c.rfc')} IN ('', 'XAXX010101000')`;
+    else { args.push(rfc); filter = `${RFC_SQL('c.rfc')} = $${args.length}`; }
+  }
+  const rows = (await query(
+    `SELECT s.id, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date, s.total_mxn, s.sat_no, s.status, c.code, c.name, c.rfc,
+            qt.quote_no, ${RFC_SQL('c.rfc')} AS nrfc,
+            abs(s.total_mxn - $1) AS diff, abs(s.inv_date - COALESCE($2::date, s.inv_date)) AS days
+       FROM sales_invoices s
+       LEFT JOIN customers c ON c.id=s.customer_id
+       LEFT JOIN LATERAL (SELECT quote_no FROM quotes WHERE invoice_id=s.id AND deleted_at IS NULL ORDER BY id DESC LIMIT 1) qt ON TRUE
+      WHERE s.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.sales_invoice_id=s.id AND d.status IN ('pending','stamped','cancel_requested'))
+        AND NOT (COALESCE(s.sat_no,'') ~* ${UUID_RE_SQL})
+        AND ${filter}
+      ORDER BY (abs(s.total_mxn - $1) < 0.01) DESC, abs(s.total_mxn - $1) + abs(s.inv_date - COALESCE($2::date, s.inv_date)) * 50, s.id DESC
+      LIMIT 40`, args)).rows;
+  const sameRfc = (r) => generic ? ['', 'XAXX010101000'].includes(r.nrfc) : r.nrfc === rfc;
+  return {
+    cfdi: { ...u, total: Number(u.total) },
+    customers: custs.map((c) => ({ id: Number(c.id), code: c.code, name: c.name })),
+    generic,
+    items: rows.map((r) => ({ id: Number(r.id), inv_date: r.inv_date, total_mxn: Number(r.total_mxn), sat_no: r.sat_no, status: r.status, quote_no: r.quote_no,
+      customer_code: r.code, customer_name: r.name, customer_rfc: r.rfc, rfc_ok: sameRfc(r), diff: Math.round(Number(r.diff) * 100) / 100, days: Number(r.days) })),
+  };
+}
+
+export async function resolveUnmatched(id, invoiceId, user, { force = false } = {}) {
   const u = (await query(`SELECT * FROM cfdi_issued_unmatched WHERE id=$1`, [id])).rows[0];
   if (!u) return { error: 'not_found' };
   if (u.resolved_invoice_id) return { error: 'resolved', note: '이미 연결됐습니다' };
@@ -291,7 +338,7 @@ export async function resolveUnmatched(id, invoiceId, user) {
   if (!inv) return { error: 'no_invoice', note: '매출 번호를 찾지 못했습니다' };
   const rfc = String(u.receiver_rfc || '');
   const generic = rfc === 'XAXX010101000' || rfc === 'XEXX010101000';
-  if (generic ? !['', 'XAXX010101000'].includes(inv.rfc) : inv.rfc !== rfc) return { error: 'other_customer', note: `매출 고객 RFC(${inv.rfc || '없음'})가 CFDI 수신자 RFC(${rfc})와 다릅니다` };
+  if (!force && (generic ? !['', 'XAXX010101000'].includes(inv.rfc) : inv.rfc !== rfc)) return { error: 'other_customer', need_confirm: true, note: `매출 고객 RFC(${inv.rfc || '없음'})가 CFDI 수신자 RFC(${rfc})와 다릅니다` };
   const r = await linkSatIssued(u.xml, invoiceId, user);
   if (!r.ok) return r;
   await query(`UPDATE cfdi_issued_unmatched SET resolved_invoice_id=$2, resolved_by=$3, resolved_at=now() WHERE id=$1`, [id, invoiceId, user ? user.userId : null]);

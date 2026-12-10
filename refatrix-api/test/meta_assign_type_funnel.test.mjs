@@ -93,7 +93,7 @@ test('B. 실제 서버 + PostgreSQL', { skip: !PG && 'TEST_PG_URL 없음' }, asy
     // 규칙 저장(같은 유형 두 번 → 하나만 · 대소문자 · 악센트 무시)
     r = await call(dir, 'PUT', '/api/meta-assign/config', { type_rules: [{ tipo: 'Refaccionaria', user_id: rafa.id }, { tipo: 'refaccionaria', user_ids: [ana.id] }, { tipo: '', user_ids: [ana.id] }] });
     assert.equal(r.statusCode, 200, r.body);
-    assert.deepEqual(r.json().settings.type_rules, [{ tipo: 'Refaccionaria', user_ids: [rafa.id] }], '예전 user_id 형식도 읽음');
+    assert.deepEqual(r.json().settings.type_rules, [{ tipo: 'Refaccionaria', user_ids: [rafa.id], pcts: [100] }], '예전 user_id 형식도 읽음');
     const R4 = await th('r4', { tipo: 'REFACCIONARIA' });
     const P4 = await th('p4', { tipo: 'Taller mecánico' });
     r = (await call(dir, 'POST', '/api/meta-assign/run')).json();
@@ -113,9 +113,9 @@ test('B. 실제 서버 + PostgreSQL', { skip: !PG && 'TEST_PG_URL 없음' }, asy
     await query(`UPDATE meta_threads SET a_tipo='Refaccionaria' WHERE id=$1`, [R5]);
     await call(dir, 'POST', '/api/meta-assign/run');
     assert.equal(await who(R5), ana.id);
-    // 1209b · 여러 명 — 번갈아(오늘 유형으로 받은 수가 적은 사람부터)
+    // 1209b · 여러 명 — 비율 없으면 똑같이(오늘 그 유형으로 받은 수까지 합쳐 맞춤)
     r = await call(dir, 'PUT', '/api/meta-assign/config', { type_rules: [{ tipo: 'Refaccionaria', user_ids: [rafa.id, ana.id, ana.id] }] });
-    assert.deepEqual(r.json().settings.type_rules, [{ tipo: 'Refaccionaria', user_ids: [rafa.id, ana.id] }]);
+    assert.deepEqual(r.json().settings.type_rules, [{ tipo: 'Refaccionaria', user_ids: [rafa.id, ana.id], pcts: [50, 50] }]);
     assert.equal((await call(dir, 'PUT', '/api/meta-assign/config', { type_rules: [{ tipo: 'Refaccionaria', user_ids: [rafa.id, 99999999] }] })).json().error, 'bad_user');
     const M = []; for (let i = 0; i < 4; i++) M.push(await th('m' + i, { tipo: 'Refaccionaria' }));
     r = (await call(dir, 'POST', '/api/meta-assign/run')).json();
@@ -127,6 +127,18 @@ test('B. 실제 서버 + PostgreSQL', { skip: !PG && 'TEST_PG_URL 없음' }, asy
     await query(`UPDATE meta_assignments SET how='auto' WHERE thread_id=$1 AND ended_at IS NULL`, [R6]);
     await call(dir, 'POST', '/api/meta-assign/run');
     assert.equal(await who(R6), ana.id, '이미 규칙 안의 사람이 맡았으면 옮기지 않음');
+    // 1209d · 유형마다 비율 — Taller 는 Ana 75 · Beto 25 · Rafa 0(받지 않음), 담당 없는 유형(Particular)은 위쪽 비율(Ana · Beto 50:50)
+    r = await call(dir, 'PUT', '/api/meta-assign/config', { type_rules: [{ tipo: 'Refaccionaria', user_ids: [rafa.id] }, { tipo: 'Taller mecánico', user_ids: [ana.id, beto.id, rafa.id], pcts: [75, 25, 0] }] });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual(r.json().settings.type_rules[1], { tipo: 'Taller mecánico', user_ids: [ana.id, beto.id, rafa.id], pcts: [75, 25, 0] });
+    const TL = []; for (let i = 0; i < 8; i++) TL.push(await th('tl' + i, { tipo: 'Taller mecánico' }));
+    const PA = []; for (let i = 0; i < 4; i++) PA.push(await th('pa' + i, { tipo: 'Particular' }));
+    r = (await call(dir, 'POST', '/api/meta-assign/run')).json();
+    assert.equal(r.by_type['Taller mecánico'], 8, JSON.stringify(r));
+    const tl = await Promise.all(TL.map(who));
+    assert.deepEqual([ana.id, beto.id, rafa.id].map((u) => tl.filter((x) => x === u).length), [6, 2, 0], '75:25 · 0% 는 안 받음');
+    const pa = await Promise.all(PA.map(who));
+    assert.ok(pa.every((u) => [ana.id, beto.id].includes(u)), '담당 없는 유형 = 위쪽 비율(일반 분배)');
     // 규칙 지우기
     r = await call(dir, 'PUT', '/api/meta-assign/config', { type_rules: [] });
     assert.deepEqual(r.json().settings.type_rules, []);
