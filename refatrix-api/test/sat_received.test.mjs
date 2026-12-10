@@ -429,6 +429,56 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   assert.ok(fa.filled >= 1, JSON.stringify(fa));
   assert.equal((await one(`SELECT sat_no FROM sales_invoices WHERE id=$1`, [sB])).sat_no, U(21));
   assert.equal((await C3.fillAllLinkedSat()).docs, 0, '한 번만');
+  // 0380 · Contpaqi 발행 인보이스의 REP 도 ERP 에서 — Contpaqi REP 이력(회차·잔액) 이어받기 · 이중 발행 방지
+  {
+    const CS = await import('../src/cfdiService.js');
+    const cP = await one(`INSERT INTO customers (code, name, rfc, fiscal_name, tax_regime, fiscal_zip, cfdi_use) VALUES ('C-0700','Pago Parcial','PPA010101AB1','PAGO PARCIAL','601','64000','G01') RETURNING id`);
+    const acc = await one(`INSERT INTO accounts (name, currency, cfdi_payment_form) VALUES ('BBVA REP','MXN','03') RETURNING id`);
+    const sP = await mkInv(cP.id, '2026-11-01', 3000, null);
+    const xI = ix(U(30), 'PPA010101AB1', 3000, '2026-11-02');
+    const li = await S.importIssuedXml(xI);
+    assert.equal(li.linked, true, JSON.stringify(li));
+    // Contpaqi 가 11-20 입금 1000 에 REP 1회차(잔액 2000) · 12-06 입금 300 에 REP 2회차(잔액 1700)
+    const repX = (uuid, folio, fecha, parc, ant, pag) => `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:pago20="http://www.sat.gob.mx/Pagos20" Version="4.0" Serie="P" Folio="${folio}" Fecha="${fecha}T12:00:00" SubTotal="0" Moneda="XXX" Total="0" TipoDeComprobante="P" Exportacion="01" LugarExpedicion="66603"><cfdi:Emisor Rfc="KPM2205119P7" Nombre="REFATRIX" RegimenFiscal="601"/><cfdi:Receptor Rfc="PPA010101AB1" Nombre="PAGO PARCIAL" DomicilioFiscalReceptor="64000" RegimenFiscalReceptor="601" UsoCFDI="CP01"/><cfdi:Conceptos><cfdi:Concepto ClaveProdServ="84111506" Cantidad="1" ClaveUnidad="ACT" Descripcion="Pago" ValorUnitario="0" Importe="0" ObjetoImp="01"/></cfdi:Conceptos><cfdi:Complemento><pago20:Pagos Version="2.0"><pago20:Totales MontoTotalPagos="${pag}"/><pago20:Pago FechaPago="${fecha}T12:00:00" FormaDePagoP="03" MonedaP="MXN" Monto="${pag}"><pago20:DoctoRelacionado IdDocumento="${U(30).toLowerCase()}" Serie="A" Folio="030" MonedaDR="MXN" NumParcialidad="${parc}" ImpSaldoAnt="${ant}" ImpPagado="${pag}" ImpSaldoInsoluto="${(ant - pag).toFixed(2)}" ObjetoImpDR="02"/></pago20:Pago></pago20:Pagos><tfd:TimbreFiscalDigital Version="1.1" UUID="${uuid}" FechaTimbrado="${fecha}T12:00:10" RfcProvCertif="ABC" SelloCFD="S" NoCertificadoSAT="2" SelloSAT="T"/></cfdi:Complemento></cfdi:Comprobante>`;
+    await S.importIssuedXml(repX(U(31), '901', '2026-11-20', 1, 3000, 1000));
+    await S.importIssuedXml(repX(U(32), '902', '2026-12-06', 2, 2000, 300));
+    assert.equal((await one(`SELECT COUNT(*)::int n FROM cfdi_ext_rep_docs WHERE doc_uuid=$1`, [U(30)])).n, 2);
+    const mkPay = async (date, amt) => { const p = await one(`INSERT INTO sales_payments (customer_id, pay_date, account_id, amount) VALUES ($1,$2,$3,$4) RETURNING id`, [cP.id, date, acc.id, amt]);
+      await query(`INSERT INTO sales_payment_allocations (payment_id, invoice_id, amount) VALUES ($1,$2,$3)`, [p.id, sP, amt]); return Number(p.id); };
+    const pOld = await mkPay('2026-11-20', 1000), pDone = await mkPay('2026-12-06', 300), pNew = await mkPay('2026-12-08', 500);
+    await query(`UPDATE cfdi_settings SET go_live_date='2026-12-01'`);
+    // 시험(test) 모드 → Contpaqi 발행분 REP 는 ERP 대상 아님
+    const envBak = process.env.FISCALAPI_ENV;
+    process.env.FISCALAPI_ENV = 'test';
+    let pr = await CS.pendingRep();
+    assert.ok(!pr.some((x) => [pOld, pDone, pNew].includes(Number(x.payment_id))), '시험 모드에서는 목록에 없음');
+    let pv = await CS.previewRep(pNew);
+    assert.equal(pv.plan.docs.length, 0); assert.match(pv.plan.excluded[0].reason, /시험\(test\)/);
+    // 운영(live)
+    process.env.FISCALAPI_ENV = 'live';
+    pr = await CS.pendingRep();
+    const ids = pr.map((x) => Number(x.payment_id));
+    assert.ok(ids.includes(pNew), JSON.stringify(pr)); assert.ok(!ids.includes(pOld), '시작일 이전 입금 제외'); assert.ok(!ids.includes(pDone), 'Contpaqi REP 이미 발행 제외');
+    pv = await CS.previewRep(pNew);
+    assert.equal(pv.plan.docs.length, 1, JSON.stringify(pv.plan));
+    const d0 = pv.plan.docs[0];
+    assert.equal(d0.uuid.toUpperCase(), U(30)); assert.equal(d0.partiality, 3, 'Contpaqi 2회차 다음'); assert.equal(d0.prev_balance, 1700); assert.equal(d0.amount, 500); assert.equal(d0.remaining, 1200);
+    pv = await CS.previewRep(pDone);
+    assert.equal(pv.plan.docs.length, 0); assert.match(pv.plan.excluded[0].reason, /Contpaqi 에서 이미 REP 발행\(P-902/);
+    pv = await CS.previewRep(pOld);
+    assert.match(pv.plan.excluded[0].reason, /ERP 발행 시작일\(2026-12-01\) 이전/);
+    // Contpaqi REP 가 취소(메타데이터)되면 그 회차는 빠짐
+    await S.applyMetadata({ uuid: U(32), estatus: '0', fechaCancelacion: '2026-12-07T10:00:00' });
+    pv = await CS.previewRep(pNew);
+    assert.equal(pv.plan.docs[0].partiality, 2); assert.equal(pv.plan.docs[0].prev_balance, 2000);
+    // 이전에 받은 REP(목록에만 있던 것)도 이력으로 채움
+    await query(`DELETE FROM cfdi_ext_rep_docs WHERE rep_uuid=$1`, [U(31)]);
+    assert.equal(await S.backfillExtRep(), 1);
+    process.env.FISCALAPI_ENV = envBak;
+    await query(`UPDATE cfdi_settings SET go_live_date=NULL`);
+    ok('Contpaqi 발행분 REP: 운영+시작일 이후 입금만 · Contpaqi REP 회차·잔액 이어받기 · 이미 낸 입금 제외 · 취소 REP 제외 · 시험 모드 제외 · 이전 REP 이력 채움');
+  }
+
   ok('연결 → 매출 SAT 번호·Folio 를 실제 인보이스 값으로(빈칸·시험 번호만, 손 입력은 유지) · 연결 취소하면 비움 · 이전 연결분 한 번 채움');
 
   ok('매출확정 SAT·Folio 저장 → 바로 연결 · 연결된 매출 번호 수정 가능 · 수정·삭제 막힘 안내는 「연결 취소」');
@@ -465,7 +515,7 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
 
   // 발행한 인보이스 목록
   let y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&from=2026-11-01&to=2026-11-30');
-  assert.equal(y.code, 200); assert.equal(y.body.items.length, 13);
+  assert.equal(y.code, 200); assert.equal(y.body.items.length, 15);
   assert.ok(y.body.items.every((i) => i.direction === 'issued'));
   const byU = Object.fromEntries(y.body.items.map((i) => [i.uuid, i]));
   assert.equal(byU[U(1)].invoice_id, iBySat); assert.equal(byU[U(1)].doc_source, 'sat');
@@ -479,13 +529,13 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&q=TGE010101');
   assert.equal(y.body.items.length, 3);
   y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&link=linked&from=2026-11-01&to=2026-11-30');
-  assert.equal(y.body.items.length, 8);
+  assert.equal(y.body.items.length, 9);
   y = await call(mau, 'GET', `/api/sat-received/${byU[U(1)].id}/pdf`);
   assert.equal(y.body.erp, true); assert.equal(Buffer.from(y.body.data.split('base64,')[1], 'base64').slice(0, 5).toString(), '%PDF-');
   y = await call(mau, 'GET', `/api/sat-received/${byU[U(5)].id}/pdf`);
   assert.equal(y.code, 200); assert.ok(!y.body.erp);
   y = await call(mau, 'GET', '/api/sat-received/meta');
-  assert.equal(y.body.issued_total, 19); assert.equal(y.body.total, 3);
+  assert.equal(y.body.issued_total, 22); assert.equal(y.body.total, 3);
   ok('발행한 인보이스 목록: I·E 모두 · 받은 목록과 분리 · 매출 연결 표시·필터 · 고객별 · 연결분 PDF 는 ERP 양식');
 
   // 다른 프로그램에서 취소 → 메타데이터로 목록·연결 CFDI 모두 취소

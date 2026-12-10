@@ -101,7 +101,7 @@
   </section>
 
   <section class="sec" id="s-rep">
-    <div class="hl">ERP 에서 발행한 <b>PPD(외상)</b> 인보이스에 들어온 <b>현금 반제</b> 중 아직 REP 가 없는 입금입니다. 마감은 <b>입금 다음 달 5일</b>(3일 이내 빨강). 입금 1건 = REP 1건.</div>
+    <div class="hl"><b>PPD(외상)</b> 인보이스에 들어온 <b>현금 반제</b> 중 아직 REP 가 없는 입금입니다 — ERP 발행 인보이스, 그리고 <b>Contpaqi 발행분</b>(인보이스 내역 (SAT) 에서 매출과 연결된 것 · FiscalAPI 운영(live) · 「ERP 발행 시작일」 이후 입금만). Contpaqi 발행분은 그쪽 REP 의 회차·잔액을 이어가고, Contpaqi 가 이미 REP 를 낸 입금은 빠집니다. 마감은 <b>입금 다음 달 5일</b>(3일 이내 빨강). 입금 1건 = REP 1건.</div>
     <div class="tw"><table><thead><tr><th>입금</th><th>입금일</th><th>고객</th><th>계좌</th><th class="n">인보이스</th><th class="n">REP 금액</th><th>마감</th><th></th></tr></thead><tbody id="repBody"></tbody></table></div>
   </section>
 
@@ -145,7 +145,7 @@
 </div>
 </div>
 
-<script src="refatrix-cfdi-ui.js?v=cfdi1210a"></script>
+<script src="refatrix-cfdi-ui.js?v=cfdi1210g"></script>
 <script>
 (function(){
   'use strict';

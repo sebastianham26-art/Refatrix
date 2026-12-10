@@ -551,6 +551,29 @@ export async function stampEgreso(ncId, opts, user) {
 }
 
 // ── REP ──────────────────────────────────────────────────────────────────
+// 2026-12-10 · REP 의 원 인보이스: ERP 발행분 + (운영 live · ERP 발행 시작일 이후 입금이면) SAT 에서 가져온 Contpaqi 발행분
+//   여러 매출을 묶은 발행분은 대표 매출(sales_invoice_id) 하나로 모아 DoctoRelacionado 한 줄
+async function repInvoiceDoc(q, invoiceId) {
+  const erp = await currentStampedInvoiceDoc(q, invoiceId);
+  if (erp) return erp;
+  return (await q(`SELECT * FROM cfdi_documents WHERE kind='I' AND status='stamped' AND source='sat'
+                     AND (sales_invoice_id=$1 OR id IN (SELECT cfdi_id FROM cfdi_doc_invoices WHERE sales_invoice_id=$1))
+                   ORDER BY id DESC LIMIT 1`, [invoiceId])).rows[0] || null;
+}
+// Contpaqi 가 보낸 REP 이력(취소 제외) — 회차·지급액·마지막 잔액
+async function extRepSummary(q, uuid) {
+  let rows = [];
+  try {
+    rows = (await q(`SELECT e.parcialidad, e.pagado, e.insoluto, to_char(e.fecha_pago,'YYYY-MM-DD') AS fecha, e.rep_serie, e.rep_folio
+                       FROM cfdi_ext_rep_docs e LEFT JOIN cfdi_received r ON r.uuid=e.rep_uuid
+                      WHERE e.doc_uuid=$1 AND COALESCE(r.sat_status,'vigente') <> 'cancelado'
+                      ORDER BY e.parcialidad, e.fecha_pago`, [String(uuid || '').toUpperCase()])).rows;
+  } catch (e) { if (!missingTable(e)) throw e; }
+  if (!rows.length) return null;
+  const last = rows[rows.length - 1];
+  return { rows, maxParc: Math.max(...rows.map((r) => Number(r.parcialidad) || 0)), paid: r2(rows.reduce((a, r) => a + Number(r.pagado || 0), 0)), lastInsoluto: r2(Number(last.insoluto)) };
+}
+
 async function repContext(q, paymentId) {
   const pay = (await q(`SELECT p.*, to_char(p.pay_date,'YYYY-MM-DD') AS pay_ymd, a.name AS account_name, a.cfdi_payment_form
                           FROM sales_payments p LEFT JOIN accounts a ON a.id=p.account_id WHERE p.id=$1`, [paymentId])).rows[0];
@@ -562,19 +585,42 @@ async function repContext(q, paymentId) {
       WHERE al.payment_id=$1 AND COALESCE(al.kind,'cash')='cash'
         AND al.id NOT IN (SELECT unnest(pd.allocation_ids) FROM cfdi_payment_docs pd JOIN cfdi_documents d ON d.id=pd.cfdi_id WHERE d.status = ANY($2::text[]))
       ORDER BY al.id`, [paymentId, ACTIVE])).rows;
-  const invIds = [...new Set(allocations.map((a) => Number(a.invoice_id)))];
-  const invoiceCfdis = new Map(), prior = new Map(), egresos = new Map();
-  for (const iid of invIds) {
-    const ic = await currentStampedInvoiceDoc(q, iid);
-    if (!ic) continue;
-    invoiceCfdis.set(iid, ic);
+  const settings = await loadSettings(q);
+  const live = faConfig().env === 'live';
+  const invoiceCfdis = new Map(), prior = new Map(), egresos = new Map(), skip = new Map();
+  // 매출 → 원 인보이스 CFDI (묶음이면 대표 매출 키로 모음)
+  const keyOf = new Map();
+  for (const iid of [...new Set(allocations.map((a) => Number(a.invoice_id)))]) {
+    const ic = await repInvoiceDoc(q, iid);
+    const key = ic && ic.source === 'sat' && ic.sales_invoice_id ? Number(ic.sales_invoice_id) : iid;
+    keyOf.set(iid, key);
+    if (!ic || invoiceCfdis.has(key)) continue;
+    if (ic.source === 'sat') {
+      // Contpaqi 발행분은 운영(live) + ERP 발행 시작일 이후 입금만 — 그 전은 Contpaqi 에서 REP (이중 발행 방지)
+      if (!live) { skip.set(key, 'Contpaqi 발행분 — FiscalAPI 가 시험(test) 모드라 Contpaqi 에서 REP'); continue; }
+      if (!settings.go_live || pay.pay_ymd < settings.go_live) { skip.set(key, `Contpaqi 발행분 — ERP 발행 시작일(${settings.go_live || '미설정'}) 이전 입금이라 Contpaqi 에서 REP`); continue; }
+    }
+    invoiceCfdis.set(key, ic);
     const pr = (await q(`SELECT COUNT(*)::int AS n, COALESCE(SUM(pd.amount),0) AS paid FROM cfdi_payment_docs pd JOIN cfdi_documents d ON d.id=pd.cfdi_id
                           WHERE pd.invoice_cfdi_id=$1 AND d.status = ANY($2::text[])`, [ic.id, ACTIVE])).rows[0];
-    prior.set(Number(ic.id), { count: Number(pr.n), paid: Number(pr.paid) });
+    const ext = ic.source === 'sat' ? await extRepSummary(q, ic.uuid) : null;
+    prior.set(Number(ic.id), ext
+      ? { count: ext.maxParc + Number(pr.n), paid: Number(pr.paid), base: ext.lastInsoluto, ext }
+      : { count: Number(pr.n), paid: Number(pr.paid) });
     const eg = (await q(`SELECT COALESCE(SUM(total_mxn),0) AS t FROM cfdi_documents WHERE kind='E' AND related_id=$1 AND status = ANY($2::text[])`, [ic.id, ACTIVE])).rows[0];
     egresos.set(Number(ic.id), Number(eg.t));
   }
-  const plan = planRep({ allocations, invoiceCfdis, prior, egresos });
+  const mapped = allocations.map((a) => ({ ...a, invoice_id: keyOf.get(Number(a.invoice_id)) || Number(a.invoice_id) }));
+  // 같은 입금일의 REP 가 Contpaqi 에서 이미 나갔으면(금액 ±1) 다시 내지 않음
+  const sums = new Map();
+  for (const a of mapped) sums.set(a.invoice_id, r2((sums.get(a.invoice_id) || 0) + Number(a.amount)));
+  for (const [key, ic] of invoiceCfdis) {
+    const pr = prior.get(Number(ic.id));
+    if (!pr || !pr.ext) continue;
+    const hit = pr.ext.rows.find((x) => x.fecha === pay.pay_ymd && Math.abs(Number(x.pagado) - (sums.get(key) || 0)) <= 1);
+    if (hit) { skip.set(key, `Contpaqi 에서 이미 REP 발행(${[hit.rep_serie, hit.rep_folio].filter(Boolean).join('-') || '—'} · ${hit.fecha} · ${Number(hit.pagado).toFixed(2)})`); invoiceCfdis.delete(key); }
+  }
+  const plan = planRep({ allocations: mapped, invoiceCfdis, prior, egresos, skip });
   return { pay, customer, plan };
 }
 export async function previewRep(paymentId, opts = {}) {
@@ -647,6 +693,8 @@ export async function pendingNc() {
       ORDER BY n.id DESC LIMIT 200`)).rows;
 }
 export async function pendingRep() {
+  const settings = await loadSettings();
+  const extOn = faConfig().env === 'live' && !!settings.go_live;   // Contpaqi 발행분 REP 는 운영 + ERP 발행 시작일 이후 입금만
   const rows = (await query(
     `SELECT p.id AS payment_id, to_char(p.pay_date,'YYYY-MM-DD') AS pay_date, p.amount AS payment_amount,
             c.code AS customer_code, c.name AS customer_name, a.name AS account_name,
@@ -656,10 +704,14 @@ export async function pendingRep() {
        JOIN customers c ON c.id=p.customer_id
        LEFT JOIN accounts a ON a.id=p.account_id
       WHERE COALESCE(al.kind,'cash')='cash'
-        AND EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.sales_invoice_id=al.invoice_id AND d.status='stamped' AND d.payment_method='PPD' AND d.source <> 'sat')
+        AND EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status='stamped' AND d.payment_method='PPD'
+                      AND (d.sales_invoice_id=al.invoice_id OR d.id IN (SELECT cfdi_id FROM cfdi_doc_invoices WHERE sales_invoice_id=al.invoice_id))
+                      AND (d.source <> 'sat' OR ($1::boolean AND p.pay_date >= $2::date
+                           AND NOT EXISTS (SELECT 1 FROM cfdi_ext_rep_docs e LEFT JOIN cfdi_received rr ON rr.uuid=e.rep_uuid
+                                            WHERE e.doc_uuid=upper(d.uuid) AND e.fecha_pago=p.pay_date AND COALESCE(rr.sat_status,'vigente') <> 'cancelado'))))
         AND al.id NOT IN (SELECT unnest(pd.allocation_ids) FROM cfdi_payment_docs pd JOIN cfdi_documents x ON x.id=pd.cfdi_id WHERE x.status IN ('pending','stamped','cancel_requested'))
       GROUP BY p.id, p.pay_date, p.amount, c.code, c.name, a.name
-      ORDER BY p.pay_date ASC, p.id ASC LIMIT 300`)).rows;
+      ORDER BY p.pay_date ASC, p.id ASC LIMIT 300`, [extOn, settings.go_live || '2999-12-31'])).rows;
   const today = cdmxStamp().slice(0, 10);
   return rows.map((r) => {
     const dl = repDeadline(r.pay_date);

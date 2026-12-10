@@ -380,13 +380,13 @@
       if (a.status === 'stamped' && M.can_issue) h += '<button class="rcf-btn gh" data-x="mail">✉ 메일</button>';
       if (a.uuid && M.can_issue) h += '<button class="rcf-btn gh" data-x="rpdf" title="설정(은행·문의처·Clave SAT 설명)을 바꾼 뒤 인쇄본만 다시">PDF 다시 만들기</button>';
       var ext = a.source === 'sat';
-      if (ext) h += '<span class="rcf-note">다른 프로그램 발행 · SAT 에서 가져옴 — 취소·대체·REP 는 발행한 프로그램에서</span> ';
+      if (ext) h += '<span class="rcf-note">다른 프로그램 발행 · SAT 에서 가져옴 — 취소·대체는 발행한 프로그램에서 · REP 는 운영 전환 후 ERP 발행 시작일 이후 입금부터 ERP 에서</span> ';
       if (a.status !== 'pending' && !ext) h += '<button class="rcf-btn gh" data-x="st">SAT 상태 조회</button>';
       if (a.status === 'stamped' && M.can_issue && !ext) h += '<button class="rcf-btn gh" data-x="repl">대체 발행(04)</button>';
       if ((a.status === 'stamped' || a.status === 'cancel_rejected') && M.is_director && !ext) h += '<button class="rcf-btn dg" data-x="cancel">SAT 취소…</button>';
       h += '</div>';
     } else {
-      if (d.manual) h += '<div class="rcf-note">SAT 번호 ' + esc(d.invoice.sat_no) + ' 가 수기로 입력돼 있습니다(다른 프로그램에서 발행). 이 매출의 REP·취소는 그 프로그램에서 하세요.</div>';
+      if (d.manual) h += '<div class="rcf-note">SAT 번호 ' + esc(d.invoice.sat_no) + ' 가 수기로 입력돼 있습니다(다른 프로그램에서 발행). 인보이스 내역 (SAT) 에서 연결되면 REP 를 ERP 에서 낼 수 있습니다 · 취소는 그 프로그램에서.</div>';
       else h += '<div class="rcf-note">외상 ' + esc(d.invoice.credit_days) + '일 → ' + (d.invoice.credit_days > 0 ? 'PPD · 99' : 'PUE') + ' 로 발행됩니다(미리보기에서 바꿀 수 있음).</div>';
       h += '<div class="rcf-row">' + (!d.manual ? '<button class="rcf-btn" data-x="issue"' + (!M.can_issue ? ' disabled' : '') + '>발행 전 점검 · SAT 발행</button><button class="rcf-btn gh" data-x="draft" title="SAT 로 보내기 전 같은 양식의 미리보기">📄 Prefactura PDF</button>' : '') + (!M.ready ? '<span class="rcf-note">FiscalAPI 키 미설정 — 관리 › 외부 서비스 키</span>' : '') + '</div>';
     }

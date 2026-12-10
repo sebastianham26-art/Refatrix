@@ -354,7 +354,7 @@ export function buildEgreso({ nc, related, customer, settings, folio, form, date
 //   prior: Map(invoice_cfdi_id → { count, paid })   — 유효 REP(대기·발행·취소요청) 의 이전 회차·금액
 //   egresos: Map(invoice_cfdi_id → 유효 Egreso 총액)
 //   반환: { docs:[…], excluded:[…], amount }
-export function planRep({ allocations, invoiceCfdis, prior, egresos }) {
+export function planRep({ allocations, invoiceCfdis, prior, egresos, skip = new Map() }) {
   const byInv = new Map();
   for (const a of allocations) {
     const k = Number(a.invoice_id);
@@ -365,13 +365,15 @@ export function planRep({ allocations, invoiceCfdis, prior, egresos }) {
   }
   const docs = [], excluded = [];
   for (const g of byInv.values()) {
+    if (skip.has(g.invoice_id)) { excluded.push({ ...g, reason: skip.get(g.invoice_id) }); continue; }
     const ic = invoiceCfdis.get(g.invoice_id);
-    if (!ic) { excluded.push({ ...g, reason: 'ERP 에서 SAT 발행되지 않은 인보이스(Contpaqi 등) — 그쪽에서 REP' }); continue; }
+    if (!ic) { excluded.push({ ...g, reason: 'CFDI 가 연결되지 않은 매출 — 인보이스 내역 (SAT) › 발행분 연결에서 연결한 뒤 REP' }); continue; }
     if (ic.status !== 'stamped') { excluded.push({ ...g, reason: `인보이스 CFDI 상태 ${ic.status}` }); continue; }
     if (ic.payment_method !== 'PPD') { excluded.push({ ...g, reason: 'PUE 인보이스 — REP 불필요' }); continue; }
     const pr = prior.get(Number(ic.id)) || { count: 0, paid: 0 };
     const eg = r2(Number(egresos.get(Number(ic.id)) || 0));
-    const prev = r2(Number(ic.total_mxn) - Number(pr.paid) - eg);
+    // Contpaqi 발행분: 그쪽 마지막 REP 의 잔액(ImpSaldoInsoluto)에서 ERP REP 만큼 뺌
+    const prev = pr.base != null ? r2(Number(pr.base) - Number(pr.paid) - eg) : r2(Number(ic.total_mxn) - Number(pr.paid) - eg);
     let amount = g.amount;
     let note = null;
     if (amount > prev) {
@@ -391,7 +393,7 @@ export function planRep({ allocations, invoiceCfdis, prior, egresos }) {
 export function repChecks({ plan, customer, settings, env, form, payDate }) {
   const checks = [...settingsChecks(settings, env)];
   checks.push(...recipientChecks(customer, settings, 'CP01'));
-  checks.push({ key: 'docs', ok: plan.docs.length > 0, level: 'error', msg: plan.docs.length ? `REP 에 넣을 인보이스 ${plan.docs.length}건 · 합계 ${plan.amount.toFixed(2)}` : 'REP 에 넣을 ERP 발행 PPD 인보이스가 없습니다' });
+  checks.push({ key: 'docs', ok: plan.docs.length > 0, level: 'error', msg: plan.docs.length ? `REP 에 넣을 인보이스 ${plan.docs.length}건 · 합계 ${plan.amount.toFixed(2)}` : 'REP 에 넣을 PPD 인보이스가 없습니다' });
   for (const x of plan.excluded) checks.push({ key: 'excl', ok: true, level: 'warn', msg: `제외: 인보이스 #${x.invoice_id} ${x.amount.toFixed(2)} — ${x.reason}` });
   for (const d of plan.docs) if (d.note) checks.push({ key: 'round', ok: true, level: 'warn', msg: `${d.serie}-${d.folio}: ${d.note}` });
   if (!form || form === '99') checks.push({ key: 'form', ok: false, level: 'error', msg: 'REP 결제수단(FormaDePagoP)을 골라야 합니다 (99 불가)' });

@@ -347,6 +347,7 @@ export async function importIssuedXml(xml, requestId = null) {
   if (ownRfc && String(c.emisor.Rfc || '').toUpperCase() !== ownRfc) return { skipped: 'not_ours' };
   // 발행한 인보이스 목록 — I·E·P 모두
   const listed = await importXml(xml, requestId, 'sat', 'issued');
+  if (c.tipo === 'P') await recordExtRep(c).catch(() => null);   // 0380 · Contpaqi REP 이력
   if (c.tipo !== 'I') return { listed: true, inserted: listed.inserted };   // NC·REP 는 목록만 (매출 연결·처리는 발행한 프로그램에서)
   const uuid = c.tfd.uuid.toUpperCase();
   const exists = (await query(`SELECT id FROM cfdi_documents WHERE upper(uuid)=$1 LIMIT 1`, [uuid])).rows[0];
@@ -366,6 +367,32 @@ export async function importIssuedXml(xml, requestId = null) {
     [uuid, String(c.receptor.Rfc || '').toUpperCase(), c.receptor.Nombre || null, c.serie || null, c.folio || null, c.fecha ? c.fecha.replace('T', ' ') : null,
       Number(c.total), c.moneda || null, c.metodoPago || null, xml, (m.candidates || []).length ? 'many_candidates' : 'no_candidate', m.candidates || [], requestId]);
   return { unmatched: true, candidates: m.candidates || [], inserted: listed.inserted };
+}
+
+// ── 0380 · 다른 프로그램(Contpaqi)이 보낸 REP 의 DoctoRelacionado 기록 ─────────────
+export async function recordExtRep(c) {
+  if (!c || c.tipo !== 'P' || !c.tfd || !c.tfd.uuid) return 0;
+  const rep = c.tfd.uuid.toUpperCase();
+  let n = 0;
+  for (const p of c.pagos || []) {
+    const fecha = String(p.fecha || '').slice(0, 10);
+    for (const d of p.docs || []) {
+      if (!d.uuid) continue;
+      const r = await query(
+        `INSERT INTO cfdi_ext_rep_docs (rep_uuid, doc_uuid, parcialidad, saldo_ant, pagado, insoluto, fecha_pago, rep_serie, rep_folio)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
+        [rep, String(d.uuid).toUpperCase(), Number(d.parcialidad) || 1, d.saldoAnt, d.pagado, d.insoluto, /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : null, c.serie || null, c.folio || null]);
+      n += r.rowCount || 0;
+    }
+  }
+  return n;
+}
+export async function backfillExtRep(limit = 2000) {
+  const rows = (await query(`SELECT r.xml FROM cfdi_received r WHERE r.direction='issued' AND r.tipo='P' AND r.xml IS NOT NULL
+                               AND NOT EXISTS (SELECT 1 FROM cfdi_ext_rep_docs e WHERE e.rep_uuid=r.uuid) LIMIT $1`, [limit])).rows;
+  let n = 0;
+  for (const r of rows) n += await recordExtRep(parseCfdiXml(r.xml));
+  return n;
 }
 
 // 이전에 내려받아 매출 연결·미연결에만 남은 발행분을 목록에 채움 (한 번, 이후엔 빈 결과)
@@ -630,6 +657,7 @@ export async function runCycle({ auto = true, now = new Date() } = {}) {
     await backfillIssuedList().catch(() => 0);
     await rematchOpen().catch(() => null);
     await fillAllLinkedSat().catch(() => null);   // 0379 · 이미 연결된 발행분 번호 채우기
+    await backfillExtRep().catch(() => null);      // 0380 · Contpaqi REP 이력
     if (!f || !f.has_key) return { skipped: 'no_fiel' };
     if (auto && f.auto_enabled !== false) await scheduleAuto(now);
     const s = await getService();
