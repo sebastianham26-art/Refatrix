@@ -746,7 +746,7 @@
       const r=await fetch(session.api+'/api/sales/'+id+'/sat-no',{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify(body)});
       const dd=await r.json();
       if(!r.ok||dd.error){ if(msg){msg.style.color='var(--expense)';msg.textContent=dd.error==='sat_no_duplicate'?'이미 쓰인 번호입니다.':'저장 실패';} return; }
-      if(msg){msg.style.color='var(--income)';msg.textContent=(dd.cfdi_linked&&dd.cfdi_linked.length)?'저장됨 · SAT 에서 받은 인보이스와 연결됨 — 「인보이스 출력」이 CFDI 양식으로 나옵니다':'저장됨';}
+      if(msg){msg.style.color='var(--income)';msg.textContent=(dd.cfdi_linked&&dd.cfdi_linked.length)?'저장됨 · 인보이스 내역 (SAT) 의 매출 인보이스와 연결됨 — 「인보이스 출력」이 CFDI 양식으로 나옵니다':'저장됨';}
       delete openRows['i'+id]; delete invCache[id]; loadImmediate();
     }catch(e){ if(msg){msg.style.color='var(--expense)';msg.textContent='서버 연결 실패';} }
   }

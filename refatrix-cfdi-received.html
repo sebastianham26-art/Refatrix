@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 인보이스 내역 (SAT) · build rcv1210b</title>
+<title>Refatrix ERP · 인보이스 내역 (SAT) · build rcv1210c</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -70,7 +70,7 @@
 <body>
 <div class="wrap">
 <header>
-  <h1 id="pgTitle">인보이스 내역 (SAT) — 받은 인보이스</h1>
+  <h1 id="pgTitle">인보이스 내역 (SAT) — 구매 (받은 CFDI)</h1>
   <div class="sub" id="pgSub">공급업체가 Refatrix 앞으로 발행한 CFDI — SAT 「Descarga Masiva」로 매일 자동 수집</div>
   <div class="who" id="who"></div>
 </header>
@@ -86,7 +86,7 @@
 
   <section class="sec on" id="s-list">
     <div class="toolbar">
-      <span id="f-dir" style="display:inline-flex;gap:0"><button class="btn sm" data-d="received" style="border-radius:16px 0 0 16px">받은 인보이스</button><button class="btn gh sm" data-d="issued" style="border-radius:0 16px 16px 0">발행한 인보이스</button></span>
+      <span id="f-dir" style="display:inline-flex;gap:0"><button class="btn sm" data-d="received" style="border-radius:16px 0 0 16px">구매 (받은 CFDI)</button><button class="btn gh sm" data-d="issued" style="border-radius:0 16px 16px 0">매출 (발행한 CFDI)</button></span>
       <input type="date" id="f-from"> ~ <input type="date" id="f-to">
       <select id="f-tipo"><option value="">전체 유형</option><option value="I">I · Ingreso(구매)</option><option value="E">E · Egreso(NC)</option><option value="P">P · Pago(REP)</option><option value="T">T · Traslado</option><option value="N">N · Nómina</option></select>
       <select id="f-st"><option value="">전체 상태</option><option value="vigente">Vigente</option><option value="cancelado">Cancelado</option></select>
@@ -164,7 +164,7 @@
 
   async function boot(){
     M=await api('GET','/api/sat-received/meta');
-    if(M.error){ $('bootMsg').innerHTML=M._status===403?'이 화면 권한이 없습니다 — 디렉터에게 「받은 인보이스」 권한을 요청하세요.':'화면을 열 수 없습니다 — 서버 업데이트(migration 0373)를 확인하세요 ('+esc(M.error)+').'; return; }
+    if(M.error){ $('bootMsg').innerHTML=M._status===403?'이 화면 권한이 없습니다 — 디렉터에게 「인보이스 내역 (SAT)」 권한을 요청하세요.':'화면을 열 수 없습니다 — 서버 업데이트(migration 0373)를 확인하세요 ('+esc(M.error)+').'; return; }
     $('bootMsg').style.display='none'; $('app').style.display='block';
     renderStat(); loadList();
   }
@@ -180,11 +180,11 @@
     h+='<div class="card"><h3>SAT 연결 (e.firma) '+fs+'</h3>';
     if(f.configured){
       h+='<div class="note">RFC <b>'+esc(f.rfc||'')+'</b> · '+esc(f.legal_name||'')+'<br>유효기간 ~ <b>'+esc(String(f.valid_to||'').slice(0,10))+'</b> · 등록 '+esc(String(f.uploaded_at||'').slice(0,10))+(f.uploaded_by?' ('+esc(f.uploaded_by)+')':'')
-        +'<br>자동 수집: <b>'+(f.auto_enabled?'켜짐 — 매일 최근 4일 받은'+(f.issued_enabled?'·발행':'')+' XML · 7일마다 90일 취소 확인':'꺼짐')+'</b>'
+        +'<br>자동 수집: <b>'+(f.auto_enabled?'켜짐 — 매일 최근 4일 구매'+(f.issued_enabled?'·매출':'')+' XML · 7일마다 90일 취소 확인':'꺼짐')+'</b>'
         +(f.last_run_at?'<br>마지막 확인: '+esc(String(f.last_run_at).replace('T',' ').slice(0,16))+' (UTC)':'')+'</div>';
       if(f.last_error) h+='<div class="errbox">'+esc(f.last_error)+'</div>';
     } else {
-      h+='<div class="note">SAT 에서 받은 인보이스를 내려받으려면 Refatrix 의 <b>e.firma(FIEL)</b> — .cer · .key · 비밀번호 — 가 필요합니다. 인보이스 발행용 CSD(Sello)와는 다른 파일입니다.'+(dir?'':' 디렉터가 등록합니다.')+'</div>';
+      h+='<div class="note">SAT 에서 인보이스(구매·매출)를 내려받으려면 Refatrix 의 <b>e.firma(FIEL)</b> — .cer · .key · 비밀번호 — 가 필요합니다. 인보이스 발행용 CSD(Sello)와는 다른 파일입니다.'+(dir?'':' 디렉터가 등록합니다.')+'</div>';
     }
     if(!f.master_key) h+='<div class="errbox">서버에 APP_SECRET_KEY 가 없어 e.firma 를 암호화 보관할 수 없습니다.</div>';
     if(dir){
@@ -198,7 +198,7 @@
     }
     h+='</div>';
     var ci=$('c-iss'); if(ci){ ci.textContent=M.issued_unmatched||0; ci.style.display=M.issued_unmatched?'inline-block':'none'; }
-    h+='<div class="card"><h3>보관 현황</h3><div class="note">받은 CFDI <b>'+Number(M.total||0).toLocaleString()+'</b>건 · 발행한 CFDI <b>'+Number(M.issued_total||0).toLocaleString()+'</b>건 · 그중 매출 연결 <b>'+Number(M.issued_linked||0).toLocaleString()+'</b>건'+(M.issued_unmatched?' · <b style="color:var(--bad)">미연결 '+M.issued_unmatched+'건</b>':'')
+    h+='<div class="card"><h3>보관 현황</h3><div class="note">구매 CFDI <b>'+Number(M.total||0).toLocaleString()+'</b>건 · 매출 CFDI <b>'+Number(M.issued_total||0).toLocaleString()+'</b>건 · 그중 매출 연결 <b>'+Number(M.issued_linked||0).toLocaleString()+'</b>건'+(M.issued_unmatched?' · <b style="color:var(--bad)">미연결 '+M.issued_unmatched+'건</b>':'')
       +(M.last_fecha?' · 가장 최근 발행일 '+esc(String(M.last_fecha).slice(0,10)):'')
       +(M.last_import?' · 마지막 저장 '+esc(String(M.last_import).replace('T',' ').slice(0,16))+' (UTC)':'')
       +'<br>처음 연결하면 「기간 수집…」으로 지난 기간(예: 올해 1월부터)을 한 번 채우세요. 그다음은 매일 자동입니다.</div></div>';
@@ -224,7 +224,7 @@
 
   function openFiel(){
     var m=modal('<h3>e.firma (FIEL) 등록</h3>'
-      +'<div class="hl">SAT 에서 받은 인보이스를 내려받는 데만 씁니다. 파일과 비밀번호는 서버에 <b>암호화</b>해 보관하고 화면·로그에 다시 보여주지 않습니다. 메일·WhatsApp 으로 주고받지 말고 이 화면에서 직접 올리세요.<br>인보이스 발행용 CSD(Sello digital)가 아니라 <b>e.firma</b>(보통 대표자가 SAT 에서 받은 .cer/.key)입니다.</div>'
+      +'<div class="hl">SAT 에서 인보이스(구매·매출)를 내려받는 데만 씁니다. 파일과 비밀번호는 서버에 <b>암호화</b>해 보관하고 화면·로그에 다시 보여주지 않습니다. 메일·WhatsApp 으로 주고받지 말고 이 화면에서 직접 올리세요.<br>인보이스 발행용 CSD(Sello digital)가 아니라 <b>e.firma</b>(보통 대표자가 SAT 에서 받은 .cer/.key)입니다.</div>'
       +'<div class="grid"><label class="f">인증서 (.cer)<input type="file" id="m-cer" accept=".cer"></label><label class="f">개인키 (.key)<input type="file" id="m-key" accept=".key"></label>'
       +'<label class="f">비밀번호<input type="password" id="m-pass" autocomplete="new-password"></label></div>'
       +'<div id="m-out" style="margin-top:8px"></div><div class="toolbar" style="margin-top:12px"><button class="btn" id="m-go">확인 · 등록</button><button class="btn gh" id="m-x">닫기</button></div>');
@@ -246,7 +246,7 @@
     var m=modal('<h3>기간 수집 (지난 인보이스 채우기)</h3>'
       +'<div class="note">한 달 단위로 나눠 SAT 에 요청합니다(최대 24개월). 결과는 SAT 가 준비되면 자동으로 저장됩니다. SAT 는 같은 기간 요청을 제한하므로 이미 받은 기간은 다시 요청하지 않는 것이 좋습니다.</div>'
       +'<div class="grid" style="margin-top:10px"><label class="f">시작일<input type="date" id="r-from" value="'+y+'-01-01"></label><label class="f">종료일<input type="date" id="r-to" value="'+new Date(Date.now()-360*60000-86400000).toISOString().slice(0,10)+'"></label>'
-      +'<label class="f">대상<select id="r-dl"><option value="received">받은 인보이스 (공급업체)</option><option value="issued">발행한 인보이스 (Contpaqi 등 포함 → 매출 연결)</option></select></label>'
+      +'<label class="f">대상<select id="r-dl"><option value="received">구매 인보이스 (공급업체가 발행)</option><option value="issued">매출 인보이스 (Refatrix 가 발행 · Contpaqi 등 포함 → 매출 연결)</option></select></label>'
       +'<label class="f">종류<select id="r-type"><option value="xml">XML (인보이스 원본)</option><option value="metadata">메타데이터 (취소 여부만)</option></select></label></div>'
       +'<div id="r-out" style="margin-top:8px"></div><div class="toolbar" style="margin-top:12px"><button class="btn" id="r-go">SAT 에 요청</button><button class="btn gh" id="r-x">닫기</button></div>');
     m.q('#r-x').addEventListener('click',m.close);
@@ -271,13 +271,13 @@
     if(DIR==='issued'){ p.set('dir','issued'); if($('f-link').value) p.set('link',$('f-link').value); }
     return p.toString();
   }
-  // 받은 ↔ 발행한
+  // 구매(받은) ↔ 매출(발행한)
   var DIR=(new URLSearchParams(location.search).get('dir')==='issued')?'issued':'received';
   function setDir(d){
     DIR=d==='issued'?'issued':'received'; ISSUER='';
     var iss=DIR==='issued';
     Array.prototype.forEach.call($('f-dir').querySelectorAll('button'),function(b){ b.className='btn sm'+(b.dataset.d===DIR?'':' gh'); });
-    $('pgTitle').textContent='인보이스 내역 (SAT) — '+(iss?'발행한 인보이스 (매출)':'받은 인보이스 (구매)');
+    $('pgTitle').textContent='인보이스 내역 (SAT) — '+(iss?'매출 (발행한 CFDI)':'구매 (받은 CFDI)');
     $('pgSub').textContent=iss?'Refatrix 가 발행한 CFDI 전체(ERP·Contpaqi 등 다른 프로그램 포함) — SAT 「Descarga Masiva」로 매일 자동 수집':'공급업체가 Refatrix 앞으로 발행한 CFDI — SAT 「Descarga Masiva」로 매일 자동 수집';
     $('tabSup').textContent=iss?'고객별':'공급업체별';
     $('supTh').textContent=iss?'고객':'공급업체';
@@ -307,7 +307,7 @@
       +'<div class="kpi"><b>'+fmt(t.total_i)+'</b><span>'+(iss?'매출':'구매')+' C/IVA (MXN)</span></div>'+(t.total_e?'<div class="kpi"><b>'+fmt(t.total_e)+'</b><span>'+(iss?'발행한':'받은')+' NC(Egreso)</span></div>':'')
       +(iss&&t.n_unmatched?'<div class="kpi"><b style="color:var(--bad)">'+t.n_unmatched+'</b><span>매출 미연결 Ingreso</span></div>':'');
     var have=iss?M.issued_total:M.total;
-    if(!ITEMS.length){ $('listBody').innerHTML='<tr><td colspan="'+COLS+'" class="idle">'+(have?'조건에 맞는 인보이스가 없습니다.':(iss?'아직 발행한 인보이스가 없습니다 — 「기간 수집…」에서 대상 「발행한 인보이스」로 요청하세요.':'아직 받은 인보이스가 없습니다 — e.firma 등록 후 「기간 수집…」을 실행하세요.'))+'</td></tr>'; $('listNote').textContent=''; return; }
+    if(!ITEMS.length){ $('listBody').innerHTML='<tr><td colspan="'+COLS+'" class="idle">'+(have?'조건에 맞는 인보이스가 없습니다.':(iss?'아직 발행한 인보이스가 없습니다 — 「기간 수집…」에서 대상 「매출 인보이스」로 요청하세요.':'아직 구매 인보이스가 없습니다 — e.firma 등록 후 「기간 수집…」을 실행하세요.'))+'</td></tr>'; $('listNote').textContent=''; return; }
     $('listBody').innerHTML=ITEMS.map(function(x,i){
       var c=x.sat_status==='cancelado';
       return '<tr><td style="white-space:nowrap">'+esc(String(x.fecha||'').slice(0,10))+'</td>'
@@ -410,7 +410,7 @@
     renderIss();
   }
   function renderIss(){
-    if(!ISS.length){ $('issBody').innerHTML='<tr><td colspan="8" class="idle">'+(ISSCNT.all?'조건에 맞는 인보이스가 없습니다.':'아직 발행한 인보이스가 없습니다 — 「기간 수집…」에서 대상 「발행한 인보이스」로 요청하세요.')+'</td></tr>'; return; }
+    if(!ISS.length){ $('issBody').innerHTML='<tr><td colspan="8" class="idle">'+(ISSCNT.all?'조건에 맞는 인보이스가 없습니다.':'아직 발행한 인보이스가 없습니다 — 「기간 수집…」에서 대상 「매출 인보이스」로 요청하세요.')+'</td></tr>'; return; }
     $('issBody').innerHTML=ISS.map(function(u,i){
       var st, mid, act='', bg='';
       var canc=u.sat_status==='cancelado';
