@@ -249,7 +249,7 @@ export default async function salesRoutes(app) {
     const hasFolio = !!(req.body && Object.prototype.hasOwnProperty.call(req.body, 'folio_no'));
     const folio = hasFolio ? ((String(req.body.folio_no == null ? '' : req.body.folio_no).trim()) || null) : null;
     if (!sat && !hasFolio) return reply.code(400).send({ error: 'sat_no_required' });
-    { const g = await invoiceCfdiGuard(query, id); if (g) return reply.code(409).send({ ...g, note: 'ERP 에서 SAT 발행한 매출은 SAT 번호·Folio 가 자동으로 관리됩니다 — 수기로 바꿀 수 없습니다.' }); }   // 0371
+    { const g = await invoiceCfdiGuard(query, id); if (g && g.source !== 'sat') return reply.code(409).send({ ...g, note: 'ERP 에서 SAT 발행한 매출은 SAT 번호·Folio 가 자동으로 관리됩니다 — 수기로 바꿀 수 없습니다.' }); }   // 0371 · SAT 에서 가져온 연결은 수정 허용
     try {
       const r = await query(`UPDATE sales_invoices
            SET sat_no = COALESCE($1, sat_no),
@@ -260,7 +260,10 @@ export default async function salesRoutes(app) {
       if (!r.rows[0]) return reply.code(404).send({ error: 'not_found' });
       await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `sales_invoice:${id}`, detail: { sat_no: r.rows[0].sat_no, folio_no: r.rows[0].folio_no } });
       kickOrderStatusByInvoice(id, { origin: 'sat_entered', actorUserId: req.ctx.perm.userId, app });
-      return { ok: true, sat_no: r.rows[0].sat_no, folio_no: r.rows[0].folio_no };
+      // 2026-12-10 · SAT 에서 받아둔 발행분(Contpaqi 등)이 이 번호와 맞으면 바로 연결 → 「인보이스 출력」이 ERP 양식
+      let cfdiLinked = [];
+      try { const { rematchForInvoice } = await import('../satDownload.js'); cfdiLinked = (await rematchForInvoice(id)).linked; } catch (e) { req.log?.warn?.({ err: String(e) }, 'rematchForInvoice'); }
+      return { ok: true, sat_no: r.rows[0].sat_no, folio_no: r.rows[0].folio_no, cfdi_linked: cfdiLinked };
     } catch (e) {
       if (String(e.message).includes('unique') || e.code === '23505') return reply.code(409).send({ error: 'sat_no_duplicate' });
       throw e;

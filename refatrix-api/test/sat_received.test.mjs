@@ -43,6 +43,7 @@ assert.equal((await S.createRequests({ from: '2023-01-01', to: '2026-01-01' }, n
 await query(`DELETE FROM sat_dl_requests`);
 const made = await S.scheduleAuto(new Date('2026-12-09T18:00:00Z'));
 assert.deepEqual(made, ['xml', 'issued', 'metadata', 'issued-metadata']);
+await query(`UPDATE sat_dl_requests SET created_at = '2026-12-09T18:00:00Z'`);   // 테스트의 「오늘」에 생성 시각 맞춤
 assert.deepEqual(await S.scheduleAuto(new Date('2026-12-09T20:00:00Z')), [], '같은 날 두 번 만들지 않음');
 const auto = (await query(`SELECT request_type, download_type, to_char(period_from,'YYYY-MM-DD') a, to_char(period_to,'YYYY-MM-DD') b FROM sat_dl_requests ORDER BY id`)).rows;
 assert.deepEqual(auto.map((x) => `${x.download_type} ${x.request_type} ${x.a}~${x.b}`), ['received xml 2026-12-05~2026-12-08', 'issued xml 2026-12-05~2026-12-08', 'received metadata 2026-09-10~2026-12-08', 'issued metadata 2026-09-10~2026-12-08']);
@@ -313,7 +314,7 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   assert.ok(ids.includes(al1) && ids.includes(al2) && ids.includes(al3), JSON.stringify(oa.items));
   assert.equal(oa.items.find((i) => i.id === al2).folio_match, true);
   assert.equal(oa.items.find((i) => i.id === al1).customer_fiscal_name, 'ALMA ROSA ALCALA NAJERA');
-  assert.equal(oa.items[0].id, al3, '금액 같은 것이 먼저');
+  assert.equal(oa.items[0].id, al2, '폴리오 일치가 먼저'); assert.equal(oa.items[1].id, al3, '그다음 금액 같은 것');
   const os = await S.unmatchedOptions(uA, 'ALCALA');
   assert.equal(os.mode, 'search'); assert.ok(os.items.some((i) => i.id === al1), '법인명 검색');
   // 자동 연결: SAT 번호 = 폴리오 · 금액 ±1
@@ -321,6 +322,62 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   const xf = await S.importIssuedXml(ix(U(12), 'ZZZ010101AA1', 1000.00, '2026-11-09').replace('Folio="012"', 'Folio="77"').replace('Serie="A"', 'Serie="B"'));
   assert.equal(xf.linked, true, JSON.stringify(xf)); assert.equal(xf.how, 'folio');
   ok('RFC 없는 고객: 이름·법인명·폴리오·금액으로 후보 · 법인명 검색 · SAT 번호=폴리오 자동 연결');
+
+  // 매출확정 「No. de Folio」(folio_no) 로 맞추기
+  const cQ = await one(`INSERT INTO customers (code, name) VALUES ('C-0400','Taller Folio') RETURNING id`);
+  const mk2 = async (date, total, sat, folio) => { const id = await mkInv(cQ.id, date, total, sat); await query(`UPDATE sales_invoices SET folio_no=$2 WHERE id=$1`, [id, folio]); return id; };
+  const ixF = (uuid, total, fecha, serie, folio, rfc = 'QQQ010101AA1') => ix(uuid, rfc, total, fecha).replace(/Serie="A" Folio="[^"]*"/, `Serie="${serie}" Folio="${folio}"`);
+  // ⓐ Serie+Folio · 금액 달라도 연결(번호가 확실) · 표기 달라도('FPG 006')
+  const fA = await mk2('2026-10-10', 800, 'A-5001', 'FPG 006');
+  let mf = await S.importIssuedXml(ixF(U(13), 812.5, '2026-10-12', 'FPG', '6'));
+  assert.equal(mf.linked, true, JSON.stringify(mf)); assert.equal(mf.how, 'folio');
+  assert.equal(Number((await one(`SELECT sales_invoice_id FROM cfdi_documents WHERE uuid=$1`, [U(13)])).sales_invoice_id), fA);
+  assert.equal((await one(`SELECT total_mismatch FROM cfdi_documents WHERE uuid=$1`, [U(13)])).total_mismatch, true);
+  // ⓑ 같은 Folio 를 적은 매출 여러 건 · 합계가 맞으면 묶음
+  const fB1 = await mk2('2026-10-15', 1000, 'A-5002', 'FPG-7'), fB2 = await mk2('2026-10-16', 234.56, 'A-5003', 'fpg7');
+  mf = await S.importIssuedXml(ixF(U(14), 1234.56, '2026-10-16', 'FPG', '7'));
+  assert.equal(mf.linked, true, JSON.stringify(mf));
+  assert.deepEqual((await query(`SELECT x.sales_invoice_id FROM cfdi_doc_invoices x JOIN cfdi_documents d ON d.id=x.cfdi_id WHERE d.uuid=$1 ORDER BY 1`, [U(14)])).rows.map((r) => Number(r.sales_invoice_id)), [fB1, fB2].sort((a, b) => a - b));
+  // ⓒ SAT 번호에 이 UUID 가 적힌 매출 두 건 → 묶음
+  const fC1 = await mk2('2026-10-20', 100, U(15).toLowerCase(), null), fC2 = await mk2('2026-10-20', 200, ' ' + U(15) + ' ', null);
+  mf = await S.importIssuedXml(ixF(U(15), 300, '2026-10-20', 'Z', '1'));
+  assert.equal(mf.linked, true); assert.equal(mf.how, 'sat_no');
+  assert.equal((await one(`SELECT COUNT(*)::int n FROM cfdi_doc_invoices x JOIN cfdi_documents d ON d.id=x.cfdi_id WHERE d.uuid=$1`, [U(15)])).n, 2);
+  // ⓓ 매출 찾기: SAT 번호에 모르는 UUID 가 적힌 매출도 후보 · 다른(알려진) 인보이스 UUID 매출은 제외
+  const fD1 = await mk2('2026-10-25', 555, '99999999-9999-4999-8999-999999999999', 'K-1');   // 모르는 UUID
+  const fD2 = await mk2('2026-10-25', 555, U(13), 'K-2');                                     // 이미 아는 다른 인보이스 UUID
+  mf = await S.importIssuedXml(ixF(U(16), 555, '2026-10-25', 'K', '9'));
+  assert.equal(mf.unmatched, true, JSON.stringify(mf));
+  const uD = (await one(`SELECT id FROM cfdi_issued_unmatched WHERE uuid=$1`, [U(16)])).id;
+  let od = await S.unmatchedOptions(uD);
+  const odIds = od.items.map((i) => i.id);
+  assert.ok(odIds.includes(fD1), JSON.stringify(od)); assert.ok(!odIds.includes(fD2));
+  // ⓔ 나중에 No. de Folio 를 입력 → 「자동 연결 다시」
+  await query(`UPDATE sales_invoices SET folio_no='K-9' WHERE id=$1`, [fD1]);
+  od = await S.unmatchedOptions(uD);
+  assert.equal(od.items[0].id, fD1); assert.equal(od.items[0].folio_match, true); assert.equal(od.items[0].folio_no, 'K-9');
+  const rm = await call(dir, 'POST', '/api/sat-received/unmatched/rematch', {});
+  assert.equal(rm.code, 200); assert.ok(rm.body.linked >= 1, JSON.stringify(rm.body));
+  assert.equal(Number((await one(`SELECT sales_invoice_id FROM cfdi_documents WHERE uuid=$1`, [U(16)])).sales_invoice_id), fD1);
+  assert.equal((await one(`SELECT COUNT(*)::int n FROM cfdi_issued_unmatched WHERE uuid=$1`, [U(16)])).n, 0);
+  // 연결 취소(no_auto)한 건은 다시 맞추지 않음
+  assert.ok(!(await query(`SELECT 1 FROM cfdi_documents WHERE uuid=$1`, [U(8)])).rows.length);
+  ok('No. de Folio: Serie+Folio 표기 달라도 연결 · 같은 Folio 여러 매출 합계 맞으면 묶음 · SAT 번호 UUID 여러 건 묶음 · 모르는 UUID 매출 후보 · 자동 연결 다시');
+
+  // 매출확정 「SAT·Folio 저장」 → 그 번호의 미연결 발행분 바로 연결 · SAT 가져온 연결은 번호 수정 허용
+  const fE = await mk2('2026-10-28', 3719.98, 'TMP-1', null);
+  mf = await S.importIssuedXml(ixF(U(17), 3719.98, '2026-12-09', 'R', '61'));
+  assert.equal(mf.unmatched, true, JSON.stringify(mf));
+  let sv = await call(dir, 'POST', `/api/sales/${fE}/sat-no`, { sat_no: 'a1ad67db-52a8-4cff-80c3-62de3b71e263', folio_no: '61' });
+  assert.equal(sv.code, 200, JSON.stringify(sv.body));
+  assert.equal(sv.body.cfdi_linked.length, 1); assert.equal(sv.body.cfdi_linked[0].uuid, U(17));
+  assert.equal(Number((await one(`SELECT sales_invoice_id FROM cfdi_documents WHERE uuid=$1`, [U(17)])).sales_invoice_id), fE);
+  sv = await call(dir, 'POST', `/api/sales/${fE}/sat-no`, { folio_no: 'R-61' });
+  assert.equal(sv.code, 200, 'SAT 에서 가져온 연결은 번호 수정 가능');
+  const { invoiceCfdiGuard } = await import('../src/cfdiService.js');
+  const gd = await invoiceCfdiGuard(query, fE);
+  assert.equal(gd.source, 'sat'); assert.ok(/연결 취소/.test(gd.note));
+  ok('매출확정 SAT·Folio 저장 → 바로 연결 · 연결된 매출 번호 수정 가능 · 수정·삭제 막힘 안내는 「연결 취소」');
 
   // 발행분 연결 탭: 발행 Ingreso 전체 + 상태 · 필터 · 검색
   let L = await call(mau, 'GET', '/api/sat-received/issued-links');
@@ -374,7 +431,7 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   y = await call(mau, 'GET', `/api/sat-received/${byU[U(5)].id}/pdf`);
   assert.equal(y.code, 200); assert.ok(!y.body.erp);
   y = await call(mau, 'GET', '/api/sat-received/meta');
-  assert.equal(y.body.issued_total, 11); assert.equal(y.body.total, 3);
+  assert.equal(y.body.issued_total, 16); assert.equal(y.body.total, 3);
   ok('발행한 인보이스 목록: I·E 모두 · 받은 목록과 분리 · 매출 연결 표시·필터 · 고객별 · 연결분 PDF 는 ERP 양식');
 
   // 다른 프로그램에서 취소 → 메타데이터로 목록·연결 CFDI 모두 취소

@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 수주 흐름 세부 · build 20261209fk</title>
+<title>Refatrix ERP · 수주 흐름 세부 · build 20261210a</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;--income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;--brand:#0058A3;--gold:#B8893B;--purple:#6B4FB0;--radius:12px;}
   *{box-sizing:border-box}
@@ -746,7 +746,7 @@
       const r=await fetch(session.api+'/api/sales/'+id+'/sat-no',{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify(body)});
       const dd=await r.json();
       if(!r.ok||dd.error){ if(msg){msg.style.color='var(--expense)';msg.textContent=dd.error==='sat_no_duplicate'?'이미 쓰인 번호입니다.':'저장 실패';} return; }
-      if(msg){msg.style.color='var(--income)';msg.textContent='저장됨';}
+      if(msg){msg.style.color='var(--income)';msg.textContent=(dd.cfdi_linked&&dd.cfdi_linked.length)?'저장됨 · SAT 에서 받은 인보이스와 연결됨 — 「인보이스 출력」이 CFDI 양식으로 나옵니다':'저장됨';}
       delete openRows['i'+id]; delete invCache[id]; loadImmediate();
     }catch(e){ if(msg){msg.style.color='var(--expense)';msg.textContent='서버 연결 실패';} }
   }

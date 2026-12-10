@@ -68,7 +68,8 @@ async function currentStampedInvoiceDoc(q, invoiceId) {
 export async function invoiceCfdiGuard(q, invoiceId) {
   const d = await activeInvoiceDoc(q, invoiceId);
   if (!d) return null;
-  return { error: 'cfdi_active', note: `SAT 인보이스(${d.serie || ''}-${d.folio || ''} · ${d.status === 'pending' ? '발행 확인 중' : d.status === 'cancel_requested' ? '취소 요청 중' : 'Vigente'})가 있습니다 — CFDI 발행 화면에서 SAT 취소가 확정된 뒤 진행하세요.`, cfdi_id: Number(d.id) };
+  if (d.source === 'sat') return { error: 'cfdi_active', source: 'sat', note: `다른 프로그램(Contpaqi 등)에서 발행한 인보이스(${[d.serie, d.folio].filter(Boolean).join('-') || '—'})와 연결돼 있습니다 — 받은 인보이스 › 발행분 연결에서 「연결 취소」 후 진행하세요.`, cfdi_id: Number(d.id) };
+  return { error: 'cfdi_active', source: d.source || 'erp', note: `SAT 인보이스(${d.serie || ''}-${d.folio || ''} · ${d.status === 'pending' ? '발행 확인 중' : d.status === 'cancel_requested' ? '취소 요청 중' : 'Vigente'})가 있습니다 — CFDI 발행 화면에서 SAT 취소가 확정된 뒤 진행하세요.`, cfdi_id: Number(d.id) };
 }
 export async function repGuardForPayment(q, paymentId) {
   if (!(await cfdiTablesExist(q))) return null;

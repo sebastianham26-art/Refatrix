@@ -6,7 +6,7 @@
 import { query } from '../db.js';
 import { authGuard, requirePageAny, requireDirector } from '../middleware/authGuard.js';
 import { logEvent } from '../audit.js';
-import { fielStatus, saveFiel, deleteFiel, createRequests, runCycle, resolveUnmatched, unmatchedOptions, unlinkIssued, ensureUnmatched } from '../satDownload.js';
+import { fielStatus, saveFiel, deleteFiel, createRequests, runCycle, resolveUnmatched, unmatchedOptions, unlinkIssued, ensureUnmatched, rematchOpen } from '../satDownload.js';
 import { parseCfdiXml, buildCfdiPdf } from '../cfdiPdf.js';
 import { getFile } from '../cfdiService.js';
 
@@ -241,7 +241,7 @@ export default async function satReceivedRoutes(app) {
     const cand = {};
     if (ids.length) {
       for (const x of (await query(
-        `SELECT s.id, s.sat_no, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date, s.total_mxn, c.code, c.name,
+        `SELECT s.id, s.sat_no, s.folio_no, to_char(s.inv_date,'YYYY-MM-DD') AS inv_date, s.total_mxn, c.code, c.name,
                 (SELECT quote_no FROM quotes WHERE invoice_id=s.id AND deleted_at IS NULL ORDER BY id DESC LIMIT 1) AS quote_no
            FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id
           WHERE s.id = ANY($1::bigint[]) AND s.deleted_at IS NULL
@@ -261,6 +261,13 @@ export default async function satReceivedRoutes(app) {
     };
   });
 
+  // 미연결을 지금 규칙(UUID · No. de Folio · 금액 · RFC)으로 다시 자동 연결
+  app.post('/api/sat-received/unmatched/rematch', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
+    if (!canLink(req)) return reply.code(403).send({ error: 'forbidden' });
+    const r = await rematchOpen(2000);
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: 'cfdi_issued_rematch', detail: r });
+    return { ok: true, ...r };
+  });
   app.post('/api/sat-received/issued/:uuid/prepare', { preHandler: [authGuard, VIEW] }, async (req, reply) => {
     if (!canLink(req)) return reply.code(403).send({ error: 'forbidden' });
     const r = await ensureUnmatched(req.params.uuid);
