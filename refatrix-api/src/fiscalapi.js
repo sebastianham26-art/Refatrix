@@ -107,8 +107,15 @@ export const fa = {
 };
 
 // 잔액(타임브레) — /me 응답의 balances[] 에서 타임브라도 크레딧
-export function stampBalance(me) {
-  const b = (me && Array.isArray(me.balances)) ? me.balances : [];
-  const hit = b.find((x) => /invoice|stamp|timbr|cfdi/i.test(String(x.creditType))) || b[0];
-  return hit ? Number(hit.available) : null;
+// 2026-12-10 · creditType 은 숫자(1 = 타임브레) · 배열에 없으면 잔액 0(FiscalAPI 문서) — 예전엔 null 이 돼 화면에서 숨겨졌다
+//   사람(발행인) 응답이면 availableBalance 도 본다
+export function stampBalance(x) {
+  if (!x || typeof x !== 'object') return null;
+  const b = Array.isArray(x.balances) ? x.balances : null;
+  if (b) {
+    const hit = b.find((v) => Number(v && v.creditType) === 1) || b.find((v) => /invoice|stamp|timbr|cfdi/i.test(String(v && v.creditType)));
+    if (hit) return Number(hit.available ?? hit.availableBalance ?? 0);
+  }
+  if (x.availableBalance != null) return Number(x.availableBalance);
+  return b ? 0 : null;
 }

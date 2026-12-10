@@ -219,7 +219,17 @@ export default async function cfdiRoutes(app) {
     if (!faReady()) return { ok: false, env: cfg.env, note: 'FiscalAPI 키가 없습니다 — 관리 › 외부 서비스 키에서 FiscalAPI API Key · Tenant 입력' };
     const r = await fa.me();
     if (!r.ok) return { ok: false, env: cfg.env, note: r.message || '연결 실패', status: r.status };
-    return { ok: true, env: cfg.env, name: r.data && r.data.legalName, rfc: r.data && r.data.tin, environment: r.data && r.data.environment, balance: stampBalance(r.data) };
+    // 타임브레는 발행인(설정의 issuer_id)에게 붙는 경우가 많다 — 발행인 잔액을 먼저, 없으면 API 키 계정(/me)
+    let balance = null, balanceOf = 'me';
+    try {
+      const st = (await query(`SELECT issuer_id FROM cfdi_settings WHERE id=1`)).rows[0];
+      if (st && st.issuer_id && (!r.data || String(st.issuer_id) !== String(r.data.id))) {
+        const p = await fa.person(st.issuer_id);
+        if (p.ok && p.data) { const v = stampBalance(p.data); if (v != null) { balance = v; balanceOf = 'issuer'; } }
+      }
+    } catch { /* 발행인 조회 실패 → /me 로 */ }
+    if (balance == null) balance = stampBalance(r.data);
+    return { ok: true, env: cfg.env, name: r.data && r.data.legalName, rfc: r.data && r.data.tin, environment: r.data && r.data.environment, balance, balance_of: balanceOf };
   });
   app.get('/api/cfdi/fiscalapi/people', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
     if (!faReady()) return reply.code(409).send({ error: 'not_configured', note: 'FiscalAPI 키가 없습니다' });
