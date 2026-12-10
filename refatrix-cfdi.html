@@ -6,12 +6,12 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1209b</title>
+<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1210f</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
   body{margin:0;background:#fff;color:var(--ink);font-family:'Noto Sans KR','IBM Plex Sans KR',system-ui,sans-serif;font-size:14px}
-  .wrap{max-width:1280px;margin:0 auto;padding:18px 18px 60px}
+  .wrap{max-width:none;width:100%;margin:0;padding:16px clamp(10px,1.6vw,24px) 60px}   /* 2026-12-10 화면 끝까지 */
   header{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:6px}
   header h1{font-size:26px;margin:0;font-weight:800}
   .sub{color:var(--ink2);font-size:13px}
@@ -37,8 +37,12 @@
   .tw{overflow:auto;border:1px solid var(--line);border-radius:4px}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th,td{padding:8px 10px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}
-  th{background:var(--surf);color:var(--ink2);font-size:12px;font-weight:700;border-bottom:2px solid var(--ink);white-space:nowrap}
-  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  th{background:var(--surf);color:var(--ink2);font-size:12px;font-weight:700;border-bottom:2px solid var(--ink);white-space:normal;line-height:1.3}
+  td{overflow-wrap:anywhere}
+  td.d{white-space:nowrap}
+  .acts{display:flex;flex-wrap:wrap;gap:4px;align-items:flex-start}
+  .acts .btn{white-space:nowrap}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow-wrap:normal}
   tr:hover>td{background:var(--yel-bg)}
   .mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
   .muted{color:#767676;font-size:12px}
@@ -218,7 +222,7 @@
         +'<td>'+esc(d.kind)+' · '+esc(RfxCfdi.KIND[d.kind])+(d.payment_method?' · '+esc(d.payment_method):'')+'</td>'
         +'<td>'+esc((d.customer_code||'')+' '+(d.customer_name||''))+'</td><td class="mono">'+esc(d.uuid?d.uuid.slice(0,8)+'…'+d.uuid.slice(-4):'—')+'</td>'
         +'<td class="n">'+(d.kind==='P'?'—':fmt(d.subtotal_mxn))+'</td><td class="n">'+(d.kind==='P'?'—':fmt(d.iva_mxn))+'</td><td class="n"><b>'+fmt(d.total_mxn)+'</b></td><td>'+badge(d.status)+(d.cancel_reason?' <span class="muted">사유 '+esc(d.cancel_reason)+'</span>':'')+extra+'</td>'
-        +'<td class="muted">'+esc(link)+'</td><td class="muted">'+esc(d.by_name||'')+'</td><td style="white-space:nowrap">'+acts+'</td></tr>';
+        +'<td class="muted">'+esc(link)+'</td><td class="muted">'+esc(d.by_name||'')+'</td><td style="min-width:120px"><div class="acts">'+acts+'</div></td></tr>';
     }).join('');
   }
   $('docsBody').addEventListener('click',async function(e){
@@ -249,7 +253,7 @@
       var fis=!s.rfc?'<span class="muted">RFC 없음 → 일반대중</span>':(s.fiscal_ok?'<span class="x ok">✓</span>':'<span class="x no">✕</span><span class="muted">미입력</span>');
       var last=s.last_status?badge(s.last_status)+(s.last_error?'<div class="muted" style="color:var(--bad)">'+esc(s.last_error.slice(0,120))+'</div>':''):'—';
       return '<tr><td><b>#'+esc(s.id)+'</b> <span class="muted">'+esc(s.sat_no||'')+'</span></td><td>'+esc(s.inv_date)+'</td><td>'+esc(s.customer_code+' '+s.customer_name)+'</td><td>'+fis+'</td><td class="n">'+fmt(s.subtotal_mxn)+'</td><td class="n">'+fmt(s.iva_mxn)+'</td><td class="n"><b>'+fmt(s.total_mxn)+'</b></td><td>'+(Number(s.credit_days)>0?'PPD · '+esc(s.credit_days)+'일':'PUE')+'</td><td>'+last+'</td>'
-        +'<td style="white-space:nowrap"><button class="btn sm" data-i="'+i+'"'+(M.can_issue?'':' disabled')+'>점검 · 발행</button> <button class="btn gh sm" data-d="'+i+'" title="SAT 로 보내기 전 같은 양식의 미리보기">Prefactura</button></td></tr>';
+        +'<td style="min-width:140px"><div class="acts"><button class="btn sm" data-i="'+i+'"'+(M.can_issue?'':' disabled')+'>점검 · 발행</button> <button class="btn gh sm" data-d="'+i+'" title="SAT 로 보내기 전 같은 양식의 미리보기">Prefactura</button></div></td></tr>';
     }).join('');
   }
   $('salesBody').addEventListener('click',function(e){
@@ -295,7 +299,7 @@
     $('custBody').innerHTML=CUS.map(function(c,i){
       var miss=function(v){ return v?esc(v):'<span class="x no">✕</span>'; };
       return '<tr><td><b>'+esc(c.code)+'</b> '+esc(c.name)+'</td><td class="mono">'+esc(c.rfc||'— (일반대중)')+'</td><td>'+(c.rfc?miss(c.fiscal_name):'<span class="muted">불필요</span>')+'</td><td>'+(c.rfc?miss(c.tax_regime):'616')+'</td><td>'+(c.rfc?miss(c.fiscal_zip):'발행지')+'</td><td>'+esc(c.cfdi_use||'G01')+'</td><td>'+esc(c.cfdi_email||'')+'</td><td class="muted">'+esc(c.last_sale||'')+'</td>'
-        +'<td style="white-space:nowrap"><button class="btn gh sm" data-i="'+i+'">편집</button></td></tr>';
+        +'<td><button class="btn gh sm" data-i="'+i+'">편집</button></td></tr>';
     }).join('');
   }
   $('custBody').addEventListener('click',function(e){ var b=e.target.closest('button[data-i]'); if(!b) return; editCust(CUS[Number(b.dataset.i)]); });

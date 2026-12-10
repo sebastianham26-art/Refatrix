@@ -6,12 +6,12 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 인보이스 내역 (SAT) · build rcv1210c</title>
+<title>Refatrix ERP · 인보이스 내역 (SAT) · build rcv1210d</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
   body{margin:0;background:#fff;color:var(--ink);font-family:'Noto Sans KR','IBM Plex Sans KR',system-ui,sans-serif;font-size:14px}
-  .wrap{max-width:1280px;margin:0 auto;padding:18px 18px 60px}
+  .wrap{max-width:none;width:100%;margin:0;padding:16px clamp(10px,1.6vw,24px) 60px}   /* 2026-12-10 화면 끝까지 */
   header{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:6px}
   header h1{font-size:26px;margin:0;font-weight:800}
   .sub{color:var(--ink2);font-size:13px}
@@ -37,8 +37,9 @@
   .tw{overflow:auto;border:1px solid var(--line);border-radius:4px}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th,td{padding:8px 10px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}
-  th{background:var(--surf);color:var(--ink2);font-size:12px;font-weight:700;border-bottom:2px solid var(--ink);white-space:nowrap}
-  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  th{background:var(--surf);color:var(--ink2);font-size:12px;font-weight:700;border-bottom:2px solid var(--ink);white-space:normal;line-height:1.3}
+  td{overflow-wrap:anywhere}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow-wrap:normal}
   tr:hover>td{background:var(--yel-bg)}
   .mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
   .muted{color:#767676;font-size:12px}
@@ -61,7 +62,7 @@
   .pill{display:inline-block;padding:2px 9px;border-radius:64px;font-size:11.5px;font-weight:700;background:var(--surf)}
   .pill.ok{background:#E3F4E1;color:var(--ok)}.pill.warn{background:var(--yel-bg);color:#7a5a00}.pill.bad{background:#FDECEC;color:var(--bad)}
   .rmodal{position:fixed;inset:0;background:rgba(17,17,17,.45);z-index:10050;display:flex;align-items:flex-start;justify-content:center;padding:28px 14px;overflow:auto}
-  .rmodal>div{background:#fff;border-radius:8px;max-width:880px;width:100%;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .rmodal>div{background:#fff;border-radius:8px;max-width:min(1200px,96vw);width:100%;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
   .rmodal h3{margin:0 0 12px;font-size:17px}
   td.cancel{color:#999;text-decoration:line-through}
   .lnk{color:var(--blue);cursor:pointer;text-decoration:underline}
@@ -90,7 +91,7 @@
       <input type="date" id="f-from"> ~ <input type="date" id="f-to">
       <select id="f-tipo"><option value="">전체 유형</option><option value="I">I · Ingreso(구매)</option><option value="E">E · Egreso(NC)</option><option value="P">P · Pago(REP)</option><option value="T">T · Traslado</option><option value="N">N · Nómina</option></select>
       <select id="f-st"><option value="">전체 상태</option><option value="vigente">Vigente</option><option value="cancelado">Cancelado</option></select>
-      <input type="text" id="f-q" placeholder="공급업체 · RFC · UUID · Serie-Folio · 내용" style="min-width:240px">
+      <input type="text" id="f-q" placeholder="공급업체 · RFC · UUID · Serie-Folio · 내용" style="min-width:180px;flex:1 1 220px">
       <select id="f-link" style="display:none"><option value="">매출 연결 전체</option><option value="linked">연결됨</option><option value="unmatched">미연결</option></select>
       <button class="btn gh sm" id="f-go">조회</button>
       <span id="f-issuer"></span>
@@ -112,7 +113,7 @@
       자동 연결: ① 매출 SAT 번호 = UUID ② 매출 <b>No. de Folio</b>(또는 SAT 번호) = Serie-Folio(예: FPG-6 · 52, 여러 매출이면 합계가 맞을 때 묶음) ③ 폴리오 숫자 + 총액 ±1.00 ④ 고객 RFC · 총액(±1.00, 반올림 차이) · 발행일(±5일)이 맞는 CFDI 없는 매출이 하나뿐. 그 밖의 건은 아래에서 골라 연결하세요. REP·NC·취소는 발행한 프로그램에서 합니다.</div>
     <div class="toolbar" style="margin-bottom:8px">
       <span id="iss-st" style="display:inline-flex;gap:4px;flex-wrap:wrap"></span>
-      <input type="text" id="iss-q" placeholder="고객 · RFC · Serie-Folio · UUID · 견적번호" style="min-width:240px">
+      <input type="text" id="iss-q" placeholder="고객 · RFC · Serie-Folio · UUID · 견적번호" style="min-width:180px;flex:1 1 220px">
       <button class="btn gh sm" id="iss-go">조회</button>
       <button class="btn gh sm" id="iss-rematch" title="미연결을 UUID · No. de Folio · 금액 · RFC 규칙으로 다시 자동 연결 (연결 취소·무시한 건 제외)">자동 연결 다시</button>
       <span class="sp"></span><span class="note" id="issSum"></span>
@@ -310,7 +311,7 @@
     if(!ITEMS.length){ $('listBody').innerHTML='<tr><td colspan="'+COLS+'" class="idle">'+(have?'조건에 맞는 인보이스가 없습니다.':(iss?'아직 발행한 인보이스가 없습니다 — 「기간 수집…」에서 대상 「매출 인보이스」로 요청하세요.':'아직 구매 인보이스가 없습니다 — e.firma 등록 후 「기간 수집…」을 실행하세요.'))+'</td></tr>'; $('listNote').textContent=''; return; }
     $('listBody').innerHTML=ITEMS.map(function(x,i){
       var c=x.sat_status==='cancelado';
-      return '<tr><td style="white-space:nowrap">'+esc(String(x.fecha||'').slice(0,10))+'</td>'
+      return '<tr><td class="d">'+esc(String(x.fecha||'').slice(0,10))+'</td>'
         +'<td><b>'+esc((iss?x.receiver_name:x.issuer_name)||'')+'</b><div class="muted mono">'+esc(iss?x.receiver_rfc:x.issuer_rfc)+'</div></td>'
         +'<td'+(c?' class="cancel"':'')+'>'+esc([x.serie,x.folio].filter(Boolean).join('-')||'—')+'<div class="muted mono" title="'+esc(x.uuid)+'">'+esc(String(x.uuid).slice(0,8))+'…</div></td>'
         +'<td>'+esc(x.tipo)+' <span class="muted">'+esc(TIPO[x.tipo]||'')+'</span></td>'
@@ -320,8 +321,8 @@
         +'<td class="n'+(c?' cancel':'')+'"><b>'+fmt(x.total)+'</b></td>'
         +'<td>'+esc([x.metodo_pago,x.forma_pago].filter(Boolean).join(' · '))+'</td>'
         +'<td>'+(c?'<span class="pill bad">Cancelado</span>'+(x.cancelled_at?'<div class="muted">'+esc(x.cancelled_at)+'</div>':''):'<span class="pill ok">Vigente</span>')+'</td>'
-        +(iss?'<td style="white-space:nowrap">'+linkCell(x)+'</td>':'')
-        +'<td style="white-space:nowrap"><button class="btn gh sm" data-a="pdf" data-i="'+i+'">PDF</button> <button class="btn gh sm" data-a="xml" data-i="'+i+'">XML</button></td></tr>';
+        +(iss?'<td style="min-width:120px">'+linkCell(x)+'</td>':'')
+        +'<td><div class="acts"><button class="btn gh sm" data-a="pdf" data-i="'+i+'">PDF</button><button class="btn gh sm" data-a="xml" data-i="'+i+'">XML</button></div></td></tr>';
     }).join('');
     $('listNote').textContent=r.truncated?'건수가 많아 최근 '+ITEMS.length+'건만 표시합니다 — 기간을 좁히세요(합계는 전체 기준).':'';
   }
@@ -430,9 +431,9 @@
         act=(ISSCAN?'<button class="btn sm" data-a="find" data-i="'+i+'">매출 찾기</button> ':'')+'<button class="btn gh sm" data-a="pdf" data-i="'+i+'">PDF</button>'+(ISSCAN?' <button class="btn gh sm" data-a="ign" data-i="'+i+'">무시</button>':'');
       }
       if(canc) st+='<div><span class="pill bad">Cancelado</span></div>';
-      return '<tr'+bg+'><td style="white-space:nowrap">'+esc(u.fecha||'')+'</td><td'+(canc?' class="cancel"':'')+'>'+esc([u.serie,u.folio].filter(Boolean).join('-')||'—')+'<div class="muted mono" title="'+esc(u.uuid)+'">'+esc(String(u.uuid).slice(0,8))+'…</div></td>'
+      return '<tr'+bg+'><td class="d">'+esc(u.fecha||'')+'</td><td'+(canc?' class="cancel"':'')+'>'+esc([u.serie,u.folio].filter(Boolean).join('-')||'—')+'<div class="muted mono" title="'+esc(u.uuid)+'">'+esc(String(u.uuid).slice(0,8))+'…</div></td>'
         +'<td>'+esc(u.receiver_name||'')+'<div class="muted mono">'+esc(u.receiver_rfc||'')+'</div></td><td class="n"><b>'+fmt(u.total)+'</b> <span class="muted">'+esc(u.moneda||'')+'</span></td><td>'+esc(u.metodo_pago||'')+'</td>'
-        +'<td>'+st+'</td><td style="min-width:280px">'+mid+'</td><td style="white-space:nowrap">'+act+'</td></tr>';
+        +'<td>'+st+'</td><td style="min-width:200px">'+mid+'</td><td style="min-width:130px"><div class="acts">'+act+'</div></td></tr>';
     }).join('');
   }
   async function unmatchedIdOf(u){
@@ -464,7 +465,7 @@
   function openFind(u){
     var m=modal('<h3>매출 찾기 — '+esc(issFolio(u))+' · '+esc(u.receiver_name||'')+'</h3>'
       +'<div class="note" style="margin-bottom:8px">CFDI: 발행일 <b>'+esc(u.fecha||'')+'</b> · 총액 <b>'+fmt(u.total)+'</b> '+esc(u.moneda||'')+' · RFC <span class="mono">'+esc(u.receiver_rfc||'')+'</span> <button class="btn gh sm" id="f-view">CFDI 보기</button></div>'
-      +'<div class="toolbar"><input type="text" id="f-sq" placeholder="견적번호 · 고객명/코드 · SAT 번호 · 금액" style="flex:1;min-width:260px"><button class="btn sm" id="f-sgo">검색</button><button class="btn gh sm" id="f-sx">닫기</button></div>'
+      +'<div class="toolbar"><input type="text" id="f-sq" placeholder="견적번호 · 고객명/코드 · SAT 번호 · 금액" style="flex:1;min-width:180px"><button class="btn sm" id="f-sgo">검색</button><button class="btn gh sm" id="f-sx">닫기</button></div>'
       +'<div class="note" id="f-info" style="margin:6px 0"></div>'
       +'<div class="tw" style="max-height:52vh;overflow:auto"><table><thead><tr><th></th><th>견적번호</th><th>매출일</th><th>고객</th><th class="n">금액</th><th class="n">차이</th><th>No. de Folio · SAT 번호</th></tr></thead><tbody id="f-body"><tr><td colspan="7" class="idle">불러오는 중…</td></tr></tbody></table></div>'
       +'<div class="toolbar" id="f-foot" style="margin-top:8px;align-items:center"><span id="f-sum" style="flex:1" class="note">매출을 골라 체크하세요 — 여러 건을 고르면 하나의 인보이스로 묶어 연결합니다.</span><button class="btn sm" id="fs-link" disabled>선택한 매출 연결</button></div>');
