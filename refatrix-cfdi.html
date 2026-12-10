@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1210f</title>
+<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1210h</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -101,7 +101,7 @@
   </section>
 
   <section class="sec" id="s-rep">
-    <div class="hl"><b>PPD(외상)</b> 인보이스에 들어온 <b>현금 반제</b> 중 아직 REP 가 없는 입금입니다 — ERP 발행 인보이스, 그리고 <b>Contpaqi 발행분</b>(인보이스 내역 (SAT) 에서 매출과 연결된 것 · FiscalAPI 운영(live) · 「ERP 발행 시작일」 이후 입금만). Contpaqi 발행분은 그쪽 REP 의 회차·잔액을 이어가고, Contpaqi 가 이미 REP 를 낸 입금은 빠집니다. 마감은 <b>입금 다음 달 5일</b>(3일 이내 빨강). 입금 1건 = REP 1건.</div>
+    <div class="hl"><b>PPD(외상)</b> 인보이스에 들어온 <b>현금 반제</b> 중 아직 REP 가 없는 입금입니다 — ERP 발행 인보이스, 그리고 <b>Contpaqi 발행분</b>(인보이스 내역 (SAT) 에서 매출과 연결된 것 · FiscalAPI 운영(live) · 설정의 「Contpaqi 발행분 REP 시작일」(비우면 ERP 발행 시작일) 이후 입금만). Contpaqi 발행분은 그쪽 REP 의 회차·잔액을 이어가고, Contpaqi 가 이미 REP 를 낸 입금은 빠집니다. 마감은 <b>입금 다음 달 5일</b>(3일 이내 빨강). 입금 1건 = REP 1건.</div>
     <div class="tw"><table><thead><tr><th>입금</th><th>입금일</th><th>고객</th><th>계좌</th><th class="n">인보이스</th><th class="n">REP 금액</th><th>마감</th><th></th></tr></thead><tbody id="repBody"></tbody></table></div>
   </section>
 
@@ -145,7 +145,7 @@
 </div>
 </div>
 
-<script src="refatrix-cfdi-ui.js?v=cfdi1210g"></script>
+<script src="refatrix-cfdi-ui.js?v=cfdi1210h"></script>
 <script>
 (function(){
   'use strict';
@@ -359,6 +359,7 @@
       +'<label class="f">Egreso 기본 Forma de pago<select id="s-ncf"'+dis+'>'+['15','01','03','17'].map(function(k){return '<option value="'+k+'"'+(k===s.nc_payment_form?' selected':'')+'>'+k+' · '+esc(forms[k])+'</option>';}).join('')+'</select></label>'
       +'<label class="f">발행 후 고객 메일<select id="s-mail"'+dis+'><option value="1"'+(s.auto_email?' selected':'')+'>자동 발송</option><option value="0"'+(!s.auto_email?' selected':'')+'>안 함(수동)</option></select></label>'
       +'<label class="f">ERP 발행 시작일(이날부터 「미발행」 목록)<input type="date" id="s-live" value="'+esc(s.go_live_date||'')+'"'+dis+'></label>'
+      +'<label class="f">Contpaqi 발행분 REP 시작일(이날 이후 입금부터 ERP 에서 REP · 비우면 ERP 발행 시작일)<input type="date" id="s-repfrom" value="'+esc(s.rep_ext_from||'')+'"'+dis+'></label>'
       +'</div><div class="note">다음 번호: '+esc(s.serie_i+'-'+s.next_folio_i)+' · '+esc(s.serie_e+'-'+s.next_folio_e)+' · '+esc(s.serie_p+'-'+s.next_folio_p)+'</div>'
       +(dir?'<div class="toolbar" style="margin-top:10px"><button class="btn" id="s-save">저장</button><span id="s-msg" class="note"></span></div>':'<div class="note">설정은 디렉터만 바꿀 수 있습니다.</div>')+'</div>'
       +printMailCard(s,dir,dis)
@@ -381,7 +382,7 @@
     if(sv) sv.addEventListener('click',async function(){
       var sel=$('s-issuer'); var o=sel.options[sel.selectedIndex]||{dataset:{}};
       var body={issuer_id:sel.value||null,issuer_rfc:o.dataset&&o.dataset.rfc||null,issuer_name:o.dataset&&o.dataset.name||null,issuer_regime:o.dataset&&o.dataset.reg||null,
-        expedition_zip:$('s-zip').value.trim(),serie_i:$('s-si').value,serie_e:$('s-se').value,serie_p:$('s-sp').value,default_unit:$('s-unit').value,nc_payment_form:$('s-ncf').value,auto_email:$('s-mail').value==='1',go_live_date:$('s-live').value||null};
+        expedition_zip:$('s-zip').value.trim(),serie_i:$('s-si').value,serie_e:$('s-se').value,serie_p:$('s-sp').value,default_unit:$('s-unit').value,nc_payment_form:$('s-ncf').value,auto_email:$('s-mail').value==='1',go_live_date:$('s-live').value||null,rep_ext_from:$('s-repfrom').value||null};
       sv.disabled=true; var x=await api('PUT','/api/cfdi/settings',body); sv.disabled=false;
       $('s-msg').textContent=x.ok?'저장했습니다.':(x.note||x.error);
       if(x.ok){ RfxCfdi.init({api:session.api,token:session.token}); M=await RfxCfdi.meta(); }

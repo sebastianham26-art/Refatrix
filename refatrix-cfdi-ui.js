@@ -380,7 +380,7 @@
       if (a.status === 'stamped' && M.can_issue) h += '<button class="rcf-btn gh" data-x="mail">✉ 메일</button>';
       if (a.uuid && M.can_issue) h += '<button class="rcf-btn gh" data-x="rpdf" title="설정(은행·문의처·Clave SAT 설명)을 바꾼 뒤 인쇄본만 다시">PDF 다시 만들기</button>';
       var ext = a.source === 'sat';
-      if (ext) h += '<span class="rcf-note">다른 프로그램 발행 · SAT 에서 가져옴 — 취소·대체는 발행한 프로그램에서 · REP 는 운영 전환 후 ERP 발행 시작일 이후 입금부터 ERP 에서</span> ';
+      if (ext) h += '<span class="rcf-note">다른 프로그램 발행 · SAT 에서 가져옴 — 취소·대체는 발행한 프로그램에서 · REP 는 운영 전환 후 「Contpaqi 발행분 REP 시작일」 이후 입금부터 ERP 에서</span> ';
       if (a.status !== 'pending' && !ext) h += '<button class="rcf-btn gh" data-x="st">SAT 상태 조회</button>';
       if (a.status === 'stamped' && M.can_issue && !ext) h += '<button class="rcf-btn gh" data-x="repl">대체 발행(04)</button>';
       if ((a.status === 'stamped' || a.status === 'cancel_rejected') && M.is_director && !ext) h += '<button class="rcf-btn dg" data-x="cancel">SAT 취소…</button>';

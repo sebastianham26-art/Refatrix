@@ -110,7 +110,7 @@
 
   <section class="sec" id="s-iss">
     <div class="hl">Refatrix 가 <b>발행한</b> 인보이스(Contpaqi·Aspel 등 다른 프로그램 발행분 포함)를 SAT 에서 내려받아 매출에 자동 연결합니다 — 연결되면 매출 확정 목록 「인보이스 출력」이 ERP 양식으로 나옵니다.<br>
-      자동 연결: ① 매출 SAT 번호 = UUID ② 매출 <b>No. de Folio</b>(또는 SAT 번호) = Serie-Folio(예: FPG-6 · 52, 여러 매출이면 합계가 맞을 때 묶음) ③ 폴리오 숫자 + 총액 ±1.00 ④ 고객 RFC · 총액(±1.00, 반올림 차이) · 발행일(±5일)이 맞는 CFDI 없는 매출이 하나뿐. 그 밖의 건은 아래에서 골라 연결하세요. NC·취소는 발행한 프로그램에서 합니다. REP 는 FiscalAPI 운영 전환 후 「ERP 발행 시작일」 이후 입금부터 ERP 에서(CFDI 발행 › REP 미발행) — Contpaqi REP 회차·잔액을 이어갑니다.</div>
+      자동 연결: ① 매출 SAT 번호 = UUID ② 매출 <b>No. de Folio</b>(또는 SAT 번호) = Serie-Folio(예: FPG-6 · 52, 여러 매출이면 합계가 맞을 때 묶음) ③ 폴리오 숫자 + 총액 ±1.00 ④ 고객 RFC · 총액(±1.00, 반올림 차이) · 발행일(±5일)이 맞는 CFDI 없는 매출이 하나뿐. 그 밖의 건은 아래에서 골라 연결하세요. NC·취소는 발행한 프로그램에서 합니다. REP 는 FiscalAPI 운영 전환 후 「Contpaqi 발행분 REP 시작일」(CFDI 발행 › 설정) 이후 입금부터 ERP 에서(CFDI 발행 › REP 미발행) — Contpaqi REP 회차·잔액을 이어갑니다.</div>
     <div class="toolbar" style="margin-bottom:8px">
       <span id="iss-st" style="display:inline-flex;gap:4px;flex-wrap:wrap"></span>
       <input type="text" id="iss-q" placeholder="고객 · RFC · Serie-Folio · UUID · 견적번호" style="min-width:180px;flex:1 1 220px">

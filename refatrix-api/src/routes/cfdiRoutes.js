@@ -145,7 +145,7 @@ export default async function cfdiRoutes(app) {
           AND (p.sat_code IS NULL OR p.sat_code !~ '^[0-9]{8}$')
           AND upper(p.code) NOT LIKE 'PRO%'   -- 2026-12-08e · PRO 판촉물은 판매가 아니다(CFDI 품목에서 빠짐)
         GROUP BY p.id, p.code, p.name ORDER BY invoices DESC, p.code LIMIT 200`)).rows;
-    return { settings: { ...s, go_live_date: s.go_live || null }, accounts, products_missing_satcode: missing };
+    return { settings: { ...s, go_live_date: s.go_live || null, rep_ext_from: s.rep_from || null }, accounts, products_missing_satcode: missing };
   });
   app.put('/api/cfdi/settings', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
     const b = req.body || {};
@@ -153,14 +153,15 @@ export default async function cfdiRoutes(app) {
     if (zip && !isZip(zip)) return reply.code(400).send({ error: 'bad_zip', note: '발행지 CP 는 숫자 5자리' });
     const ser = (v, d) => (String(v || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || d);
     const golive = /^\d{4}-\d{2}-\d{2}$/.test(String(b.go_live_date || '')) ? b.go_live_date : null;
+    const repFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(b.rep_ext_from || '')) ? b.rep_ext_from : null;   // 0381
     await query(
       `UPDATE cfdi_settings SET issuer_id=COALESCE($1,issuer_id), issuer_rfc=COALESCE($2,issuer_rfc), issuer_name=COALESCE($3,issuer_name), issuer_regime=COALESCE($4,issuer_regime),
               expedition_zip=$5, serie_i=$6, serie_e=$7, serie_p=$8, default_unit=$9, nc_payment_form=$10, auto_email=$11, go_live_date=$12,
-              updated_by=$13, updated_at=now() WHERE id=1`,
+              updated_by=$13, updated_at=now(), rep_ext_from=$14 WHERE id=1`,
       [b.issuer_id || null, b.issuer_rfc || null, b.issuer_name || null, b.issuer_regime || null, zip || null,
         ser(b.serie_i, 'R'), ser(b.serie_e, 'NC'), ser(b.serie_p, 'P'), String(b.default_unit || 'H87').trim().toUpperCase().slice(0, 5) || 'H87',
-        PAYMENT_FORMS[b.nc_payment_form] && b.nc_payment_form !== '99' ? b.nc_payment_form : '15', b.auto_email !== false, golive, req.ctx.perm.userId]);
-    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: 'cfdi_settings', detail: { expedition_zip: zip, issuer_id: b.issuer_id || undefined } });
+        PAYMENT_FORMS[b.nc_payment_form] && b.nc_payment_form !== '99' ? b.nc_payment_form : '15', b.auto_email !== false, golive, req.ctx.perm.userId, repFrom]);
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: 'cfdi_settings', detail: { expedition_zip: zip, issuer_id: b.issuer_id || undefined, go_live_date: golive, rep_ext_from: repFrom } });
     return { ok: true, settings: await loadSettings() };
   });
   // 인쇄본 표시 정보 · 메일 발송 주소 (2026-12-09 · 0372)

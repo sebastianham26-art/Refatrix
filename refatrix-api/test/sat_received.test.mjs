@@ -466,7 +466,18 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
     pv = await CS.previewRep(pDone);
     assert.equal(pv.plan.docs.length, 0); assert.match(pv.plan.excluded[0].reason, /Contpaqi 에서 이미 REP 발행\(P-902/);
     pv = await CS.previewRep(pOld);
-    assert.match(pv.plan.excluded[0].reason, /ERP 발행 시작일\(2026-12-01\) 이전/);
+    assert.match(pv.plan.excluded[0].reason, /REP 시작일\(2026-12-01\) 이전/);
+    // 0381 · 인보이스 발행 시작일(내일)과 REP 시작일(오늘)을 따로 — REP 시작일이 먼저면 그날 입금부터 ERP
+    await query(`UPDATE cfdi_settings SET go_live_date='2026-12-11', rep_ext_from='2026-12-08'`);
+    assert.ok((await CS.pendingRep()).some((x) => Number(x.payment_id) === pNew), 'REP 시작일 이후 입금은 인보이스 발행 시작일 전이어도 목록에');
+    pv = await CS.previewRep(pNew);
+    assert.equal(pv.plan.docs.length, 1, JSON.stringify(pv.plan));
+    let sv2 = await call(dir, 'PUT', '/api/cfdi/settings', { expedition_zip: '66603', go_live_date: '2026-12-11', rep_ext_from: '2026-12-09', serie_i: 'R' });
+    assert.equal(sv2.code, 200, JSON.stringify(sv2.body));
+    sv2 = await call(dir, 'GET', '/api/cfdi/settings');
+    assert.equal(sv2.body.settings.rep_ext_from, '2026-12-09'); assert.equal(sv2.body.settings.go_live_date, '2026-12-11');
+    assert.ok(!(await CS.pendingRep()).some((x) => Number(x.payment_id) === pNew), 'REP 시작일(12-09) 이전 입금(12-08)은 제외');
+    await query(`UPDATE cfdi_settings SET rep_ext_from=NULL, go_live_date='2026-12-01'`);
     // Contpaqi REP 가 취소(메타데이터)되면 그 회차는 빠짐
     await S.applyMetadata({ uuid: U(32), estatus: '0', fechaCancelacion: '2026-12-07T10:00:00' });
     pv = await CS.previewRep(pNew);
@@ -476,7 +487,7 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
     assert.equal(await S.backfillExtRep(), 1);
     process.env.FISCALAPI_ENV = envBak;
     await query(`UPDATE cfdi_settings SET go_live_date=NULL`);
-    ok('Contpaqi 발행분 REP: 운영+시작일 이후 입금만 · Contpaqi REP 회차·잔액 이어받기 · 이미 낸 입금 제외 · 취소 REP 제외 · 시험 모드 제외 · 이전 REP 이력 채움');
+    ok('Contpaqi 발행분 REP: 운영+REP 시작일(인보이스 발행 시작일과 따로) 이후 입금만 · Contpaqi REP 회차·잔액 이어받기 · 이미 낸 입금 제외 · 취소 REP 제외 · 시험 모드 제외 · 이전 REP 이력 채움');
   }
 
   ok('연결 → 매출 SAT 번호·Folio 를 실제 인보이스 값으로(빈칸·시험 번호만, 손 입력은 유지) · 연결 취소하면 비움 · 이전 연결분 한 번 채움');

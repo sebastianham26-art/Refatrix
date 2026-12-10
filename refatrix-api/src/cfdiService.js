@@ -39,7 +39,7 @@ export async function cfdiTablesExist(q) {
 
 // ── 설정 ───────────────────────────────────────────────────────────────
 export async function loadSettings(q = query) {
-  const r = (await q(`SELECT *, to_char(go_live_date,'YYYY-MM-DD') AS go_live FROM cfdi_settings WHERE id=1`)).rows[0];
+  const r = (await q(`SELECT *, to_char(go_live_date,'YYYY-MM-DD') AS go_live, to_char(rep_ext_from,'YYYY-MM-DD') AS rep_from FROM cfdi_settings WHERE id=1`)).rows[0];
   return r || { id: 1, serie_i: 'R', serie_e: 'NC', serie_p: 'P', default_unit: 'H87', nc_payment_form: '15', nc_item_code: '84111506', auto_email: true };
 }
 
@@ -598,7 +598,8 @@ async function repContext(q, paymentId) {
     if (ic.source === 'sat') {
       // Contpaqi 발행분은 운영(live) + ERP 발행 시작일 이후 입금만 — 그 전은 Contpaqi 에서 REP (이중 발행 방지)
       if (!live) { skip.set(key, 'Contpaqi 발행분 — FiscalAPI 가 시험(test) 모드라 Contpaqi 에서 REP'); continue; }
-      if (!settings.go_live || pay.pay_ymd < settings.go_live) { skip.set(key, `Contpaqi 발행분 — ERP 발행 시작일(${settings.go_live || '미설정'}) 이전 입금이라 Contpaqi 에서 REP`); continue; }
+      const repFrom = settings.rep_from || settings.go_live;   // 0381 · REP 시작일(없으면 ERP 발행 시작일)
+      if (!repFrom || pay.pay_ymd < repFrom) { skip.set(key, `Contpaqi 발행분 — REP 시작일(${repFrom || '미설정'}) 이전 입금이라 Contpaqi 에서 REP`); continue; }
     }
     invoiceCfdis.set(key, ic);
     const pr = (await q(`SELECT COUNT(*)::int AS n, COALESCE(SUM(pd.amount),0) AS paid FROM cfdi_payment_docs pd JOIN cfdi_documents d ON d.id=pd.cfdi_id
@@ -694,7 +695,8 @@ export async function pendingNc() {
 }
 export async function pendingRep() {
   const settings = await loadSettings();
-  const extOn = faConfig().env === 'live' && !!settings.go_live;   // Contpaqi 발행분 REP 는 운영 + ERP 발행 시작일 이후 입금만
+  const repFrom = settings.rep_from || settings.go_live;   // 0381 · Contpaqi 발행분 REP 시작일(없으면 ERP 발행 시작일)
+  const extOn = faConfig().env === 'live' && !!repFrom;    // Contpaqi 발행분 REP 는 운영 + 그날 이후 입금만
   const rows = (await query(
     `SELECT p.id AS payment_id, to_char(p.pay_date,'YYYY-MM-DD') AS pay_date, p.amount AS payment_amount,
             c.code AS customer_code, c.name AS customer_name, a.name AS account_name,
@@ -711,7 +713,7 @@ export async function pendingRep() {
                                             WHERE e.doc_uuid=upper(d.uuid) AND e.fecha_pago=p.pay_date AND COALESCE(rr.sat_status,'vigente') <> 'cancelado'))))
         AND al.id NOT IN (SELECT unnest(pd.allocation_ids) FROM cfdi_payment_docs pd JOIN cfdi_documents x ON x.id=pd.cfdi_id WHERE x.status IN ('pending','stamped','cancel_requested'))
       GROUP BY p.id, p.pay_date, p.amount, c.code, c.name, a.name
-      ORDER BY p.pay_date ASC, p.id ASC LIMIT 300`, [extOn, settings.go_live || '2999-12-31'])).rows;
+      ORDER BY p.pay_date ASC, p.id ASC LIMIT 300`, [extOn, repFrom || '2999-12-31'])).rows;
   const today = cdmxStamp().slice(0, 10);
   return rows.map((r) => {
     const dl = repDeadline(r.pay_date);
