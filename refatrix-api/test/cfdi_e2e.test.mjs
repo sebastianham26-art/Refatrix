@@ -221,6 +221,7 @@ const pay1 = await one(`INSERT INTO sales_payments (customer_id, pay_date, accou
 const al1 = await one(`INSERT INTO sales_payment_allocations (payment_id, invoice_id, amount) VALUES ($1,$2,1000) RETURNING id`, [pay1.id, invId]);
 let pr = await S.pendingRep();
 assert.equal(pr.length, 1); assert.equal(pr[0].rep_amount, 1000); assert.ok(pr[0].deadline.endsWith('-05'));
+assert.equal(pr[0].inv.length, 1); assert.equal(Number(pr[0].inv[0].invoice_id), Number(invId)); assert.equal(pr[0].inv[0].amount, 1000); assert.ok(pr[0].inv[0].cfdi_no && pr[0].inv[0].uuid, 'REP 미발행 목록에 인보이스 번호(Serie-Folio·UUID)');
 let rp = await S.previewRep(Number(pay1.id), {});
 assert.equal(rp.blocking, false, JSON.stringify(rp.errors)); assert.equal(rp.form, '03');
 assert.equal(rp.plan.docs[0].partiality, 1); assert.equal(rp.plan.docs[0].prev_balance, 3496.24); assert.equal(rp.plan.docs[0].remaining, 2496.24);

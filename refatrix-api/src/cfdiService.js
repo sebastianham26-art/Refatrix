@@ -715,9 +715,33 @@ export async function pendingRep() {
       GROUP BY p.id, p.pay_date, p.amount, c.code, c.name, a.name
       ORDER BY p.pay_date ASC, p.id ASC LIMIT 300`, [extOn, repFrom || '2999-12-31'])).rows;
   const today = cdmxStamp().slice(0, 10);
+  // 2026-12-10 · 같은 고객 입금이 여러 건이어도 구분되도록 입금별 인보이스 번호(Serie-Folio · SAT 번호 · UUID)를 함께 보낸다
+  const byPay = new Map();
+  if (rows.length) {
+    const inv = (await query(
+      `SELECT al.payment_id, al.invoice_id, SUM(al.amount) AS amount, si.sat_no, si.folio_no, si.total_mxn,
+              to_char(si.inv_date,'YYYY-MM-DD') AS invoice_date,
+              (SELECT d.serie||'-'||d.folio FROM cfdi_documents d WHERE d.kind='I' AND d.status='stamped'
+                  AND (d.sales_invoice_id=al.invoice_id OR d.id IN (SELECT cfdi_id FROM cfdi_doc_invoices WHERE sales_invoice_id=al.invoice_id))
+                ORDER BY (d.env='live') DESC, d.id DESC LIMIT 1) AS cfdi_no,
+              (SELECT d.uuid FROM cfdi_documents d WHERE d.kind='I' AND d.status='stamped'
+                  AND (d.sales_invoice_id=al.invoice_id OR d.id IN (SELECT cfdi_id FROM cfdi_doc_invoices WHERE sales_invoice_id=al.invoice_id))
+                ORDER BY (d.env='live') DESC, d.id DESC LIMIT 1) AS uuid
+         FROM sales_payment_allocations al JOIN sales_invoices si ON si.id=al.invoice_id
+        WHERE al.payment_id = ANY($1::bigint[]) AND COALESCE(al.kind,'cash')='cash'
+          AND al.id NOT IN (SELECT unnest(pd.allocation_ids) FROM cfdi_payment_docs pd JOIN cfdi_documents x ON x.id=pd.cfdi_id WHERE x.status IN ('pending','stamped','cancel_requested'))
+        GROUP BY al.payment_id, al.invoice_id, si.sat_no, si.folio_no, si.total_mxn, si.inv_date
+        ORDER BY al.payment_id, al.invoice_id`, [rows.map((r) => r.payment_id)])).rows;
+    for (const x of inv) {
+      if (!byPay.has(String(x.payment_id))) byPay.set(String(x.payment_id), []);
+      byPay.get(String(x.payment_id)).push({ invoice_id: x.invoice_id, amount: r2(Number(x.amount)), total: x.total_mxn == null ? null : r2(Number(x.total_mxn)),
+        sat_no: x.sat_no || null, folio_no: x.folio_no || null, cfdi_no: x.cfdi_no || null, uuid: x.uuid || null, invoice_date: x.invoice_date || null });
+    }
+  }
   return rows.map((r) => {
     const dl = repDeadline(r.pay_date);
-    return { ...r, payment_amount: r2(Number(r.payment_amount)), rep_amount: r2(Number(r.rep_amount)), deadline: dl, days_left: dl ? daysBetween(today, dl) : null };
+    return { ...r, payment_amount: r2(Number(r.payment_amount)), rep_amount: r2(Number(r.rep_amount)), deadline: dl, days_left: dl ? daysBetween(today, dl) : null,
+      inv: byPay.get(String(r.payment_id)) || [] };
   });
 }
 
