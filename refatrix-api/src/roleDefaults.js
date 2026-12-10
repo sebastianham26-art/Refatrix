@@ -38,7 +38,7 @@ export const ROLE_DEFAULTS = {
     // 영업과 동일하되: 파이프라인은 열람만, AR(settlement)·수입원가(inventory) 추가
     pages: [['quote', 'edit'], ['sales', 'edit'], ['stock', 'edit'], ['shortage', 'edit'], ['devrequest', 'view'],
             ['pipeline', 'view'], ['customers', 'edit'], ['targets', 'view'],
-            ['settlement', 'edit'], ['inventory', 'edit'], ['transactions', 'view']],
+            ['settlement', 'edit'], ['inventory', 'edit'], ['transactions', 'view'], ['cfdi', 'edit']],
     fields: ['sales_amount', 'ar_amount'],
   },
   warehouse: {
@@ -47,7 +47,7 @@ export const ROLE_DEFAULTS = {
     fields: [],
   },
   treasury: {
-    pages: [['transactions', 'edit'], ['settlement', 'edit'], ['budget', 'edit']],
+    pages: [['transactions', 'edit'], ['settlement', 'edit'], ['budget', 'edit'], ['cfdi', 'edit']],
     fields: ['sales_amount', 'ar_amount'],
   },
   marketing: {
@@ -62,7 +62,7 @@ export const ROLE_DEFAULTS = {
   hr_admin: {
     // 인사·총무·재무(2026-11-27): 재무 기본 화면만 추천 — 나머지는 디렉터가 사용자·권한에서 선택.
     //   가격 마스터·원가·금고/불공제 계좌는 permissions.ROLE_DENY 로 항상 차단.
-    pages: [['transactions', 'edit'], ['settlement', 'edit'], ['budget', 'edit'], ['commission', 'edit']],
+    pages: [['transactions', 'edit'], ['settlement', 'edit'], ['budget', 'edit'], ['commission', 'edit'], ['cfdi', 'edit']],
     fields: ['sales_amount', 'ar_amount'],
   },
   viewer: {

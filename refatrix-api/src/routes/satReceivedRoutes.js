@@ -1,9 +1,10 @@
 // =====================================================================
 // Refatrix ERP · satReceivedRoutes.js — 받은 CFDI(구매 인보이스) 조회 · SAT 자동 수집 관리 (2026-12-09 · 0373)
-//   화면 권한 키 cfdi_received (사용자·권한 관리 › 재무 › 「받은 인보이스」) · 디렉터는 항상
+//   화면 권한 키 cfdi_received (사용자·권한 관리 › 인보이스 (SAT) › 「인보이스 내역 (SAT)」(예전 이름 받은 인보이스」) · 디렉터는 항상
 //   e.firma 등록·삭제 · 수동 기간 요청 · 지금 실행 · 자동 켜기/끄기 = 디렉터만
 // =====================================================================
 import { query } from '../db.js';
+import { pageAllowed } from '../permissions.js';
 import { authGuard, requirePageAny, requireDirector } from '../middleware/authGuard.js';
 import { logEvent } from '../audit.js';
 import { fielStatus, saveFiel, deleteFiel, createRequests, runCycle, resolveUnmatched, unmatchedOptions, unlinkIssued, ensureUnmatched, rematchOpen } from '../satDownload.js';
@@ -11,8 +12,12 @@ import { parseCfdiXml, buildCfdiPdf } from '../cfdiPdf.js';
 import { getFile } from '../cfdiService.js';
 
 const VIEW = requirePageAny(['cfdi_received']);
-// 발행분 미연결 손으로 연결/무시 — 디렉터 · 영업지원 · 재무 · 인사총무재무
-const canLink = (req) => ['director', 'sales_support', 'treasury', 'hr_admin'].includes(req.ctx.perm.role);
+// 발행분 연결·연결 취소·무시 — 디렉터 또는 「인보이스 내역 (SAT)」 수정 권한 (2026-12-10 사용자별)
+const canLink = (req) => {
+  const p = req.ctx.perm;
+  if (p.role === 'director') return true;
+  return pageAllowed(p, 'cfdi_received', req.ctx.isRegistered) && ((p.pageAccess && p.pageAccess.cfdi_received) || 'edit') === 'edit';
+};
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const n2 = (v) => (v == null ? null : Math.round(Number(v) * 100) / 100);
 

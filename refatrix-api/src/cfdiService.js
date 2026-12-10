@@ -21,7 +21,10 @@ import {
 } from './cfdi.js';
 
 export const ISSUER_ROLES = ['director', 'sales_support', 'treasury', 'hr_admin'];
-export const canIssue = (perm) => ISSUER_ROLES.includes(perm && perm.role);
+// 2026-12-10 · 발행(타임브라도·취소·REP·메일)은 사용자별 권한 — 사용자·권한 › 인보이스(SAT) › 「CFDI 발행 (SAT)」 수정
+//   (0377 이 기존 발행 역할 사용자에게 'cfdi' 수정을 채워 둠 · ISSUER_ROLES 는 화면 안내용으로만 남김)
+export const canIssue = (perm) => !!perm && (perm.role === 'director'
+  || (!!perm.pages && !!perm.pages.cfdi && perm.pages.cfdi !== 'blocked' && ((perm.pageAccess && perm.pageAccess.cfdi) || 'edit') === 'edit'));
 const ACTIVE = ['pending', 'stamped', 'cancel_requested'];
 
 const missingTable = (e) => e && (e.code === '42P01' || e.code === '42703');

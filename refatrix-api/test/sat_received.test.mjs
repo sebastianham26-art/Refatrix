@@ -16,6 +16,9 @@ const dir = await one(`INSERT INTO users (name, role, pin_hash) VALUES ('Sebasti
 const mau = await one(`INSERT INTO users (name, role, pin_hash) VALUES ('Mauricio','hr_admin','x') RETURNING id`);
 const ven = await one(`INSERT INTO users (name, role, pin_hash) VALUES ('Vendedor','sales','x') RETURNING id`);
 await query(`INSERT INTO user_page_access (user_id, page_key, device_req, access) VALUES ($1,'cfdi_received','anywhere','view')`, [mau.id]);
+// 2026-12-10 · 연결·연결 취소는 「인보이스 내역 (SAT)」 수정 권한(역할 무관)
+const mariaE = await one(`INSERT INTO users (name, role, pin_hash) VALUES ('MariaE','sales','x') RETURNING id`);
+await query(`INSERT INTO user_page_access (user_id, page_key, device_req, access) VALUES ($1,'cfdi_received','anywhere','edit')`, [mariaE.id]);
 await query(`UPDATE cfdi_settings SET issuer_rfc='KPM2205119P7'`);
 
 // 1) e.firma
@@ -286,6 +289,11 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   const erpDoc = await one(`INSERT INTO cfdi_documents (kind, sales_invoice_id, env, status, idem_key, uuid, source) VALUES ('I',$1,'live','stamped','t-erp','11111111-2222-4333-8444-555555555555','erp') RETURNING id`, [g3]);
   w = await call(dir, 'POST', `/api/sat-received/issued/11111111-2222-4333-8444-555555555555/unlink`, {});
   assert.equal(w.code, 409); assert.equal(w.body.error, 'not_sat');
+  // 열람 권한(mau)은 연결 취소 불가 · 수정 권한 영업(mariaE)은 가능
+  w = await call(mau, 'POST', `/api/sat-received/issued/${U(1)}/unlink`, {});
+  assert.equal(w.code, 403, '열람 권한은 연결 취소 못함');
+  w = await call(mariaE, 'GET', '/api/sat-received/meta');
+  assert.equal(w.code, 200); assert.equal(w.body.can_link, true, '영업 역할이라도 수정 권한이면 연결 가능');
   ok('연결 취소: 권한 · 묶인 매출 모두 풀림 · 미연결로 돌아감 · 다시 받아도 자동 연결 안 함 · 다시 연결 가능 · ERP 발행분은 불가');
 
   // 반올림 차이(±1.00): 자동 연결 · 금액 다름 아님

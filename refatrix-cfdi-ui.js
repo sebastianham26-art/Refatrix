@@ -181,7 +181,7 @@
         + (M.mail_ready ? (M.settings && M.settings.auto_email === false ? ' <span class="rcf-note">(설정: 자동 발송 꺼짐 — 문서의 「메일」로 보내세요)</span>' : '') : ' <span class="rcf-note">— 메일 서버(SMTP) 미설정: 관리 › 외부 서비스 키 「메일 발송(SMTP)」</span>') + '</label>'
         + '<div class="rcf-out"></div>'
         + '<div class="rcf-row"><button class="rcf-btn" data-x="go"' + (pv.blocking || !M.can_issue ? ' disabled' : '') + '>SAT 발행 (타임브라도)</button><button class="rcf-btn gh" data-x="draft" title="SAT 로 보내기 전 같은 양식의 미리보기 — 저장·번호 소모 없음">📄 Prefactura PDF</button><button class="rcf-btn gh" data-x="close">닫기</button>'
-        + (!M.can_issue ? '<span class="rcf-note">발행 권한: 디렉터·영업지원·재무 담당</span>' : '') + '</div>';
+        + (!M.can_issue ? '<span class="rcf-note">발행 권한 없음 — 사용자·권한 › 인보이스 (SAT) › CFDI 발행 「수정」</span>' : '') + '</div>';
       m.q('.rcf-body').innerHTML = html;
       m.q('[data-k="method"]').addEventListener('change', function (e) { state.method = e.target.value; state.form = state.method === 'PPD' ? '99' : '03'; load(); });
       var f = m.q('[data-k="form"]'); if (f) f.addEventListener('change', function (e) { state.form = e.target.value; load(); });

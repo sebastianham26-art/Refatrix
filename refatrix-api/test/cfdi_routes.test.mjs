@@ -22,6 +22,8 @@ const dir = await one(`INSERT INTO users (name, role, pin_hash) VALUES ('Sebasti
 const sup = await one(`INSERT INTO users (name, role, pin_hash) VALUES ('Maria2','sales_support','x') RETURNING id`);
 const sal = await one(`INSERT INTO users (name, role, pin_hash) VALUES ('Oscar','sales','x') RETURNING id`);
 await query(`INSERT INTO user_page_access (user_id, page_key, device_req, access) VALUES ($1,'settlement','anywhere','edit'),($1,'sales','anywhere','edit'),($2,'sales','anywhere','edit')`, [sup.id, sal.id]);
+// 2026-12-10 · CFDI 발행 화면은 사용자별 'cfdi' 권한 (0377 이 기존 사용자에게 채움 — 테스트 사용자는 마이그레이션 뒤에 만들어 직접 넣음)
+await query(`INSERT INTO user_page_access (user_id, page_key, device_req, access) VALUES ($1,'cfdi','anywhere','edit'),($2,'cfdi','anywhere','view')`, [sup.id, sal.id]);
 const cust = await one(`INSERT INTO customers (code, name, rfc, fiscal_name, tax_regime, fiscal_zip) VALUES ('C-7','Cliente Siete','SIE120515AB3','CLIENTE SIETE','601','64000') RETURNING id`);
 const prod = await one(`INSERT INTO products (code, name, list_price, sat_code) VALUES ('X-1','Pieza',100,'25174800') RETURNING id`);
 await query(`UPDATE cfdi_settings SET issuer_id='iss', expedition_zip='64000'`);
@@ -41,6 +43,40 @@ assert.equal(r.code, 200); assert.equal(r.body.can_issue, false); assert.equal(r
 r = await call(sal, 'POST', `/api/cfdi/invoice/${inv.id}/stamp`, {});
 assert.equal(r.code, 403); assert.equal(r.body.error, 'cfdi_role');
 ok('영업사원: 열람 가능 · 발행 403');
+
+// 2026-12-10 · 사용자별 권한: 역할과 상관없이 'cfdi' 수정이면 발행 · 'cfdi' 없으면 화면 403(인보이스 출력은 수금/정산 권한으로 계속)
+{
+  const fs = await import('node:fs');
+  const mk = async (name, role, pages) => {
+    const u = await one(`INSERT INTO users (name, role, pin_hash) VALUES ($1,$2,'x') RETURNING id`, [name, role]);
+    for (const [k, a] of pages) await query(`INSERT INTO user_page_access (user_id, page_key, device_req, access) VALUES ($1,$2,'anywhere',$3)`, [u.id, k, a]);
+    return u;
+  };
+  const mariaS = await mk('MariaS', 'sales', [['cfdi', 'edit']]);
+  let x = await call(mariaS, 'GET', '/api/cfdi/meta');
+  assert.equal(x.code, 200); assert.equal(x.body.can_issue, true, '영업 역할이라도 cfdi 수정이면 발행');
+  const onlySet = await mk('SoloAR', 'sales_support', [['settlement', 'edit']]);
+  x = await call(onlySet, 'GET', '/api/cfdi/meta');
+  assert.equal(x.code, 403, 'cfdi 권한 없으면 CFDI 발행 화면 403');
+  x = await call(onlySet, 'GET', `/api/cfdi/invoice/${inv.id}`);
+  assert.equal(x.code, 200, '인보이스 출력(조회)은 수금/정산 권한으로 계속');
+  const supView = await mk('SupView', 'sales_support', [['cfdi', 'view']]);
+  x = await call(supView, 'GET', '/api/cfdi/meta');
+  assert.equal(x.body.can_issue, false, '발행 역할이라도 열람이면 발행 못함');
+  // 0377 마이그레이션: 기존 사용자에게 'cfdi' 채움 (발행 역할 + 수정 → 수정, 그 밖 → 열람 · 이미 있으면 그대로)
+  const legacySup = await mk('LegacySup', 'sales_support', [['settlement', 'edit']]);
+  const legacySal = await mk('LegacySal', 'sales', [['sales', 'edit']]);
+  const legacyNone = await mk('LegacyNone', 'sales', [['quote', 'edit']]);
+  await query(fs.readFileSync(new URL('../migrations/0377_cfdi_page_perms.sql', import.meta.url), 'utf8'));
+  const acc = async (u) => (await query(`SELECT access FROM user_page_access WHERE user_id=$1 AND page_key='cfdi'`, [u.id])).rows[0]?.access || null;
+  assert.equal(await acc(legacySup), 'edit'); assert.equal(await acc(legacySal), 'view'); assert.equal(await acc(legacyNone), null);
+  assert.equal(await acc(supView), 'view', '이미 있는 권한은 그대로');
+  const { applyRoleDefaults } = await import('../src/roleDefaults.js');
+  const fresh = await one(`INSERT INTO users (name, role, pin_hash) VALUES ('NewSup','sales_support','x') RETURNING id`);
+  await applyRoleDefaults(fresh.id, 'sales_support');
+  assert.equal(await acc(fresh), 'edit', '새 영업지원 사용자 기본 권한에 CFDI 발행');
+  ok('사용자별 CFDI 권한: 역할 무관 수정=발행 · 권한 없으면 화면 403(출력은 유지) · 열람은 발행 불가 · 0377 기존 권한 이전 · 새 사용자 기본값');
+}
 
 r = await call(sup, 'POST', `/api/cfdi/invoice/${inv.id}/preview`, {});
 assert.equal(r.code, 200); assert.equal(r.body.blocking, false, JSON.stringify(r.body.errors)); assert.equal(r.body.method, 'PPD');

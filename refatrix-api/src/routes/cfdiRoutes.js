@@ -21,14 +21,17 @@ import {
 } from '../cfdiService.js';
 import { mailReady, smtpConfig, verifySmtp, sendMail, splitEmails } from '../cfdiMail.js';
 
-const VIEW_PAGES = ['settlement', 'sales', 'transactions'];
+// 2026-12-10 · CFDI 발행 (SAT) 화면 = 사용자별 권한 'cfdi' (0377 이 기존 사용자에게 채움)
+const VIEW_PAGES = ['cfdi'];
 const VIEW = requirePageAny(VIEW_PAGES);
+// 인보이스 출력(매출 확정 목록 등)은 예전처럼 수금/정산·매출·재무 권한으로도 열림
+const PRINT_PAGES = ['cfdi', 'cfdi_received', 'settlement', 'sales', 'transactions'];
 // 인쇄 전용(2026-12-09): 「매출 확정 목록 › 인보이스 출력」 — 견적(quote) 권한 영업도 같은 CFDI 양식을 보도록.
 //   CFDI 화면 권한이 없고 견적 권한만 있으면 자기 가시 팀 고객의 인보이스만(매출 확정 목록과 같은 기준).
 const PRINT = async (req, reply) => {
   const { perm, isRegistered } = req.ctx;
   if (perm.role === 'director') return;
-  if (VIEW_PAGES.some((k) => pageAllowed(perm, k, isRegistered))) return;
+  if (PRINT_PAGES.some((k) => pageAllowed(perm, k, isRegistered))) return;
   if (pageAllowed(perm, 'quote', isRegistered)) { req.cfdiTeamCheck = true; return; }
   return reply.code(403).send({ error: 'forbidden', page: VIEW_PAGES[0] });
 };
@@ -40,7 +43,7 @@ async function printTeamOk(req, { invoiceId = null, docId = null }) {
   return !!r && canViewTeam(req.ctx.perm, r.team_id);
 }
 function needIssuer(req, reply, done) {
-  if (!canIssue(req.ctx.perm)) return reply.code(403).send({ error: 'cfdi_role', note: 'CFDI 발행은 디렉터·영업지원·재무 담당만 할 수 있습니다' });
+  if (!canIssue(req.ctx.perm)) return reply.code(403).send({ error: 'cfdi_role', note: 'CFDI 발행 권한이 없습니다 — 사용자·권한 › 인보이스 (SAT) › 「CFDI 발행 (SAT)」를 「수정」으로 받아야 합니다' });
   done();
 }
 const uid = (req) => ({ userId: req.ctx.perm.userId });

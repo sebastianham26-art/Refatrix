@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 받은 인보이스 (구매 CFDI) · build rcv1210a</title>
+<title>Refatrix ERP · 인보이스 내역 (SAT) · build rcv1210b</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -70,7 +70,7 @@
 <body>
 <div class="wrap">
 <header>
-  <h1 id="pgTitle">받은 인보이스 (구매 CFDI)</h1>
+  <h1 id="pgTitle">인보이스 내역 (SAT) — 받은 인보이스</h1>
   <div class="sub" id="pgSub">공급업체가 Refatrix 앞으로 발행한 CFDI — SAT 「Descarga Masiva」로 매일 자동 수집</div>
   <div class="who" id="who"></div>
 </header>
@@ -277,7 +277,7 @@
     DIR=d==='issued'?'issued':'received'; ISSUER='';
     var iss=DIR==='issued';
     Array.prototype.forEach.call($('f-dir').querySelectorAll('button'),function(b){ b.className='btn sm'+(b.dataset.d===DIR?'':' gh'); });
-    $('pgTitle').textContent=iss?'발행한 인보이스 (매출 CFDI)':'받은 인보이스 (구매 CFDI)';
+    $('pgTitle').textContent='인보이스 내역 (SAT) — '+(iss?'발행한 인보이스 (매출)':'받은 인보이스 (구매)');
     $('pgSub').textContent=iss?'Refatrix 가 발행한 CFDI 전체(ERP·Contpaqi 등 다른 프로그램 포함) — SAT 「Descarga Masiva」로 매일 자동 수집':'공급업체가 Refatrix 앞으로 발행한 CFDI — SAT 「Descarga Masiva」로 매일 자동 수집';
     $('tabSup').textContent=iss?'고객별':'공급업체별';
     $('supTh').textContent=iss?'고객':'공급업체';
@@ -406,7 +406,7 @@
     if(r.error){ $('issBody').innerHTML='<tr><td colspan="8" class="idle">'+esc(r.note||r.error)+'</td></tr>'; return; }
     ISS=r.items||[]; ISSCAN=!!r.can_link; ISSCNT=r.counts||{};
     renderIssSt();
-    $('issSum').textContent=(r.truncated?'최근 500건만 표시 — 검색으로 좁히세요 · ':'')+(ISSCAN?'':'연결은 디렉터·영업지원·재무가 합니다');
+    $('issSum').textContent=(r.truncated?'최근 500건만 표시 — 검색으로 좁히세요 · ':'')+(ISSCAN?'':'보기만 가능 — 연결·연결 취소는 「인보이스 내역 (SAT)」 수정 권한이 있어야 합니다');
     renderIss();
   }
   function renderIss(){
@@ -538,6 +538,6 @@
   boot();
 })();
 </script>
-<script src="refatrix-nav.js?v=20261209r"></script>
+<script src="refatrix-nav.js?v=20261210a"></script>
 </body>
 </html>

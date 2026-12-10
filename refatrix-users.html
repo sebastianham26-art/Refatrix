@@ -327,7 +327,9 @@
     ['영업', [['quote','견적(작성·목록)'],['sales','매출 등록'],['devrequest','개발 요청'],['pipeline','영업활동(파이프라인)'],['customers','고객'],['targets','매출목표']]],
     ['영업지원', [['settlement','수금/정산(AR)'],['stock','재고 이동'],['shortage','부족분'],['inventory','수입원가·입고']]],
     ['구매', [['purchase','구매 내역']]],
-    ['재무', [['transactions','재무(거래·캐시플로)'],['commission','커미션'],['budget','예산'],['cfdi_received','받은 인보이스 (구매 CFDI · SAT 자동 수집)']]],   // 0373 · 2026-12-09
+    ['재무', [['transactions','재무(거래·캐시플로)'],['commission','커미션'],['budget','예산']]],
+    // 2026-12-10 · 인보이스 두 화면은 사용자별로 따로 (예전: CFDI 발행 = 수금/정산·매출·재무 권한 · 받은 인보이스 = 재무 묶음)
+    ['인보이스 (SAT)', [['cfdi','CFDI 발행 (SAT) — 열람=조회·PDF · 수정=발행·취소·REP·메일'],['cfdi_received','인보이스 내역 (SAT) — 받은·발행한 CFDI · 수정=발행분 매출 연결·연결 취소']]],
     ['제품·마케팅', [['products','제품'],['marketing','마케팅'],['pricemaster','가격 마스터 (FOB 구매가 포함)'],['wapromo','WhatsApp 마케팅 (발송·대화 · 디렉터·소시오는 항상)'],['leadassign','Meta 문의 할당 · 실적 관리 (수정 = 대상자·목표·분배·담당 바꾸기 · 디렉터·소시오는 항상)']]],   // 2026-09-24 — 열람=조회 · 수정=가격 변경(본인 PIN)
     ['창고', [['warehouse','창고(입고·피킹·패킹)'],['whmap','창고 도면 수정 (수정=구역·랙 배치 저장 · 열람=보기만 · 디렉터는 항상)']]],   // 2026-10-19
     ['안내 문서', [['guiacom','커미셔너 안내서 (Guía del Comisionista)']]],
@@ -1068,6 +1070,6 @@
   // 포털 자동 로그인
   (function(){ const ps=portalSession(); if(ps&&ps.token){ if(ps.api)$('api').value=ps.api; $('lid').value='-'; $('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
-<script src="refatrix-nav.js?v=20261209r"></script>
+<script src="refatrix-nav.js?v=20261210a"></script>
 </body>
 </html>
