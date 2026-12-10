@@ -15,12 +15,19 @@
 //   · 대화함(실적) = 맡은 뒤 ① 사람의 답장(ERP · Business Suite · WhatsApp 답장)이 나감 ② 상태를 바꿈 ③ 「📞 전화함」
 //       답장은 누가 보냈든 담당자 실적으로 센다(Business Suite 답장은 보낸 직원을 Meta 가 알려 주지 않음)
 //   · 다른 사람에게 넘기면 앞 할당은 끝(ended_at) — 이미 대화함이면 그대로 앞 사람 실적
+//   · 0376(2026-12-09) 고객유형별 고정 담당 — 설정 type_rules [{tipo, user_id}]
+//       그 유형(m_tipo › ai_tipo › a_tipo › 광고 버튼) 문의는 비율 · 목표와 관계없이 그 사람에게(how='type')
+//       자동으로 다른 사람에게 갔지만 아직 대화 전 · 신규인 문의도 유형이 확인되면 옮김(직접 맡긴 것은 그대로)
+//       'type' 할당은 하루 목표 · 비율 계산(today_assigned)에서 뺌 — 실적(대화함)에는 그대로 셈
 // =====================================================================
 import { query, withTx } from './db.js';
 import { markMetaKinds, portalHideInfo, isInternalPhone, mergeConversation, liveMessages } from './leadPortal.js';
 import { isBotText } from './metaLeadsAi.js';
 
 const MX_TODAY = `(now() AT TIME ZONE 'America/Mexico_City')::date`;
+// 0376 · 문의의 고객유형(사람이 고친 것 › AI › 리드 폼 › 광고 버튼)
+export const TIPO_EXPR = `COALESCE(NULLIF(t.m_tipo,''), NULLIF(t.ai_tipo,''), NULLIF(t.a_tipo,''), NULLIF(t.a_tipo_btn,''))`;
+const tipoKey = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const LOCK_KEY = 329001;
 
 let ready = null; let probeAt = 0;
@@ -34,13 +41,27 @@ export function resetAssignReady() { ready = null; probeAt = 0; }
 
 export async function getSettings(q = query) {
   // 0330 · mode(비율 · 목표) — 마이그레이션 전에도 돌게 to_jsonb 로 읽음
-  const r = (await q(`SELECT auto, default_target, pool_days, work_start, work_end, updated_at, COALESCE(to_jsonb(s)->>'mode', 'target') AS mode FROM meta_assign_settings s WHERE id=1`)).rows[0];
-  return r || { auto: true, default_target: 20, pool_days: 7, work_start: 8, work_end: 19, mode: 'target' };
+  const r = (await q(`SELECT auto, default_target, pool_days, work_start, work_end, updated_at, COALESCE(to_jsonb(s)->>'mode', 'target') AS mode,
+                             COALESCE(to_jsonb(s)->'type_rules', '[]'::jsonb) AS type_rules FROM meta_assign_settings s WHERE id=1`)).rows[0];
+  const out = r || { auto: true, default_target: 20, pool_days: 7, work_start: 8, work_end: 19, mode: 'target', type_rules: [] };
+  out.type_rules = cleanTypeRules(out.type_rules);
+  return out;
+}
+// 0376 · [{tipo, user_id}] — 유형마다 한 사람 · 빈 것 버림
+export function cleanTypeRules(v) {
+  const seen = new Set(); const out = [];
+  for (const x of Array.isArray(v) ? v : []) {
+    const tipo = String((x && x.tipo) || '').trim().slice(0, 60); const uid = Number(x && x.user_id);
+    if (!tipo || !Number.isInteger(uid) || uid <= 0 || seen.has(tipoKey(tipo))) continue;
+    seen.add(tipoKey(tipo)); out.push({ tipo, user_id: uid });
+  }
+  return out;
 }
 export async function getMembers(q = query) {
   return (await q(
     `SELECT m.user_id, u.name, u.role, m.daily_target, m.active, COALESCE((to_jsonb(m)->>'share_pct')::numeric, 0)::float AS share_pct,
-            (SELECT count(*)::int FROM meta_assignments a WHERE a.user_id = m.user_id AND a.day = ${MX_TODAY} AND NOT (a.ended_at IS NOT NULL AND a.done_at IS NULL)) AS today_assigned,
+            (SELECT count(*)::int FROM meta_assignments a WHERE a.user_id = m.user_id AND a.day = ${MX_TODAY} AND a.how <> 'type' AND NOT (a.ended_at IS NOT NULL AND a.done_at IS NULL)) AS today_assigned,
+            (SELECT count(*)::int FROM meta_assignments a WHERE a.user_id = m.user_id AND a.day = ${MX_TODAY} AND a.how = 'type' AND NOT (a.ended_at IS NOT NULL AND a.done_at IS NULL)) AS today_type,
             (SELECT count(*)::int FROM meta_assignments a WHERE a.user_id = m.user_id AND a.day = ${MX_TODAY} AND a.done_at IS NOT NULL) AS today_done,
             (SELECT count(*)::int FROM meta_assignments a WHERE a.user_id = m.user_id AND a.done_at IS NULL AND a.ended_at IS NULL) AS open_n
        FROM meta_assign_members m JOIN users u ON u.id = m.user_id
@@ -80,7 +101,7 @@ export async function poolCandidates(q = query, { limit = 2000 } = {}) {
   const s = await getSettings(q);
   const hi = await portalHideInfo();
   const rows = (await q(
-    `SELECT t.id, t.platform, t.user_id, COALESCE(t.m_phone, t.ai_phone, t.a_phone) AS phone, t.messages,
+    `SELECT t.id, t.platform, t.user_id, COALESCE(t.m_phone, t.ai_phone, t.a_phone) AS phone, t.messages, ${TIPO_EXPR} AS tipo,
             COALESCE(t.last_in_at, t.last_at) AS at
        FROM meta_threads t
       WHERE t.assigned_to IS NULL AND t.status = 'nuevo' AND COALESCE(t.in_count, 0) > 0
@@ -88,7 +109,7 @@ export async function poolCandidates(q = query, { limit = 2000 } = {}) {
       ORDER BY COALESCE(t.last_in_at, t.last_at) DESC LIMIT ${Number(limit) || 2000}`, [String(s.pool_days)])).rows;
   return rows
     .filter((r) => !(r.platform === 'whatsapp' && (isInternalPhone(r.user_id, hi.phones) || isInternalPhone(r.phone, hi.phones))))
-    .map((r) => ({ id: Number(r.id), at: r.at, waiting: awaitingReply(r.messages) }))
+    .map((r) => ({ id: Number(r.id), at: r.at, waiting: awaitingReply(r.messages), tipo: r.tipo || null }))
     .sort((a, b) => (Number(b.waiting) - Number(a.waiting)) || (new Date(b.at) - new Date(a.at)));
 }
 
@@ -107,6 +128,43 @@ export async function autoDistribute({ force = false, now = new Date() } = {}) {
     const s = await getSettings(q);
     if (!force && !s.auto) return { ok: true, skipped: 'auto_off', assigned: 0 };
     if (!force && !inHours(s, now)) return { ok: true, skipped: 'off_hours', assigned: 0 };
+    const typed = await applyTypeRules(q, s);
+    const res = await distributeGeneral(q, s);
+    if (!typed.assigned) return res;
+    const by = { ...(res.by_user || {}) };
+    for (const [k, v] of Object.entries(typed.by_user)) by[k] = (by[k] || 0) + v;
+    const out = { ...res, ok: true, assigned: (res.assigned || 0) + typed.assigned, by_user: by, by_type: typed.by_type, moved_type: typed.moved };
+    if (out.assigned) delete out.skipped;
+    return out;
+  });
+}
+
+// 0376 · 고객유형별 고정 담당 — ① 담당 없는 신규 ② 자동으로 다른 사람에게 갔지만 대화 전인 신규
+export async function applyTypeRules(q, s) {
+  const zero = { assigned: 0, moved: 0, by_user: {}, by_type: {} };
+  const rules = (s.type_rules || []);
+  if (!rules.length) return zero;
+  const live = new Set((await q(`SELECT id FROM users WHERE deleted_at IS NULL AND id = ANY($1::bigint[])`, [rules.map((r) => r.user_id)])).rows.map((r) => Number(r.id)));
+  const map = new Map(rules.filter((r) => live.has(r.user_id)).map((r) => [tipoKey(r.tipo), r]));
+  if (!map.size) return zero;
+  const out = { ...zero, by_user: {}, by_type: {} };
+  const hit = async (id, r, moved) => {
+    const x = await assignThread(id, r.user_id, { how: 'type' }, q);
+    if (!x.ok || x.unchanged) return;
+    out.assigned++; if (moved) out.moved++;
+    out.by_user[r.user_id] = (out.by_user[r.user_id] || 0) + 1; out.by_type[r.tipo] = (out.by_type[r.tipo] || 0) + 1;
+  };
+  for (const p of await poolCandidates(q, { limit: 5000 })) { const r = map.get(tipoKey(p.tipo)); if (r) await hit(p.id, r, false); }
+  const open = (await q(
+    `SELECT t.id, t.assigned_to, ${TIPO_EXPR} AS tipo FROM meta_assignments a JOIN meta_threads t ON t.id = a.thread_id
+      WHERE a.how = 'auto' AND a.done_at IS NULL AND a.ended_at IS NULL AND t.assigned_to = a.user_id AND t.status = 'nuevo'
+        AND a.assigned_at > now() - interval '30 days'`)).rows;
+  for (const o of open) { const r = map.get(tipoKey(o.tipo)); if (r && Number(o.assigned_to) !== r.user_id) await hit(Number(o.id), r, true); }
+  return out;
+}
+
+async function distributeGeneral(q, s) {
+  {
     const mem = (await getMembers(q)).filter((m) => m.active);
     if (s.mode === 'share') return distributeShare(q, mem);
     const need = new Map(mem.map((m) => [m.user_id, Math.max(0, Number(m.daily_target) - Number(m.today_assigned))]));
@@ -124,7 +182,7 @@ export async function autoDistribute({ force = false, now = new Date() } = {}) {
       need.set(best, need.get(best) - 1); byUser[best] = (byUser[best] || 0) + 1; n++;
     }
     return { ok: true, assigned: n, by_user: byUser, pool_left: Math.max(0, pool.length - n) };
-  });
+  }
 }
 
 // 0330 · 비율(%) — 나눌 문의를 남김없이. 오늘(멕시코시티) 맡은 수까지 합쳐 비율이 맞게:

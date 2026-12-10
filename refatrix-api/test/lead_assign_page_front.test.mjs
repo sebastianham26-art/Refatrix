@@ -24,6 +24,12 @@ const PERF = { from: '2026-11-18', to: '2026-11-19', days: 2, daily: [],
   people: [{ user_id: 8, name: 'Clarisa', member: true, daily_target: 20, target: 40, assigned: 3, done: 1, pending: 1, moved: 1, by_reply: 1, by_status: 0, by_call: 0, derivado: 0, venta: 0, avg_min: 30, rate: 33.3, target_rate: 2.5 },
     { user_id: 7, name: 'María', member: true, daily_target: 25, target: 50, assigned: 2, done: 2, pending: 0, moved: 0, by_reply: 1, by_status: 0, by_call: 1, derivado: 1, venta: 1, avg_min: 12, rate: 100, target_rate: 4 }],
   team: { assigned: 5, done: 3, pending: 1, moved: 1, by_reply: 2, by_status: 0, by_call: 1, derivado: 1, venta: 1, target: 90, rate: 60, target_rate: 3.3 } };
+const FC = (o) => ({ recv: 0, reply: 0, parts: 0, code: 0, stock: 0, price: 0, sale: 0, cat: 0, nostock: 0, set: 0, noprice: 0, nosale: 0, ...o });
+const FUNNEL = { base: { key: 'month:2026-11', ym: '2026-11', name: '기준 11월', recv: 771, reply: 598, parts: 336, code: 203, stock: 13, price: 4, sale: 2, cat: 133, nostock: 145, set: 45, noprice: 9, nosale: 2 },
+  bases: ['2026-11', '2026-10'], updated_at: NOW, stages: [], losses: [],
+  campaigns: [{ key: 'ad:120200000000001', name: 'Meta_261207', active: true, n: 118 }, { key: 'ad:120200000000002', name: 'Meta_261210', active: true, n: 96 }, { key: 'month:2026-12', name: '12월 누계', active: true, n: 255 }],
+  series: [{ key: 'ad:120200000000001', name: 'Meta_261207', counts: FC({ recv: 118, reply: 101, parts: 63, code: 45, stock: 7, price: 4, sale: 3, cat: 18, nostock: 30, set: 8, noprice: 3, nosale: 1 }) },
+    { key: 'ad:120200000000002', name: 'Meta_261210', counts: FC({ recv: 96, reply: 80, parts: 49, code: 33, stock: 4, price: 2, sale: 1, cat: 16, nostock: 23, set: 6, noprice: 2, nosale: 1 }) }] };
 const IT = (id, uid, uname, day, extra) => ({ id, assign_id: id, user_id: uid, user_name: uname, day, how: 'auto', assigned_at: NOW, platform: 'messenger', name: 'Cliente ' + id, phone: '81000000' + id, status: 'nuevo', summary: 'Busca horquilla', ...extra });
 const LIST = { items: [IT(1, 7, 'María', '2026-11-19', { done_at: NOW, done_how: 'call', mins: 12, last_note: 'Llamé' }), IT(2, 7, 'María', '2026-11-18', { done_at: NOW, done_how: 'reply', mins: 5 }),
   IT(3, 8, 'Clarisa', '2026-11-19', { name: 'Taller Altima' }), IT(4, 8, 'Clarisa', '2026-11-18', { done_at: NOW, done_how: 'reply', mins: 30 }),
@@ -42,6 +48,9 @@ function boot(cfg) {
         if (u.includes('/api/meta-assign/config')) return json(cfg);
         if (u.includes('/api/meta-assign/perf')) return json(PERF);
         if (u.includes('/api/meta-assign/list')) return json(LIST);
+        if (u.includes('/api/meta-funnel/list')) { const it = new URL(u).searchParams.get('item'); calls.push({ u: 'FNLIST:' + it });
+          return json({ items: [{ id: it === 'set' ? 92 : 91, name: 'Taller ' + it, platform: 'messenger', at: NOW, tipo: 'Refaccionaria', vehicles: 'Versa 2018', parts: 'Horquilla', codes: ['CQ0280L'], status: 'nuevo', stage: it === 'price' ? 'price' : 'code', loss: it === 'price' ? 'nosale' : it, assigned_name: 'María' }] }); }
+        if (u.includes('/api/meta-funnel')) return json(FUNNEL);
         return json({}); };
     },
   });
@@ -52,7 +61,7 @@ function boot(cfg) {
 test('영업 할당 · 실적 화면', { skip: SKIP && 'jsdom 또는 HTML 없음' }, async (t) => {
   await t.test('KPI · 사람별 · 날짜×사람 · 목록 필터 · 열기 · 엑셀', async () => {
     const c = boot(CFG); await c.ready; await tick(600);
-    assert.match(c.d.title, /la-1126/);
+    assert.match(c.d.title, /la-1209/);
     assert.match(c.d.getElementById('kpis').textContent, /할당5/); assert.match(c.d.getElementById('kpis').textContent, /60%/);
     assert.match(c.d.getElementById('cfgLine').textContent, /대상 2명/);
     const ppl = c.d.getElementById('people'); assert.match(ppl.textContent, /Clarisa/); assert.match(ppl.textContent, /팀 전체/);
@@ -110,6 +119,46 @@ test('영업 할당 · 실적 화면', { skip: SKIP && 'jsdom 또는 HTML 없음
     const x = c.calls.find((z) => /^XLSX:refatrix_revision_diaria_/.test(z.u)); assert.ok(x); assert.deepEqual(x.sheets.map((s) => s[0]), ['전날 점검']); assert.equal(x.sheets[0][1], 4, '머리 + 2명 + 팀');
     c.close();
   });
+  await t.test('1209 · 매출 전환 개선 추적 — 기준선 · 캠페인 색 · 여러 개 선택 · 항목 → 대화 목록', async () => {
+    const c = boot(CFG); await c.ready; await tick(700);
+    const card = c.d.getElementById('fnCard'); assert.ok(!card.classList.contains('hidden'));
+    const chips = [...c.d.querySelectorAll('#fnChips [data-ck]')]; assert.equal(chips.length, 3);
+    assert.equal(chips.filter((b) => b.classList.contains('on')).length, 2, '진행 중 광고 2개 기본 선택');
+    const k = c.d.getElementById('fnKpis').textContent;
+    assert.match(k, /기준 39\.6%/); assert.match(k, /Meta_261207\s*28\.6%/); assert.match(k, /▼ 11\.0%p/);
+    assert.match(k, /기준 93\.6%/); assert.match(k, /기준 30\.8%/); assert.match(k, /기준 50\.0%/);
+    const st = c.d.getElementById('fnStages');
+    assert.equal(st.querySelectorAll('.fn-stg').length, 7);
+    assert.equal(st.querySelectorAll('.fn-ln.base').length, 7); assert.equal(st.querySelectorAll('.fn-ln.cur').length, 14, '단계마다 기준 줄 아래 캠페인 줄');
+    const first = st.querySelector('.fn-stg:nth-child(6)'); assert.match(first.textContent, /가격 나감/);
+    assert.ok(first.querySelector('.fn-ln.base').compareDocumentPosition(first.querySelector('.fn-ln.cur')) & 4, '캠페인 줄이 기준 아래');
+    assert.match(first.textContent, /3\.4%/); assert.match(first.textContent, /직전 대비 57\.1%/); assert.match(first.textContent, /▲ 2\.9%p/);
+    assert.match(st.textContent, /카탈로그 없음 — 기준 133건/);
+    // 항목 클릭 → 그 대화만
+    st.querySelector('.fn-ln.cur[data-fi="price"]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true })); await tick(300);
+    assert.ok(c.calls.some((x) => x.u.includes('/api/meta-funnel/list?key=ad%3A120200000000001&item=price')));
+    assert.ok(!c.d.getElementById('fnListBox').classList.contains('hidden'));
+    assert.match(c.d.getElementById('fnListTitle').textContent, /Meta_261207 · 가격 나감 — 1건/);
+    assert.match(c.d.getElementById('fnList').textContent, /Taller price/);
+    c.d.querySelector('#fnList tr[data-open]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true }));
+    assert.ok(c.calls.some((x) => x.u === 'OPEN:refatrix-metaleads.html#open=91'));
+    // 재고 부족 카드 줄 → 재고 없음 + 세트 미구성 두 목록
+    c.d.querySelector('#fnKpis .fn-k:nth-child(2) .cl[data-fk]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true })); await tick(300);
+    assert.ok(c.calls.some((x) => x.u === 'FNLIST:nostock') && c.calls.some((x) => x.u === 'FNLIST:set'));
+    assert.match(c.d.getElementById('fnListTitle').textContent, /재고 없음 \+ 세트 미구성 — 2건/);
+    c.d.getElementById('fnListXls').click(); assert.ok(c.calls.some((x) => /^XLSX:전환추적_/.test(x.u)));
+    // 빠짐 숫자 클릭
+    st.querySelector('.fn-loss span[data-fi="cat"][data-fk="ad:120200000000002"]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true })); await tick(300);
+    assert.ok(c.calls.some((x) => x.u.includes('key=ad%3A120200000000002&item=cat')));
+    // 칩 끄기 → keys 에서 빠짐
+    const n0 = c.calls.length;
+    c.d.querySelector('#fnChips [data-ck="ad:120200000000002"]').click(); await tick(300);
+    const req = c.calls.slice(n0).find((x) => x.u.includes('/api/meta-funnel?'));
+    assert.ok(req && req.u.includes('keys=ad%3A120200000000001&') , req && req.u);
+    c.d.getElementById('fnListClose').click(); assert.ok(c.d.getElementById('fnListBox').classList.contains('hidden'));
+    c.close();
+  });
+
   await t.test('영업 계정 — 디렉터 전용 안내 · 내 할당 링크', async () => {
     const c = boot({ ready: true, is_admin: false, me: { user_id: 7 } }); await c.ready; await tick(500);
     assert.match(c.d.getElementById('msg').textContent, /디렉터 · 소시오 또는/);

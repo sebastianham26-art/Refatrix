@@ -6,6 +6,7 @@
 //   GET  /api/meta-assign/config                    설정 · 대상자(오늘 할당/대화함) · 고를 수 있는 직원 · 나눌 문의 수 · 내 상태
 //   PUT  /api/meta-assign/config {auto, mode:'share'|'target', default_target, pool_days, work_start, work_end, members:[{user_id, daily_target, share_pct, active}]}
 //        mode='share'(0330) = 비율(%)대로 남김없이 · 'target' = 하루 목표(건)까지
+//        type_rules(0376) = [{tipo:'Refaccionaria', user_id}] 고객유형별 고정 담당(비율 · 목표와 관계없이)
 //   POST /api/meta-assign/run                       지금 자동 분배(시간 · 자동 꺼짐과 관계없이)
 //   POST /api/meta-leads/:id/assign {user_id|null}  사람이 직접 맡김 · 풀기
 //   실적
@@ -23,8 +24,10 @@ import { pageAllowed } from '../permissions.js';
 import { logEvent } from '../audit.js';
 import { NEED_SQL, unreadSql, replyReady } from '../metaReply.js';   // 0331 · 답장 필요
 import {
-  assignReady, getSettings, getMembers, assignThread, autoDistribute, refreshDone, markCalled, performance, poolCandidates,
+  assignReady, getSettings, getMembers, assignThread, autoDistribute, refreshDone, markCalled, performance, poolCandidates, cleanTypeRules,
 } from '../metaAssign.js';
+import { INFO_TIPOS } from '../leadPortal.js';
+import { funnel, funnelList, BASELINES } from '../metaFunnel.js';   // 1209 · 매출 전환 개선 추적
 
 const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
 const ymd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? s : null;
@@ -67,6 +70,13 @@ export function assigneeCond(v, userId, add) {
 // 답장 · 상태 변경 뒤 바로 대화함 확인(기다리지 않음)
 export function kickDone(threadId) { refreshDone({ threadIds: [threadId] }).catch(() => {}); }
 
+let typeProbe = null;
+async function typeReady() {
+  if (typeProbe !== null) return typeProbe;
+  try { typeProbe = (await query(`SELECT 1 FROM information_schema.columns WHERE table_name='meta_assign_settings' AND column_name='type_rules'`)).rows.length > 0; } catch (_) { typeProbe = false; }
+  if (!typeProbe) setTimeout(() => { typeProbe = null; }, 60000);
+  return typeProbe;
+}
 let shareProbe = null;
 async function shareReady() {
   if (shareProbe !== null) return shareProbe;
@@ -94,6 +104,7 @@ export default async function metaAssignRoutes(app, { R, pmKeys = [] }) {
     }
     if (isAdmin(req)) {
       out.members = members;
+      out.tipos = INFO_TIPOS; out.type_ready = await typeReady();   // 0376 · 고객유형별 고정 담당
       // page_ok = 이 화면(Meta 광고 문의)을 열 수 있는가 — 견적 · 영업 · 제품 · 마케팅 등 화면 권한 중 하나(디렉터는 항상)
       out.users = (await query(`SELECT u.id, u.name, u.role,
                                        (u.role = 'director' OR EXISTS (SELECT 1 FROM user_page_access p WHERE p.user_id = u.id AND p.page_key = ANY($1::text[]) AND p.device_req <> 'blocked')) AS page_ok
@@ -125,6 +136,15 @@ export default async function metaAssignRoutes(app, { R, pmKeys = [] }) {
     await query(`UPDATE meta_assign_settings SET auto=$1, default_target=$2, pool_days=$3, work_start=$4, work_end=$5, updated_by=$6, updated_at=now() WHERE id=1`,
       [st.auto, st.default_target, st.pool_days, st.work_start, st.work_end, uid]);
     if (shareCols) await query(`UPDATE meta_assign_settings SET mode=$1 WHERE id=1`, [st.mode]);
+    // 0376 · 고객유형별 고정 담당
+    if (b.type_rules !== undefined) {
+      if (!(await typeReady())) return reply.code(503).send({ error: 'migration_required', note: '0376 마이그레이션이 필요합니다.' });
+      const rules = cleanTypeRules(b.type_rules).slice(0, 20);
+      const ok = new Set((await query(`SELECT id FROM users WHERE deleted_at IS NULL AND id = ANY($1::bigint[])`, [rules.map((r) => r.user_id)])).rows.map((r) => Number(r.id)));
+      if (rules.some((r) => !ok.has(r.user_id))) return reply.code(400).send({ error: 'bad_user' });
+      await query(`UPDATE meta_assign_settings SET type_rules=$1::jsonb WHERE id=1`, [JSON.stringify(rules)]);
+      st.type_rules = rules;
+    }
     if (Array.isArray(b.members)) {
       const seen = new Set();
       for (const m of b.members.slice(0, 200)) {
@@ -143,6 +163,24 @@ export default async function metaAssignRoutes(app, { R, pmKeys = [] }) {
     }
     await logEvent({ userId: uid, action: 'update', target: 'meta_assign_config', detail: { ...st, members: Array.isArray(b.members) ? b.members.length : undefined } });
     return { ok: true, settings: await getSettings(), members: await getMembers() };
+  });
+
+  // 1209 · 매출 전환 개선 추적 — 기준선(리포트) vs 캠페인(여러 개) · 항목을 누르면 그 대화 목록
+  //   GET /api/meta-funnel?keys=ad:123,month:2026-12&base=2026-11
+  //   GET /api/meta-funnel/list?key=ad:123&item=price   (item = recv·reply·parts·code·stock·price·sale | cat·nostock·set·noprice·nosale)
+  app.get('/api/meta-funnel', R, async (req, reply) => {
+    if (!admin(req, reply, false)) return reply;
+    const keys = String(req.query.keys || '').split(',').map((s) => s.trim()).filter((s) => /^(ad:\d{5,25}|month:\d{4}-\d{2}|ads)$/.test(s));
+    const base = BASELINES[req.query.base] ? req.query.base : '2026-11';
+    return funnel({ keys, base });
+  });
+  app.get('/api/meta-funnel/list', R, async (req, reply) => {
+    if (!admin(req, reply, false)) return reply;
+    const key = String(req.query.key || '');
+    if (!/^(ad:\d{5,25}|month:\d{4}-\d{2}|ads)$/.test(key)) return reply.code(400).send({ error: 'bad_key' });
+    const items = await funnelList({ key, item: String(req.query.item || '') });
+    if (!items) return reply.code(400).send({ error: 'bad_item' });
+    return { key, item: req.query.item, n: items.length, items };
   });
 
   app.post('/api/meta-assign/run', R, async (req, reply) => {
