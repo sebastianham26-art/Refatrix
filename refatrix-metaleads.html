@@ -387,7 +387,7 @@
       <!-- 0376 · 고객유형별 고정 담당 -->
       <div id="aTypeBox" style="margin-top:14px;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;background:#fffdf6">
         <b style="font-size:13px">🏷 고객유형별 고정 담당</b>
-        <span class="hint">이 유형으로 들어온 문의는 비율 · 하루 목표와 관계없이 고른 사람에게 갑니다(그 사람의 목표 · 비율 계산에는 넣지 않음). 자동으로 다른 사람에게 갔지만 아직 대화 전인 신규 문의도 유형이 확인되면 옮깁니다. 직접 맡긴 문의는 그대로.</span>
+        <span class="hint">이름을 눌러 고르세요(여러 명 가능 — 번갈아 받음). 이 유형으로 들어온 문의는 비율 · 하루 목표와 관계없이 고른 사람에게 갑니다(그 사람의 목표 · 비율 계산에는 넣지 않음). 자동으로 다른 사람에게 갔지만 아직 대화 전인 신규 문의도 유형이 확인되면 옮깁니다. 직접 맡긴 문의는 그대로.</span>
         <div class="tgt" id="aTypes"></div>
       </div>
       <div class="row" style="margin-top:12px">
@@ -872,7 +872,7 @@
       S.asgSel=new Map((S.cfg.members||[]).filter(m=>m.active).map(m=>[m.user_id,Number(m.daily_target)]));
       S.asgPct=new Map((S.cfg.members||[]).filter(m=>m.active).map(m=>[m.user_id,Number(m.share_pct)||0]));   // 0330 · 비율(%)
       S.asgMode=(S.cfg.settings&&S.cfg.settings.mode)||'target';
-      S.asgTypes=new Map(((S.cfg.settings&&S.cfg.settings.type_rules)||[]).map(r=>[r.tipo,Number(r.user_id)]));   // 0376 · 고객유형별 고정 담당
+      S.asgTypes=new Map(((S.cfg.settings&&S.cfg.settings.type_rules)||[]).map(r=>[r.tipo,new Set((r.user_ids||(r.user_id!=null?[r.user_id]:[])).map(Number))]));   // 0376 · 고객유형별 고정 담당
       const mem=(S.cfg.members||[]).filter(m=>m.active);
       $('fAsg').innerHTML='<option value="">전체</option><option value="__me">🙋 내 할당</option><option value="__none">— 담당 없음</option>'+mem.map(m=>'<option value="'+m.user_id+'">🙋 '+esc(m.name)+'</option>').join('');
       $('mUser').classList.remove('hidden');
@@ -990,10 +990,15 @@
     // 0376 · 고객유형별 고정 담당
     $('aTypeBox').classList.toggle('hidden',!c.type_ready);
     const tmem=new Map((c.members||[]).map(m=>[m.user_id,m]));
-    $('aTypes').innerHTML=(c.tipos||[]).map(tp=>{ const cur=(S.asgTypes&&S.asgTypes.get(tp))||''; const m=cur?tmem.get(cur):null;
-      return '<div class="it"><b>'+esc(tp)+'</b><select data-tipo="'+esc(tp)+'" style="max-width:150px"><option value="">— 일반 분배</option>'
-        +(c.users||[]).map(u=>'<option value="'+u.id+'"'+(u.id===cur?' selected':'')+'>'+esc(u.name)+(u.page_ok?'':' ⚠')+'</option>').join('')+'</select>'
-        +(m&&m.today_type?'<span class="hint">오늘 '+m.today_type+'</span>':'')+'</div>'; }).join('');
+    // 1209b · 여러 명 선택 · 위에서 고른 「대화할 영업사원」만 보임(여러 명이면 번갈아 받음)
+    const tNames=new Map((c.users||[]).map(u=>[u.id,u.name]));
+    const tPeople=[...S.asgSel.keys()];
+    $('aTypes').innerHTML=tPeople.length?(c.tipos||[]).map(tp=>{ const cur=(S.asgTypes&&S.asgTypes.get(tp))||new Set(); const on=tPeople.filter(id=>cur.has(id));
+      return '<div class="it" style="grid-column:1/-1;flex-wrap:wrap"><b style="flex:0 0 130px">'+esc(tp)+'</b>'
+        +tPeople.map(id=>{ const m=tmem.get(id); const sel=cur.has(id);
+          return '<span class="pchip'+(sel?' on':'')+'" data-tipo="'+esc(tp)+'" data-tu="'+id+'">'+(sel?'✓ ':'')+esc(tNames.get(id)||('#'+id))+(sel&&m&&m.today_type?' <span class="role">오늘 '+m.today_type+'</span>':'')+'</span>'; }).join('')
+        +'<span class="hint">'+(on.length?(on.length>1?on.length+'명이 번갈아 받음':'이 사람이 모두 받음'):'— 일반 분배')+'</span></div>'; }).join('')
+      :'<div class="hint">위에서 대화할 영업사원을 먼저 고르세요 — 고른 사람만 여기에 나옵니다.</div>';
     const p=c.pool||{n:0,waiting:0};
     const left=[...S.asgSel.entries()].reduce((a,[id,tg])=>{ const m=mem.get(id); return a+Math.max(0,tg-((m&&m.active)?(m.today_assigned||0):0)); },0);
     $('aPool').innerHTML='📥 지금 나눌 수 있는 문의 <b>'+p.n+'건</b>(그중 손님 말이 마지막 = 답 기다림 <b>'+p.waiting+'</b>) · 최근 '+st.pool_days+'일 · 신규 · 담당 없음'
@@ -1008,8 +1013,9 @@
   function equalize(){ const ids=[...S.asgSel.keys()]; if(!ids.length) return; const b=Math.floor(100/ids.length); let r=100-b*ids.length; ids.forEach(id=>{ S.asgPct.set(id,b+(r>0?1:0)); r--; }); }
   $('aMode').addEventListener('click',e=>{ const b=e.target.closest('button[data-m]'); if(!b||b.dataset.m===S.asgMode) return; S.asgMode=b.dataset.m;
     if(S.asgMode==='share'&&![...S.asgPct.values()].some(v=>v>0)) equalize(); setDirty(true); renderAsg(); });
-  $('aTypes').addEventListener('change',e=>{ const sel=e.target.closest('[data-tipo]'); if(!sel) return; if(!S.asgTypes) S.asgTypes=new Map();
-    if(sel.value) S.asgTypes.set(sel.dataset.tipo,Number(sel.value)); else S.asgTypes.delete(sel.dataset.tipo); setDirty(true); });
+  $('aTypes').addEventListener('click',e=>{ const ch=e.target.closest('[data-tu]'); if(!ch) return; if(!S.asgTypes) S.asgTypes=new Map();
+    const tp=ch.dataset.tipo, id=Number(ch.dataset.tu); const set=S.asgTypes.get(tp)||new Set();
+    if(set.has(id)) set.delete(id); else set.add(id); if(set.size) S.asgTypes.set(tp,set); else S.asgTypes.delete(tp); setDirty(true); renderAsg(); });
   $('aTargets').addEventListener('click',e=>{ if(e.target.closest('#aEqual')){ equalize(); setDirty(true); renderAsg(); } });
   $('aTargets').addEventListener('change',e=>{ if(e.target.closest('[data-pct]')) renderAsg(); });
   $('aTargets').addEventListener('input',e=>{ const i=e.target.closest('[data-tgt]'); if(i){ S.asgSel.set(Number(i.dataset.tgt),Math.max(0,Math.min(500,Math.round(Number(i.value)||0)))); setDirty(true); }
@@ -1022,7 +1028,7 @@
     const body={auto:$('aAuto').checked,default_target:Number($('aDef').value),pool_days:Number($('aDays').value),work_start:Number($('aStart').value),work_end:Number($('aEnd').value),
       mode:S.asgMode||'target',
       members:[...S.asgSel.entries()].map(([user_id,daily_target])=>({user_id,daily_target,share_pct:Number(S.asgPct.get(user_id))||0,active:true}))};
-    if(S.cfg&&S.cfg.type_ready) body.type_rules=[...(S.asgTypes||new Map()).entries()].map(([tipo,user_id])=>({tipo,user_id}));
+    if(S.cfg&&S.cfg.type_ready) body.type_rules=[...(S.asgTypes||new Map()).entries()].map(([tipo,set])=>({tipo,user_ids:[...set].filter(id=>S.asgSel.has(id))})).filter(r=>r.user_ids.length);   // 대상에서 빠진 사람은 저장 안 함
     await api('PUT','/api/meta-assign/config',body); setDirty(false); await loadAssignCfg(); renderAsg(); loadPerf();
     return body.members.length;
   }

@@ -120,6 +120,27 @@ test('🎯 배분 · 실적 (디렉터)', { skip: SKIP && 'jsdom 또는 HTML 없
     assert.deepEqual(put.body.members.map((m) => m.share_pct).sort(), [33, 33, 34]);
     c.close();
   });
+  await t.test('1209b · 고객유형별 고정 담당 — 대화할 영업사원만 · 여러 명 선택 · 저장 본문', async () => {
+    const CFG_T = { ...CFG_ADMIN, type_ready: true, tipos: ['Refaccionaria', 'Particular'],
+      settings: { ...CFG_ADMIN.settings, type_rules: [{ tipo: 'Refaccionaria', user_ids: [7, 9] }] },
+      members: [...CFG_ADMIN.members, { user_id: 8, name: 'Beto', daily_target: 10, active: true, today_assigned: 1, today_type: 2 }] };
+    const c = boot((u, m, b, json) => (u.endsWith('/api/meta-assign/config') && m === 'GET' ? json(CFG_T) : route(u, m, b, json)));
+    await c.ready; await tick(700); c.d.getElementById('tAsg').click(); await tick();
+    const ref = [...c.d.querySelectorAll('#aTypes [data-tipo="Refaccionaria"]')];
+    assert.deepEqual(ref.map((x) => x.dataset.tu), ['7', '8'], '대화할 영업사원(Ana · Beto)만 — Sebastian · Ciro 안 보임');
+    assert.ok(ref[0].classList.contains('on')); assert.ok(!ref[1].classList.contains('on'));
+    ref[1].click(); await tick(50);   // Beto 추가 → 2명
+    assert.match(c.d.getElementById('aTypes').textContent, /2명이 번갈아 받음/);
+    c.d.querySelector('#aTypes [data-tipo="Particular"][data-tu="8"]').click(); await tick(50);
+    c.d.getElementById('asgSave').click(); await tick();
+    const put = c.calls.find((x) => x.method === 'PUT');
+    assert.deepEqual(put.body.type_rules, [{ tipo: 'Refaccionaria', user_ids: [7, 8] }, { tipo: 'Particular', user_ids: [8] }], '대상 아닌 9 는 저장 안 함');
+    // 대상에서 빼면 유형 칩에서도 사라짐
+    c.d.querySelector('#aPeople [data-uid="8"]').click(); await tick(50);
+    assert.deepEqual([...c.d.querySelectorAll('#aTypes [data-tipo="Refaccionaria"]')].map((x) => x.dataset.tu), ['7']);
+    c.close();
+  });
+
   await t.test('1119c · 0건이면 빨간 안내(사라지지 않음)', async () => {
     const r0 = (u, method, body, json) => u.endsWith('/api/meta-assign/run') ? json({ ok: true, assigned: 0, skipped: 'no_members' }) : route(u, method, body, json);
     const c = boot(r0); await c.ready; await tick(700);

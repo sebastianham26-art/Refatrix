@@ -47,13 +47,15 @@ export async function getSettings(q = query) {
   out.type_rules = cleanTypeRules(out.type_rules);
   return out;
 }
-// 0376 · [{tipo, user_id}] — 유형마다 한 사람 · 빈 것 버림
+// 0376 · [{tipo, user_ids:[…]}] — 유형마다 여러 사람(1209b · 여러 명이면 번갈아) · 예전 {tipo, user_id} 도 읽음 · 빈 것 버림
 export function cleanTypeRules(v) {
   const seen = new Set(); const out = [];
   for (const x of Array.isArray(v) ? v : []) {
-    const tipo = String((x && x.tipo) || '').trim().slice(0, 60); const uid = Number(x && x.user_id);
-    if (!tipo || !Number.isInteger(uid) || uid <= 0 || seen.has(tipoKey(tipo))) continue;
-    seen.add(tipoKey(tipo)); out.push({ tipo, user_id: uid });
+    const tipo = String((x && x.tipo) || '').trim().slice(0, 60);
+    const raw = Array.isArray(x && x.user_ids) ? x.user_ids : (x && x.user_id != null ? [x.user_id] : []);
+    const ids = [...new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 20);
+    if (!tipo || !ids.length || seen.has(tipoKey(tipo))) continue;
+    seen.add(tipoKey(tipo)); out.push({ tipo, user_ids: ids });
   }
   return out;
 }
@@ -144,22 +146,28 @@ export async function applyTypeRules(q, s) {
   const zero = { assigned: 0, moved: 0, by_user: {}, by_type: {} };
   const rules = (s.type_rules || []);
   if (!rules.length) return zero;
-  const live = new Set((await q(`SELECT id FROM users WHERE deleted_at IS NULL AND id = ANY($1::bigint[])`, [rules.map((r) => r.user_id)])).rows.map((r) => Number(r.id)));
-  const map = new Map(rules.filter((r) => live.has(r.user_id)).map((r) => [tipoKey(r.tipo), r]));
+  const all = [...new Set(rules.flatMap((r) => r.user_ids))];
+  const live = new Set((await q(`SELECT id FROM users WHERE deleted_at IS NULL AND id = ANY($1::bigint[])`, [all])).rows.map((r) => Number(r.id)));
+  const map = new Map(rules.map((r) => ({ ...r, user_ids: r.user_ids.filter((u) => live.has(u)) })).filter((r) => r.user_ids.length).map((r) => [tipoKey(r.tipo), r]));
   if (!map.size) return zero;
+  // 여러 명이면 오늘(멕시코시티) 유형으로 받은 수가 적은 사람부터
+  const cnt = new Map((await q(`SELECT user_id, count(*)::int n FROM meta_assignments WHERE how='type' AND day = ${MX_TODAY} AND NOT (ended_at IS NOT NULL AND done_at IS NULL) AND user_id = ANY($1::bigint[]) GROUP BY user_id`, [all])).rows.map((r) => [Number(r.user_id), r.n]));
+  const pickUser = (r) => r.user_ids.reduce((b, u) => ((cnt.get(u) || 0) < (cnt.get(b) || 0) ? u : b), r.user_ids[0]);
   const out = { ...zero, by_user: {}, by_type: {} };
   const hit = async (id, r, moved) => {
-    const x = await assignThread(id, r.user_id, { how: 'type' }, q);
+    const uid = pickUser(r);
+    const x = await assignThread(id, uid, { how: 'type' }, q);
     if (!x.ok || x.unchanged) return;
+    cnt.set(uid, (cnt.get(uid) || 0) + 1);
     out.assigned++; if (moved) out.moved++;
-    out.by_user[r.user_id] = (out.by_user[r.user_id] || 0) + 1; out.by_type[r.tipo] = (out.by_type[r.tipo] || 0) + 1;
+    out.by_user[uid] = (out.by_user[uid] || 0) + 1; out.by_type[r.tipo] = (out.by_type[r.tipo] || 0) + 1;
   };
   for (const p of await poolCandidates(q, { limit: 5000 })) { const r = map.get(tipoKey(p.tipo)); if (r) await hit(p.id, r, false); }
   const open = (await q(
     `SELECT t.id, t.assigned_to, ${TIPO_EXPR} AS tipo FROM meta_assignments a JOIN meta_threads t ON t.id = a.thread_id
       WHERE a.how = 'auto' AND a.done_at IS NULL AND a.ended_at IS NULL AND t.assigned_to = a.user_id AND t.status = 'nuevo'
         AND a.assigned_at > now() - interval '30 days'`)).rows;
-  for (const o of open) { const r = map.get(tipoKey(o.tipo)); if (r && Number(o.assigned_to) !== r.user_id) await hit(Number(o.id), r, true); }
+  for (const o of open) { const r = map.get(tipoKey(o.tipo)); if (r && !r.user_ids.includes(Number(o.assigned_to))) await hit(Number(o.id), r, true); }
   return out;
 }
 

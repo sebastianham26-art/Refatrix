@@ -61,7 +61,7 @@ function boot(cfg) {
 test('영업 할당 · 실적 화면', { skip: SKIP && 'jsdom 또는 HTML 없음' }, async (t) => {
   await t.test('KPI · 사람별 · 날짜×사람 · 목록 필터 · 열기 · 엑셀', async () => {
     const c = boot(CFG); await c.ready; await tick(600);
-    assert.match(c.d.title, /la-1209/);
+    assert.match(c.d.title, /la-1209b/);
     assert.match(c.d.getElementById('kpis').textContent, /할당5/); assert.match(c.d.getElementById('kpis').textContent, /60%/);
     assert.match(c.d.getElementById('cfgLine').textContent, /대상 2명/);
     const ppl = c.d.getElementById('people'); assert.match(ppl.textContent, /Clarisa/); assert.match(ppl.textContent, /팀 전체/);
@@ -125,19 +125,23 @@ test('영업 할당 · 실적 화면', { skip: SKIP && 'jsdom 또는 HTML 없음
     const chips = [...c.d.querySelectorAll('#fnChips [data-ck]')]; assert.equal(chips.length, 3);
     assert.equal(chips.filter((b) => b.classList.contains('on')).length, 2, '진행 중 광고 2개 기본 선택');
     const k = c.d.getElementById('fnKpis').textContent;
-    assert.match(k, /기준 39\.6%/); assert.match(k, /Meta_261207\s*28\.6%/); assert.match(k, /▼ 11\.0%p/);
+    assert.match(k, /기준 39\.6%/); assert.match(k, /Meta_261207\s*28\.6%/); assert.match(k, /👍 개선 −11\.0%p/, '낮을수록 좋음 — 줄면 개선');
     assert.match(k, /기준 93\.6%/); assert.match(k, /기준 30\.8%/); assert.match(k, /기준 50\.0%/);
     const st = c.d.getElementById('fnStages');
     assert.equal(st.querySelectorAll('.fn-stg').length, 7);
     assert.equal(st.querySelectorAll('.fn-ln.base').length, 7); assert.equal(st.querySelectorAll('.fn-ln.cur').length, 14, '단계마다 기준 줄 아래 캠페인 줄');
     const first = st.querySelector('.fn-stg:nth-child(6)'); assert.match(first.textContent, /가격 나감/);
     assert.ok(first.querySelector('.fn-ln.base').compareDocumentPosition(first.querySelector('.fn-ln.cur')) & 4, '캠페인 줄이 기준 아래');
-    assert.match(first.textContent, /3\.4%/); assert.match(first.textContent, /직전 대비 57\.1%/); assert.match(first.textContent, /▲ 2\.9%p/);
-    assert.match(st.textContent, /카탈로그 없음 — 기준 133건/);
+    assert.match(first.textContent, /3\.4%/); assert.match(first.textContent, /직전 대비 57\.1%/); assert.match(first.textContent, /👍 개선 \+2\.9%p/);
+    assert.equal(first.querySelectorAll('.fn-ln.cur .pv').length, 2, '숫자는 막대 밖 칸');
+    assert.ok(first.querySelector('.fn-ln.cur .bar .lab') == null, '막대 위 글자 없음');
+    assert.match(st.querySelector('.fn-stg:nth-child(2)').textContent, /👍 개선 \+8\.0%p/);
+    assert.match(k, /➖ 같음/, '매출 50% = 기준 50%');
+    assert.match(st.textContent, /카탈로그 없음기준 133건/);
     // 항목 클릭 → 그 대화만
     st.querySelector('.fn-ln.cur[data-fi="price"]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true })); await tick(300);
     assert.ok(c.calls.some((x) => x.u.includes('/api/meta-funnel/list?key=ad%3A120200000000001&item=price')));
-    assert.ok(!c.d.getElementById('fnListBox').classList.contains('hidden'));
+    assert.ok(!c.d.getElementById('fnListBox').classList.contains('hidden')); assert.ok(c.d.getElementById('fnListBox').classList.contains('fn-modal'), '팝업');
     assert.match(c.d.getElementById('fnListTitle').textContent, /Meta_261207 · 가격 나감 — 1건/);
     assert.match(c.d.getElementById('fnList').textContent, /Taller price/);
     c.d.querySelector('#fnList tr[data-open]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true }));
@@ -148,7 +152,7 @@ test('영업 할당 · 실적 화면', { skip: SKIP && 'jsdom 또는 HTML 없음
     assert.match(c.d.getElementById('fnListTitle').textContent, /재고 없음 \+ 세트 미구성 — 2건/);
     c.d.getElementById('fnListXls').click(); assert.ok(c.calls.some((x) => /^XLSX:전환추적_/.test(x.u)));
     // 빠짐 숫자 클릭
-    st.querySelector('.fn-loss span[data-fi="cat"][data-fk="ad:120200000000002"]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true })); await tick(300);
+    st.querySelector('.fn-loss .lc[data-fi="cat"][data-fk="ad:120200000000002"]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true })); await tick(300);
     assert.ok(c.calls.some((x) => x.u.includes('key=ad%3A120200000000002&item=cat')));
     // 칩 끄기 → keys 에서 빠짐
     const n0 = c.calls.length;
@@ -156,6 +160,9 @@ test('영업 할당 · 실적 화면', { skip: SKIP && 'jsdom 또는 HTML 없음
     const req = c.calls.slice(n0).find((x) => x.u.includes('/api/meta-funnel?'));
     assert.ok(req && req.u.includes('keys=ad%3A120200000000001&') , req && req.u);
     c.d.getElementById('fnListClose').click(); assert.ok(c.d.getElementById('fnListBox').classList.contains('hidden'));
+    st.querySelector('.fn-ln.cur[data-fi="sale"]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true })); await tick(300);
+    assert.ok(!c.d.getElementById('fnListBox').classList.contains('hidden'));
+    c.d.dispatchEvent(new c.w.KeyboardEvent('keydown', { key: 'Escape' })); assert.ok(c.d.getElementById('fnListBox').classList.contains('hidden'), 'Esc 로 닫힘');
     c.close();
   });
 

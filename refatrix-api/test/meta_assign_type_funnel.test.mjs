@@ -91,9 +91,9 @@ test('B. 실제 서버 + PostgreSQL', { skip: !PG && 'TEST_PG_URL 없음' }, asy
     const who = async (id) => Number((await one(`SELECT assigned_to FROM meta_threads WHERE id=$1`, [id])).assigned_to);
     assert.notEqual(await who(R2), rafa.id);
     // 규칙 저장(같은 유형 두 번 → 하나만 · 대소문자 · 악센트 무시)
-    r = await call(dir, 'PUT', '/api/meta-assign/config', { type_rules: [{ tipo: 'Refaccionaria', user_id: rafa.id }, { tipo: 'refaccionaria', user_id: ana.id }, { tipo: '', user_id: ana.id }] });
+    r = await call(dir, 'PUT', '/api/meta-assign/config', { type_rules: [{ tipo: 'Refaccionaria', user_id: rafa.id }, { tipo: 'refaccionaria', user_ids: [ana.id] }, { tipo: '', user_ids: [ana.id] }] });
     assert.equal(r.statusCode, 200, r.body);
-    assert.deepEqual(r.json().settings.type_rules, [{ tipo: 'Refaccionaria', user_id: rafa.id }]);
+    assert.deepEqual(r.json().settings.type_rules, [{ tipo: 'Refaccionaria', user_ids: [rafa.id] }], '예전 user_id 형식도 읽음');
     const R4 = await th('r4', { tipo: 'REFACCIONARIA' });
     const P4 = await th('p4', { tipo: 'Taller mecánico' });
     r = (await call(dir, 'POST', '/api/meta-assign/run')).json();
@@ -113,6 +113,20 @@ test('B. 실제 서버 + PostgreSQL', { skip: !PG && 'TEST_PG_URL 없음' }, asy
     await query(`UPDATE meta_threads SET a_tipo='Refaccionaria' WHERE id=$1`, [R5]);
     await call(dir, 'POST', '/api/meta-assign/run');
     assert.equal(await who(R5), ana.id);
+    // 1209b · 여러 명 — 번갈아(오늘 유형으로 받은 수가 적은 사람부터)
+    r = await call(dir, 'PUT', '/api/meta-assign/config', { type_rules: [{ tipo: 'Refaccionaria', user_ids: [rafa.id, ana.id, ana.id] }] });
+    assert.deepEqual(r.json().settings.type_rules, [{ tipo: 'Refaccionaria', user_ids: [rafa.id, ana.id] }]);
+    assert.equal((await call(dir, 'PUT', '/api/meta-assign/config', { type_rules: [{ tipo: 'Refaccionaria', user_ids: [rafa.id, 99999999] }] })).json().error, 'bad_user');
+    const M = []; for (let i = 0; i < 4; i++) M.push(await th('m' + i, { tipo: 'Refaccionaria' }));
+    r = (await call(dir, 'POST', '/api/meta-assign/run')).json();
+    assert.equal(r.by_type.Refaccionaria, 4, JSON.stringify(r));
+    const got = await Promise.all(M.map(who));
+    assert.equal(got.filter((u) => u === ana.id).length, 3, 'Rafa 는 이미 오늘 3건 → Ana 가 먼저 채움(3:3 → 다음은 번갈아)');
+    assert.equal(got.filter((u) => u === rafa.id).length, 1);
+    const R6 = await th('r6', { tipo: 'Refaccionaria' }); await call(dir, 'POST', `/api/meta-leads/${R6}/assign`, { user_id: ana.id });
+    await query(`UPDATE meta_assignments SET how='auto' WHERE thread_id=$1 AND ended_at IS NULL`, [R6]);
+    await call(dir, 'POST', '/api/meta-assign/run');
+    assert.equal(await who(R6), ana.id, '이미 규칙 안의 사람이 맡았으면 옮기지 않음');
     // 규칙 지우기
     r = await call(dir, 'PUT', '/api/meta-assign/config', { type_rules: [] });
     assert.deepEqual(r.json().settings.type_rules, []);

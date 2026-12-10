@@ -6,7 +6,7 @@
 //   GET  /api/meta-assign/config                    설정 · 대상자(오늘 할당/대화함) · 고를 수 있는 직원 · 나눌 문의 수 · 내 상태
 //   PUT  /api/meta-assign/config {auto, mode:'share'|'target', default_target, pool_days, work_start, work_end, members:[{user_id, daily_target, share_pct, active}]}
 //        mode='share'(0330) = 비율(%)대로 남김없이 · 'target' = 하루 목표(건)까지
-//        type_rules(0376) = [{tipo:'Refaccionaria', user_id}] 고객유형별 고정 담당(비율 · 목표와 관계없이)
+//        type_rules(0376) = [{tipo:'Refaccionaria', user_ids:[…]}] 고객유형별 고정 담당(비율 · 목표와 관계없이 · 여러 명이면 번갈아)
 //   POST /api/meta-assign/run                       지금 자동 분배(시간 · 자동 꺼짐과 관계없이)
 //   POST /api/meta-leads/:id/assign {user_id|null}  사람이 직접 맡김 · 풀기
 //   실적
@@ -140,8 +140,8 @@ export default async function metaAssignRoutes(app, { R, pmKeys = [] }) {
     if (b.type_rules !== undefined) {
       if (!(await typeReady())) return reply.code(503).send({ error: 'migration_required', note: '0376 마이그레이션이 필요합니다.' });
       const rules = cleanTypeRules(b.type_rules).slice(0, 20);
-      const ok = new Set((await query(`SELECT id FROM users WHERE deleted_at IS NULL AND id = ANY($1::bigint[])`, [rules.map((r) => r.user_id)])).rows.map((r) => Number(r.id)));
-      if (rules.some((r) => !ok.has(r.user_id))) return reply.code(400).send({ error: 'bad_user' });
+      const ok = new Set((await query(`SELECT id FROM users WHERE deleted_at IS NULL AND id = ANY($1::bigint[])`, [rules.flatMap((r) => r.user_ids)])).rows.map((r) => Number(r.id)));
+      if (rules.some((r) => r.user_ids.some((u) => !ok.has(u)))) return reply.code(400).send({ error: 'bad_user' });
       await query(`UPDATE meta_assign_settings SET type_rules=$1::jsonb WHERE id=1`, [JSON.stringify(rules)]);
       st.type_rules = rules;
     }

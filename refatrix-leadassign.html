@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 영업 할당 · 실적 · build la-1209</title>
+<title>Refatrix ERP · 영업 할당 · 실적 · build la-1209b</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
@@ -79,31 +79,47 @@
   .pend{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
   .pend span{font-size:11px;padding:2px 7px;border-radius:999px;background:#fdf3e3;color:var(--warn);cursor:pointer;border:1px solid #f1dfbd}
   .pend span.need{background:#fde8e6;color:#B23A2E;border-color:#f3c9c4}
-  /* 1209 · 매출 전환 개선 추적 */
+  /* 1209 · 매출 전환 개선 추적 (1209b · 팝업 · 글자 겹침 없앰 · 개선/악화 배지) */
   .fn-chip{border:1.5px solid var(--line);background:#fff;padding:5px 11px 5px 8px;border-radius:999px;font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:inherit}
   .fn-chip .sw{width:12px;height:12px;border-radius:3px;border:1.5px solid currentColor}.fn-chip.on{font-weight:700}.fn-chip.on .sw{background:currentColor}
   .fn-chip .n{color:var(--muted);font-size:11px;font-weight:500}
-  .fn-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
-  .fn-k{border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:#fff}
+  .fn-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+  .fn-k{border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:#fff;min-width:0}
   .fn-k .t{font-size:12.5px;font-weight:700}.fn-k .d{font-size:11px;color:var(--muted)}
   .fn-k .bv{font-size:12px;color:var(--muted);margin-top:6px}.fn-k .bv b{color:var(--ink);font-size:15px}
-  .fn-k .cl{display:flex;align-items:center;gap:6px;font-size:12px;margin-top:4px;cursor:pointer;border-radius:6px;padding:1px 3px}.fn-k .cl:hover{background:#f3f3f3}
-  .fn-k .cl .dot{width:9px;height:9px;border-radius:50%;flex:none}.fn-k .cl .nm{flex:1;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .fn-g{position:relative;height:16px;background:#eef0f2;border-radius:6px;margin:9px 0 14px}
+  .fn-k .cl{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;align-items:center;gap:6px;font-size:12px;margin-top:5px;cursor:pointer;border-radius:6px;padding:2px 3px}.fn-k .cl:hover{background:#f3f3f3}
+  .fn-k .cl .dot{width:9px;height:9px;border-radius:50%}.fn-k .cl .nm{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fn-g{position:relative;height:16px;background:#eef0f2;border-radius:6px;margin:9px 0 16px}
   .fn-g .m{position:absolute;top:-4px;bottom:-4px;width:2px;background:#111}.fn-g .ml{position:absolute;top:19px;font-size:10px;color:var(--muted);transform:translateX(-50%)}
   .fn-g .pt{position:absolute;top:3px;width:10px;height:10px;border-radius:50%;transform:translateX(-50%);border:1.5px solid #fff}
-  .up{color:var(--ok);font-weight:700}.dn2{color:var(--bad);font-weight:700}
-  .fn-stg{border-bottom:1px solid #ebe7de;padding:8px 0 6px}.fn-stg .hd{font-size:13.5px;font-weight:800;margin-bottom:3px}
-  .fn-ln{display:grid;grid-template-columns:170px 1fr 250px;gap:10px;align-items:center;min-height:22px;border-radius:6px;cursor:pointer}
-  .fn-ln:hover{background:#f6f6f6}.fn-ln.sel{background:#eaf2ff}
-  .fn-ln .who{font-size:12px;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap}.fn-ln .who .dot{width:9px;height:9px;border-radius:2px;flex:none}.fn-ln .who small{color:var(--muted)}
-  .fn-ln.base .who{font-weight:700}.fn-ln.cur{padding-left:14px}.fn-ln.cur .who{border-left:2px solid #e5e1d8;padding-left:8px}
-  .fn-ln .bar{position:relative;height:14px}.fn-ln .bar .b{position:absolute;left:0;top:1px;height:12px;border-radius:3px}
-  .fn-ln .bar .bl{position:absolute;top:2px;height:10px;border-left:2px dashed #111;opacity:.55}
-  .fn-ln .bar .lab{position:absolute;top:-1px;font-size:11px;font-weight:700;white-space:nowrap}
-  .fn-ln .rt{font-size:11.5px;text-align:right;color:var(--muted)}.fn-ln .rt b{color:var(--ink)}
-  .fn-loss{font-size:11px;color:var(--bad);margin-top:3px}.fn-loss span[data-fk]{cursor:pointer;text-decoration:underline dotted}
-  @media(max-width:900px){.fn-kpis{grid-template-columns:repeat(2,1fr)}.fn-ln{grid-template-columns:110px 1fr 120px}}
+  .fn-bd{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;line-height:1.4}
+  .fn-bd.good{background:#dcf3e6;color:#0b6b3a}.fn-bd.bad{background:#fde2df;color:#b42318}.fn-bd.same{background:#eef0f2;color:#555}.fn-bd.na{background:#f4f4f4;color:#999;font-weight:600}
+  .fn-sum{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:10px;font-weight:600}
+  .fn-stg{border-bottom:1px solid #ebe7de;padding:9px 0 7px}
+  .fn-stg .hd{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font-size:13.5px;font-weight:800;margin-bottom:4px}
+  .fn-ln{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 62px 132px 150px;gap:10px;align-items:center;min-height:24px;border-radius:6px;cursor:pointer;padding:1px 4px}
+  .fn-ln:hover{background:#f6f6f6}
+  .fn-ln > *{min-width:0}
+  .fn-ln .fn-who{font-size:12px;display:flex;align-items:center;gap:6px}
+  .fn-ln .fn-who .dot{width:9px;height:9px;border-radius:2px;flex:none}
+  .fn-ln .fn-who .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0}
+  .fn-ln .fn-who small{color:var(--muted);flex:none;white-space:nowrap}
+  .fn-ln .fn-who .few{flex:none;font-size:10px;color:#9a6512;background:#fdf3e3;border-radius:6px;padding:0 5px}
+  .fn-ln.base .fn-who{font-weight:700}.fn-ln.cur .fn-who{border-left:2px solid #e5e1d8;padding-left:8px;margin-left:10px}
+  .fn-ln .bar{position:relative;height:14px;background:#f3f3f1;border-radius:3px;overflow:hidden}
+  .fn-ln .bar .b{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+  .fn-ln .bar .bl{position:absolute;top:0;bottom:0;border-left:2px dashed #111;opacity:.6}
+  .fn-ln .pv{font-size:12.5px;font-weight:800;text-align:right;white-space:nowrap}
+  .fn-ln .bdc{text-align:left}
+  .fn-ln .rt{font-size:11.5px;text-align:right;color:var(--muted);white-space:nowrap}.fn-ln .rt b{color:var(--ink)}
+  .fn-loss{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;color:var(--bad);margin:2px 0 4px}
+  .fn-loss .lc{border:1px solid #f1c9c4;background:#fff7f6;border-radius:999px;padding:1px 9px;cursor:pointer;color:#7a2a22;white-space:nowrap}
+  .fn-loss .lc:hover{background:#fde8e6}
+  .fn-modal{position:fixed;inset:0;background:rgba(20,20,20,.45);z-index:9000;display:flex;align-items:flex-start;justify-content:center;padding:4vh 16px}
+  .fn-modal .box{background:#fff;border-radius:14px;width:min(1180px,100%);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+  .fn-modal .mh{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .fn-modal .mh b{font-size:15px}.fn-modal .mb{padding:4px 16px 16px;overflow:auto}
+  @media(max-width:900px){.fn-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.fn-ln{grid-template-columns:minmax(0,120px) minmax(0,1fr) 54px 108px}.fn-ln .rt{display:none}}
 </style>
 
 <!-- __rfxTheme 20261127k · 공통 디자인(차종으로 제품찾기 기준) — 화면 자체 스타일 뒤에 로드 -->
@@ -132,12 +148,13 @@
       </div>
       <div class="row" style="align-items:center;margin-top:10px;gap:6px"><b style="font-size:13px">캠페인 (여러 개 선택)</b><div class="row" id="fnChips" style="gap:6px;align-items:center"></div></div>
       <div class="fn-kpis" id="fnKpis"></div>
-      <div class="row" style="justify-content:space-between;align-items:center;margin-top:14px"><b style="font-size:13.5px">단계별 전환 — 위: 기준선 · 아래: 고른 캠페인</b><span class="hint">막대 = 총 접수 대비 % · 점선 = 기준선 위치 · 오른쪽 = 직전 단계 대비 % · 기준과 차이(%p) · <b>줄 · 빠짐 숫자 · 카드 줄을 누르면 그 대화 목록</b></span></div>
+      <div class="row" style="justify-content:space-between;align-items:center;margin-top:14px"><b style="font-size:13.5px">단계별 전환 — 위: 기준선 · 아래: 고른 캠페인</b><span class="hint">막대 · 숫자 = 총 접수 대비 % · 점선 = 기준선 위치 · 배지 = 기준보다 👍 개선 / 👎 악화 · 오른쪽 = 직전 단계 대비 % · <b>줄 · 빠짐 칩 · 카드 줄을 누르면 그 대화가 팝업으로</b></span></div>
       <div id="fnStages"></div>
-      <div id="fnListBox" class="hidden" style="margin-top:14px">
-        <div class="row" style="align-items:center"><b style="font-size:14px" id="fnListTitle"></b><span style="margin-left:auto"></span><button type="button" class="btn ghost sm" id="fnListXls">📥 엑셀</button><button type="button" class="btn ghost sm" id="fnListClose">✕ 닫기</button></div>
-        <div class="hint" id="fnListNote"></div>
-        <div class="tblwrap" id="fnList" style="max-height:520px;overflow:auto"></div>
+      <div class="fn-modal hidden" id="fnListBox" role="dialog" aria-modal="true">
+        <div class="box">
+          <div class="mh"><b id="fnListTitle"></b><span style="margin-left:auto"></span><button type="button" class="btn ghost sm" id="fnListXls">📥 엑셀</button><button type="button" class="btn sm" id="fnListClose">✕ 닫기</button></div>
+          <div class="mb"><div class="hint" id="fnListNote" style="margin-top:8px"></div><div class="tblwrap" id="fnList"></div></div>
+        </div>
       </div>
       <div class="hint" style="margin-top:10px">단계: 접수 → 답장(사람) → 부품 파악 → 코드 확인(↘ 카탈로그 없음) → 전부 재고(↘ 재고 없음 · 세트 미구성) → 가격 나감(↘ 견적 못 나감) → 매출(상태 「판매」, ↘ 매출 안 됨).
         캠페인 숫자는 ERP 문의에서 자동 판정(재고는 지금 기준 · 가격 = 사람 답장에 $ · pesos · MXN 금액). 기준선 숫자는 리포트에서 대화를 확인해 고친 값 — 기준선 줄을 누르면 그 달 문의를 같은 자동 판정으로 보여 주므로 건수가 조금 다를 수 있습니다.</div>
@@ -196,7 +213,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script>
-  const LA_BUILD='la-1209';
+  const LA_BUILD='la-1209b';
   try{ console.log('[leadassign] build '+LA_BUILD); }catch(e){}
   let session={token:null,user:null,api:''};
   const S={range:'today',user:'',state:'',perf:null,items:[],cfg:null};
@@ -386,6 +403,10 @@
       if(FN.listKey) fnOpen(FN.listKey,FN.listItem,true);
     }catch(e){ $('fnStages').innerHTML='<div class="msg err" style="display:block">'+esc(errText(e))+'</div>'; }
   }
+  // 1209b · 배지 — 기준보다 좋아졌나(높을수록 좋음이 기본 · low=true 면 낮을수록 좋음) · 0.05%p 안은 같음
+  const fnBadge=(d,low)=>{ if(d==null||!isFinite(d)) return '<span class="fn-bd na" title="앞 단계가 0건이라 계산할 수 없음">— 해당 없음</span>'; if(Math.abs(d)<0.05) return '<span class="fn-bd same">➖ 같음</span>';
+    const good=low?d<0:d>0; return '<span class="fn-bd '+(good?'good':'bad')+'" title="기준보다 '+(d>0?'+':'−')+Math.abs(d).toFixed(1)+'%p">'+(good?'👍 개선 ':'👎 악화 ')+(d>0?'+':'−')+Math.abs(d).toFixed(1)+'%p</span>'; };
+  const FN_FEW=30;   // 접수가 이보다 적으면 「표본 적음」
   function renderFunnel(){
     const d=FN.data; const B=d.base; const sel=d.series.map(s=>({...s,color:fnColor(s.key)}));
     $('fnAt').textContent='갱신 '+fmtT(d.updated_at);
@@ -397,18 +418,25 @@
       return '<div class="fn-k"><div class="t">'+k.t+'</div><div class="d">'+k.d+' · '+(k.low?'낮을수록 좋음':'높을수록 좋음')+'</div>'
         +'<div class="bv">기준 <b>'+ff(b)+'</b></div>'
         +'<div class="fn-g">'+(b!=null?'<div class="m" style="left:'+b+'%"></div><div class="ml" style="left:'+b+'%">기준</div>':'')+sel.map(s=>{ const v=k.f(s.counts); return v==null?'':'<div class="pt" style="left:'+v+'%;background:'+s.color+'"></div>'; }).join('')+'</div>'
-        +(sel.map(s=>{ const v=k.f(s.counts); const dd=(v==null||b==null)?null:v-b; const g=dd==null?null:(k.low?dd<0:dd>0);
-          return '<div class="cl" data-fk="'+esc(s.key)+'" data-fi="'+k.items.join(',')+'" title="그 대화 보기"><span class="dot" style="background:'+s.color+'"></span><span class="nm">'+esc(s.name)+'</span><b>'+ff(v)+'</b><span class="'+(dd==null||Math.abs(dd)<0.05?'muted':(g?'up':'dn2'))+'">'+fdp(dd)+'</span></div>'; }).join('')||'<div class="hint">캠페인을 고르세요</div>')+'</div>'; }).join('');
-    // 단계
-    const W=v=>Math.max(0.5,v||0);
-    const line=(x,i,isBase,key,color)=>{ const c=isBase?x:x.counts; const p=fp(c[FN_ST[i]],c.recv); const bp=fp(B[FN_ST[i]],B.recv); const pv=i?fp(c[FN_ST[i]],c[FN_ST[i-1]]):null;
-      const on=FN.listKey===key&&FN.listItem===FN_ST[i];
-      return '<div class="fn-ln '+(isBase?'base':'cur')+(on?' sel':'')+'" data-fk="'+esc(key)+'" data-fi="'+FN_ST[i]+'" title="'+esc(x.name)+' · '+FN_STK[FN_ST[i]]+' 대화 보기"><div class="who"><span class="dot" style="background:'+color+'"></span>'+esc(x.name)+' <small>'+(c[FN_ST[i]]==null?'—':c[FN_ST[i]]+'건')+'</small></div>'
-        +'<div class="bar">'+(p==null?'':'<div class="b" style="width:'+W(p)+'%;background:'+color+'"></div><span class="lab" style="left:calc('+W(p)+'% + 6px);color:'+(isBase?'var(--muted)':color)+'">'+ff(p)+'</span>')+(isBase||bp==null?'':'<div class="bl" style="left:'+bp+'%"></div>')+'</div>'
-        +'<div class="rt">'+(i&&pv!=null?'직전 대비 <b>'+ff(pv)+'</b>':'')+(!isBase&&i&&p!=null&&bp!=null?' · <span class="'+(p-bp>=0?'up':'dn2')+'">'+fdp(p-bp)+'</span>':'')+'</div></div>'; };
+        +(sel.map(s=>{ const v=k.f(s.counts); const dd=(v==null||b==null)?null:v-b;
+          return '<div class="cl" data-fk="'+esc(s.key)+'" data-fi="'+k.items.join(',')+'" title="'+esc(s.name)+' — 그 대화 보기"><span class="dot" style="background:'+s.color+'"></span><span class="nm">'+esc(s.name)+'</span><b>'+ff(v)+'</b>'+fnBadge(dd,k.low)+'</div>'; }).join('')||'<div class="hint">캠페인을 고르세요</div>')+'</div>'; }).join('');
+    // 단계 — 기준 줄 아래 캠페인 줄 · 숫자는 막대 밖 고정 칸(겹침 없음) · 배지
+    const W=v=>Math.max(0.6,Math.min(100,v||0));
+    const line=(x,i,isBase,key,color)=>{ const c=isBase?x:x.counts; const s=FN_ST[i]; const p=fp(c[s],c.recv); const bp=fp(B[s],B.recv); const pv=i?fp(c[s],c[FN_ST[i-1]]):null;
+      const few=!isBase&&c.recv<FN_FEW;
+      return '<div class="fn-ln '+(isBase?'base':'cur')+'" data-fk="'+esc(key)+'" data-fi="'+s+'" title="'+esc(x.name)+' · '+FN_STK[s]+' — 대화 보기">'
+        +'<div class="fn-who"><span class="dot" style="background:'+color+'"></span><span class="nm">'+esc(x.name)+'</span><small>'+(c[s]==null?'—':c[s]+'건')+'</small>'+(few&&i===0?'<span class="few" title="접수가 '+FN_FEW+'건보다 적어 %가 크게 흔들립니다">표본 적음</span>':'')+'</div>'
+        +'<div class="bar">'+(p==null?'':'<div class="b" style="width:'+W(p)+'%;background:'+color+'"></div>')+(isBase||bp==null?'':'<div class="bl" style="left:'+Math.min(99.5,bp)+'%"></div>')+'</div>'
+        +'<div class="pv" style="color:'+(isBase?'var(--muted)':color)+'">'+ff(p)+'</div>'
+        +'<div class="bdc">'+(isBase?(i?'<span class="hint">기준</span>':''):(i?fnBadge(p==null||bp==null?null:p-bp,false):''))+'</div>'
+        +'<div class="rt">'+(i&&pv!=null?'직전 대비 <b>'+ff(pv)+'</b>':'')+'</div></div>'; };
     $('fnStages').innerHTML=FN_ST.map((s,i)=>{ const L=FN_LOSS_AT[i];
-      const lossTxt=L?'<div class="fn-loss">↘ 앞 단계에서 빠짐: '+L.map(l=>FN_LS[l]+' — <span data-fk="'+esc(B.key)+'" data-fi="'+l+'">기준 '+(B[l]==null?'—':B[l]+'건')+'</span>'+sel.map(x=>' · <span data-fk="'+esc(x.key)+'" data-fi="'+l+'" style="color:'+x.color+'">'+esc(x.name)+' '+x.counts[l]+'건</span>').join('')).join(' &nbsp;|&nbsp; ')+'</div>':'';
-      return '<div class="fn-stg">'+lossTxt+'<div class="hd">'+(i+1)+'. '+FN_STK[s]+'</div>'+line(B,i,true,B.key,'#9aa3ad')+sel.map(x=>line(x,i,false,x.key,x.color)).join('')+'</div>'; }).join('');
+      const lossTxt=L?'<div class="fn-loss">↘ 앞 단계에서 빠짐 '+L.map(l=>'<b style="margin-left:4px">'+FN_LS[l]+'</b><span class="lc" data-fk="'+esc(B.key)+'" data-fi="'+l+'">기준 '+(B[l]==null?'—':B[l]+'건')+'</span>'
+        +sel.map(x=>'<span class="lc" data-fk="'+esc(x.key)+'" data-fi="'+l+'" style="border-color:'+x.color+'55"><span style="color:'+x.color+'">●</span> '+esc(x.name)+' '+x.counts[l]+'건</span>').join('')).join('')+'</div>':'';
+      // 단계 제목 옆 요약 — 캠페인별 개선/악화
+      const sum=i&&sel.length?'<span class="fn-sum">'+sel.map(x=>{ const p=fp(x.counts[s],x.counts.recv), bp=fp(B[s],B.recv); const dd=p==null||bp==null?null:p-bp;
+        return '<span class="fn-bd '+(dd==null?'na':Math.abs(dd)<0.05?'same':dd>0?'good':'bad')+'" title="'+esc(x.name)+'"><span style="color:'+x.color+'">●</span>'+(dd==null?'—':Math.abs(dd)<0.05?'➖':dd>0?'👍':'👎')+'</span>'; }).join('')+'</span>':'';
+      return '<div class="fn-stg">'+lossTxt+'<div class="hd">'+(i+1)+'. '+FN_STK[s]+sum+'</div>'+line(B,i,true,B.key,'#9aa3ad')+sel.map(x=>line(x,i,false,x.key,x.color)).join('')+'</div>'; }).join('');
   }
   async function fnOpen(key,itemCsv,quiet){
     FN.listKey=key; FN.listItem=itemCsv; const items=String(itemCsv).split(',');
@@ -428,7 +456,6 @@
           +'<td>'+(x.loss?'<span class="bad-t">'+esc(FN_LS[x.loss])+'</span>':'<span class="ok-t">'+esc(VK[x.stage]||x.stage)+'</span>')+'</td>'
           +'<td><span class="tag st-'+esc(x.status)+'">'+esc(ST[x.status]||x.status)+'</span></td><td>'+esc(x.assigned_name||'—')+'</td></tr>').join('')
         +'</tbody></table>'+(FN.list.length?'':'<div class="hint" style="padding:10px">대화가 없습니다.</div>');
-      if(!quiet) $('fnListBox').scrollIntoView({behavior:'smooth',block:'start'});
       renderFunnel();
     }catch(e){ $('fnListTitle').textContent=name+' · '+label; $('fnList').innerHTML='<div class="msg err" style="display:block">'+esc(errText(e))+'</div>'; }
   }
@@ -436,9 +463,12 @@
     FN.sel=FN.sel.includes(k)?FN.sel.filter(x=>x!==k):[...FN.sel,k]; fnSaveSel(); loadFunnel(); });
   $('fnBase').addEventListener('change',()=>{ FN.listKey=null; $('fnListBox').classList.add('hidden'); loadFunnel(); });
   $('fnReload').addEventListener('click',()=>loadFunnel());
-  $('fnCard').addEventListener('click',e=>{ const t=e.target.closest('[data-fk][data-fi]'); if(t&&$('fnCard').contains(t)&&!t.closest('#fnList')) fnOpen(t.dataset.fk,t.dataset.fi); });
+  $('fnCard').addEventListener('click',e=>{ const t=e.target.closest('[data-fk][data-fi]'); if(t&&$('fnCard').contains(t)&&!t.closest('#fnListBox')) fnOpen(t.dataset.fk,t.dataset.fi); });
   $('fnList').addEventListener('click',e=>{ const tr=e.target.closest('tr[data-open]'); if(tr) window.open('refatrix-metaleads.html#open='+tr.dataset.open,'_blank'); });
-  $('fnListClose').addEventListener('click',()=>{ FN.listKey=null; FN.listItem=null; $('fnListBox').classList.add('hidden'); renderFunnel(); });
+  function fnClose(){ FN.listKey=null; FN.listItem=null; $('fnListBox').classList.add('hidden'); }
+  $('fnListClose').addEventListener('click',fnClose);
+  $('fnListBox').addEventListener('click',e=>{ if(e.target===$('fnListBox')) fnClose(); });   // 바깥(어두운 곳) 누르면 닫힘
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('fnListBox').classList.contains('hidden')) fnClose(); });
   $('fnListXls').addEventListener('click',()=>{ if(!FN.list||!window.XLSX) return;
     const rows=[['시작','채널','이름','유형','차종','부품','코드','판정','상태','담당','ID']].concat(FN.list.map(x=>[fmtT(x.at),CH[x.platform]||x.platform,x.name||'',x.tipo||'',x.vehicles||'',x.parts||'',(x.codes||[]).join(' '),x.loss?FN_LS[x.loss]:(FN_STK[x.stage]||x.stage),ST[x.status]||x.status,x.assigned_name||'',x.id]));
     const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'대화'); XLSX.writeFile(wb,'전환추적_'+String(FN.listName||'').replace(/[^\w가-힣]+/g,'_')+'.xlsx'); });
