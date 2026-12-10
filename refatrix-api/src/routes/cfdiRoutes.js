@@ -228,8 +228,11 @@ export default async function cfdiRoutes(app) {
         if (p.ok && p.data) { const v = stampBalance(p.data); if (v != null) { balance = v; balanceOf = 'issuer'; } }
       }
     } catch { /* 발행인 조회 실패 → /me 로 */ }
-    if (balance == null) balance = stampBalance(r.data);
-    return { ok: true, env: cfg.env, name: r.data && r.data.legalName, rfc: r.data && r.data.tin, environment: r.data && r.data.environment, balance, balance_of: balanceOf };
+    const meBalance = stampBalance(r.data);
+    if (balance == null) balance = meBalance;
+    // 2026-12-10 · 구매한 타임브레는 계정(API 키 사람)에 들어오고, 발행에는 발행인 잔액이 쓰인다 → 둘 다 보여 준다
+    return { ok: true, env: cfg.env, name: r.data && r.data.legalName, rfc: r.data && r.data.tin, environment: r.data && r.data.environment,
+      balance, balance_of: balanceOf, account_balance: meBalance };
   });
   app.get('/api/cfdi/fiscalapi/people', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
     if (!faReady()) return reply.code(409).send({ error: 'not_configured', note: 'FiscalAPI 키가 없습니다' });

@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1210k</title>
+<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1210l</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -224,7 +224,8 @@
     $('kpis').innerHTML=[['이번 달 발행',k.month_stamped],['미발행 매출',k.unstamped_sales],['REP 미발행',k.pending_rep+(k.rep_urgent?' · 급함 '+k.rep_urgent:'')],['NC → Egreso 대기',k.pending_nc],['취소 요청 중',k.cancel_requested],['발행 확인 중',k.pending],['최근 7일 오류',k.errors_7d]]
       .map(function(x){return '<div class="kpi"><span>'+x[0]+'</span><b>'+esc(x[1]==null?0:x[1])+'</b></div>';}).join('');
     if(M&&M.ready){ api('GET','/api/cfdi/fiscalapi/me').then(function(me){ if(!me) return; var low=me.ok&&me.balance!=null&&Number(me.balance)<=20; var v=me.ok?(me.balance==null?'—':Number(me.balance).toLocaleString('es-MX')):'연결 실패';
-      $('kpis').insertAdjacentHTML('beforeend','<div class="kpi" title="'+esc(me.ok?(me.balance_of==='issuer'?'발행인 기준 잔액':'API 계정 기준 잔액'):(me.note||''))+'"><span>타임브레 잔액 ('+esc(me.env||'')+')</span><b'+(low||!me.ok?' style="color:var(--bad)"':'')+'>'+esc(v)+'</b></div>'); }); }
+      $('kpis').insertAdjacentHTML('beforeend','<div class="kpi" title="'+esc(me.ok?(me.balance_of==='issuer'?'발행인 기준 잔액':'API 계정 기준 잔액'):(me.note||''))+'"><span>타임브레 잔액 ('+esc(me.env||'')+')</span><b'+(low||!me.ok?' style="color:var(--bad)"':'')+'>'+esc(v)+'</b>'
+        +(me.ok&&me.balance_of==='issuer'&&me.account_balance!=null&&Number(me.account_balance)!==Number(me.balance)?'<span style="font-size:11px">계정 보유 '+esc(Number(me.account_balance).toLocaleString('es-MX'))+(Number(me.balance)===0&&Number(me.account_balance)>0?' → 발행인에게 이전 필요':'')+'</span>':'')+'</div>'); }); }
   }
   function after(){ loadCounts(); var on=document.querySelector('#tabs button.on'); if(on) show(on.dataset.s); }
 
@@ -486,7 +487,7 @@
       +'</tbody></table></div></div>'
       +'<div class="card"><h3>Clave SAT <span class="muted">최근 180일 판매 제품 중 없는 것 '+r.products_missing_satcode.length+'개 (PRO 판촉물 제외)</span></h3><div class="note">이 제품이 들어간 매출은 발행이 막힙니다 — 「Clave SAT」 탭에서 붙여넣기로 올리거나 앞자리 기준으로 채우세요.</div><button class="btn gh sm" id="go-sat">Clave SAT 탭으로</button></div>';
     api('GET','/api/cfdi/fiscalapi/me').then(function(me){
-      $('meBox').innerHTML=me.ok?'<span class="x ok">✓</span> 연결됨 · '+esc(me.env)+' · '+esc(me.name||'')+' '+esc(me.rfc||'')+' · 타임브레 '+esc(me.balance==null?'확인 불가':me.balance):'<span class="x no">✕</span> '+esc(me.note||'연결 실패')+' ('+esc(me.env||'')+')';
+      $('meBox').innerHTML=me.ok?'<span class="x ok">✓</span> 연결됨 · '+esc(me.env)+' · '+esc(me.name||'')+' '+esc(me.rfc||'')+' · 타임브레 '+esc(me.balance==null?'확인 불가':me.balance)+(me.balance_of==='issuer'&&me.account_balance!=null&&Number(me.account_balance)!==Number(me.balance)?' (발행인) · 계정 보유 '+esc(me.account_balance):''):'<span class="x no">✕</span> '+esc(me.note||'연결 실패')+' ('+esc(me.env||'')+')';
     });
     var pb=$('s-people');
     if(pb) pb.addEventListener('click',async function(){
