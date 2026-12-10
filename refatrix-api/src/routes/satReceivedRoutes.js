@@ -250,7 +250,7 @@ export default async function satReceivedRoutes(app) {
                 (SELECT quote_no FROM quotes WHERE invoice_id=s.id AND deleted_at IS NULL ORDER BY id DESC LIMIT 1) AS quote_no
            FROM sales_invoices s LEFT JOIN customers c ON c.id=s.customer_id
           WHERE s.id = ANY($1::bigint[]) AND s.deleted_at IS NULL
-            AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested')
+            AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested') AND d.env <> 'test'
                               AND (d.sales_invoice_id=s.id OR EXISTS (SELECT 1 FROM cfdi_doc_invoices x WHERE x.cfdi_id=d.id AND x.sales_invoice_id=s.id)))`, [ids])).rows) cand[x.id] = { ...x, id: Number(x.id), total_mxn: n2(x.total_mxn) };
     }
     return {

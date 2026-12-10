@@ -14,7 +14,7 @@ import * as SW from '@nodecfdi/sat-ws-descarga-masiva';
 import { query } from './db.js';
 import { encryptValue, decryptValue, masterKeyReady } from './secrets.js';
 import { parseCfdiXml } from './cfdiPdf.js';
-import { linkSatIssued, unlinkSatIssued, EXT_AMOUNT_TOL } from './cfdiService.js';
+import { linkSatIssued, unlinkSatIssued, EXT_AMOUNT_TOL, fillAllLinkedSat } from './cfdiService.js';
 
 // ── 테스트 주입: SAT 대신 가짜 서비스 ─────────────────────────────────────
 //   { query(params) → {accepted, message, requestId}, verify(id) → {accepted, message, state, packageIds},
@@ -233,12 +233,12 @@ function folioSets(serie, folio) {
 const UUID_PAT = `[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}`;
 const SAT_UUID_SQL = `upper(substring(COALESCE(s.sat_no,'') from '${UUID_PAT}'))`;
 // CFDI 없는 매출
-const NO_DOC_SQL = `NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested')
+const NO_DOC_SQL = `NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested') AND d.env <> 'test'
                           AND (d.sales_invoice_id=s.id OR EXISTS (SELECT 1 FROM cfdi_doc_invoices x WHERE x.cfdi_id=d.id AND x.sales_invoice_id=s.id)))`;
 // SAT 번호에 「이미 아는 다른 인보이스」의 UUID 가 적힌 매출은 제외 (모르는 UUID·이 인보이스 UUID 는 허용)
 const OTHER_UUID_SQL = (uuidParam) => `NOT (${SAT_UUID_SQL} IS NOT NULL AND ${SAT_UUID_SQL} <> ${uuidParam} AND (
           EXISTS (SELECT 1 FROM cfdi_received r2 WHERE r2.uuid = ${SAT_UUID_SQL})
-       OR EXISTS (SELECT 1 FROM cfdi_documents d2 WHERE upper(d2.uuid) = ${SAT_UUID_SQL})))`;
+       OR EXISTS (SELECT 1 FROM cfdi_documents d2 WHERE upper(d2.uuid) = ${SAT_UUID_SQL} AND d2.env <> 'test')))`;
 // 매출 No. de Folio 또는 SAT 번호가 키와 같음
 const FOLIO_HIT_SQL = (param) => `(${NORM_SQL('s.folio_no')} = ANY(${param}::text[]) OR ${NORM_SQL('s.sat_no')} = ANY(${param}::text[]))`;
 
@@ -280,7 +280,7 @@ export async function matchIssued(c) {
           AND ${NO_DOC_SQL} AND ${OTHER_UUID_SQL('$4')}`, [fs.weak, total, fecha, uuid])).rows;
     if (rows.length === 1) return { invoiceIds: [Number(rows[0].id)], how: 'folio_number' };
   }
-  // ④ 고객 RFC · 총액 ±허용오차 · 발행일 ±5일
+  // ④ 고객 RFC · 총액 ±허용오차 · 인보이스 발행일이 매출일 5일 전 ~ 31일 뒤 (Contpaqi 는 매출 확정 뒤에 발행)
   const rfc = String(c.receptor.Rfc || '').toUpperCase().replace(/[^A-Z0-9&Ñ]/g, '');
   const generic = rfc === 'XAXX010101000' || rfc === 'XEXX010101000';
   if (!okDate) return { candidates: [] };
@@ -288,7 +288,7 @@ export async function matchIssued(c) {
     `SELECT s.id FROM sales_invoices s LEFT JOIN customers cu ON cu.id=s.customer_id
       WHERE s.deleted_at IS NULL AND s.status='posted'
         AND abs(s.total_mxn - $1) <= ${EXT_AMOUNT_TOL}
-        AND s.inv_date BETWEEN ($2::date - 5) AND ($2::date + 5)
+        AND $2::date BETWEEN (s.inv_date - 5) AND (s.inv_date + 31)
         AND ${NO_DOC_SQL} AND ${OTHER_UUID_SQL('$3')}
         AND ${generic ? `${RFC_SQL('cu.rfc')} IN ('', 'XAXX010101000')` : `${RFC_SQL('cu.rfc')} = $4`}
       ORDER BY abs(s.inv_date - $2::date), s.id LIMIT 10`,
@@ -451,7 +451,7 @@ async function optionsQuery(u, q, how) {
        LEFT JOIN customers c ON c.id=s.customer_id
        LEFT JOIN LATERAL (SELECT quote_no FROM quotes WHERE invoice_id=s.id AND deleted_at IS NULL ORDER BY id DESC LIMIT 1) qt ON TRUE
       WHERE s.deleted_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested')
+        AND NOT EXISTS (SELECT 1 FROM cfdi_documents d WHERE d.kind='I' AND d.status IN ('pending','stamped','cancel_requested') AND d.env <> 'test'
                           AND (d.sales_invoice_id=s.id OR EXISTS (SELECT 1 FROM cfdi_doc_invoices x WHERE x.cfdi_id=d.id AND x.sales_invoice_id=s.id)))
         AND ${OTHER_UUID_SQL(`'${String(u.uuid).toUpperCase().replace(/[^0-9A-F-]/g, '')}'`)}
         AND ${filter}
@@ -629,6 +629,7 @@ export async function runCycle({ auto = true, now = new Date() } = {}) {
     const f = (await query(`SELECT (key_enc IS NOT NULL) AS has_key, auto_enabled, valid_to FROM sat_fiel WHERE id=1`)).rows[0];
     await backfillIssuedList().catch(() => 0);
     await rematchOpen().catch(() => null);
+    await fillAllLinkedSat().catch(() => null);   // 0379 · 이미 연결된 발행분 번호 채우기
     if (!f || !f.has_key) return { skipped: 'no_fiel' };
     if (auto && f.auto_enabled !== false) await scheduleAuto(now);
     const s = await getService();

@@ -156,7 +156,9 @@ assert.equal(body.items[0].itemTaxes[0].taxRate, '0.160000');
 ok('본문: 발행자 ID만(CSD 없음) · 수신자 값 · H87 · IVA 16%');
 const si = await one(`SELECT sat_no, folio_no FROM sales_invoices WHERE id=$1`, [invId]);
 d1 = await one(`SELECT * FROM cfdi_documents WHERE id=$1`, [st.cfdi_id]);
-assert.equal(d1.status, 'stamped'); assert.equal(si.sat_no, d1.uuid); assert.equal(si.folio_no, 'R-1');
+assert.equal(d1.status, 'stamped');
+// 2026-12-10 · 발행해도 매출 SAT 번호·Folio 는 그대로(Contpaqi 발행 후 손으로 입력하는 절차) — 자동 입력은 설정 + live 일 때만
+assert.equal(si.sat_no, 'TMP-0001'); assert.equal(si.folio_no, null);
 assert.equal(d1.total_mismatch, false);
 const files = (await query(`SELECT file_kind FROM cfdi_files WHERE cfdi_id=$1 ORDER BY file_kind`, [d1.id])).rows.map((x) => x.file_kind);
 assert.deepEqual(files, ['pdf', 'xml']);
@@ -178,7 +180,7 @@ assert.deepEqual(mails[0].attachments.map((a) => a.contentType), ['application/p
 assert.ok(/Q|Maria/.test(mails[0].html) && /8112345678/.test(mails[0].html), '본문에 영업사원');
 d1 = await one(`SELECT * FROM cfdi_documents WHERE id=$1`, [st.cfdi_id]);
 assert.ok(d1.emailed_at); assert.equal(d1.email_to, 'compras@sol.mx');
-ok('발행 완료: SAT 번호=UUID · Folio R-1 · XML + ERP 인쇄본 저장(매출 첨부에도) · OC(견적+발주) · SMTP 메일(PDF·XML·BCC)');
+ok('발행 완료: 매출 SAT 번호·Folio 는 그대로(자동 입력 끔) · XML + ERP 인쇄본 저장(매출 첨부에도) · OC(견적+발주) · SMTP 메일(PDF·XML·BCC)');
 // 인쇄본 내용: XML 파싱 · 다시 만들기 · 같은 이름이면 매출 첨부 중복 없음
 const ctx = await S.pdfContext(d1, parseCfdiXml(Buffer.from((await one(`SELECT file_data FROM cfdi_files WHERE cfdi_id=$1 AND file_kind='xml'`, [d1.id])).file_data.split('base64,')[1], 'base64').toString()));
 assert.equal(ctx.erp.quoteNo, 'Q-2026-0099'); assert.equal(ctx.erp.customerPo, 'PO 5521'); assert.equal(ctx.erp.customerCode, 'C-0312');
@@ -207,8 +209,12 @@ ok('재발송: 여러 주소 · 형식 오류 차단');
 
 // 3) 가드: SAT 번호 수기 변경·삭제 차단
 let g = await S.invoiceCfdiGuard(query, invId);
+assert.equal(g, null, '시험(test) 발행은 매출 수정·SAT 번호 입력을 막지 않음 (2026-12-10)');
+await query(`UPDATE cfdi_documents SET env='live' WHERE id=$1`, [d1.id]);
+g = await S.invoiceCfdiGuard(query, invId);
 assert.equal(g.error, 'cfdi_active');
-ok('가드: CFDI Vigente 매출 삭제·SAT 번호 수정 차단');
+await query(`UPDATE cfdi_documents SET env='test' WHERE id=$1`, [d1.id]);
+ok('가드: 실제(live) CFDI Vigente 매출 삭제·SAT 번호 수정 차단 · 시험 발행은 안 막음');
 
 // 4) 입금 2회 → REP 분할 1·2 (NC 사이에)
 const pay1 = await one(`INSERT INTO sales_payments (customer_id, pay_date, account_id, amount) VALUES ($1, CURRENT_DATE, $2, 1000) RETURNING id`, [cust.id, acc.id]);
@@ -321,7 +327,7 @@ const n5 = await S.stampIngreso(Number(inv5.id), { method: 'PUE', form: '03', re
 assert.equal(n5.ok, true, JSON.stringify(n5));
 const rb = calls.filter((c) => c.path === 'api/v4/invoices' && c.body.typeCode === 'I').pop().body;
 assert.equal(rb.relatedInvoices[0].relationshipTypeCode, '04'); assert.equal(rb.relatedInvoices[0].uuid, o5.uuid);
-assert.equal((await one(`SELECT sat_no FROM sales_invoices WHERE id=$1`, [inv5.id])).sat_no, n5.uuid);
+assert.notEqual((await one(`SELECT sat_no FROM sales_invoices WHERE id=$1`, [inv5.id])).sat_no, n5.uuid, '대체 발행도 SAT 번호 자동 입력 안 함');
 const c5 = await S.cancelDoc(o5.cfdi_id, { reason: '01' }, user);
 assert.equal(c5.ok, true);
 const cancelCall = calls.filter((c) => c.method === 'DELETE').pop().body;
@@ -411,6 +417,28 @@ ok('환경 가드: test pending → live 재전송 안 함 · 디렉터 「정�
   assert.equal(nf.error, 'not_in_fiscalapi'); assert.match(nf.note, /인보이스 62건 중/); assert.match(nf.note, /ERP 에도 이 UUID 기록 없음/); console.log('    ', nf.note);
   assert.equal((await S.importByUuid(await mk('A-12345'), user)).error, 'not_uuid');
   ok('ERP 밖 발행분: UUID 로 FiscalAPI 목록(여러 쪽)에서 찾아 XML 가져와 연결 · ERP 인쇄본 · 다른 고객 RFC·못 찾음·UUID 아님 거절 · 두 번째는 그대로');
+}
+
+// 0378 · 예전 시험 발행으로 매출에 들어간 SAT 번호·Folio 되돌리기 (기록 남김 · 손으로 넣은 번호는 그대로 · 두 번 돌려도 안전)
+{
+  const fs = await import('node:fs');
+  const t1 = await one(`INSERT INTO sales_invoices (customer_id, inv_date, credit_days, subtotal_mxn, iva_mxn, total_mxn, status) VALUES ($1, CURRENT_DATE, 0, 100, 16, 116, 'posted') RETURNING id`, [cust.id]);
+  const dT = await one(`INSERT INTO cfdi_documents (kind, sales_invoice_id, env, status, idem_key, uuid, serie, folio, source) VALUES ('I',$1,'test','stamped','t-0378','36282B3E-8241-4E03-A4EC-B159E031A7ED','R','14','erp') RETURNING id`, [t1.id]);
+  await query(`UPDATE sales_invoices SET sat_no='36282b3e-8241-4e03-a4ec-b159e031a7ed', folio_no='R-14' WHERE id=$1`, [t1.id]);
+  const t2 = await one(`INSERT INTO sales_invoices (customer_id, inv_date, credit_days, subtotal_mxn, iva_mxn, total_mxn, status, sat_no, folio_no) VALUES ($1, CURRENT_DATE, 0, 100, 16, 116, 'posted', 'A1AD67DB-52A8-4CFF-80C3-62DE3B71E263', '61') RETURNING id`, [cust.id]);
+  const sql = fs.readFileSync(new URL('../migrations/0378_cfdi_no_autofill_test_reset.sql', import.meta.url), 'utf8');
+  await query(sql); await query(sql);
+  const a1 = await one(`SELECT sat_no, folio_no, sat_entered_at FROM sales_invoices WHERE id=$1`, [t1.id]);
+  assert.equal(a1.sat_no, null); assert.equal(a1.folio_no, null);
+  const a2 = await one(`SELECT sat_no, folio_no FROM sales_invoices WHERE id=$1`, [t2.id]);
+  assert.equal(a2.sat_no, 'A1AD67DB-52A8-4CFF-80C3-62DE3B71E263'); assert.equal(a2.folio_no, '61');
+  const lg = (await query(`SELECT * FROM sales_invoice_satno_reset WHERE sales_invoice_id=$1`, [t1.id])).rows;
+  assert.equal(lg.length, 1); assert.equal(lg[0].old_folio_no, 'R-14'); assert.equal(lg[0].cfdi_env, 'test'); assert.equal(Number(lg[0].cfdi_id), Number(dT.id));
+  assert.equal((await one(`SELECT auto_fill_sat_no FROM cfdi_settings WHERE id=1`)).auto_fill_sat_no, false);
+  // 시험 발행은 매출 수정·실제 인보이스 연결을 막지 않음
+  assert.equal(await S.invoiceCfdiGuard(query, t1.id), null);
+  assert.equal(await S.activeInvoiceDoc(query, t1.id, { liveOnly: true }), null);
+  ok('0378: 시험 발행으로 채워진 SAT 번호·Folio 되돌림(기록) · 손 입력 번호 유지 · 자동 입력 기본 꺼짐 · 시험 발행은 매출 수정·연결 안 막음');
 }
 
 console.log(`\nCFDI E2E: ${pass} 통과`);

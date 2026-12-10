@@ -385,6 +385,52 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   const { invoiceCfdiGuard } = await import('../src/cfdiService.js');
   const gd = await invoiceCfdiGuard(query, fE);
   assert.equal(gd.source, 'sat'); assert.ok(/연결 취소/.test(gd.note));
+  // 고객 RFC 로 연결: Contpaqi 가 매출 확정 20일 뒤 발행 · 그 매출에 예전 시험(test) 발행이 있어도 연결
+  const cR = await one(`INSERT INTO customers (code, name, rfc) VALUES ('C-0500','Comercializadora Quali','CQR010101AB1') RETURNING id`);
+  const sR = await mkInv(cR.id, '2026-11-10', 1538.16, null);
+  await query(`INSERT INTO cfdi_documents (kind, sales_invoice_id, env, status, idem_key, uuid, serie, folio, source) VALUES ('I',$1,'test','stamped','t-rfc','36282B3E-8241-4E03-A4EC-B159E031A7ED','R','14','erp')`, [sR]);
+  const xR = await S.importIssuedXml(ix(U(18), 'CQR010101AB1', 1538.16, '2026-11-30'));
+  assert.equal(xR.linked, true, JSON.stringify(xR)); assert.equal(xR.how, 'rfc_total_date');
+  const { invoiceDocs: invDocs } = await import('../src/cfdiService.js');
+  const dR = await invDocs(sR);
+  assert.equal(dR.active.uuid, U(18), '인보이스 출력은 실제(SAT 가져온) 인보이스 — 시험 발행보다 먼저');
+  ok('고객 RFC·금액 연결: 매출 뒤 31일까지 · 시험 발행이 있어도 연결 · 인보이스 출력은 실제 인보이스');
+
+  // 0379 · 연결되면 매출 SAT 번호·Folio 를 실제 인보이스 값으로 채움 (빈칸·TMP·시험 번호만) · 연결 취소하면 다시 비움
+  let sv0 = await one(`SELECT sat_no, folio_no FROM sales_invoices WHERE id=$1`, [sR]);
+  assert.equal(sv0.sat_no, U(18)); assert.equal(sv0.folio_no, 'A-018');
+  const cK = await one(`INSERT INTO customers (code, name, rfc) VALUES ('C-0600','Keep Manual','KMA010101AB1') RETURNING id`);
+  const sK = await mkInv(cK.id, '2026-11-12', 4444, 'MANUAL-SAT-9');                 // 손으로 넣은 다른 번호
+  await query(`UPDATE sales_invoices SET folio_no='F-9' WHERE id=$1`, [sK]);
+  const xK = await S.importIssuedXml(ix(U(19), 'KMA010101AB1', 4444, '2026-11-14'));
+  assert.equal(xK.linked, true, JSON.stringify(xK));
+  sv0 = await one(`SELECT sat_no, folio_no FROM sales_invoices WHERE id=$1`, [sK]);
+  assert.equal(sv0.sat_no, 'MANUAL-SAT-9'); assert.equal(sv0.folio_no, 'F-9', '손으로 넣은 번호는 덮어쓰지 않음');
+  // 시험 발행 번호(TMP 아님)가 들어 있던 매출 → 실제 번호로 교체
+  const sT = await mkInv(cK.id, '2026-11-15', 777, '11111111-AAAA-4BBB-8CCC-000000000777');
+  await query(`INSERT INTO cfdi_documents (kind, sales_invoice_id, env, status, idem_key, uuid, serie, folio, source) VALUES ('I',$1,'test','cancelled','t-fill','11111111-AAAA-4BBB-8CCC-000000000777','R','15','erp')`, [sT]);
+  await query(`UPDATE sales_invoices SET folio_no='R-15' WHERE id=$1`, [sT]);
+  const xT = await S.importIssuedXml(ix(U(20), 'KMA010101AB1', 777, '2026-11-16'));
+  assert.equal(xT.linked, true, JSON.stringify(xT));
+  sv0 = await one(`SELECT sat_no, folio_no FROM sales_invoices WHERE id=$1`, [sT]);
+  assert.equal(sv0.sat_no, U(20)); assert.equal(sv0.folio_no, 'A-020');
+  // 연결 취소 → 채운 값만 비움
+  let wu = await call(dir, 'POST', `/api/sat-received/issued/${U(20)}/unlink`, {});
+  assert.equal(wu.code, 200);
+  sv0 = await one(`SELECT sat_no, folio_no FROM sales_invoices WHERE id=$1`, [sT]);
+  assert.equal(sv0.sat_no, null); assert.equal(sv0.folio_no, null);
+  // 이미 연결돼 있던 건(0379 이전) → 수집 주기에서 채움
+  const C3 = await import('../src/cfdiService.js');
+  const sB = await mkInv(cK.id, '2026-11-18', 888, null);
+  const xB = await C3.linkSatIssued(ix(U(21), 'KMA010101AB1', 888, '2026-11-18'), [sB], null);
+  await query(`UPDATE sales_invoices SET sat_no=NULL, folio_no=NULL WHERE id=$1`, [sB]);
+  await query(`UPDATE cfdi_doc_invoices SET fill_checked=FALSE, filled_sat_no=FALSE, filled_folio_no=FALSE WHERE cfdi_id=$1`, [xB.cfdi_id]);
+  const fa = await C3.fillAllLinkedSat();
+  assert.ok(fa.filled >= 1, JSON.stringify(fa));
+  assert.equal((await one(`SELECT sat_no FROM sales_invoices WHERE id=$1`, [sB])).sat_no, U(21));
+  assert.equal((await C3.fillAllLinkedSat()).docs, 0, '한 번만');
+  ok('연결 → 매출 SAT 번호·Folio 를 실제 인보이스 값으로(빈칸·시험 번호만, 손 입력은 유지) · 연결 취소하면 비움 · 이전 연결분 한 번 채움');
+
   ok('매출확정 SAT·Folio 저장 → 바로 연결 · 연결된 매출 번호 수정 가능 · 수정·삭제 막힘 안내는 「연결 취소」');
 
   // 발행분 연결 탭: 발행 Ingreso 전체 + 상태 · 필터 · 검색
@@ -419,7 +465,7 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
 
   // 발행한 인보이스 목록
   let y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&from=2026-11-01&to=2026-11-30');
-  assert.equal(y.code, 200); assert.equal(y.body.items.length, 10);
+  assert.equal(y.code, 200); assert.equal(y.body.items.length, 13);
   assert.ok(y.body.items.every((i) => i.direction === 'issued'));
   const byU = Object.fromEntries(y.body.items.map((i) => [i.uuid, i]));
   assert.equal(byU[U(1)].invoice_id, iBySat); assert.equal(byU[U(1)].doc_source, 'sat');
@@ -433,13 +479,13 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&q=TGE010101');
   assert.equal(y.body.items.length, 3);
   y = await call(mau, 'GET', '/api/sat-received/list?dir=issued&link=linked&from=2026-11-01&to=2026-11-30');
-  assert.equal(y.body.items.length, 6);
+  assert.equal(y.body.items.length, 8);
   y = await call(mau, 'GET', `/api/sat-received/${byU[U(1)].id}/pdf`);
   assert.equal(y.body.erp, true); assert.equal(Buffer.from(y.body.data.split('base64,')[1], 'base64').slice(0, 5).toString(), '%PDF-');
   y = await call(mau, 'GET', `/api/sat-received/${byU[U(5)].id}/pdf`);
   assert.equal(y.code, 200); assert.ok(!y.body.erp);
   y = await call(mau, 'GET', '/api/sat-received/meta');
-  assert.equal(y.body.issued_total, 16); assert.equal(y.body.total, 3);
+  assert.equal(y.body.issued_total, 19); assert.equal(y.body.total, 3);
   ok('발행한 인보이스 목록: I·E 모두 · 받은 목록과 분리 · 매출 연결 표시·필터 · 고객별 · 연결분 PDF 는 ERP 양식');
 
   // 다른 프로그램에서 취소 → 메타데이터로 목록·연결 CFDI 모두 취소
@@ -448,7 +494,7 @@ ok('라우트: 권한 없으면 403 · 목록(기간·검색·취소 필터)·�
   assert.equal((await one(`SELECT status FROM cfdi_documents WHERE uuid=$1`, [U(2)])).status, 'cancelled');
   // 이전 버전에서 연결만 되고 목록에 없던 발행분 → 채움
   await query(`DELETE FROM cfdi_received WHERE uuid IN ($1,$2)`, [U(1), U(3)]);
-  assert.equal(await S.backfillIssuedList(), 2);
+  assert.equal(await S.backfillIssuedList(), 3);
   assert.equal(await S.backfillIssuedList(), 0);
   assert.equal((await one(`SELECT direction FROM cfdi_received WHERE uuid=$1`, [U(1)])).direction, 'issued');
   ok('발행분 취소(메타데이터) → 목록·매출 CFDI 취소 반영 · 이전 자료 목록 채우기(한 번만)');

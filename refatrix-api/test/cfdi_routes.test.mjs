@@ -89,13 +89,20 @@ r = await call(sup, 'POST', `/api/cfdi/invoice/${inv.id}/stamp`, {});
 assert.equal(r.code, 409); assert.equal(r.body.error, 'checks_failed');
 ok('같은 매출 두 번째 발행 409');
 
+// 2026-12-10 · 실제(live) 발행만 매출을 잠금 — 시험(test) 발행은 SAT 번호 손 입력·수정·삭제를 막지 않음
+await query(`UPDATE cfdi_documents SET env='live' WHERE id=$1`, [docId]);
 r = await call(sup, 'POST', `/api/sales/${inv.id}/sat-no`, { sat_no: 'MANUAL-1' });
 assert.equal(r.code, 409); assert.equal(r.body.error, 'cfdi_active'); assert.ok(r.body.note);
 r = await call(sup, 'POST', `/api/sales/${inv.id}/delete-request`, { reason: 'x' });
 assert.equal(r.code, 409); assert.equal(r.body.error, 'cfdi_active');
 r = await call(dir, 'DELETE', `/api/sales/${inv.id}`);
 assert.equal(r.code, 409); assert.equal(r.body.error, 'cfdi_active'); assert.ok(/SAT 취소/.test(r.body.note));
-ok('매출 화면: SAT 번호 수기 변경 · 삭제요청 · 디렉터 직접 삭제 모두 409 + 안내');
+await query(`UPDATE cfdi_documents SET env='test' WHERE id=$1`, [docId]);
+const keep = (await one(`SELECT sat_no, folio_no FROM sales_invoices WHERE id=$1`, [inv.id]));
+r = await call(sup, 'POST', `/api/sales/${inv.id}/sat-no`, { sat_no: 'MANUAL-1' });
+assert.equal(r.code, 200, '시험 발행만 있으면 SAT 번호 손 입력 가능');
+await query(`UPDATE sales_invoices SET sat_no=$2, folio_no=$3 WHERE id=$1`, [inv.id, keep.sat_no, keep.folio_no]);
+ok('매출 화면: 실제 발행이면 SAT 번호 수기 변경 · 삭제요청 · 디렉터 직접 삭제 모두 409 + 안내 · 시험 발행이면 손 입력 가능');
 
 // 입금 → REP → 입금 삭제 가드
 const acc = await one(`INSERT INTO accounts (name, currency) VALUES ('Banorte','MXN') RETURNING id`);

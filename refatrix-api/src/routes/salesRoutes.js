@@ -263,7 +263,8 @@ export default async function salesRoutes(app) {
       // 2026-12-10 · SAT 에서 받아둔 발행분(Contpaqi 등)이 이 번호와 맞으면 바로 연결 → 「인보이스 출력」이 ERP 양식
       let cfdiLinked = [];
       try { const { rematchForInvoice } = await import('../satDownload.js'); cfdiLinked = (await rematchForInvoice(id)).linked; } catch (e) { req.log?.warn?.({ err: String(e) }, 'rematchForInvoice'); }
-      return { ok: true, sat_no: r.rows[0].sat_no, folio_no: r.rows[0].folio_no, cfdi_linked: cfdiLinked };
+      const now = cfdiLinked.length ? (await query(`SELECT sat_no, folio_no FROM sales_invoices WHERE id=$1`, [id])).rows[0] : r.rows[0];   // 0379 연결되면 번호가 채워질 수 있음
+      return { ok: true, sat_no: now.sat_no, folio_no: now.folio_no, cfdi_linked: cfdiLinked };
     } catch (e) {
       if (String(e.message).includes('unique') || e.code === '23505') return reply.code(409).send({ error: 'sat_no_duplicate' });
       throw e;

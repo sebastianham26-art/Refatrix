@@ -53,13 +53,15 @@ async function nextFolio(c, kind) {
 export const EXT_AMOUNT_TOL = 1.00;
 
 // ── 조회 도우미 ─────────────────────────────────────────────────────────
-export async function activeInvoiceDoc(q, invoiceId) {
+// liveOnly: 시험(env='test') 발행은 빼고 본다 — 시험 발행이 실제 인보이스 연결·매출 수정을 막지 않게 (2026-12-10)
+export async function activeInvoiceDoc(q, invoiceId, { liveOnly = false } = {}) {
   if (!(await cfdiTablesExist(q))) return null;
   try {
-    // 0376: SAT 에서 가져온 발행분은 매출 여러 건에 묶일 수 있음(cfdi_doc_invoices)
+    // 0376: SAT 에서 가져온 발행분은 매출 여러 건에 묶일 수 있음(cfdi_doc_invoices) · 실제(live) 문서를 먼저
     return (await q(`SELECT * FROM cfdi_documents WHERE kind='I' AND status = ANY($2::text[])
                         AND (sales_invoice_id=$1 OR id IN (SELECT cfdi_id FROM cfdi_doc_invoices WHERE sales_invoice_id=$1))
-                      ORDER BY id DESC LIMIT 1`, [invoiceId, ACTIVE])).rows[0] || null;
+                        ${liveOnly ? `AND env <> 'test'` : ''}
+                      ORDER BY (env = 'live') DESC, id DESC LIMIT 1`, [invoiceId, ACTIVE])).rows[0] || null;
   } catch (e) { if (missingTable(e)) return null; throw e; }
 }
 async function currentStampedInvoiceDoc(q, invoiceId) {
@@ -69,7 +71,7 @@ async function currentStampedInvoiceDoc(q, invoiceId) {
 
 // 다른 화면의 삭제·수정을 막는 가드 — 표가 아직 없으면(마이그레이션 전) 막지 않는다
 export async function invoiceCfdiGuard(q, invoiceId) {
-  const d = await activeInvoiceDoc(q, invoiceId);
+  const d = await activeInvoiceDoc(q, invoiceId, { liveOnly: true });
   if (!d) return null;
   if (d.source === 'sat') return { error: 'cfdi_active', source: 'sat', note: `다른 프로그램(Contpaqi 등)에서 발행한 인보이스(${[d.serie, d.folio].filter(Boolean).join('-') || '—'})와 연결돼 있습니다 — 인보이스 내역 (SAT) › 발행분 연결에서 「연결 취소」 후 진행하세요.`, cfdi_id: Number(d.id) };
   return { error: 'cfdi_active', source: d.source || 'erp', note: `SAT 인보이스(${d.serie || ''}-${d.folio || ''} · ${d.status === 'pending' ? '발행 확인 중' : d.status === 'cancel_requested' ? '취소 요청 중' : 'Vigente'})가 있습니다 — CFDI 발행 화면에서 SAT 취소가 확정된 뒤 진행하세요.`, cfdi_id: Number(d.id) };
@@ -244,8 +246,11 @@ async function sendAndFinalize(doc, user, { settings, erpTotal } = {}) {
         WHERE id=$8 AND status='pending' RETURNING *`,
       [p.fiscalapiId, p.uuid, p.serie, p.folio, mismatch, JSON.stringify(slim), user.userId, doc.id])).rows[0];
     if (!upd) return null;
-    if (upd.kind === 'I') {
-      await c.query(`UPDATE sales_invoices SET sat_no=$1, folio_no=$2, sat_entered_at=COALESCE(sat_entered_at, now()), updated_by=$3 WHERE id=$4`,
+    // 2026-12-10 · 매출 SAT 번호·Folio 자동 입력은 설정(auto_fill_sat_no)이 켜져 있고 실제(live) 발행일 때만.
+    //   지금은 Contpaqi 발행 후 손으로 입력하는 절차 — 기본 꺼짐(0378). FiscalAPI 실제 발행을 시작할 때 켬.
+    if (upd.kind === 'I' && upd.env === 'live') {
+      await c.query(`UPDATE sales_invoices SET sat_no=$1, folio_no=$2, sat_entered_at=COALESCE(sat_entered_at, now()), updated_by=$3
+                      WHERE id=$4 AND COALESCE((SELECT auto_fill_sat_no FROM cfdi_settings WHERE id=1), FALSE)`,
         [upd.uuid, `${upd.serie || ''}-${upd.folio || ''}`, user.userId, upd.sales_invoice_id]);
     }
     if (upd.kind === 'E' && upd.nota_credito_id) {
@@ -695,7 +700,8 @@ export async function invoiceDocs(invoiceId) {
   const reps = (await query(
     `SELECT pd.partiality, pd.prev_balance, pd.amount, pd.remaining, d.id, d.serie, d.folio, d.uuid, d.status, d.payment_id
        FROM cfdi_payment_docs pd JOIN cfdi_documents d ON d.id=pd.cfdi_id WHERE pd.sales_invoice_id=$1 ORDER BY d.id`, [invoiceId])).rows;
-  let active = docs.find((d) => d.kind === 'I' && ACTIVE.includes(d.status)) || null;
+  let active = docs.find((d) => d.kind === 'I' && ACTIVE.includes(d.status) && d.env === 'live')
+    || docs.find((d) => d.kind === 'I' && ACTIVE.includes(d.status)) || null;   // 실제(live) 먼저 · 시험은 그다음
   // 2026-12-09 · 매출 SAT 번호가 UUID 인데 이 매출에 연결된 기록이 없으면 UUID 로 찾는다(다른 매출 행에 붙어 있던 경우)
   let linkedByUuid = false;
   if (!active && isUuid(inv.sat_no)) {
@@ -845,7 +851,7 @@ export async function linkSatIssued(xml, invoiceIds, user = null, { cancelled = 
   for (const id of ids) {
     const inv = (await query(`SELECT s.id, s.total_mxn, s.customer_id FROM sales_invoices s WHERE s.id=$1 AND s.deleted_at IS NULL`, [id])).rows[0];
     if (!inv) return { error: 'not_found', note: `매출 #${id} 을(를) 찾지 못했습니다` };
-    const act = await activeInvoiceDoc(query, id);
+    const act = await activeInvoiceDoc(query, id, { liveOnly: true });
     if (act) return { error: 'has_cfdi', note: `매출 #${id} 에는 이미 CFDI(${act.serie || ''}-${act.folio || ''})가 연결돼 있습니다` };
     invs.push(inv);
   }
@@ -867,9 +873,57 @@ export async function linkSatIssued(xml, invoiceIds, user = null, { cancelled = 
       mismatch, c.tfd.fecha || null, user ? user.userId : null, qns.length ? qns.join(', ').slice(0, 200) : null])).rows[0];
   if (!doc) return { ok: true, already: true };
   for (const id of ids) await query(`INSERT INTO cfdi_doc_invoices (cfdi_id, sales_invoice_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [doc.id, id]);
+  await fillSalesFromSatDoc(Number(doc.id)).catch(() => null);   // 0379 · 매출 SAT 번호·Folio 를 실제 인보이스 값으로
   await storeFile(doc, 'xml', Buffer.from(xml, 'utf8').toString('base64'), baseName(doc) + '.xml');
   await buildPdf(doc).catch(() => {});
   return { ok: true, cfdi_id: Number(doc.id), total_mismatch: mismatch, invoice_ids: ids, quote_no: qns.join(', ') || null, erp_total: sum };
+}
+
+// ── 0379 · 실제 인보이스(SAT 에서 가져온 Contpaqi 등) 번호를 매출에 채우기 ─────────────────────
+//   SAT 번호 = UUID (대표 매출 한 건만 — sat_no 는 UNIQUE) · No. de Folio = Serie-Folio (묶인 매출 모두)
+//   칸이 비었거나 TMP- 이거나 ERP 시험 발행 번호일 때만 채움 — 손으로 넣은 다른 번호는 그대로
+const REPLACEABLE_SAT_SQL = (col) => `(${col} IS NULL OR trim(${col})='' OR ${col} LIKE 'TMP-%'
+   OR upper(trim(${col})) IN (SELECT upper(uuid) FROM cfdi_documents WHERE source='erp' AND env='test' AND uuid IS NOT NULL))`;
+const REPLACEABLE_FOLIO_SQL = (col, idCol) => `(${col} IS NULL OR trim(${col})=''
+   OR ${col} IN (SELECT COALESCE(serie,'') || '-' || COALESCE(folio,'') FROM cfdi_documents WHERE source='erp' AND env='test' AND sales_invoice_id=${idCol}))`;
+export async function fillSalesFromSatDoc(cfdiId) {
+  const d = (await query(`SELECT id, uuid, serie, folio, sales_invoice_id, source FROM cfdi_documents WHERE id=$1`, [cfdiId])).rows[0];
+  if (!d || d.source !== 'sat' || !d.uuid) return { filled: [] };
+  const uuid = String(d.uuid).toUpperCase();
+  const folioNo = d.folio ? (d.serie ? `${d.serie}-${d.folio}` : String(d.folio)) : null;
+  const links = (await query(`SELECT sales_invoice_id FROM cfdi_doc_invoices WHERE cfdi_id=$1`, [cfdiId])).rows.map((r) => Number(r.sales_invoice_id));
+  const primary = Number(d.sales_invoice_id) || links[0];
+  if (primary && !links.includes(primary)) { await query(`INSERT INTO cfdi_doc_invoices (cfdi_id, sales_invoice_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [cfdiId, primary]); links.push(primary); }
+  const filled = [];
+  if (primary) {
+    const r = (await query(
+      `UPDATE sales_invoices s SET sat_no=$2, sat_entered_at=COALESCE(s.sat_entered_at, now())
+        WHERE s.id=$1 AND s.deleted_at IS NULL AND ${REPLACEABLE_SAT_SQL('s.sat_no')}
+          AND NOT EXISTS (SELECT 1 FROM sales_invoices o WHERE o.id<>s.id AND upper(trim(o.sat_no))=$2)
+        RETURNING s.id`, [primary, uuid])).rows;
+    if (r.length) {
+      await query(`UPDATE cfdi_doc_invoices SET filled_sat_no=TRUE WHERE cfdi_id=$1 AND sales_invoice_id=$2`, [cfdiId, primary]);
+      filled.push({ id: primary, sat_no: uuid });
+      try { const { kickOrderStatusByInvoice } = await import('./orderStatusSync.js'); kickOrderStatusByInvoice(primary, { origin: 'sat_entered' }); } catch (_) { /* CRM 연동 없음 */ }
+    }
+  }
+  if (folioNo && links.length) {
+    const r = (await query(
+      `UPDATE sales_invoices s SET folio_no=$2 WHERE s.id = ANY($1::bigint[]) AND s.deleted_at IS NULL AND ${REPLACEABLE_FOLIO_SQL('s.folio_no', 's.id')} RETURNING s.id`,
+      [links, folioNo])).rows.map((x) => Number(x.id));
+    if (r.length) await query(`UPDATE cfdi_doc_invoices SET filled_folio_no=TRUE WHERE cfdi_id=$1 AND sales_invoice_id = ANY($2::bigint[])`, [cfdiId, r]);
+    for (const id of r) { const f = filled.find((x) => x.id === id); if (f) f.folio_no = folioNo; else filled.push({ id, folio_no: folioNo }); }
+  }
+  await query(`UPDATE cfdi_doc_invoices SET fill_checked=TRUE WHERE cfdi_id=$1`, [cfdiId]);
+  return { filled };
+}
+// 이미 연결돼 있던 발행분 — 한 번씩 채우기(수집 주기마다 아직 안 본 것만)
+export async function fillAllLinkedSat(limit = 2000) {
+  const docs = (await query(`SELECT DISTINCT d.id FROM cfdi_documents d JOIN cfdi_doc_invoices x ON x.cfdi_id=d.id
+                             WHERE d.source='sat' AND d.kind='I' AND NOT x.fill_checked LIMIT $1`, [limit])).rows;
+  let n = 0;
+  for (const r of docs) { const x = await fillSalesFromSatDoc(Number(r.id)); n += x.filled.length; }
+  return { docs: docs.length, filled: n };
 }
 
 // 연결 취소 — SAT 에서 가져온 발행분만(ERP·FiscalAPI 발행분은 SAT 취소로)
@@ -879,6 +933,13 @@ export async function unlinkSatIssued(cfdiId) {
   if (doc.source !== 'sat') return { error: 'not_sat', note: 'ERP 에서 발행한 CFDI 는 연결 취소할 수 없습니다 — SAT 취소를 쓰세요' };
   const ids = (await query(`SELECT sales_invoice_id FROM cfdi_doc_invoices WHERE cfdi_id=$1`, [cfdiId])).rows.map((r) => Number(r.sales_invoice_id));
   if (doc.sales_invoice_id && !ids.includes(Number(doc.sales_invoice_id))) ids.push(Number(doc.sales_invoice_id));
+  // 0379 · 연결할 때 자동으로 채운 SAT 번호·Folio 는 다시 비움(그 사이 손으로 바꿨으면 그대로)
+  const fills = (await query(`SELECT sales_invoice_id, filled_sat_no, filled_folio_no FROM cfdi_doc_invoices WHERE cfdi_id=$1`, [cfdiId])).rows;
+  const folioNo = doc.folio ? (doc.serie ? `${doc.serie}-${doc.folio}` : String(doc.folio)) : null;
+  for (const f of fills) {
+    if (f.filled_sat_no) await query(`UPDATE sales_invoices SET sat_no=NULL, sat_entered_at=NULL WHERE id=$1 AND upper(trim(sat_no))=$2`, [f.sales_invoice_id, String(doc.uuid || '').toUpperCase()]);
+    if (f.filled_folio_no && folioNo) await query(`UPDATE sales_invoices SET folio_no=NULL WHERE id=$1 AND folio_no=$2`, [f.sales_invoice_id, folioNo]);
+  }
   const base = baseName(doc);
   if (doc.sales_invoice_id) await query(`DELETE FROM sales_invoice_files WHERE invoice_id=$1 AND file_name IN ($2,$3)`, [doc.sales_invoice_id, base + '.xml', base + '.pdf']);
   await query(`DELETE FROM cfdi_documents WHERE id=$1`, [cfdiId]);   // cfdi_files · cfdi_doc_invoices 함께 삭제
