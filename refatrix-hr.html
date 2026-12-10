@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261209e</title>
+<title>Refatrix ERP · RH · build hr20261209f</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -1206,7 +1206,7 @@
           '<td class="n"><b>'+M(l.net)+'</b>'+(auto&&l.ajuste_neto?'<div class="muted" style="font-size:11px" title="Ajuste al neto (반올림)">반올림 '+(l.ajuste_neto>0?'−':'+')+M(Math.abs(l.ajuste_neto))+'</div>':'')+'</td></tr><tr class="hidden" id="ld'+l.id+'"><td colspan="'+(auto?15:14)+'">'+dayDetail(l)+'</td></tr>';}).join('')+'</tbody></table></div>'+
       '<div class="row" style="margin-top:12px">'+
       (draft?'<button type="button" class="btn ghost sm" id="rRecalc">⟳ 근태 다시 반영</button><input type="file" id="dedFile" class="hidden" accept=".xlsx,.xls,.csv"><button type="button" class="btn ghost sm" id="rDed">⬆ ISR·IMSS 엑셀</button>':'')+
-      '<button type="button" class="btn ghost sm" id="rXls">📥 엑셀</button>'+(auto?'<button type="button" class="btn ghost sm" id="rRayaX">📥 <span translate="no">Lista de raya</span> 엑셀</button>':'')+'<span class="sp"></span>'+
+      '<button type="button" class="btn sm" id="rXls" title="Lista de raya · 세부 내역 · 상태(확정/미확정) 시트를 한 파일로">📥 엑셀 다운로드 <span translate="no">(Week '+weekNo(r.period_start)+(draft?' · 미확정':' · 확정')+')</span></button>'+'<span class="sp"></span>'+
       (draft?'<button type="button" class="btn danger sm" id="rDel">삭제</button><button type="button" class="btn" id="rConfirm">확정</button>':'')+
       (!draft&&['none','rejected','deleted'].includes(ph)?'<button type="button" class="btn ghost sm" id="rReopen">확정 풀기</button><button type="button" class="btn gold" id="rDoc">지급승인 문서 만들기</button>':'')+
       (d.doc&&!['none','deleted'].includes(ph)?'<a class="btn ghost sm" href="refatrix-approval.html#doc='+d.doc.id+'" target="_blank">전자결재 열기</a>':'')+
@@ -1218,7 +1218,7 @@
     const det=$('runDet');
     det.querySelectorAll('[data-dauto]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();saveLine(Number(a.dataset.dauto),true);}));
     det.querySelectorAll('[data-iauto]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();infReset=Number(a.dataset.iauto);saveLine(infReset);}));
-    if($('rRayaX'))$('rRayaX').addEventListener('click',()=>rayaXls(d));
+
     det.querySelectorAll('[data-ldet]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();$('ld'+a.dataset.ldet).classList.toggle('hidden');}));
     if(draft){
       $('rPay').addEventListener('change',async()=>{try{await api('PUT','/api/hr/payroll/runs/'+r.id,{pay_date:$('rPay').value,note:r.note});say(true,'지급일을 바꿨습니다.');await loadRuns();}catch(e){say(false,errText(e));}});
@@ -1231,12 +1231,7 @@
     }
     if($('rReopen'))$('rReopen').addEventListener('click',async()=>{if(!await askOk('확정을 풀고 다시 고칠까요?'))return;try{await api('POST','/api/hr/payroll/runs/'+r.id+'/reopen');await loadRuns();}catch(e){say(false,errText(e));}});
     if($('rDoc'))$('rDoc').addEventListener('click',async()=>{try{$('rDoc').disabled=true;const x=await api('POST','/api/hr/payroll/runs/'+r.id+'/approval-doc');await loadRuns();say(true,'지급승인 문서(임시저장)를 만들었습니다. 전자결재에서 결재선 확인 후 상신하세요.');window.open(x.url,'_blank');}catch(e){say(false,errText(e));const b=$('rDoc');if(b)b.disabled=false;}});
-    $('rXls').addEventListener('click',()=>{
-      const H=['직원번호','직원','RFC','일급 SD (세전)','재직일','근무일','결근','무급','휴가','지각(회)','지각(분)','기본','결근·무급·외출 공제','연장(h)','연장 수당','Prima vacacional','기타 지급','내용','총지급','ISR','IMSS','Infonavit','기타 공제','내용','반올림','실수령','회사 부담'];
-      const R=d.lines.map(l=>[l.staff_no||'',l.name,l.rfc||'',l.daily_rate,l.days_employed,l.worked_days,l.absent_days,l.unpaid_days,l.vacation_days,l.late_count,l.late_minutes,l.base_pay,l.absence_ded+l.unpaid_ded+(l.outing_ded||0),l.ot_hours,l.ot_pay,l.prima_vac,l.other_earn,l.other_earn_memo||'',l.gross,l.isr==null?'':l.isr,l.imss==null?'':l.imss,l.infonavit||0,l.other_ded,l.other_ded_memo||'',l.ajuste_neto||0,l.net,l.employer_total||0]);
-      R.push(['','합계','','','','','','','','','','','','','','','','',t.gross,t.isr,t.imss,t.infonavit||0,t.other_ded,'',t.ajuste_neto||0,t.net,t.employer_total||0]);
-      const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([H].concat(R)),'Nomina');XLSX.writeFile(wb,'refatrix_nomina_SEM'+weekNo(r.period_start)+'_'+r.period_start+'.xlsx');
-    });
+    $('rXls').addEventListener('click',()=>nominaXls(d));
   }
   function dayDetail(l){return '<div class="daydet">'+(l.detail||[]).map(x=>'<span class="s-'+x.s+'">'+DOW[isoDow(x.d)]+' '+x.d.slice(5)+' · '+esc(ST[x.s]||x.s)+(x.i||x.o?' '+(x.i||'?')+'–'+(x.o||'?'):'')+(x.l?' · 지각 '+x.l+'′':'')+(x.x>=60?' · 퇴근 후 '+x.x+'′':'')+(x.r?' · 일급 '+M(x.r):'')+'</span>').join('')+'</div>';}
   function nomBanner(d,draft){
@@ -1303,16 +1298,44 @@
         (g.length>1?sumRow(arr,'Total '+dept,'sub'):'')).join('')+
       sumRow(ls,'TOTAL GENERAL','tot')+'</tbody></table></div>';
   }
-  function rayaXls(d){
-    const {ls,g}=rayaGroups(d);const C=rayaCols(ls);if(!ls.length){say(false,'자동 계산 결과가 없습니다 — 「근태 다시 반영」을 누르세요.');return;}
-    const H=C.map(c=>c[0].replace(/\|/g,' '));const A=[['REFATRIX'],['Lista de raya · '+weekTitle(d.run.period_start)],['Periodo '+weekNo(d.run.period_start)+' Semanal del '+dmy(d.run.period_start)+' al '+dmy(d.run.period_end)+' · Fecha de pago '+dmy(d.run.pay_date)],[]];
-    const grp=(c)=>({p:'Percepciones',P:'Percepciones',d:'Deducciones',D:'Deducciones',o:'Obligaciones',O:'Obligaciones'})[c[2]]||'';
-    A.push(C.map(c=>grp(c)));A.push(H);
-    const sum=(arr,label)=>[ '',label].concat(C.slice(2).map(c=>RAYA_SUM(c[2])?Math.round(arr.reduce((a,l)=>a+(Number(c[1](l))||0),0)*100)/100:''));
-    g.forEach(([dept,arr])=>{A.push(['Departamento: '+dept]);arr.forEach(l=>A.push(C.map(c=>{const v=c[1](l);return v==null?'':v;})));if(g.length>1)A.push(sum(arr,'Total '+dept));});
-    A.push(sum(ls,'TOTAL GENERAL'));
-    const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=C.map((c,i)=>({wch:i===1?28:12}));
-    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Lista de raya');XLSX.writeFile(wb,'LISTA_DE_RAYA_SEM'+weekNo(d.run.period_start)+'_'+d.run.period_end.slice(0,4)+'_REFATRIX.xlsx');
+  // 급여 엑셀 — 한 파일에 ① Estado(확정/미확정·합계) ② Lista de raya(CONTPAQi 형식) ③ Detalle(근태·수동 조정·메모)
+  //   파일 이름: REFATRIX_Nomina_Week48_2026_CONFIRMADA.xlsx / _BORRADOR.xlsx
+  function nominaStatus(d){
+    const r=d.run,ph=d.doc_phase;
+    if(r.status==='draft')return {code:'BORRADOR',ko:'미확정',es:'BORRADOR — cálculo preliminar, los importes pueden cambiar hasta confirmar'};
+    if(ph==='paid')return {code:'PAGADA',ko:'확정 · 지급 완료',es:'CONFIRMADA y PAGADA'};
+    return {code:'CONFIRMADA',ko:'확정',es:'CONFIRMADA'+(['progress','draft'].includes(ph)?' — pago en aprobación':ph==='approved'?' — pago aprobado, pendiente de dispersión':'')};
+  }
+  function nominaXls(d){
+    const r=d.run,t=d.totals,wk=weekNo(r.period_start),yr=r.period_end.slice(0,4),st=nominaStatus(d);
+    const now=new Date(Date.now()-6*3600e3).toISOString().slice(0,16).replace('T',' ');
+    const head=[['REFATRIX — Nómina semanal'],[weekTitle(r.period_start)],['Periodo '+wk+' Semanal del '+dmy(r.period_start)+' al '+dmy(r.period_end)+' · Fecha de pago '+dmy(r.pay_date)],
+      ['ESTADO: '+st.es+'  ('+st.ko+')'],(r.confirmed_at?['Confirmada '+r.confirmed_at+(r.confirmed_by_name?' por '+r.confirmed_by_name:'')]:['Sin confirmar — no usar para dispersión bancaria']),['Descargado '+now],[]];
+    const wb=XLSX.utils.book_new();
+    // ① Estado
+    const E=head.concat([['Concepto','Importe'],['Empleados',t.count],['Total percepciones (bruto)',t.gross],['ISR',t.isr],['IMSS',t.imss],['Infonavit',t.infonavit||0],['Otras deducciones',t.other_ded],['Ajuste al neto',t.ajuste_neto||0],['NETO a pagar',t.net],['Obligaciones patronales',t.employer_total||0],[],
+      ['Estado de la nómina',st.code+' ('+st.ko+')'],['Documento de pago',d.doc?(d.doc.doc_no||('#'+d.doc.id))+' · '+((PH[d.doc_phase]||[d.doc_phase])[0]):'—']]);
+    const wsE=XLSX.utils.aoa_to_sheet(E);wsE['!cols']=[{wch:34},{wch:22}];XLSX.utils.book_append_sheet(wb,wsE,'Estado');
+    // ② Lista de raya (자동 계산된 주만)
+    const {ls,g}=rayaGroups(d);
+    if(ls.length){
+      const C=rayaCols(ls);const H=C.map(c=>c[0].replace(/\|/g,' '));const A=head.slice();
+      const grp=(c)=>({p:'Percepciones',P:'Percepciones',d:'Deducciones',D:'Deducciones',o:'Obligaciones',O:'Obligaciones'})[c[2]]||'';
+      A.push(C.map(c=>grp(c)).concat(['']));A.push(H.concat(['Estado']));
+      const sum=(arr,label)=>['',label].concat(C.slice(2).map(c=>RAYA_SUM(c[2])?Math.round(arr.reduce((a,l)=>a+(Number(c[1](l))||0),0)*100)/100:''));
+      g.forEach(([dept,arr])=>{A.push(['Departamento: '+dept]);arr.forEach(l=>A.push(C.map(c=>{const v=c[1](l);return v==null?'':v;}).concat([st.code])));if(g.length>1)A.push(sum(arr,'Total '+dept));});
+      A.push(sum(ls,'TOTAL GENERAL'));
+      const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=C.map((c,i)=>({wch:i===1?28:12})).concat([{wch:12}]);XLSX.utils.book_append_sheet(wb,ws,'Lista de raya');
+    }
+    // ③ Detalle — 근태·수동 조정·메모
+    const H2=['Código','Empleado','Departamento','RFC','SD (bruto)','SBC','Días empleo','Días trabajados','Faltas','Sin goce','Vacaciones','Retardos','Min. retardo','Horas extra','Sueldo base','Desc. faltas/permisos','Pago horas extra','Prima vacacional','Otras percepciones','Concepto otras perc.','Apoyos vendedores','TOTAL PERCEPCIONES','ISR','IMSS','Infonavit','Otras deducciones','Concepto otras ded.','Ajuste al neto','Saldo ajuste','NETO','Obligaciones patronales','Ajustes manuales','Estado'];
+    const man=(l)=>[l.ded_manual?'ISR/IMSS manual':'',l.inf_seguro_manual!=null?'Seguro Infonavit manual':'',l.inf_credito_manual!=null?'Crédito Infonavit manual':''].filter(Boolean).join(' · ');
+    const R=d.lines.map(l=>[l.staff_no||'',l.name,l.dept||'',l.rfc||'',l.daily_rate,l.sbc||'',l.days_employed,l.worked_days,l.absent_days,l.unpaid_days,l.vacation_days,l.late_count,l.late_minutes,l.ot_hours,l.base_pay,
+      -(Number(l.absence_ded||0)+Number(l.unpaid_ded||0)+Number(l.outing_ded||0)),l.ot_pay,l.prima_vac,l.other_earn,l.other_earn_memo||'',(l.nomina&&l.nomina.perc&&l.nomina.perc.apoyos)||0,l.gross,
+      l.isr==null?'':l.isr,l.imss==null?'':l.imss,l.infonavit||0,l.other_ded,l.other_ded_memo||'',l.ajuste_neto||0,l.ajuste_saldo==null?'':l.ajuste_saldo,l.net,l.employer_total||0,man(l),st.code]);
+    R.push(['','TOTAL','','','','','','','','','','','','','','','','','','','',t.gross,t.isr,t.imss,t.infonavit||0,t.other_ded,'',t.ajuste_neto||0,'',t.net,t.employer_total||0,'',st.code]);
+    const wsD=XLSX.utils.aoa_to_sheet(head.concat([H2],R));wsD['!cols']=H2.map((h,i)=>({wch:i===1?28:(i===19||i===26||i===31?24:11)}));XLSX.utils.book_append_sheet(wb,wsD,'Detalle');
+    XLSX.writeFile(wb,'REFATRIX_Nomina_Week'+wk+'_'+yr+'_'+st.code+'.xlsx');
   }
   let infReset=null;
   async function saveLine(lid,dedAuto){
