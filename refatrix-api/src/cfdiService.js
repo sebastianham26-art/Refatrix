@@ -757,12 +757,24 @@ export async function listDocs({ ym, kind, status, q: kw } = {}) {
             to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS created,
             to_char(d.stamped_at AT TIME ZONE 'America/Mexico_City','YYYY-MM-DD HH24:MI') AS stamped,
             d.cancel_reason, c.code AS customer_code, c.name AS customer_name, u.name AS by_name,
-            (SELECT COUNT(*)::int FROM cfdi_documents r WHERE r.replaces_id=d.id AND r.status='stamped') AS replaced
+            (SELECT COUNT(*)::int FROM cfdi_documents r WHERE r.replaces_id=d.id AND r.status='stamped') AS replaced,
+            -- 2026-12-10 · 연결된 매출(여러 건 가능) · PAC 총액 vs ERP 총액 차이 표시용
+            (SELECT array_agg(x.sales_invoice_id ORDER BY x.sales_invoice_id) FROM cfdi_doc_invoices x WHERE x.cfdi_id=d.id) AS inv_ids,
+            CASE WHEN d.total_mismatch THEN COALESCE(CASE WHEN d.source='sat' THEN NULL ELSE (d.response_json->>'total')::numeric END, d.total_mxn) END AS pac_total,
+            CASE WHEN d.total_mismatch THEN
+              CASE WHEN d.kind='I' THEN COALESCE((SELECT SUM(s.total_mxn) FROM cfdi_doc_invoices x JOIN sales_invoices s ON s.id=x.sales_invoice_id WHERE x.cfdi_id=d.id),
+                                                  (SELECT s.total_mxn FROM sales_invoices s WHERE s.id=d.sales_invoice_id))
+                   ELSE d.total_mxn END END AS erp_total
        FROM cfdi_documents d LEFT JOIN customers c ON c.id=d.customer_id LEFT JOIN users u ON u.id=COALESCE(d.stamped_by, d.created_by)
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY d.id DESC LIMIT 500`, args)).rows;
   const n = (v) => (v == null ? null : r2(Number(v)));
-  return rows.map((r) => ({ ...r, subtotal_mxn: n(r.subtotal_mxn), iva_mxn: n(r.iva_mxn), total_mxn: n(r.total_mxn) }));
+  return rows.map((r) => {
+    const ids = (r.inv_ids && r.inv_ids.length ? r.inv_ids : (r.sales_invoice_id ? [r.sales_invoice_id] : [])).map(Number);
+    const pac = n(r.pac_total), erp = n(r.erp_total);
+    return { ...r, subtotal_mxn: n(r.subtotal_mxn), iva_mxn: n(r.iva_mxn), total_mxn: n(r.total_mxn), inv_ids: ids,
+      pac_total: pac, erp_total: erp, mismatch_diff: pac != null && erp != null ? r2(pac - erp) : null };
+  });
 }
 
 export async function invoiceDocs(invoiceId) {
