@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 재무 · build fin-1211fxcmp</title>
+<title>Refatrix ERP · 재무 · build fin-1211fxbmx</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -557,6 +557,17 @@
           <div class="hint" id="fxCalcRate" style="margin:6px 0 0"></div>
         </div>
       </div>
+      <!-- fxbmx: Banxico 공식 환율로 과거 다시 받기 (디렉터) -->
+      <div id="bmxBox" class="hidden" style="border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:14px">
+        <div style="font-weight:700;margin-bottom:4px">Banxico 공식 환율 (SF60653 · DOF 고시)</div>
+        <div class="hint" id="bmxNote" style="margin:0 0 8px"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+          <div><label>시작일</label><input id="bmxFrom" type="date" style="width:auto"></div>
+          <div><label>종료일</label><input id="bmxTo" type="date" style="width:auto"></div>
+          <button class="btn sm" id="bmxGo">Banxico 환율로 다시 받기</button>
+        </div>
+        <div class="msg" id="bmxMsg" style="margin-top:8px"></div>
+      </div>
       <!-- 환전 비교: 오늘 vs 과거일 (fxcmp) -->
       <div id="fxCmpBox" style="border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:14px">
         <div style="font-weight:700;margin-bottom:8px">환전 비교 · 오늘 vs 과거일</div>
@@ -626,7 +637,7 @@
   }
 
   let session={token:null,user:null,api:''};
-  let fxRate=null, fxAsOf=null, fxStale=false, accounts=[], cats=[], accEditId=null;
+  let fxRate=null, fxAsOf=null, fxStale=false, fxSource='', fxBmx=false, accounts=[], cats=[], accEditId=null;
   // 환율 탭: KRW(USD→KRW 오늘값) + 통화쌍 모드 + 계산기 방향 상태
   let usdKrw=null, usdKrwStale=false;
   let fxMode='usdmxn';   // 'usdmxn' | 'mxnkrw'
@@ -685,7 +696,7 @@
   async function loadFx(){
     try{
       const d=await fetch(session.api+'/api/fx/usd-mxn',{headers:auth()}).then(r=>r.json());
-      fxRate=Number(d.rate);fxAsOf=d.asOf;fxStale=d.stale;
+      fxRate=Number(d.rate);fxAsOf=d.asOf;fxStale=d.stale;fxSource=d.source||'';fxBmx=!!d.banxico_enabled;
       const md=fxAsOf?fxAsOf.slice(5).replace('-','/'):'—';
       $('fxBanner').innerHTML=`오늘 환율 <b style="color:var(--brand)">USD 1 = MXN ${fxRate.toFixed(4)}</b> <span style="color:var(--muted)">(${fxStale?'최신 못 받음·마지막값':'실시간'}, ${md} 기준, 출처 ${d.source||'—'})</span>`;
     }catch(e){$('fxBanner').textContent='환율을 불러오지 못했습니다.';}
@@ -709,6 +720,35 @@
     return {ready:fxRate!=null, base:'USD', counter:'MXN', rate:fxRate, note:''};
   }
 
+  // fxbmx: 환율 출처 표시 + Banxico 다시 받기(디렉터)
+  function fxSrcLabel(){
+    if(/^banxico/i.test(fxSource))return 'Banxico 공식(DOF)';
+    return '시장 환율('+(fxSource||'외부')+')'+(fxBmx?'':' — Banxico 토큰 미설정');
+  }
+  function renderBmxBox(){
+    const box=$('bmxBox'); if(!box)return;
+    box.classList.toggle('hidden',!(isDirector()&&fxMode==='usdmxn'));
+    $('bmxNote').textContent=fxBmx
+      ? '회계사무소·SAT 와 같은 환율입니다. 선택한 기간의 환율표를 Banxico 값으로 다시 받습니다(시장·ECB 값은 덮어씀). 이미 등록된 거래의 환율·MXN 금액은 바뀌지 않습니다.'
+      : '조회 토큰이 없습니다 — 관리 › 외부 서비스 키 › Banxico 에 토큰을 넣으면 USD→MXN 이 공식 환율로 바뀝니다.';
+    $('bmxGo').disabled=!fxBmx;
+    if(!$('bmxFrom').value){const y=new Date().getFullYear();$('bmxFrom').value=y+'-01-01';}
+    if(!$('bmxTo').value)$('bmxTo').value=new Date().toISOString().slice(0,10);
+  }
+  async function runBmxSync(){
+    const m=$('bmxMsg'); m.className='msg'; m.textContent='';
+    $('bmxGo').disabled=true; $('bmxGo').textContent='받는 중…';
+    try{
+      const r=await fetch(session.api+'/api/fx/banxico/sync',{method:'POST',headers:{...auth(),'Content-Type':'application/json'},
+        body:JSON.stringify({from:$('bmxFrom').value,to:$('bmxTo').value})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){m.className='msg err';m.textContent='실패: '+(d.note||d.error||r.status);return;}
+      m.className='msg ok';m.textContent=`${d.from} ~ ${d.to} · ${d.n}일치 Banxico 환율로 저장했습니다.`;
+    }catch(e){m.className='msg err';m.textContent='실패: '+e.message;}
+    finally{$('bmxGo').disabled=!fxBmx;$('bmxGo').textContent='Banxico 환율로 다시 받기';}
+  }
+  if($('bmxGo'))$('bmxGo').addEventListener('click',runBmxSync);
+
   function renderFxToday(){
     const info=fxModeInfo();
     if(!info.ready){
@@ -719,8 +759,9 @@
     $('fxTodayRate').textContent=`${info.base} 1 = ${info.counter} ${fmtRate(info.rate)}`;
     const meta=fxMode==='mxnkrw'
       ? `${info.note}${(fxStale||usdKrwStale)?' · 최신 못받음':''}`
-      : `${fxAsOf||''}${fxStale?' · 최신 못받음':' · 실시간'}`;
+      : `${fxAsOf||''}${fxStale?' · 최신 못받음':''} · ${fxSrcLabel()}`;
     $('fxTodayMeta').textContent=meta;
+    renderBmxBox();
   }
 
   // 계산기: 현재 방향(fxMode+fxSwap)에 따른 from/to 통화·적용환율 반환

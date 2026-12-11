@@ -27,7 +27,8 @@ async function fetchExternalRates() {
         await query(
           `INSERT INTO fx_rates (rate_date, base, quote, rate, source)
            VALUES ($1,'USD',$2,$3,'open.er-api.com')
-           ON CONFLICT (rate_date, base, quote) DO UPDATE SET rate=EXCLUDED.rate, fetched_at=now()`,
+           ON CONFLICT (rate_date, base, quote) DO UPDATE SET rate=EXCLUDED.rate, fetched_at=now()
+           WHERE fx_rates.source IS NULL OR fx_rates.source NOT LIKE 'banxico%'`,
           [today, q, v]);
         out[q] = v;
       }
@@ -41,6 +42,11 @@ async function fetchExternalRates() {
 // 오늘자 USD→<quote> 환율을 반환. { rate, asOf, stale, source }
 async function getUsdRate(quote, defaultRate) {
   const today = todayUTC();
+  // 0) MXN + Banxico 토큰 있음 → 공식 환율(SF60653) 우선 (fxbmx)
+  if (quote === 'MXN' && banxicoEnabled()) {
+    const b = await banxicoRateOn(today);
+    if (b) return { rate: b.rate, asOf: b.date, stale: false, source: b.source, official: true };
+  }
   // 1) 오늘 캐시가 있으면 그대로
   const cached = (await query(
     `SELECT rate, source FROM fx_rates WHERE base='USD' AND quote=$1 AND rate_date=$2`, [quote, today])).rows[0];
@@ -74,6 +80,10 @@ export async function getUsdKrwRate() {
 // 특정 날짜의 USD→MXN 환율 조회. 그날 캐시가 있으면 그 값, 없으면 그 이전 가장 최근 값, 그것도 없으면 오늘 환율.
 export async function getRateForDate(dateStr) {
   if (!dateStr) return (await getUsdMxnRate()).rate;
+  if (banxicoEnabled() && /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr))) {
+    const b = await banxicoRateOn(String(dateStr));
+    if (b) return b.rate;
+  }
   const exact = (await query(
     `SELECT rate FROM fx_rates WHERE base='USD' AND quote='MXN' AND rate_date=$1`, [dateStr])).rows[0];
   if (exact) return Number(exact.rate);
@@ -165,6 +175,16 @@ export async function ensureFxHistory(from, to, { fetchImpl = fetch, now = Date.
   if (!from || from < min) from = min;
   if (!to || to > today) to = today;
   if (from > to) return 0;
+  // fxbmx: Banxico 토큰이 있으면 MXN 은 공식 환율로 먼저 채운다(시장·ECB 값은 덮어씀)
+  let bmxN = 0;
+  if (banxicoEnabled()) {
+    const bc = (await query(
+      `SELECT COUNT(*) AS n FROM fx_rates WHERE base='USD' AND quote='MXN' AND source LIKE 'banxico%' AND rate_date BETWEEN $1 AND $2`,
+      [from, to])).rows[0];
+    if (Number(bc.n) < weekdaysBetween(from, to) * 0.8) {
+      try { const r = await syncBanxico(from, to, { fetchImpl, now }); bmxN = r.n || 0; } catch (e) { /* 아래 ECB 로 */ }
+    }
+  }
   // 커버리지 점검: 두 통화 각각 영업일 대비 80% 이상 + 시작일 7일 이내 기록이 있으면 충분
   const need = weekdaysBetween(from, to);
   const cov = (await query(
@@ -176,14 +196,14 @@ export async function ensureFxHistory(from, to, { fetchImpl = fetch, now = Date.
     const c = byQ.get(q); if (!c) return need === 0;
     return c.n >= need * 0.8 && c.first <= addDays(from, 7);
   });
-  if (ok) return 0;
+  if (ok) return bmxN;
   const key = `${from}|${to}`;
   const last = backfillTried.get(key);
-  if (last && now - last < 6 * 3600 * 1000) return 0;
+  if (last && now - last < 6 * 3600 * 1000) return bmxN;
   backfillTried.set(key, now);
   const hist = await fetchHistory(from, to, fetchImpl);
-  if (!hist) return 0;
-  let n = 0;
+  if (!hist) return bmxN;
+  let n = bmxN;
   for (const q of QUOTES) {
     const rows = hist[q]; if (!rows.length) continue;
     await query(
@@ -212,4 +232,98 @@ export async function getUsdRatesOn(dateStr, { fetchImpl = fetch } = {}) {
     out[q] = r ? { rate: Number(r.rate), date: r.d, source: r.source } : null;
   }
   return out;
+}
+
+
+// ===== Banxico 공식 환율 (2026-12-11 fxbmx) =====
+// 회계사무소·SAT 는 Banxico 가 DOF 에 고시한 환율을 쓴다(CFF 20조). 시장 환율(open.er-api)로 환산하면
+// ERP 의 MXN 금액이 회계사무소 기장 금액과 매일 어긋나므로, 토큰이 있으면 USD→MXN 은 Banxico 를 1순위로 쓴다.
+//   · 시리즈 SF60653 = 「Para pagos」— 그날 달러 채무를 페소로 환산할 때 쓰는 환율(전 영업일 DOF 고시 FIX).
+//   · 토큰: 관리 › 외부 서비스 키 의 BANXICO_TOKEN (없으면 기존 시장 환율로 그대로 동작).
+//   · KRW 는 Banxico 대상이 아님 — 기존 출처 유지.
+//   · 이미 등록된 거래의 fx_rate·amount_mxn 은 바꾸지 않는다(환율표만 바뀜).
+export const BANXICO_SERIES = 'SF60653';
+export const BANXICO_SOURCE = 'banxico SF60653 (DOF)';
+const BANXICO_URL = 'https://www.banxico.org.mx/SieAPIRest/service/v1/series';
+const BMX_MAX_DAYS = 366;                 // 한 번에 요청할 최대 구간(초과 시 나눠서)
+const bmxTried = new Map();               // 구간 key → 마지막 시도 시각(ms) — 실패·반복 호출 억제
+
+function banxicoToken() { return String(process.env.BANXICO_TOKEN || '').trim(); }
+export function banxicoEnabled() { return banxicoToken().length > 0; }
+export function isBanxicoSource(src) { return /^banxico/i.test(String(src || '')); }
+
+// 응답 { bmx:{ series:[{ idSerie, datos:[{ fecha:'dd/mm/aaaa', dato:'17.2888' }] }] } } → [['YYYY-MM-DD', 17.2888], ...]
+// 'N/E'(미발표)·빈 값은 건너뛴다.
+export function parseBanxico(data) {
+  const out = [];
+  const series = data && data.bmx && data.bmx.series;
+  if (!Array.isArray(series)) return out;
+  for (const s of series) {
+    if (!s || !Array.isArray(s.datos)) continue;
+    for (const d of s.datos) {
+      const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String((d && d.fecha) || '').trim());
+      const v = Number(String((d && d.dato) || '').replace(/,/g, '').trim());
+      if (!m || !(v > 0)) continue;
+      out.push([`${m[3]}-${m[2]}-${m[1]}`, v]);
+    }
+  }
+  return out;
+}
+
+async function fetchBanxico(from, to, fetchImpl = fetch) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const res = await fetchImpl(`${BANXICO_URL}/${BANXICO_SERIES}/datos/${from}/${to}`, {
+      headers: { 'Bmx-Token': banxicoToken(), Accept: 'application/json' }, signal: ctrl.signal,
+    });
+    if (!res.ok) return { error: 'http_' + res.status };
+    return { rows: parseBanxico(await res.json()) };
+  } catch (e) {
+    const aborted = e && (e.name === 'AbortError' || /abort/i.test(String(e.message || '')));
+    return { error: aborted ? 'timeout' : 'network' };
+  } finally { clearTimeout(t); }
+}
+
+// [from, to] 구간의 Banxico 환율을 받아 fx_rates(USD→MXN)에 저장(기존 시장·ECB 값은 덮어씀).
+// 반환 { ok, n, reason? } — n = 저장한 날짜 수. 같은 구간은 30분에 1번만(force 로 무시).
+export async function syncBanxico(from, to, { fetchImpl = fetch, now = Date.now(), force = false } = {}) {
+  if (!banxicoEnabled()) return { ok: false, n: 0, reason: 'no_token' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(from)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(to))) return { ok: false, n: 0, reason: 'bad_date' };
+  if (from > to) return { ok: true, n: 0 };
+  const key = `${from}|${to}`;
+  const last = bmxTried.get(key);
+  if (!force && last && now - last < 30 * 60 * 1000) return { ok: true, n: 0, reason: 'throttled' };
+  bmxTried.set(key, now);
+  let n = 0;
+  for (let a = from; a <= to; a = addDays(a, BMX_MAX_DAYS)) {
+    const b = addDays(a, BMX_MAX_DAYS - 1) < to ? addDays(a, BMX_MAX_DAYS - 1) : to;
+    const r = await fetchBanxico(a, b, fetchImpl);
+    if (r.error) return { ok: false, n, reason: r.error };
+    if (!r.rows.length) continue;
+    await query(
+      `INSERT INTO fx_rates (rate_date, base, quote, rate, source)
+       SELECT t.d::date, 'USD', 'MXN', t.r, $3
+         FROM unnest($1::text[], $2::numeric[]) AS t(d, r)
+       ON CONFLICT (rate_date, base, quote) DO UPDATE SET rate=EXCLUDED.rate, source=EXCLUDED.source, fetched_at=now()`,
+      [r.rows.map((x) => x[0]), r.rows.map((x) => x[1]), BANXICO_SOURCE]);
+    n += r.rows.length;
+  }
+  return { ok: true, n };
+}
+
+// 그날(없으면 직전, 최대 7일 전까지)의 Banxico 환율. 아직 없으면 그 구간을 한 번 받아 본다. 없으면 null.
+export async function banxicoRateOn(dateStr, { fetchImpl = fetch, now = Date.now() } = {}) {
+  if (!banxicoEnabled()) return null;
+  const lookFrom = addDays(dateStr, -7);
+  const pick = async () => (await query(
+    `SELECT to_char(rate_date,'YYYY-MM-DD') AS d, rate, source FROM fx_rates
+      WHERE base='USD' AND quote='MXN' AND source LIKE 'banxico%' AND rate_date <= $1 AND rate_date >= $2
+      ORDER BY rate_date DESC LIMIT 1`, [dateStr, lookFrom])).rows[0];
+  let r = await pick();
+  if (!r || r.d !== dateStr) {
+    try { await syncBanxico(lookFrom, dateStr, { fetchImpl, now }); } catch (e) { /* 있는 값으로 */ }
+    r = await pick();
+  }
+  return r ? { rate: Number(r.rate), date: r.d, source: r.source } : null;
 }

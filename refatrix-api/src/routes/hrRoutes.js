@@ -1426,7 +1426,7 @@ export default async function hrRoutes(app) {
       b.leave_type === 'vacaciones' ? `■ 휴가 잔여: 신청 전 ${bal.available}일 → 승인 시 ${after}일` : null,
       unpaidDays > 0 ? `■ 모자라는 휴가 처리(신청자 선택): 무급 — 급여에서 차감` : null,
       unpaidDays > 0 && vacDays > 0 ? `   · 휴가 사용 ${vacDays}일: ${b.start_date} ~ ${vacEnd}` : null,
-      unpaidDays > 0 ? `   · 무급 ${unpaidDays}일: ${unpaidStart} ~ ${b.end_date} — 해당 주급에서 일급만큼 차감(Permiso sin goce)` : null,
+      unpaidDays > 0 ? `   · 무급 ${unpaidDays}일: ${unpaidStart} ~ ${b.end_date} — 해당 주급에서 하루치 일급 + 주휴(Séptimo) 1/6씩 차감(Permiso sin goce)` : null,
       advance > 0 ? `■ 모자라는 휴가 처리(신청자 선택): 선사용 — 다음 휴가에서 빌려 씀` : null,
       advance > 0 ? `■ ⚠ 휴가 선사용 ${advance}일 — 다음 휴가 발생분에서 차감${bal.next_grant ? ` (${bal.next_grant.date} 발생 예정 ${bal.next_grant.days}일 → 차감 후 ${Math.round((after + bal.next_grant.days) * 10) / 10}일)` : ''} · 선사용 한도 ${VAC_ADVANCE_MAX}일` : null,
       reason ? `■ 사유: ${reason}` : null,

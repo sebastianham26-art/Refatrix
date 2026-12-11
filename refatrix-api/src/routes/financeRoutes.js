@@ -5,7 +5,7 @@ import { pageAllowed } from '../permissions.js';
 import { allowedAccountIds, allowedDetailAccountIds, canViewAccount, canViewDetail, canOperateAccount, blockedDetailAccountIds } from '../accountScope.js';
 import { visibleTeamIds, canViewTeam } from '../teams.js';
 import { logEvent } from '../audit.js';
-import { getUsdMxnRate, getUsdKrwRate, getFxHistory, getRateForDate, getFxRange, ensureFxHistory, fxMinDate, getUsdRatesOn } from '../fx.js';
+import { getUsdMxnRate, getUsdKrwRate, getFxHistory, getRateForDate, getFxRange, ensureFxHistory, fxMinDate, getUsdRatesOn, banxicoEnabled, syncBanxico } from '../fx.js';
 import { allocateOldestFirst, validateAllocations } from '../settlement.js';
 import { nextReceiptNo } from '../receiptNo.js';   // 영수증 번호 다음번호 제안(순수 함수)
 import { attachBalanceAfter } from '../txnBalance.js';   // 거래목록 「거래 후 잔고」(2026-09-30)
@@ -254,7 +254,23 @@ function r2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
 export default async function financeRoutes(app) {
   // ===== 환율 =====
   app.get('/api/fx/usd-mxn', { preHandler: [authGuard] }, async () => {
-    return await getUsdMxnRate();
+    return { ...(await getUsdMxnRate()), banxico_enabled: banxicoEnabled() };
+  });
+  // fxbmx: Banxico 공식 환율로 과거 구간 다시 받기(디렉터). 기존 시장·ECB 값은 덮어쓴다.
+  //   body { from, to } — 최대 5년 전 ~ 오늘. 이미 등록된 거래의 환율·MXN 금액은 바뀌지 않는다.
+  app.post('/api/fx/banxico/sync', { preHandler: [authGuard] }, async (req, reply) => {
+    if (req.ctx.perm.role !== 'director') return reply.code(403).send({ error: 'director_only' });
+    if (!banxicoEnabled()) return reply.code(400).send({ error: 'no_token', note: '관리 › 외부 서비스 키 에서 Banxico 조회 토큰을 먼저 넣으세요.' });
+    const b = req.body || {};
+    const today = new Date().toISOString().slice(0, 10);
+    let from = /^\d{4}-\d{2}-\d{2}$/.test(b.from || '') ? b.from : fxMinDate();
+    let to = /^\d{4}-\d{2}-\d{2}$/.test(b.to || '') ? b.to : today;
+    if (from < fxMinDate()) from = fxMinDate();
+    if (to > today) to = today;
+    if (from > to) return reply.code(400).send({ error: 'bad_range' });
+    const r = await syncBanxico(from, to, { force: true });
+    if (!r.ok) return reply.code(502).send({ error: r.reason || 'fetch_failed', n: r.n || 0 });
+    return { ok: true, from, to, n: r.n };
   });
   app.get('/api/fx/history', { preHandler: [authGuard] }, async (req) => {
     const limit = Math.min(Number(req.query.limit) || 60, 365);

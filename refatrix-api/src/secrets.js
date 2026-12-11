@@ -101,6 +101,19 @@ export const SERVICES = [
     ],
   },
   {
+    key: 'banxico',
+    label: 'Banxico (공식 환율 · SIE API)',
+    desc: 'USD→MXN 환율을 Banxico 공식 환율(SF60653 · DOF 고시 「Para pagos」)로 받습니다. 비우면 시장 환율(open.er-api) 사용',
+    console: 'https://www.banxico.org.mx/SieAPIRest/service/v1/token',
+    fields: [
+      { name: 'BANXICO_TOKEN', label: '조회 토큰', secret: true, required: true, hint: 'Banxico SIE API 「Token」 페이지에서 무료 발급(64자리)' },
+    ],
+    uses: [
+      '재무 › 환율 — 오늘 환율 · 기간 추이 · USD 거래 MXN 환산',
+      '거래 등록 · 전자결재 · 수입원가 — USD 금액의 MXN 자동 환산',
+    ],
+  },
+  {
     key: 'smtp',
     label: '메일 발송 (SMTP · CFDI 인보이스)',
     desc: 'CFDI 인보이스 PDF·XML 을 고객에게 ERP 가 직접 보낼 때 쓰는 메일 서버(0372). 보내는 주소는 CFDI 발행 › 설정에서',
@@ -457,6 +470,22 @@ export async function testService(key) {
       });
       const body = await r.text();
       return { ok: r.ok, status: r.status, note: r.ok ? `키가 유효합니다 (${env}).` : httpNote(r.status) + ` — 환경(${env})과 키가 맞는지 확인`, body: clip(body) };
+    }
+    if (key === 'banxico') {
+      const tok = val('BANXICO_TOKEN');
+      if (!tok) return { ok: false, reason: 'no_key', note: '조회 토큰(BANXICO_TOKEN)이 설정돼 있지 않습니다.' };
+      const r = await fetchWithTimeout('https://www.banxico.org.mx/SieAPIRest/service/v1/series/SF60653/datos/oportuno', {
+        headers: { 'Bmx-Token': tok, Accept: 'application/json' },
+      });
+      const body = await r.text();
+      let note = r.ok ? '토큰이 유효합니다.' : httpNote(r.status);
+      if (r.ok) {
+        try {
+          const d = JSON.parse(body).bmx.series[0].datos[0];
+          note = `토큰이 유효합니다 — 최신 환율 ${d.dato} (${d.fecha}).`;
+        } catch (e) { /* 원문 그대로 */ }
+      }
+      return { ok: r.ok, status: r.status, note, body: clip(body) };
     }
     if (key === 'smtp') {
       if (!val('SMTP_HOST') || !val('SMTP_USER') || !val('SMTP_PASS')) return { ok: false, reason: 'no_key', note: '호스트·계정·비밀번호가 모두 필요합니다.' };

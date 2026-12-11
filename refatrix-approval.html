@@ -870,7 +870,7 @@ function hcVacPaint(){
   h+='<div style="margin-top:10px;font-weight:700">모자라는 휴가 처리 방법</div>'+
    opt('advance','① 다음 휴가에서 빌려 쓰기 (선사용)',v.over_limit?'선사용 한도 초과 — 신청 후 잔여 '+v.after+'일 (최대 −'+v.advance_max+'일). 이 방법은 쓸 수 없습니다.':
      ('급여는 그대로. '+(v.next_grant?v.next_grant.date+' 발생 '+v.next_grant.days+'일에서 '+(v.shortage+v.borrowed_before)+'일 차감 → '+v.after_grant+'일 남음':'다음 휴가에서 차감')+' · 한도 '+v.advance_max+'일'),v.over_limit)+
-   opt('unpaid','② 무급 — 급여에서 차감','휴가 '+vacUse+'일 사용 + <b>무급 '+unpaidN+'일</b> → 해당 주급에서 일급만큼 차감'+(v.sd?' (세전 일급 '+fm(v.sd)+' × '+unpaidN+'일 ≈ '+fm(v.sd*unpaidN)+')':'')+'. 휴가 잔여는 '+(Math.round((v.available-vacUse)*10)/10)+'일이 됩니다.',false);
+   opt('unpaid','② 무급 — 급여에서 차감','휴가 '+vacUse+'일 사용 + <b>무급 '+unpaidN+'일</b> → 해당 주급에서 하루치 일급 + 주휴(Séptimo) 1/6씩 차감'+(v.sd?' (세전 '+fm(v.sd)+' × '+unpaidN+'일 × 7/6 ≈ '+fm(v.sd*unpaidN*7/6)+')':'')+'. 휴가 잔여는 '+(Math.round((v.available-vacUse)*10)/10)+'일이 됩니다.',false);
   if(mode)h+='<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-weight:600;cursor:pointer"><input type="checkbox" id="hcAdv" style="width:18px;height:18px;margin-top:1px"'+(hcAdvOk()?' checked':'')+'> <span>확인했습니다 — '+
    (mode==='advance'?'모자라는 <b>'+v.shortage+'일</b>을 '+(v.next_grant?v.next_grant.date+' 발생 휴가':'다음 휴가')+'에서 차감합니다.':'<b>'+unpaidN+'일</b>은 무급으로 처리되어 급여에서 차감됩니다.')+'</span></label>';
  }
