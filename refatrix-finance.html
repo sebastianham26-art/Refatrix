@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 재무 · build fin-1123pp</title>
+<title>Refatrix ERP · 재무 · build fin-1211fx5y</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -563,7 +563,7 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
           <div><label>시작일</label><input id="fx-from" type="date" style="width:auto"></div>
           <div><label>종료일</label><input id="fx-to" type="date" style="width:auto"></div>
-          <div class="seg" style="height:38px"><button class="segb" id="fx-30" data-d="30">최근 30일</button><button class="segb" id="fx-90" data-d="90">90일</button><button class="segb" id="fx-365" data-d="365">1년</button></div>
+          <div class="seg" style="height:38px"><button class="segb" id="fx-30" data-d="30">최근 30일</button><button class="segb" id="fx-90" data-d="90">90일</button><button class="segb" id="fx-182" data-m="6">6개월</button><button class="segb" id="fx-365" data-y="1">1년</button><button class="segb" id="fx-1095" data-y="3">3년</button><button class="segb" id="fx-1825" data-y="5">5년</button></div>
           <button class="btn sm" id="fx-go">조회</button>
         </div>
         <div id="fxBody"><div class="hint">기간을 선택하고 조회하세요.</div></div>
@@ -4511,12 +4511,27 @@
 
   // ===== 환율 요약 =====
   const fmtRate=(n)=> n==null?'—':Number(n).toLocaleString('es-MX',{minimumFractionDigits:4,maximumFractionDigits:4});
-  function fxDefaultRange(days){
-    const to=new Date();const from=new Date(to.getTime()-days*86400000);
-    $('fx-to').value=to.toISOString().slice(0,10);$('fx-from').value=from.toISOString().slice(0,10);
+  // fx5y: 기간 선택은 최대 과거 5년까지
+  const FX_MAX_YEARS=5;
+  function fxYmd(d){return d.toISOString().slice(0,10);}
+  function fxMinDate(){const d=new Date();d.setUTCFullYear(d.getUTCFullYear()-FX_MAX_YEARS);return fxYmd(d);}
+  function fxApplyLimits(){
+    const mn=fxMinDate(),mx=fxYmd(new Date());
+    ['fx-from','fx-to'].forEach(id=>{$(id).min=mn;$(id).max=mx;});
+    if($('fx-from').value&&$('fx-from').value<mn)$('fx-from').value=mn;
+    if($('fx-to').value&&$('fx-to').value>mx)$('fx-to').value=mx;
+    if($('fx-from').value&&$('fx-to').value&&$('fx-from').value>$('fx-to').value)$('fx-from').value=$('fx-to').value;
+  }
+  function fxDefaultRange(days,months,years){
+    const to=new Date();const from=new Date(to.getTime());
+    if(years)from.setUTCFullYear(from.getUTCFullYear()-years);
+    else if(months)from.setUTCMonth(from.getUTCMonth()-months);
+    else from.setTime(to.getTime()-days*86400000);
+    $('fx-to').value=fxYmd(to);$('fx-from').value=fxYmd(from);fxApplyLimits();
   }
   async function loadFxSummary(){
-    const b=$('fxBody');b.innerHTML='<div class="hint">불러오는 중…</div>';
+    const b=$('fxBody');b.innerHTML='<div class="hint">불러오는 중… (처음 조회하는 과거 기간은 환율 이력을 받아오느라 몇 초 걸릴 수 있습니다)</div>';
+    fxApplyLimits();
     const from=$('fx-from').value,to=$('fx-to').value;
     const krw=fxMode==='mxnkrw';
     const colHdr=krw?'MXN→KRW':'USD→MXN';
@@ -4526,7 +4541,7 @@
       fxRenderTop();
       const s=d.stats;
       if(!s){
-        const note=krw?'KRW 환율은 오늘부터 매일 기록되어 누적됩니다.':'환율은 시스템을 사용한 날 기록됩니다.';
+        const note='과거 환율 이력을 받아오지 못했습니다. 잠시 후 다시 조회해 주세요.';
         b.innerHTML=`<div class="hint">선택한 기간에 기록된 환율이 없습니다. (${note})</div>`;return;
       }
       const up=s.change>0,dn=s.change<0;const chCol=up?'var(--expense)':(dn?'var(--income)':'var(--muted)');
@@ -4537,7 +4552,8 @@
         ${statCard('최저',fmtRate(s.min.rate),s.min.date,'var(--income)')}
         ${statCard('최고',fmtRate(s.max.rate),s.max.date,'var(--expense)')}
         ${statCard('평균',fmtRate(s.avg),`${s.count}일 기록`)}</div>`;
-      const chart=svgFxChart(d.series);
+      const chart=svgFxChart(d.series,d.from||from,d.to||to)
+        +`<div class="hint" style="margin:2px 0 0">그래프에 마우스를 올리면 날짜별 환율이 보입니다. 과거 환율은 ECB 기준환율(영업일)로 채워지고, ERP 사용일부터는 매일 기록된 값입니다.</div>`;
       const tbl=`<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">일자별 환율 (${d.series.length}일)</summary>
         <table style="margin-top:6px"><thead><tr><th>날짜</th><th class="num">${colHdr}</th><th class="num">전일 대비</th></tr></thead>
         <tbody>${d.series.map((r,i)=>{const prev=i>0?d.series[i-1].rate:null;const ch=prev==null?null:Math.round((r.rate-prev)*10000)/10000;
@@ -4545,6 +4561,7 @@
           <td class="num" style="color:${ch==null?'var(--muted)':(ch>0?'var(--expense)':ch<0?'var(--income)':'var(--muted)')}">${ch==null?'—':(ch>0?'+':'')+fmtRate(ch)}</td></tr>`;}).reverse().join('')}</tbody></table></details>`;
       const usd=renderUsdSummary(d.usd);
       b.innerHTML=stat+chart+usd+tbl;
+      bindFxChartHover();
     }catch(e){b.innerHTML='<div class="hint">불러오지 못했습니다.</div>';}
   }
   function statCard(label,big,sub,col){
@@ -4553,19 +4570,72 @@
       <div style="font-size:16px;font-weight:800;color:${col||'var(--ink)'}">${big}</div>
       <div class="hint" style="margin:0">${sub||''}</div></div>`;
   }
-  function svgFxChart(series){
+  // fx5y: x축을 날짜 기준으로 — 선택한 시작일~종료일 전체 폭에 그림(기록 없는 구간은 빈 채로)
+  let fxChartState=null;
+  function fxDayNum(ymd){return Math.round(Date.parse(ymd+'T00:00:00Z')/86400000);}
+  function svgFxChart(series,from,to){
+    fxChartState=null;
     if(!series.length)return '';
-    const W=720,H=200,padL=54,padR=12,padT=12,padB=28,n=series.length;
+    const W=900,H=240,padL=56,padR=14,padT=14,padB=30;
+    const d0=fxDayNum(from&&from<=series[0].rate_date?from:series[0].rate_date);
+    const lastD=series[series.length-1].rate_date;
+    let d1=fxDayNum(to&&to>=lastD?to:lastD); if(d1<=d0)d1=d0+1;
     const rates=series.map(s=>s.rate);let mn=Math.min(...rates),mx=Math.max(...rates);
     if(mn===mx){mn-=0.1;mx+=0.1;}else{const pad=(mx-mn)*0.1;mn-=pad;mx+=pad;}
-    const x=i=>padL+(n===1?0:(W-padL-padR)*i/(n-1));
+    const x=day=>padL+(W-padL-padR)*(day-d0)/(d1-d0);
     const y=v=>padT+(H-padT-padB)*(1-(v-mn)/(mx-mn));
-    const grid=[];for(let k=0;k<=4;k++){const v=mn+(mx-mn)*k/4,yy=y(v);grid.push(`<line x1="${padL}" y1="${yy}" x2="${W-padR}" y2="${yy}" stroke="#eee"/><text x="${padL-6}" y="${yy+3}" text-anchor="end" font-size="9" fill="#999">${v.toFixed(2)}</text>`);}
-    const pts=series.map((s,i)=>`${x(i)},${y(s.rate)}`).join(' ');
-    const area=`${padL},${y(mn)} ${pts} ${x(n-1)},${y(mn)}`;
-    const dots=series.map((s,i)=>n<=40?`<circle cx="${x(i)}" cy="${y(s.rate)}" r="2" fill="var(--brand)"/>`:'').join('');
-    const xl=series.map((s,i)=>(n<=12||i%Math.ceil(n/8)===0)?`<text x="${x(i)}" y="${H-9}" text-anchor="middle" font-size="8" fill="#999">${s.rate_date.slice(5)}</text>`:'').join('');
-    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px"><polygon points="${area}" fill="rgba(20,61,52,.06)"/>${grid.join('')}<polyline points="${pts}" fill="none" stroke="var(--brand)" stroke-width="2"/>${dots}${xl}</svg>`;
+    const dec=(mx-mn)<1?3:2;
+    const grid=[];for(let k=0;k<=4;k++){const v=mn+(mx-mn)*k/4,yy=y(v);grid.push(`<line x1="${padL}" y1="${yy.toFixed(1)}" x2="${W-padR}" y2="${yy.toFixed(1)}" stroke="#eee"/><text x="${padL-6}" y="${(yy+3).toFixed(1)}" text-anchor="end" font-size="9" fill="#999">${v.toFixed(dec)}</text>`);}
+    const pxs=series.map(s=>x(fxDayNum(s.rate_date)));
+    // 기록이 7일 넘게 끊긴 곳은 선을 끊어서 표시
+    const segs=[];let cur=[];
+    series.forEach((s,i)=>{if(i>0&&fxDayNum(s.rate_date)-fxDayNum(series[i-1].rate_date)>7){segs.push(cur);cur=[];}cur.push(`${pxs[i].toFixed(1)},${y(s.rate).toFixed(1)}`);});
+    segs.push(cur);
+    const lines=segs.map(p=>p.length>1?`<polyline points="${p.join(' ')}" fill="none" stroke="var(--brand)" stroke-width="${series.length>400?1.4:2}"/>`:`<circle cx="${p[0].split(',')[0]}" cy="${p[0].split(',')[1]}" r="2" fill="var(--brand)"/>`).join('');
+    const areas=segs.filter(p=>p.length>1).map(p=>{const a=p[0].split(',')[0],z=p[p.length-1].split(',')[0];return `<polygon points="${a},${y(mn).toFixed(1)} ${p.join(' ')} ${z},${y(mn).toFixed(1)}" fill="rgba(20,61,52,.06)"/>`;}).join('');
+    const dots=series.length<=40?series.map((s,i)=>`<circle cx="${pxs[i].toFixed(1)}" cy="${y(s.rate).toFixed(1)}" r="2" fill="var(--brand)"/>`).join(''):'';
+    // x축 눈금: 기간 길이에 맞춰 일/월/분기/연 단위
+    const span=d1-d0, ticks=[];
+    const fmtTick=(dt)=>{const Y=dt.getUTCFullYear(),M=dt.getUTCMonth()+1,D=dt.getUTCDate();
+      if(span<=120)return String(M).padStart(2,'0')+'-'+String(D).padStart(2,'0');
+      return (M===1||span<=400)?`${String(Y).slice(2)}.${String(M).padStart(2,'0')}`:String(M).padStart(2,'0');};
+    if(span<=120){const step=Math.max(1,Math.ceil(span/8));for(let dn=d0;dn<=d1;dn+=step)ticks.push(dn);}
+    else{const mStep=span<=400?1:span<=800?3:span<=1200?4:6;
+      const st=new Date(d0*86400000);let dt=new Date(Date.UTC(st.getUTCFullYear(),st.getUTCMonth()+1,1));
+      while(fxDayNum(fxYmd(dt))<=d1){if((dt.getUTCMonth())%mStep===0)ticks.push(fxDayNum(fxYmd(dt)));dt=new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,1));}}
+    const xl=ticks.map(dn=>{const dt=new Date(dn*86400000),xx=x(dn).toFixed(1);const yr=span>400&&dt.getUTCMonth()===0;
+      return `<line x1="${xx}" y1="${padT}" x2="${xx}" y2="${H-padB}" stroke="${yr?'#ddd':'#f4f4f4'}"/><text x="${xx}" y="${H-12}" text-anchor="middle" font-size="9" fill="${yr?'#666':'#999'}" font-weight="${yr?700:400}">${fmtTick(dt)}</text>`;}).join('');
+    fxChartState={series,pxs,y,W,H,padT,padB,padL,padR};
+    return `<div id="fxChartWrap" style="position:relative;max-width:${W}px">
+      <svg id="fxSvg" viewBox="0 0 ${W} ${H}" style="width:100%;display:block;touch-action:pan-y">${xl}${grid.join('')}${areas}${lines}${dots}
+        <line id="fxHoverLine" x1="0" y1="${padT}" x2="0" y2="${H-padB}" stroke="#b8893b" stroke-dasharray="3,3" visibility="hidden"/>
+        <circle id="fxHoverDot" r="4" fill="#b8893b" stroke="#fff" stroke-width="1.5" visibility="hidden"/>
+        <rect x="${padL}" y="${padT}" width="${W-padL-padR}" height="${H-padT-padB}" fill="transparent" id="fxHoverArea"/></svg>
+      <div id="fxHoverTip" style="position:absolute;top:4px;display:none;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12px;pointer-events:none;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.08)"></div></div>`;
+  }
+  function bindFxChartHover(){
+    const st=fxChartState,svg=$('fxSvg');if(!st||!svg)return;
+    const line=$('fxHoverLine'),dot=$('fxHoverDot'),tip=$('fxHoverTip'),wrap=$('fxChartWrap');
+    const show=(clientX)=>{
+      const r=svg.getBoundingClientRect();if(!r.width)return;
+      const vx=(clientX-r.left)*st.W/r.width;
+      // 가장 가까운 점(이분 탐색)
+      let lo=0,hi=st.pxs.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(st.pxs[m]<vx)lo=m;else hi=m;}
+      const i=Math.abs(st.pxs[lo]-vx)<=Math.abs(st.pxs[hi]-vx)?lo:hi;
+      const p=st.series[i],px=st.pxs[i],py=st.y(p.rate);
+      line.setAttribute('x1',px);line.setAttribute('x2',px);line.setAttribute('visibility','visible');
+      dot.setAttribute('cx',px);dot.setAttribute('cy',py);dot.setAttribute('visibility','visible');
+      const prev=i>0?st.series[i-1].rate:null,ch=prev==null?null:p.rate-prev;
+      tip.innerHTML=`<b>${p.rate_date}</b> · ${fmtRate(p.rate)}`+(ch==null?'':` <span style="color:${ch>0?'var(--expense)':ch<0?'var(--income)':'var(--muted)'}">${ch>0?'+':''}${fmtRate(ch)}</span>`);
+      tip.style.display='block';
+      const left=px*r.width/st.W, tw=tip.offsetWidth||140;
+      tip.style.left=Math.max(0,Math.min(wrap.clientWidth-tw,left-tw/2))+'px';
+    };
+    const hide=()=>{line.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');tip.style.display='none';};
+    svg.addEventListener('mousemove',e=>show(e.clientX));
+    svg.addEventListener('mouseleave',hide);
+    svg.addEventListener('touchstart',e=>{if(e.touches[0])show(e.touches[0].clientX);},{passive:true});
+    svg.addEventListener('touchmove',e=>{if(e.touches[0])show(e.touches[0].clientX);},{passive:true});
   }
   function renderUsdSummary(u){
     if(!u||(u.plan.cnt===0&&u.actual.cnt===0))return '';
@@ -5444,9 +5514,11 @@
   ['fxMode-usdmxn','fxMode-mxnkrw'].forEach(id=>$(id).addEventListener('click',()=>setFxMode($(id).dataset.mode)));
   $('fxSwapBtn').addEventListener('click',fxSwapToggle);
   $('fxCalcInput').addEventListener('input',()=>{fxCalcVal=$('fxCalcInput').value;renderFxCalc();});
-  ['fx-30','fx-90','fx-365'].forEach(id=>$(id).addEventListener('click',()=>{
-    ['fx-30','fx-90','fx-365'].forEach(i=>$(i).classList.remove('on'));$(id).classList.add('on');
-    fxDefaultRange(Number($(id).dataset.d));loadFxSummary();}));
+  const FX_RANGE_BTNS=['fx-30','fx-90','fx-182','fx-365','fx-1095','fx-1825'];
+  FX_RANGE_BTNS.forEach(id=>$(id).addEventListener('click',()=>{
+    FX_RANGE_BTNS.forEach(i=>$(i).classList.remove('on'));$(id).classList.add('on');
+    const ds=$(id).dataset;fxDefaultRange(Number(ds.d||0),Number(ds.m||0),Number(ds.y||0));loadFxSummary();}));
+  ['fx-from','fx-to'].forEach(id=>$(id).addEventListener('change',()=>{fxApplyLimits();FX_RANGE_BTNS.forEach(i=>$(i).classList.remove('on'));}));
   // 현금흐름 토글
   function cfSeg(ids,key,after){ids.forEach(id=>$(id).addEventListener('click',()=>{
     ids.forEach(i=>$(i).classList.remove('on'));$(id).classList.add('on');cfState[key]=$(id).dataset.v;after();}));}

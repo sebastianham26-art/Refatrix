@@ -5,7 +5,7 @@ import { pageAllowed } from '../permissions.js';
 import { allowedAccountIds, allowedDetailAccountIds, canViewAccount, canViewDetail, canOperateAccount, blockedDetailAccountIds } from '../accountScope.js';
 import { visibleTeamIds, canViewTeam } from '../teams.js';
 import { logEvent } from '../audit.js';
-import { getUsdMxnRate, getUsdKrwRate, getFxHistory, getRateForDate, getFxRange } from '../fx.js';
+import { getUsdMxnRate, getUsdKrwRate, getFxHistory, getRateForDate, getFxRange, ensureFxHistory, fxMinDate } from '../fx.js';
 import { allocateOldestFirst, validateAllocations } from '../settlement.js';
 import { nextReceiptNo } from '../receiptNo.js';   // 영수증 번호 다음번호 제안(순수 함수)
 import { attachBalanceAfter } from '../txnBalance.js';   // 거래목록 「거래 후 잔고」(2026-09-30)
@@ -3740,9 +3740,15 @@ export default async function financeRoutes(app) {
   // 환율 요약: 지정 기간 추이 + 통계 + USD 거래 요약.
   // query: from, to (YYYY-MM-DD), pair=usdmxn|mxnkrw (기본 usdmxn)
   app.get('/api/fx/summary', { preHandler: [authGuard, requirePage('transactions')] }, async (req) => {
-    const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : null;
+    let from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : null;
     const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '') ? req.query.to : null;
     const pair = req.query.pair === 'mxnkrw' ? 'mxnkrw' : 'usdmxn';
+    // fx5y: 최대 과거 5년까지. 시작일이 없거나 5년보다 이전이면 5년 전으로 맞춤.
+    const minDate = fxMinDate();
+    if (!from || from < minDate) from = minDate;
+    // 기록이 빈 구간은 과거 환율(ECB)로 채운 뒤 조회 — 실패해도 있는 데이터로 응답
+    let backfilled = 0;
+    try { backfilled = await ensureFxHistory(from, to); } catch (e) { req.log?.warn?.({ err: e }, 'fx backfill failed'); }
 
     let series, todayMeta;
     if (pair === 'mxnkrw') {
@@ -3793,7 +3799,7 @@ export default async function financeRoutes(app) {
         usd[k] = { cnt: Number(r.cnt), usd: r2(r.usd), mxn: r2(r.mxn), avg_rate: r.avg_rate == null ? null : Math.round(Number(r.avg_rate) * 10000) / 10000 };
       }
     }
-    return { from, to, pair, today: todayMeta, series, stats, usd };
+    return { from, to, pair, today: todayMeta, series, stats, usd, min_date: minDate, backfilled };
   });
 
   // 처리 대기 예정 목록: 이번 달(또는 지정 월) 예정 + 과거에 예정됐으나 미처리(경과)인 것 전부.
