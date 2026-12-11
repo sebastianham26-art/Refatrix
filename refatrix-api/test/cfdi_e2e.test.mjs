@@ -229,6 +229,7 @@ const rep1 = await S.stampRep(Number(pay1.id), {}, user);
 assert.equal(rep1.ok, true, JSON.stringify(rep1));
 const repBody = calls.filter((c) => c.path === 'api/v4/invoices' && c.body.typeCode === 'P').pop().body;
 assert.equal(repBody.currencyCode, 'XXX'); assert.equal(repBody.recipient.cfdiUseCode, 'CP01');
+const _pl = (await S.listDocs({ kind: 'P' }))[0]; assert.equal(_pl.pay_docs.length, 1); assert.equal(_pl.rep_amount, 1000); assert.equal(_pl.pay_docs[0].amount, 1000); assert.equal((await S.listDocs({ kind: 'P', q: d1.serie + '-' + d1.folio })).length, 1); assert.ok(_pl.pay_date, 'REP 발행 완료 목록: 입금일·갚은 인보이스');
 assert.equal(repBody.payments, undefined, '최상위 payments 는 보내지 않음(FiscalAPI v4 폐기)'); assert.equal(repBody.complement.payment.paymentFormCode, '03'); assert.equal(repBody.complement.payment.amount, 1000);
 assert.equal(repBody.complement.payment.paidInvoices[0].uuid, d1.uuid); assert.equal(repBody.complement.payment.paidInvoices[0].number, '1');
 assert.equal((await S.pendingRep()).length, 0);

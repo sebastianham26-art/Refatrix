@@ -750,7 +750,9 @@ export async function listDocs({ ym, kind, status, q: kw } = {}) {
   if (ym && /^\d{4}-\d{2}$/.test(ym)) { args.push(ym); where.push(`to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM')=$${args.length}`); }
   if (kind && ['I', 'E', 'P'].includes(kind)) { args.push(kind); where.push(`d.kind=$${args.length}`); }
   if (status) { args.push(status); where.push(`d.status=$${args.length}`); }
-  if (kw) { args.push('%' + String(kw).trim() + '%'); where.push(`(d.uuid ILIKE $${args.length} OR (d.serie||'-'||d.folio) ILIKE $${args.length} OR c.name ILIKE $${args.length} OR c.code ILIKE $${args.length})`); }
+  if (kw) { args.push('%' + String(kw).trim() + '%'); where.push(`(d.uuid ILIKE $${args.length} OR (d.serie||'-'||d.folio) ILIKE $${args.length} OR c.name ILIKE $${args.length} OR c.code ILIKE $${args.length}
+      OR ('#'||d.payment_id) ILIKE $${args.length}
+      OR EXISTS (SELECT 1 FROM cfdi_payment_docs pd JOIN cfdi_documents ic ON ic.id=pd.invoice_cfdi_id WHERE pd.cfdi_id=d.id AND ((COALESCE(ic.serie,'')||'-'||ic.folio) ILIKE $${args.length} OR ic.uuid ILIKE $${args.length})))`); }
   const rows = (await query(
     `SELECT d.id, d.kind, d.status, d.env, d.serie, d.folio, d.uuid, d.subtotal_mxn, d.iva_mxn, d.total_mxn, d.payment_method, d.payment_form,
             d.sales_invoice_id, d.nota_credito_id, d.payment_id, d.error_msg, d.total_mismatch, d.email_to, d.emailed_at, d.email_error, d.quote_no, d.customer_po, d.source,
@@ -764,7 +766,13 @@ export async function listDocs({ ym, kind, status, q: kw } = {}) {
             CASE WHEN d.total_mismatch THEN
               CASE WHEN d.kind='I' THEN COALESCE((SELECT SUM(s.total_mxn) FROM cfdi_doc_invoices x JOIN sales_invoices s ON s.id=x.sales_invoice_id WHERE x.cfdi_id=d.id),
                                                   (SELECT s.total_mxn FROM sales_invoices s WHERE s.id=d.sales_invoice_id))
-                   ELSE d.total_mxn END END AS erp_total
+                   ELSE d.total_mxn END END AS erp_total,
+            -- 2026-12-11 · REP(P): 입금일 · 이 REP 로 갚은 인보이스(번호·회차·금액·잔액) — REP 「발행 완료」 목록용
+            CASE WHEN d.kind='P' THEN (SELECT to_char(sp.pay_date,'YYYY-MM-DD') FROM sales_payments sp WHERE sp.id=d.payment_id) END AS pay_date,
+            CASE WHEN d.kind='P' THEN (SELECT COALESCE(SUM(pd2.amount),0) FROM cfdi_payment_docs pd2 WHERE pd2.cfdi_id=d.id) END AS rep_amount,
+            CASE WHEN d.kind='P' THEN (SELECT json_agg(json_build_object('serie',ic.serie,'folio',ic.folio,'uuid',ic.uuid,'invoice_id',COALESCE(pd.sales_invoice_id,ic.sales_invoice_id),
+                     'partiality',pd.partiality,'amount',pd.amount,'remaining',pd.remaining) ORDER BY pd.id)
+                FROM cfdi_payment_docs pd JOIN cfdi_documents ic ON ic.id=pd.invoice_cfdi_id WHERE pd.cfdi_id=d.id) END AS pay_docs
        FROM cfdi_documents d LEFT JOIN customers c ON c.id=d.customer_id LEFT JOIN users u ON u.id=COALESCE(d.stamped_by, d.created_by)
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY d.id DESC LIMIT 500`, args)).rows;
@@ -773,7 +781,9 @@ export async function listDocs({ ym, kind, status, q: kw } = {}) {
     const ids = (r.inv_ids && r.inv_ids.length ? r.inv_ids : (r.sales_invoice_id ? [r.sales_invoice_id] : [])).map(Number);
     const pac = n(r.pac_total), erp = n(r.erp_total);
     return { ...r, subtotal_mxn: n(r.subtotal_mxn), iva_mxn: n(r.iva_mxn), total_mxn: n(r.total_mxn), inv_ids: ids,
-      pac_total: pac, erp_total: erp, mismatch_diff: pac != null && erp != null ? r2(pac - erp) : null };
+      pac_total: pac, erp_total: erp, mismatch_diff: pac != null && erp != null ? r2(pac - erp) : null,
+      rep_amount: n(r.rep_amount),
+      pay_docs: Array.isArray(r.pay_docs) ? r.pay_docs.map((x) => ({ ...x, amount: n(x.amount), remaining: n(x.remaining) })) : null };
   });
 }
 

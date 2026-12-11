@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1210m</title>
+<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1211a</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -48,6 +48,11 @@
   table.docs td.cust .c2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
   table.docs .acts{flex-wrap:nowrap;align-items:center}
   table.reps td{vertical-align:middle}
+  .segs{display:inline-flex;border:1px solid var(--ink);border-radius:64px;overflow:hidden;margin:4px 0 12px}
+  .segs button{font:inherit;font-weight:800;font-size:13.5px;padding:7px 18px;background:#fff;border:0;cursor:pointer;color:var(--ink)}
+  .segs button+button{border-left:1px solid var(--ink)}
+  .segs button.on{background:var(--ink);color:#fff}
+  .ivl .pt{color:#767676;font-size:11.5px}
   .mism{display:inline-block;margin-left:6px;font-size:11.5px;font-weight:800;color:var(--bad);background:#FDECEC;border-radius:4px;padding:1px 6px;cursor:help}
   .salelnk{font:inherit;font-size:12.5px;font-weight:700;color:var(--blue);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
   .salelnk:hover{color:#004F93}
@@ -55,6 +60,10 @@
   .sale-tot{display:flex;gap:18px;justify-content:flex-end;margin-top:10px;font-size:13px}
   table.reps td.nw{white-space:nowrap}
   table.reps .btn{white-space:nowrap}
+  table.reps .acts{flex-wrap:nowrap}
+  table.reps td.rcust{min-width:200px;max-width:280px}
+  #repDone .acts .btn.sm{padding:3px 10px}
+  table.reps td.rcust .c2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
   #rp-cust{max-width:380px}
   #rp-q{flex:1;max-width:520px}
   .ivl{display:flex;flex-direction:column;gap:3px;min-width:260px}
@@ -135,12 +144,25 @@
 
   <section class="sec" id="s-rep">
     <div class="hl"><b>PPD(외상)</b> 인보이스에 들어온 <b>현금 반제</b> 중 아직 REP 가 없는 입금입니다 — ERP 발행 인보이스, 그리고 <b>Contpaqi 발행분</b>(인보이스 내역 (SAT) 에서 매출과 연결된 것 · FiscalAPI 운영(live) · 설정의 「Contpaqi 발행분 REP 시작일」(비우면 ERP 발행 시작일) 이후 입금만). Contpaqi 발행분은 그쪽 REP 의 회차·잔액을 이어가고, Contpaqi 가 이미 REP 를 낸 입금은 빠집니다. 마감은 <b>입금 다음 달 5일</b>(3일 이내 빨강). 입금 1건 = REP 1건.</div>
+    <div class="segs" id="rp-mode"><button class="on" data-m="todo">미발행 <span id="rp-n0"></span></button><button data-m="done">발행 완료</button></div>
+    <div id="rp-todo">
     <div class="toolbar">
       <select id="rp-cust"><option value="">전체 고객</option></select>
       <input type="text" id="rp-q" style="min-width:320px" placeholder="인보이스 번호 · Serie-Folio · SAT 번호 · UUID · 매출 # · 입금 # · 금액">
       <span class="muted" id="rp-n"></span>
     </div>
     <div class="tw"><table class="reps"><thead><tr><th>입금</th><th>입금일</th><th>고객</th><th>계좌</th><th>이 입금으로 갚은 인보이스</th><th class="n">REP 금액</th><th>마감</th><th></th></tr></thead><tbody id="repBody"></tbody></table></div>
+    </div>
+    <div id="rp-done" style="display:none">
+      <div class="toolbar">
+        <input type="month" id="rd-ym">
+        <select id="rd-st"><option value="">전체 상태</option><option value="stamped">발행됨</option><option value="error">오류</option><option value="pending">발행 확인 중</option><option value="cancelled">취소됨</option></select>
+        <input type="text" id="rd-q" style="flex:1;max-width:520px" placeholder="REP 번호 · 인보이스 Serie-Folio · UUID · 고객 · 입금 #">
+        <button class="btn gh sm" id="rd-go">조회</button>
+        <span class="muted" id="rd-n"></span>
+      </div>
+      <div class="tw"><table class="reps"><thead><tr><th>발행일</th><th>REP</th><th>입금</th><th>고객</th><th>이 REP 로 갚은 인보이스</th><th class="n">금액</th><th>상태</th><th>담당</th><th></th></tr></thead><tbody id="repDone"></tbody></table></div>
+    </div>
   </section>
 
   <section class="sec" id="s-nc">
@@ -393,6 +415,7 @@
   async function loadRep(){
     $('repBody').innerHTML='<tr><td colspan="8" class="idle">불러오는 중…</td></tr>';
     var r=await api('GET','/api/cfdi/pending/rep'); REPS=r.items||[];
+    $('rp-n0').textContent='('+REPS.length+')';
     if(!REPS.length){ $('repBody').innerHTML='<tr><td colspan="8" class="idle">REP 미발행 입금이 없습니다.</td></tr>'; return; }
     // 고객 선택 목록(입금 건수 표시)
     var cm={}; REPS.forEach(function(x){ var k=x.customer_code||''; if(!cm[k]) cm[k]={n:0,name:x.customer_name||''}; cm[k].n++; });
@@ -432,6 +455,49 @@
     }).join('');
   }
   $('rp-q').addEventListener('input',renderRep);
+  // ── REP 「발행 완료」: 이미 발행한 REP 와 그 REP 로 갚은 인보이스 ──
+  var REPD=[];
+  function repMode(m){
+    Array.prototype.forEach.call(document.querySelectorAll('#rp-mode button'),function(b){ b.classList.toggle('on',b.dataset.m===m); });
+    $('rp-todo').style.display=m==='todo'?'':'none'; $('rp-done').style.display=m==='done'?'':'none';
+    if(m==='done') loadRepDone();
+  }
+  $('rp-mode').addEventListener('click',function(e){ var b=e.target.closest('button[data-m]'); if(b) repMode(b.dataset.m); });
+  async function loadRepDone(){
+    if(!$('rd-ym').value){ var t=new Date(); $('rd-ym').value=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0'); }
+    $('repDone').innerHTML='<tr><td colspan="9" class="idle">불러오는 중…</td></tr>';
+    var qs='?kind=P&ym='+encodeURIComponent($('rd-ym').value)+($('rd-st').value?'&status='+$('rd-st').value:'')+($('rd-q').value.trim()?'&q='+encodeURIComponent($('rd-q').value.trim()):'');
+    var r=await api('GET','/api/cfdi/docs'+qs); REPD=r.items||[];
+    $('rd-n').textContent=REPD.length+'건 · 합계 '+fmt(REPD.filter(function(d){return d.status==='stamped';}).reduce(function(a,d){return a+(Number(d.rep_amount)||0);},0));
+    if(!REPD.length){ $('repDone').innerHTML='<tr><td colspan="9" class="idle">이 달에 발행한 REP 가 없습니다.</td></tr>'; return; }
+    $('repDone').innerHTML=REPD.map(function(d,i){
+      var ivs=(d.pay_docs||[]).map(function(v){
+        return '<div title="'+esc('UUID '+(v.uuid||'')+' · '+v.partiality+'회차 · 잔액 '+fmt(v.remaining))+'"><b>'+esc(((v.serie||'')+'-'+(v.folio||'')).replace(/^-/,'-'))+'</b>'
+          +(v.invoice_id?'<button class="salelnk" data-sale="'+esc(v.invoice_id)+'" title="매출 문서 보기">매출 #'+esc(v.invoice_id)+'</button>':'')
+          +'<span class="pt">'+esc(v.partiality)+'회차 · 잔액 '+fmt(v.remaining)+'</span><span class="am">'+fmt(v.amount)+'</span></div>';
+      }).join('')||'<span class="muted">—</span>';
+      var extra=d.status==='error'&&d.error_msg?'<div style="color:var(--bad);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px" title="'+esc(d.error_msg)+'">'+esc(d.error_msg)+'</div>':'';
+      var acts='';
+      if(d.status==='pending'&&M.can_issue) acts+='<button class="btn sm" data-a="retry" data-i="'+i+'">재시도</button>';
+      if(d.uuid) acts+='<button class="btn gh sm" data-a="pdf" data-i="'+i+'">PDF</button><button class="btn gh sm" data-a="xml" data-i="'+i+'">XML</button>';
+      if(d.status==='stamped'&&M.can_issue) acts+='<button class="btn gh sm" data-a="mail" data-i="'+i+'" title="고객에게 메일 다시 보내기">✉</button>';
+      var dt=String(d.stamped||d.created||'');
+      return '<tr><td class="nw" title="'+esc(dt)+'">'+esc(dt.slice(5))+'</td><td class="nw"><b>'+esc((d.serie||'')+'-'+(d.folio||''))+'</b>'+(d.env==='test'?' <span class="muted">테스트</span>':'')+'<div class="muted mono" style="font-size:11px" title="'+esc(d.uuid||'')+'">'+esc(d.uuid?d.uuid.slice(0,8):'')+'</div></td>'
+        +'<td class="nw"><b>#'+esc(d.payment_id)+'</b><div class="muted" style="font-size:11.5px">'+esc(d.pay_date||'')+'</div></td>'
+        +'<td class="rcust" title="'+esc((d.customer_code||'')+' '+(d.customer_name||''))+'"><div class="c2">'+esc((d.customer_code||'')+' '+(d.customer_name||''))+'</div></td><td><div class="ivl">'+ivs+'</div></td>'
+        +'<td class="n nw"><b>'+fmt(d.rep_amount)+'</b></td><td class="nw">'+badge(d.status)+(d.emailed_at?' <span class="muted" title="메일 보냄: '+esc(d.email_to||'')+'">✉</span>':'')+extra+'</td>'
+        +'<td class="nw muted">'+esc(d.by_name||'')+'</td><td class="nw"><div class="acts">'+acts+'</div></td></tr>';
+    }).join('');
+  }
+  $('rd-go').addEventListener('click',loadRepDone);
+  $('rd-ym').addEventListener('change',loadRepDone); $('rd-st').addEventListener('change',loadRepDone);
+  $('rd-q').addEventListener('keydown',function(e){ if(e.key==='Enter') loadRepDone(); });
+  $('repDone').addEventListener('click',async function(e){
+    var b=e.target.closest('button[data-a]'); if(!b) return; var d=REPD[Number(b.dataset.i)]; var a=b.dataset.a;
+    if(a==='xml'||a==='pdf') return RfxCfdi.download(d.id,a);
+    if(a==='mail') return RfxCfdi.sendMail(d,loadRepDone);
+    if(a==='retry'){ b.disabled=true; var r=await api('POST','/api/cfdi/docs/'+d.id+'/retry'); RfxCfdi.alertBox(r.ok?'발행이 확인됐습니다 · UUID '+(r.uuid||''):(r.note||r.error)); loadRepDone(); }
+  });
   $('rp-cust').addEventListener('change',renderRep);
   $('repBody').addEventListener('click',function(e){
     var tr=e.target.closest('tr[data-r]'); if(!tr) return;
