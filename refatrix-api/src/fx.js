@@ -196,3 +196,20 @@ export async function ensureFxHistory(from, to, { fetchImpl = fetch, now = Date.
   }
   return n;
 }
+
+// ===== 특정일 환율 (2026-12-11 fxcmp: 환전 비교) =====
+// 그날(또는 그 이전 가장 가까운 영업일, 최대 10일 전까지)의 USD→quote 환율. 없으면 null.
+// 기록이 비어 있으면 ensureFxHistory 로 과거 이력을 먼저 채운다.
+export async function getUsdRatesOn(dateStr, { fetchImpl = fetch } = {}) {
+  const lookFrom = addDays(dateStr, -10);
+  try { await ensureFxHistory(lookFrom, dateStr, { fetchImpl }); } catch (e) { /* 있는 데이터로 */ }
+  const out = {};
+  for (const q of QUOTES) {
+    const r = (await query(
+      `SELECT to_char(rate_date,'YYYY-MM-DD') AS d, rate, source FROM fx_rates
+        WHERE base='USD' AND quote=$1 AND rate_date <= $2 AND rate_date >= $3
+        ORDER BY rate_date DESC LIMIT 1`, [q, dateStr, lookFrom])).rows[0];
+    out[q] = r ? { rate: Number(r.rate), date: r.d, source: r.source } : null;
+  }
+  return out;
+}

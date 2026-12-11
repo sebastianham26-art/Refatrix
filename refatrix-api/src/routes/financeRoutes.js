@@ -5,7 +5,7 @@ import { pageAllowed } from '../permissions.js';
 import { allowedAccountIds, allowedDetailAccountIds, canViewAccount, canViewDetail, canOperateAccount, blockedDetailAccountIds } from '../accountScope.js';
 import { visibleTeamIds, canViewTeam } from '../teams.js';
 import { logEvent } from '../audit.js';
-import { getUsdMxnRate, getUsdKrwRate, getFxHistory, getRateForDate, getFxRange, ensureFxHistory, fxMinDate } from '../fx.js';
+import { getUsdMxnRate, getUsdKrwRate, getFxHistory, getRateForDate, getFxRange, ensureFxHistory, fxMinDate, getUsdRatesOn } from '../fx.js';
 import { allocateOldestFirst, validateAllocations } from '../settlement.js';
 import { nextReceiptNo } from '../receiptNo.js';   // 영수증 번호 다음번호 제안(순수 함수)
 import { attachBalanceAfter } from '../txnBalance.js';   // 거래목록 「거래 후 잔고」(2026-09-30)
@@ -3800,6 +3800,21 @@ export default async function financeRoutes(app) {
       }
     }
     return { from, to, pair, today: todayMeta, series, stats, usd, min_date: minDate, backfilled };
+  });
+
+  // 환전 비교(fxcmp): 오늘 vs 특정 과거일의 USD→MXN·USD→KRW. 교차환율(KRW↔MXN)은 프런트에서 계산.
+  // query: date=YYYY-MM-DD (5년 전 ~ 어제)
+  app.get('/api/fx/compare', { preHandler: [authGuard, requirePage('transactions')] }, async (req) => {
+    const d = String(req.query.date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { error: 'bad_date' };
+    const minDate = fxMinDate();
+    const date = d < minDate ? minDate : d;
+    const [tMxn, tKrw, past] = await Promise.all([getUsdMxnRate(), getUsdKrwRate(), getUsdRatesOn(date)]);
+    return {
+      date, min_date: minDate,
+      today: { MXN: { rate: tMxn.rate, date: tMxn.asOf, stale: tMxn.stale }, KRW: { rate: tKrw.rate, date: tKrw.asOf, stale: tKrw.stale } },
+      past,
+    };
   });
 
   // 처리 대기 예정 목록: 이번 달(또는 지정 월) 예정 + 과거에 예정됐으나 미처리(경과)인 것 전부.

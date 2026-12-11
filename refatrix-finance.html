@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 재무 · build fin-1211fx5y</title>
+<title>Refatrix ERP · 재무 · build fin-1211fxcmp</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -556,6 +556,19 @@
           </div>
           <div class="hint" id="fxCalcRate" style="margin:6px 0 0"></div>
         </div>
+      </div>
+      <!-- 환전 비교: 오늘 vs 과거일 (fxcmp) -->
+      <div id="fxCmpBox" style="border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:14px">
+        <div style="font-weight:700;margin-bottom:8px">환전 비교 · 오늘 vs 과거일</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+          <div><label>금액</label><input id="fxCmpAmt" type="number" step="any" min="0" value="10000" style="width:130px"></div>
+          <div><label>환전</label><select id="fxCmpPair" style="width:auto">
+            <option value="krwmxn" selected>KRW → MXN</option><option value="mxnkrw">MXN → KRW</option>
+            <option value="usdmxn">USD → MXN</option><option value="mxnusd">MXN → USD</option></select></div>
+          <div><label>비교일</label><input id="fxCmpDate" type="date" style="width:auto"></div>
+          <div class="seg" style="height:38px" id="fxCmpQuick"><button class="segb" data-m="1">1개월 전</button><button class="segb" data-m="3">3개월 전</button><button class="segb" data-m="6">6개월 전</button><button class="segb on" data-y="1">1년 전</button><button class="segb" data-y="3">3년 전</button><button class="segb" data-y="5">5년 전</button></div>
+        </div>
+        <div id="fxCmpBody" style="margin-top:10px"><div class="hint">비교일을 고르면 결과가 나옵니다.</div></div>
       </div>
       <!-- 기간 추이 -->
       <div id="fxRangeSection">
@@ -4509,6 +4522,71 @@
   }
   function loadCashAll(){loadCashflow();loadFunding();loadWaterfall();loadPlanActual();loadOverdue();}
 
+  // ===== 환전 비교 (fxcmp): 같은 금액을 오늘 vs 과거일에 환전했을 때 =====
+  const FXCMP={krwmxn:{from:'KRW',to:'MXN'},mxnkrw:{from:'MXN',to:'KRW'},usdmxn:{from:'USD',to:'MXN'},mxnusd:{from:'MXN',to:'USD'}};
+  let fxCmpData=null, fxCmpSeq=0;
+  const fxCmpDec=c=>c==='KRW'?0:2;
+  const fxCmpFmt=(n,c)=>Number(n).toLocaleString('es-MX',{minimumFractionDigits:fxCmpDec(c),maximumFractionDigits:fxCmpDec(c)});
+  // USD→MXN(M), USD→KRW(K) 로 1 from = ? to
+  function fxCmpFactor(pair,M,K){
+    if(!(M>0))return null;
+    switch(pair){case 'usdmxn':return M;case 'mxnusd':return 1/M;
+      case 'krwmxn':return K>0?M/K:null;case 'mxnkrw':return K>0?K/M:null;}return null;
+  }
+  const fxCmpRateTxt=(f,from,to)=>{if(f==null)return '—';const big=f<1?1/f:f;const [a,b]=f<1?[to,from]:[from,to];
+    return `1 ${a} = ${big.toLocaleString('es-MX',{maximumFractionDigits:big>=100?2:4})} ${b}`;};
+  function fxCmpSetLimits(){
+    const mn=fxMinDate(),y=new Date();y.setUTCDate(y.getUTCDate()-1);const mx=fxYmd(y);
+    const el=$('fxCmpDate');el.min=mn;el.max=mx;
+    if(el.value&&el.value<mn)el.value=mn; if(el.value&&el.value>mx)el.value=mx;
+  }
+  function fxCmpQuick(months,years){
+    const d=new Date();if(years)d.setUTCFullYear(d.getUTCFullYear()-years);else d.setUTCMonth(d.getUTCMonth()-months);
+    $('fxCmpDate').value=fxYmd(d);fxCmpSetLimits();
+  }
+  async function loadFxCompare(){
+    fxCmpSetLimits();
+    const date=$('fxCmpDate').value;if(!date)return;
+    const seq=++fxCmpSeq;
+    $('fxCmpBody').innerHTML='<div class="hint">불러오는 중…</div>';
+    try{
+      const d=await fetch(`${session.api}/api/fx/compare?date=${date}`,{headers:auth()}).then(r=>r.json());
+      if(seq!==fxCmpSeq)return;           // 더 최근 요청이 있으면 무시
+      if(d.error)throw new Error(d.error);
+      fxCmpData=d;renderFxCompare();
+    }catch(e){if(seq===fxCmpSeq)$('fxCmpBody').innerHTML='<div class="hint">불러오지 못했습니다.</div>';}
+  }
+  function renderFxCompare(){
+    const d=fxCmpData,b=$('fxCmpBody');if(!d)return;
+    const pair=$('fxCmpPair').value,{from,to}=FXCMP[pair];
+    const amt=Number($('fxCmpAmt').value);
+    if(!(amt>0)){b.innerHTML='<div class="hint">금액을 입력하세요.</div>';return;}
+    const fNow=fxCmpFactor(pair,d.today.MXN&&d.today.MXN.rate,d.today.KRW&&d.today.KRW.rate);
+    const pM=d.past&&d.past.MXN,pK=d.past&&d.past.KRW;
+    const fPast=fxCmpFactor(pair,pM&&pM.rate,pK&&pK.rate);
+    if(fNow==null||fPast==null){b.innerHTML=`<div class="hint">${d.date} 무렵의 환율 기록을 찾지 못했습니다. 잠시 후 다시 시도하거나 다른 날짜를 골라 보세요.</div>`;return;}
+    const now=amt*fNow,past=amt*fPast,diff=now-past,pct=past?diff/past*100:0;
+    const pastDate=pair.includes('krw')?[pM.date,pK.date].sort()[0]:pM.date;
+    const shifted=pastDate!==d.date?` <span class="hint" style="margin:0">(${d.date}은 휴일 → ${pastDate} 환율)</span>`:'';
+    const col=diff>0?'var(--income)':diff<0?'var(--expense)':'var(--muted)';
+    const word=Math.abs(diff)<Math.pow(10,-fxCmpDec(to))?'같습니다':(diff>0?`<b style="color:${col}">${fxCmpFmt(Math.abs(diff),to)} ${to} 더 받습니다</b>`:`<b style="color:${col}">${fxCmpFmt(Math.abs(diff),to)} ${to} 덜 받습니다</b>`);
+    const card=(lbl,date,val,f,extra)=>`<div style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;flex:1;min-width:200px">
+      <div class="hint" style="margin:0">${lbl} · ${date||'—'}${extra||''}</div>
+      <div style="font-size:18px;font-weight:800;color:var(--brand)">${fxCmpFmt(val,to)} ${to}</div>
+      <div class="hint" style="margin:0">${fxCmpRateTxt(f,from,to)}</div></div>`;
+    const todayDate=pair.includes('krw')?(d.today.KRW.date||d.today.MXN.date):d.today.MXN.date;
+    b.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:stretch">
+        ${card('오늘',todayDate,now,fNow)}
+        ${card('비교일',d.date,past,fPast,shifted)}
+        <div style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;flex:1;min-width:200px">
+          <div class="hint" style="margin:0">차이 (오늘 − 비교일)</div>
+          <div style="font-size:18px;font-weight:800;color:${col}">${diff>0?'+':diff<0?'−':''}${fxCmpFmt(Math.abs(diff),to)} ${to}</div>
+          <div class="hint" style="margin:0;color:${col}">${pct>0?'+':''}${pct.toFixed(2)}%</div></div>
+      </div>
+      <div style="margin-top:8px;font-size:13px">${fxCmpFmt(amt,from)} ${from}를 오늘 환전하면 ${d.date}보다 ${word}.</div>
+      ${pair.includes('krw')?'<div class="hint" style="margin:4px 0 0">KRW↔MXN은 USD 기준 환율로 계산한 교차환율입니다(은행 환전 수수료 제외).</div>':'<div class="hint" style="margin:4px 0 0">은행 환전 수수료는 제외된 기준환율입니다.</div>'}`;
+  }
+
   // ===== 환율 요약 =====
   const fmtRate=(n)=> n==null?'—':Number(n).toLocaleString('es-MX',{minimumFractionDigits:4,maximumFractionDigits:4});
   // fx5y: 기간 선택은 최대 과거 5년까지
@@ -5425,7 +5503,7 @@
     if(w==='pay'){loadArView();}
     if(w==='fixed'){loadFixed();loadFixedMonthly();loadVariance();}
     if(w==='cash'){loadCashAll();}
-    if(w==='fx'){if(!$('fx-from').value){fxDefaultRange(90);}fxRenderTop();if(fxMode==='mxnkrw'&&usdKrw==null){loadKrwRate().then(fxRenderTop);}loadFxSummary();}
+    if(w==='fx'){if(!$('fxCmpDate').value){fxCmpQuick(0,1);}loadFxCompare();if(!$('fx-from').value){fxDefaultRange(90);}fxRenderTop();if(fxMode==='mxnkrw'&&usdKrw==null){loadKrwRate().then(fxRenderTop);}loadFxSummary();}
     if(w==='report'){if(!$('rp-month').value)$('rp-month').value=new Date().toISOString().slice(0,7);loadReport();}
     if(w==='approve'){loadApprovals();loadChangeReqs();}
     if(w==='acc')loadAccounts();
@@ -5518,6 +5596,13 @@
   FX_RANGE_BTNS.forEach(id=>$(id).addEventListener('click',()=>{
     FX_RANGE_BTNS.forEach(i=>$(i).classList.remove('on'));$(id).classList.add('on');
     const ds=$(id).dataset;fxDefaultRange(Number(ds.d||0),Number(ds.m||0),Number(ds.y||0));loadFxSummary();}));
+  // 환전 비교 이벤트
+  $('fxCmpAmt').addEventListener('input',renderFxCompare);
+  $('fxCmpPair').addEventListener('change',renderFxCompare);
+  $('fxCmpDate').addEventListener('change',()=>{$('fxCmpQuick').querySelectorAll('.segb').forEach(x=>x.classList.remove('on'));loadFxCompare();});
+  $('fxCmpQuick').querySelectorAll('.segb').forEach(btn=>btn.addEventListener('click',()=>{
+    $('fxCmpQuick').querySelectorAll('.segb').forEach(x=>x.classList.remove('on'));btn.classList.add('on');
+    fxCmpQuick(Number(btn.dataset.m||0),Number(btn.dataset.y||0));loadFxCompare();}));
   ['fx-from','fx-to'].forEach(id=>$(id).addEventListener('change',()=>{fxApplyLimits();FX_RANGE_BTNS.forEach(i=>$(i).classList.remove('on'));}));
   // 현금흐름 토글
   function cfSeg(ids,key,after){ids.forEach(id=>$(id).addEventListener('click',()=>{
