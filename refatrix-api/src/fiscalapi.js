@@ -56,7 +56,11 @@ export async function faRequest(method, path, body, { idemKey, timeoutMs = 45000
   let j = null;
   try { j = text ? JSON.parse(text) : null; } catch (_) { j = null; }
   const succeeded = j && typeof j === 'object' && 'succeeded' in j ? j.succeeded !== false : r.ok;
-  const details = j ? (typeof j.details === 'string' ? j.details : (j.details || j.errors ? JSON.stringify(j.details || j.errors) : '')) : String(text || '').slice(0, 2000);
+  let details = j ? (typeof j.details === 'string' ? j.details : (j.details || j.errors ? JSON.stringify(j.details || j.errors) : '')) : String(text || '').slice(0, 2000);
+  // 2026-12-11 · 400 검증 실패의 항목 목록(ValidationFailure[])은 data 에 온다(FiscalAPI 문서) — details 는 요약 문구뿐
+  if (j && !(r.ok && succeeded) && Array.isArray(j.data) && j.data.length && j.data.some((x) => x && (x.propertyName || x.errorMessage))) {
+    details = JSON.stringify(j.data.map((x) => ({ propertyName: x.propertyName, errorMessage: x.errorMessage, attemptedValue: x.attemptedValue })));
+  }
   let message = (j && (j.message || j.title)) || (r.ok ? '' : `HTTP ${r.status}`);
   // 2026-12-08b · FiscalAPI 는 4xx·5xx 에 공통 문구(「Sorry, it's not me, it's you.」 등)를 넣고 진짜 이유는 details 에 둔다
   if (!r.ok || !succeeded) {

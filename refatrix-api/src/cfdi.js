@@ -423,10 +423,11 @@ export function buildPago({ plan, customer, settings, folio, form, payDate, date
       currencyCode: 'MXN',
       exchangeRate: 1,
       amount: plan.amount,
+      // 2026-12-11 · Contpaqi 인보이스는 Serie 가 없을 수 있다 — 빈 값("")은 SAT 규칙 위반이라 아예 빼고 보낸다(Serie·Folio 는 선택 항목)
       paidInvoices: plan.docs.map((d) => ({
         uuid: d.uuid,
-        series: d.serie || '',
-        number: String(d.folio || ''),
+        ...(String(d.serie || '').trim() ? { series: String(d.serie).trim() } : {}),
+        ...(String(d.folio || '').trim() ? { number: String(d.folio).trim() } : {}),
         currencyCode: 'MXN',
         equivalence: 1,
         partialityNumber: d.partiality,
