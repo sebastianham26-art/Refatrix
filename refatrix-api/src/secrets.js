@@ -15,7 +15,8 @@ import { looksLikeApiKey } from './sttModel.js';
 import crypto from 'node:crypto';
 import { query } from './db.js';
 
-import { pushDevReq } from './devReqPush.js';   // 2026-11-09 · REFATRIX Platform 개발요청 전송 연결 테스트
+import { pushDevReq } from './devReqPush.js';
+import { callRpc as sampleTrkRpc, isKeyError as sampleTrkKeyErr } from './sampleTrack.js';   // 2026-12-11 · 창고 샘플 연동 키 연결 테스트   // 2026-11-09 · REFATRIX Platform 개발요청 전송 연결 테스트
 
 // ── 등록부 ────────────────────────────────────────────────────────────────
 //   uses 는 화면의 「어디에 쓰이나」 목록이다 — 키를 지웠을 때 무엇이 멎는지 미리 보여 준다.
@@ -68,6 +69,20 @@ export const SERVICES = [
     uses: [
       '개발요청 생성 · 수정 · 해제 시 플랫폼 목록 갱신(이벤트)',
       '매일 멕시코 04시 · 서버 기동 시 전체 동기화',
+    ],
+  },
+  {
+    key: 'refatrixsampletrk',
+    label: 'REFATRIX Platform (창고 샘플 진행)',
+    desc: '창고 📦 샘플 입고 · 포장 · 발송 → 플랫폼 샘플 진행(0383)',
+    console: 'https://refatrix-platform.netlify.app/',
+    fields: [
+      { name: 'REFATRIX_SAMPLE_TRK_KEY', label: 'ERP 창고 연동 키', secret: true, required: true, hint: '플랫폼 샘플 진행(sample_track) › 🔑 ERP 창고 연동 › 키 발급 — 한 번만 보이는 값을 앞뒤 공백 없이' },
+      { name: 'SAMPLE_TRK_PHOTO_FMT', label: '사진 형식', secret: false, hint: '비우면 b64(base64 문자열). 플랫폼 요청서가 다르면 dataurl 또는 obj' },
+    ],
+    uses: [
+      '창고 화면 「📦 샘플 진행」 받을 샘플 목록',
+      '입고 · 포장 · 발송 기록 전송(실패 시 3분마다 재시도)',
     ],
   },
   {
@@ -502,6 +517,21 @@ export async function testService(key) {
       return { ok: !!r.ok, status: r.status || r.error || null,
         note: r.ok ? '키가 유효합니다 — 플랫폼이 전송을 받습니다(목록은 바뀌지 않음).'
           : invalid ? '키가 거부됐습니다(DEVREQ_KEY_INVALID) — Supabase 결과의 erp_devreq_key 값을 앞뒤 공백 없이 다시 넣으세요.'
+          : r.status ? httpNote(r.status) : '플랫폼에 연결하지 못했습니다.',
+        body: clip(body) };
+    }
+    if (key === 'refatrixsampletrk') {
+      if (!val('REFATRIX_SAMPLE_TRK_KEY')) return { ok: false, reason: 'no_key', note: 'ERP 창고 연동 키(REFATRIX_SAMPLE_TRK_KEY)가 설정돼 있지 않습니다.' };
+      // 목록 조회만 한다 — 플랫폼에 아무것도 기록하지 않는다
+      const r = await sampleTrkRpc('app_ext_trk_list', { p_key: val('REFATRIX_SAMPLE_TRK_KEY'), p_from: null, p_to: null }, { timeoutMs: 12000 });
+      const body = typeof r.body === 'string' ? r.body : JSON.stringify(r.body || {});
+      const bad = sampleTrkKeyErr(body);
+      const ok = !!r.ok && !bad && !(r.body && r.body.ok === false);
+      let n = null; try { const b = r.body; const a = Array.isArray(b) ? b : (b && (b.items || b.rows || b.results)); n = Array.isArray(a) ? a.length : null; } catch (_) {}
+      return { ok, status: r.status || r.error || null,
+        note: ok ? `키가 유효합니다 — 받을 샘플 ${n == null ? '목록' : n + '건'}을 읽었습니다(플랫폼은 바뀌지 않음).`
+          : bad ? '키가 거부됐습니다(CLAVE_INVALIDA) — 플랫폼에서 발급한 키를 앞뒤 공백 없이 다시 넣거나, 사용 중지된 키인지 확인하세요.'
+          : r.status === 404 ? '플랫폼에 app_ext_trk_list 가 없습니다(404) — 플랫폼 refatrix_sample_track_erp.sql 실행 여부 확인.'
           : r.status ? httpNote(r.status) : '플랫폼에 연결하지 못했습니다.',
         body: clip(body) };
     }

@@ -10,6 +10,7 @@ import {
   listChanges, testService, hydrateSecrets, lastLoadedAt,
 } from '../secrets.js';
 import { resyncDevReqNow } from '../devReqPush.js';   // 2026-11-09 · 개발요청 전송 키 저장 즉시 전체 전송
+import { wakeQueue as wakeSampleTrk } from '../sampleTrack.js';   // 2026-12-11 · 창고 샘플 연동 키 저장 → 대기 기록 즉시 전송
 
 const ERR_NOTE = {
   migration_required: '0209_service_secrets 마이그레이션이 필요합니다. Railway 콘솔에서 npm run migrate 를 실행하세요.',
@@ -51,6 +52,9 @@ export default async function secretRoutes(app) {
     // 개발요청 전송 키를 새로 넣었으면 → 재시작을 기다리지 않고 곧바로 플랫폼에 전체 목록을 보낸다
     const devreqKey = r.changed.find((c) => c.name === 'REFATRIX_DEVREQ_KEY');
     const devreq_resync = devreqKey ? resyncDevReqNow() : false;
+    // 창고 샘플 연동 키를 새로 넣었으면 → 대기 중인 샘플 기록을 3분 기다리지 않고 바로 보낸다
+    const sampleKey = r.changed.find((c) => c.name === 'REFATRIX_SAMPLE_TRK_KEY');
+    if (sampleKey) wakeSampleTrk().catch(() => {});
     return { ok: true, changed: r.changed, services: publicServices(), devreq_resync };
   });
 

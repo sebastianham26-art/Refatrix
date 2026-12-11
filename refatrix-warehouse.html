@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix · 창고 포장 · build 1105avl</title>
+<title>Refatrix · 창고 포장 · build 1211smp</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;--steel:#52708A;--steel-d:#33495C;--gold:#B8893B;--red:#C0533B;--green:#3E7D5A;--radius:16px;}
   *{box-sizing:border-box}
@@ -407,6 +407,70 @@
   @media (max-height:620px){
     body.pda .phead .cu{font-size:14px;-webkit-line-clamp:1}
   }
+  /* ===== 2026-12-11 · 📦 샘플 진행 → REFATRIX Platform (0383) ===== */
+  .sp-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+  .sp-tool{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .sp-inp{font-size:16px;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#fff;font-weight:700;min-width:0;font-family:inherit}
+  .sp-tool .sp-inp{flex:1 1 240px}
+  .sp-btn{background:var(--steel);color:#fff;border:none;border-radius:10px;padding:11px 15px;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit}
+  .sp-btn.alt{background:#eef1f4;color:var(--steel-d);border:1px solid #d3e2ec}
+  .sp-btn.go{background:var(--green)}
+  .sp-btn.sm{padding:5px 10px;font-size:12.5px;border-radius:8px}
+  .sp-btn[disabled]{opacity:.5;cursor:default}
+  .sp-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:15px 18px;margin-bottom:12px;display:grid;grid-template-columns:1fr auto;gap:3px 16px;cursor:pointer}
+  .sp-card:hover{border-color:var(--steel)}
+  .sp-card .no{font-size:22px;font-weight:800;line-height:1.15;word-break:break-all}
+  .sp-card .sub{font-size:15px;font-weight:700;color:#3a372f}
+  .sp-card .meta{display:flex;flex-wrap:wrap;gap:3px 16px;font-size:13px;color:var(--muted);font-weight:600}
+  .sp-card .meta b{color:#3a372f}
+  .sp-card .stg{grid-column:2;grid-row:1/span 3;align-self:center;text-align:center;min-width:88px}
+  .sp-card .stg .n{font-size:32px;font-weight:800;line-height:1;color:var(--steel-d)}
+  .sp-card .stg .l{font-size:12.5px;font-weight:800;color:var(--muted);margin-top:4px}
+  .sp-warn{background:#fff7e6;border:1px solid #e9cf9b;color:#6b4e17;border-radius:12px;padding:10px 13px;font-size:13.5px;font-weight:700;margin-bottom:12px}
+  .sp-err{background:#fdece9;border:1px solid #e9b8ad;color:#8a3a29;border-radius:12px;padding:10px 13px;font-size:13.5px;font-weight:700;margin-bottom:12px}
+  .sp-okb{background:#e7f3ec;border:1px solid #bcdcc8;color:#2e6b49;border-radius:12px;padding:10px 13px;font-size:14px;font-weight:800;margin-bottom:12px}
+  .sp-box{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:15px 18px;margin-bottom:12px}
+  .sp-ph{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+  .sp-ph .no{font-size:24px;font-weight:800;word-break:break-all}
+  .sp-ph .s{font-size:14px;font-weight:700;color:var(--steel-d)}
+  .sp-flow{display:flex;gap:5px;align-items:center;flex-wrap:wrap;font-size:12.5px;font-weight:800;color:var(--muted);margin:8px 0 2px}
+  .sp-flow span{padding:3px 9px;border-radius:999px;background:#eee}
+  .sp-flow span.now{background:var(--steel-d);color:#fff}
+  .sp-flow span.done{background:#e1ece5;color:var(--green)}
+  .sp-lab{font-size:14px;font-weight:800;color:var(--steel-d);margin:14px 0 6px}
+  .sp-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .sp-seg button{border:2px solid var(--line);background:#fff;border-radius:12px;padding:12px 6px;font-size:16px;font-weight:800;cursor:pointer;color:#3a372f;font-family:inherit}
+  .sp-seg button small{display:block;font-size:12px;color:var(--muted);font-weight:700;margin-top:2px}
+  .sp-seg button.on{border-color:var(--steel-d);background:#e9eff4;color:var(--steel-d)}
+  .sp-seg.k3 button{padding:9px 4px;font-size:14px}
+  .sp-g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .sp-g2 .sp-inp,.sp-full{width:100%}
+  .sp-unit{position:relative}
+  .sp-unit .sp-inp{width:100%;padding-right:46px}
+  .sp-unit i{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-weight:800}
+  .sp-hint{font-size:12.5px;color:var(--muted);font-weight:600;margin-top:4px}
+  .sp-photos{display:flex;gap:10px;flex-wrap:wrap}
+  .sp-th{width:96px;height:96px;border-radius:12px;background:#dde3e8 center/cover no-repeat;position:relative;border:1px solid var(--line)}
+  .sp-th button{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.6);color:#fff;border:none;border-radius:999px;width:24px;height:24px;font-size:13px;cursor:pointer}
+  .sp-add{width:96px;height:96px;border-radius:12px;border:2px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--steel-d);font-weight:800;font-size:26px;cursor:pointer;background:#fff}
+  .sp-add small{font-size:12px}
+  .sp-tbl{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--line);font-size:13.5px}
+  .sp-tbl th,.sp-tbl td{padding:9px 9px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
+  .sp-tbl th{background:#f1f3f5;font-size:12px;color:var(--steel-d);font-weight:800}
+  .sp-tbl td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sp-st{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800;white-space:nowrap}
+  .sp-st.ok{background:#e1ece5;color:var(--green)}
+  .sp-st.wait{background:#fff1d6;color:#8a5d0f}
+  .sp-st.err{background:#fdece9;color:var(--red)}
+  .sp-st.new{background:#e9eff4;color:var(--steel-d)}
+  .sp-sm{font-size:12px;color:var(--muted);font-weight:600}
+  .sp-cnt{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;font-size:12px;margin-left:4px}
+  .sp-cnt.w{background:#fff1d6;color:#8a5d0f}.sp-cnt.e{background:#fdece9;color:var(--red)}
+  .sp-view{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:9700;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:16px}
+  .sp-view.on{display:flex}
+  .sp-view img{max-width:96vw;max-height:80vh;border-radius:8px;background:#fff}
+  .sp-view .bar{display:flex;gap:8px}
+  @media(max-width:620px){.sp-g2{grid-template-columns:1fr}.sp-card .no{font-size:19px}.sp-card .stg .n{font-size:26px}.sp-tbl .hm{display:none}}
 </style>
 <link rel="stylesheet" href="refatrix-i18n.css?v=20260621j">
 
@@ -442,6 +506,7 @@
     <div class="shiptabs"><button type="button" class="shiptab on" data-st="pending">대기중</button><button type="button" class="shiptab" data-st="shipped">출고완료 내역</button></div>
     <div id="shipQueue"><div class="empty">불러오는 중…</div></div>
   </div>
+  <div class="sec" id="spSec"></div>
   <div class="soon">입고 · 작업현황 화면은 다음 단계에서 추가됩니다.</div>
 </div>
 
@@ -460,6 +525,19 @@
     <div id="shipBody"></div>
   </div>
 </div>
+
+<!-- 2026-12-11 · 📦 샘플 기록 패널 (0383) -->
+<div class="panel" id="spPanel">
+  <div class="ptop">
+    <div class="shiptop" style="display:flex;gap:8px;align-items:center">
+      <button class="back" id="spBack" type="button">← 목록</button>
+      <b id="spPanelHead" style="font-size:17px;color:var(--steel-d)"></b>
+      <button class="pdabtn" type="button" data-pda style="margin-left:auto">📱</button>
+    </div>
+  </div>
+  <div class="pscroll"><div id="spPanelBody" style="padding-top:12px"></div></div>
+</div>
+<div class="sp-view" id="spView"><img id="spViewImg" alt=""><div class="bar"><button class="sp-btn alt" id="spViewPrev" type="button">◀</button><span id="spViewN" style="color:#fff;font-weight:800;align-self:center"></span><button class="sp-btn alt" id="spViewNext" type="button">▶</button><button class="sp-btn" id="spViewClose" type="button">닫기</button></div></div>
 
 <!-- 패킹 패널 -->
 <div class="panel" id="panel">
@@ -527,7 +605,7 @@
   function mxHoy(){ return new Date(Date.now()-360*60000).toISOString().slice(0,10); }
 
 (function(){
-  try{ console.log('[refatrix-warehouse] build 1030kitv — 0306 키트 묶음(키트 번호 순)'); }catch(e){}
+  try{ console.log('[refatrix-warehouse] build 1211smp — 0383 샘플 진행 → 플랫폼'); }catch(e){}
   try{ console.log('[refatrix-warehouse] photo lazy-load active'); }catch(e){}  // 재배포용 마커
   function sess(){
     try{ var r=sessionStorage.getItem('refatrix_session'); if(r){ var o=JSON.parse(r); if(o&&o.token) return o; } }catch(e){}
@@ -1859,7 +1937,352 @@
     }catch(e){}
   }
 
+  // ===================== 2026-12-11 · 📦 샘플 진행 → REFATRIX Platform (0383) =====================
+  //   받을 샘플(플랫폼 ②~④) 목록 · 입고/포장/발송 기록 · 보낸 기록(전송 상태).
+  //   문구는 SK(한국어, 스페인어)로 직접 그린다 — 자동 번역 사전이 일부 단어만 바꿔 섞이는 것을 막기 위해.
+  var SP={ list:[], listOk:null, listErr:null, enabled:null, recs:[], pending:0, error:0, tab:'list',
+           cur:null, form:null, photos:[], busy:false, recFilter:'', recQ:'' };
+  function SK(ko,es){ return LANG==='es'?es:ko; }
+  var SP_EV={ received:{ko:'📥 입고',es:'📥 Recibido',st:3}, packed:{ko:'📦 포장',es:'📦 Empacado',st:4}, shipped:{ko:'🚚 발송',es:'🚚 Enviado',st:5} };
+  var SP_STAGE={ 1:['계획','Plan'], 2:['입고 대기','Por recibir'], 3:['입고됨 · 포장 전','Recibido · sin empacar'],
+                 4:['포장됨 · 발송 전','Empacado · sin enviar'], 5:['발송됨','Enviado'] };
+  var SP_CIRC='①②③④⑤⑥⑦⑧⑨';
+  var SP_CARRIERS=['DHL','FedEx','Estafeta','Paquetexpress'];
+  var SP_KIND={ oe:'OE', syd:'SYD', code:'CTR' };
+  function spStageNum(v){ if(v==null||v==='') return null; if(typeof v==='number') return v; var c=String(v).charCodeAt(0); if(c>=0x2460&&c<=0x2468) return c-0x245f; var m=/\d/.exec(String(v)); return m?Number(m[0]):null; }
+  function spCirc(n){ n=Number(n); return (n>=1&&n<=9)?SP_CIRC.charAt(n-1):'—'; }
+  function spStageTxt(n,label){ var s=SP_STAGE[Number(n)]; return s?SK(s[0],s[1]):(label||'—'); }
+  function spNorm(s){ return String(s==null?'':s).toUpperCase().replace(/[‘’´`']/g,'-').replace(/[\s\-.\/]+/g,''); }
+  function spGuessKind(s){ var c=spNorm(s); if(/^\d{5,8}$/.test(c)) return 'syd'; if(/^C[A-Z]{1,2}\d{3,5}[A-Z]?$/.test(c)) return 'code'; return 'oe'; }
+  function spMainCode(it){ if(it.oe) return {kind:'oe',code:String(it.oe)}; if(it.syd) return {kind:'syd',code:String(it.syd)}; return {kind:'code',code:String(it.code||'')}; }
+  function spTodayMx(){ var d=new Date(Date.now()-6*3600000); return d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate()); }
+  function spMD(ymd){ var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd||'')); return m?(m[2]+'/'+m[3]):'—'; }
+  function spKg(v){ var n=Number(v); return (v==null||!isFinite(n))?'—':(n.toFixed(n<10?2:1)+'kg'); }
+  function spJSON(r){ return r.json().catch(function(){ return {}; }).then(function(b){ return {ok:r.ok,status:r.status,body:b||{}}; }); }
+
+  function spStatusHTML(r){
+    if(r.push_status==='sent'){
+      var ln=r.result||{}, st=ln.stage!=null?ln.stage:null;
+      if(ln.created) return '<span class="sp-st new">🏭 '+SK('새 샘플 생성','Muestra nueva creada')+'</span>';
+      if(ln.repeat) return '<span class="sp-st ok">✅ '+SK('이미 반영됨','Ya registrado')+'</span>';
+      return '<span class="sp-st ok">✅ '+(spStageNum(st)?spCirc(spStageNum(st))+' ':'')+SK('반영','Registrado')+'</span>';
+    }
+    if(r.push_status==='error') return '<span class="sp-st err">❌ '+SK('오류','Error')+'</span>';
+    return '<span class="sp-st wait">⏳ '+SK('대기','En espera')+(r.push_attempts?' · '+r.push_attempts+SK('회 시도',' intentos'):'')+'</span>';
+  }
+
+  // ---------- 불러오기 ----------
+  function spLoadList(force){
+    return fetch(API+'/api/warehouse/samples'+(force?'?force=1':''),{headers:AUTH}).then(spJSON).then(function(o){
+      var b=o.body||{}; SP.enabled=(b.enabled!==false); SP.listOk=!!(o.ok&&b.ok); SP.listErr=o.ok?(b.error||null):('http_'+o.status);
+      SP.list=Array.isArray(b.items)?b.items:[]; spRender();
+    }).catch(function(){ SP.listOk=false; SP.listErr='network'; spRender(); });
+  }
+  function spLoadRecs(){
+    var q='?days=30'+(SP.recFilter?'&status='+encodeURIComponent(SP.recFilter):'')+(SP.recQ?'&code='+encodeURIComponent(SP.recQ):'');
+    return fetch(API+'/api/warehouse/samples/records'+q,{headers:AUTH}).then(spJSON).then(function(o){
+      var b=o.body||{};
+      if(o.status===503){ SP.recs=[]; SP.recErr=SK('0383 마이그레이션이 필요합니다(npm run migrate).','Falta la migración 0383.'); }
+      else { SP.recErr=null; SP.recs=Array.isArray(b.items)?b.items:[]; SP.pending=Number(b.pending||0); SP.error=Number(b.error||0); if(b.enabled===false) SP.enabled=false; }
+      spRender(); if(SP.cur) spRenderPanelRecs();
+    }).catch(function(){});
+  }
+
+  // ---------- 목록(창고 첫 화면 칸) ----------
+  function spRender(){
+    var root=$('spSec'); if(!root) return;
+    var nList=SP.list.length;
+    var h='<div class="sec-t"><span>📦 '+SK('샘플 진행 (플랫폼)','Muestras (Plataforma)')+'</span><span class="cnt" id="spCount">'+nList+'</span></div>'
+      +'<div class="bznote">'+SK('REFATRIX Platform 샘플 계획표에서 ②~④ 단계인 샘플입니다. 카드를 누르면 입고 · 포장 · 발송을 기록합니다.',
+                               'Muestras en etapa ②–④ del plan de REFATRIX Platform. Toque una tarjeta para registrar recepción, empaque o envío.')+'</div>'
+      +'<div class="sp-tabs"><button type="button" class="shiptab'+(SP.tab==='list'?' on':'')+'" data-sp="tab-list">'+SK('받을 샘플','Por atender')+'</button>'
+      +'<button type="button" class="shiptab'+(SP.tab==='recs'?' on':'')+'" data-sp="tab-recs">📤 '+SK('보낸 기록','Enviados')
+      +(SP.pending?'<span class="sp-cnt w">⏳'+SP.pending+'</span>':'')+(SP.error?'<span class="sp-cnt e">❌'+SP.error+'</span>':'')+'</button></div>';
+    if(SP.enabled===false) h+='<div class="sp-warn">🔑 '+SK('플랫폼 연동 키가 아직 없습니다 — 디렉터가 관리 › 외부 서비스 키 › 「REFATRIX Platform (창고 샘플 진행)」에 넣으면 목록이 나옵니다. 기록은 지금도 저장되고, 키를 넣으면 자동으로 보냅니다.',
+                                                   'Aún no hay clave de la plataforma. Los registros se guardan y se enviarán automáticamente cuando el director capture la clave.')+'</div>';
+    if(SP.tab==='list'){
+      h+='<div class="sp-tool"><input class="sp-inp" id="spFind" autocomplete="off" placeholder="'+esc(SK('OE · SYD · CTR 번호 스캔 또는 입력 → Enter (목록에 없으면 새로 등록)','Escanee o escriba OE · SYD · CTR → Enter (si no está, se registra nueva)'))+'">'
+        +'<button type="button" class="sp-btn" data-sp="new">＋ '+SK('목록에 없는 샘플','Muestra fuera de lista')+'</button>'
+        +'<button type="button" class="sp-btn alt" data-sp="reload" title="'+esc(SK('새로고침','Actualizar'))+'">↻</button></div>';
+      if(SP.listOk===false && SP.enabled!==false) h+='<div class="sp-err">'+(SP.listErr==='key_invalid'
+          ? SK('연동 키가 거부됐습니다(CLAVE_INVALIDA) — 디렉터에게 키 확인을 요청하세요.','La clave fue rechazada (CLAVE_INVALIDA). Avise al director.')
+          : SK('플랫폼 목록을 불러오지 못했습니다 — 번호를 직접 입력해 기록할 수 있습니다.','No se pudo cargar la lista de la plataforma. Puede escribir el número manualmente.'))+'</div>';
+      if(SP.listOk===null && SP.enabled!==false) h+='<div class="empty">'+SK('불러오는 중…','Cargando…')+'</div>';
+      else if(!nList && SP.listOk) h+='<div class="empty">'+SK('지금 받을 샘플이 없습니다','No hay muestras pendientes')+'</div>';
+      SP.list.forEach(function(it,i){
+        var mc=spMainCode(it), others=[];
+        if(it.oe && mc.kind!=='oe') others.push('OE '+it.oe);
+        if(it.syd && mc.kind!=='syd') others.push('SYD '+it.syd);
+        if(it.code && mc.kind!=='code') others.push('CTR '+it.code);
+        if(it.title) others.push(it.title);
+        if(it.app) others.push(it.app);
+        if(it.erp) others.push('🏭 '+SK('ERP 창고에서 등록','Registrada desde almacén ERP'));
+        var meta=[];
+        if(it.qty!=null) meta.push(SK('수량','Cant.')+' <b>'+esc(it.qty)+'</b>');
+        if(it.weight_kg!=null) meta.push(SK('무게','Peso')+' <b>'+esc(spKg(it.weight_kg))+'</b>');
+        if(it.photos) meta.push('📷 <b>'+esc(it.photos)+'</b>');
+        if(it.tracking) meta.push((it.carrier?esc(it.carrier)+' ':'')+'<b>'+esc(it.tracking)+'</b>');
+        if(it.updated_at) meta.push(SK('최근','Últ.')+' <b>'+esc(spMD(it.updated_at))+'</b>');
+        h+='<div class="sp-card" data-sp="open" data-i="'+i+'">'
+          +'<div><div class="no">'+esc(SP_KIND[mc.kind]+' '+mc.code)+'</div>'
+          +(others.length?'<div class="sub">'+esc(others.join(' · '))+'</div>':'')
+          +(meta.length?'<div class="meta">'+meta.map(function(m){return '<span>'+m+'</span>';}).join('')+'</div>':'')+'</div>'
+          +'<div class="stg"><div class="n">'+esc(spCirc(it.stage))+'</div><div class="l">'+esc(spStageTxt(it.stage,it.stage_label))+'</div></div></div>';
+      });
+    } else {
+      h+='<div class="sp-tool"><select class="sp-inp" id="spRecSt" style="flex:0 1 190px">'
+        +[['',SK('전체 상태','Todos')],['pending','⏳ '+SK('대기','En espera')],['error','❌ '+SK('오류','Error')],['sent','✅ '+SK('반영','Registrado')]]
+          .map(function(o){ return '<option value="'+o[0]+'"'+(SP.recFilter===o[0]?' selected':'')+'>'+esc(o[1])+'</option>'; }).join('')+'</select>'
+        +'<input class="sp-inp" id="spRecQ" autocomplete="off" value="'+esc(SP.recQ)+'" placeholder="'+esc(SK('코드 · 운송장 검색 → Enter','Buscar código · guía → Enter'))+'"></div>';
+      h+='<div class="sp-sm" style="margin:-4px 4px 10px">'+SK('최근 30일. ⏳ 대기는 몇 분마다 자동으로 다시 보냅니다. ❌ 오류는 [다시 보내기]에서 코드를 고칠 수 있습니다.',
+                                                              'Últimos 30 días. ⏳ se reintenta automáticamente. ❌ use [Reenviar] para corregir el código.')+'</div>';
+      if(SP.recErr) h+='<div class="sp-err">'+esc(SP.recErr)+'</div>';
+      h+=spRecTable(SP.recs,true);
+    }
+    root.innerHTML=h;
+  }
+  function spRecTable(rows,withSample){
+    if(!rows.length) return '<div class="empty" style="padding:18px;font-size:15px">'+SK('기록이 없습니다','Sin registros')+'</div>';
+    var h='<table class="sp-tbl"><thead><tr><th>'+SK('시각','Hora')+'</th>'+(withSample?'<th>'+SK('샘플','Muestra')+'</th>':'')
+      +'<th>'+SK('기록','Evento')+'</th><th>'+SK('무게·수량','Peso·Cant.')+'</th><th class="hm">'+SK('사진·운송장','Fotos·Guía')+'</th><th>'+SK('상태','Estado')+'</th></tr></thead><tbody>';
+    rows.forEach(function(r){
+      var ev=SP_EV[r.event]||{ko:r.event,es:r.event};
+      var wq=(r.weight_kg!=null?spKg(r.weight_kg):'—')+(r.qty!=null?' × '+r.qty:'');
+      var side=[];
+      if(r.photo_ids&&r.photo_ids.length) side.push('<button type="button" class="sp-btn alt sm" data-sp="photos" data-id="'+r.id+'">📷 '+r.photo_ids.length+'</button>');
+      if(r.tracking) side.push(esc((r.carrier?r.carrier+' ':'')+r.tracking));
+      var acts='';
+      if(r.push_status!=='sent'){
+        acts='<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap">'
+          +'<button type="button" class="sp-btn alt sm" data-sp="resend" data-id="'+r.id+'">'+(r.push_status==='error'?SK('다시 보내기','Reenviar'):SK('지금 보내기','Enviar ya'))+'</button>'
+          +'<button type="button" class="sp-btn alt sm" data-sp="remove" data-id="'+r.id+'" title="'+esc(SK('기록 삭제','Eliminar'))+'">🗑</button></div>';
+      }
+      h+='<tr data-rec="'+r.id+'"><td>'+esc(fmtDT(r.created_at))+'<div class="sp-sm">'+esc(r.by_name||'')+'</div></td>'
+        +(withSample?'<td><b>'+esc(SP_KIND[r.code_kind]+' '+r.code)+'</b><div class="sp-sm">'+esc(r.ref)+'</div></td>':'')
+        +'<td>'+esc(SK(ev.ko,ev.es))+'<div class="sp-sm">'+esc(spMD(r.event_date))+'</div>'+(r.note?'<div class="sp-sm">'+esc(r.note)+'</div>':'')+'</td>'
+        +'<td class="num">'+esc(wq)+'</td><td class="hm">'+(side.join(' ')||'—')+'</td>'
+        +'<td>'+spStatusHTML(r)+(r.last_error&&r.push_status!=='sent'?'<div class="sp-sm" style="color:#8a3a29">'+esc(r.last_error)+'</div>':'')+acts+'</td></tr>';
+    });
+    return h+'</tbody></table>';
+  }
+
+  // ---------- 입력 패널 ----------
+  function spOpen(item, rawCode){
+    var it=item||null, mc=it?spMainCode(it):{kind:spGuessKind(rawCode||''), code:String(rawCode||'').trim().toUpperCase()};
+    var st=it?Number(it.stage)||null:null;
+    var ev=st===3?'packed':(st===4?'shipped':'received');
+    SP.cur={ item:it, fixed:!!it };
+    SP.form={ code_kind:mc.kind, code:mc.code, event:ev, date:spTodayMx(), weight_kg:(it&&it.weight_kg!=null)?String(it.weight_kg):'',
+              qty:(it&&it.qty!=null)?String(it.qty):'', carrier:'', carrier_other:'', tracking:'', note:'' };
+    SP.photos=[]; SP.msg=null;
+    spRenderPanel(); $('spPanel').classList.add('on');
+    if(!SP.cur.fixed && !mc.code){ var ci=$('spCode'); if(ci) ci.focus(); }
+  }
+  function spClose(){ $('spPanel').classList.remove('on'); SP.cur=null; SP.form=null; SP.photos=[]; spLoadList(); spLoadRecs(); }
+  function spFlowHTML(st){
+    var out=[]; for(var i=1;i<=5;i++){ var lab=spCirc(i)+' '+(i===1?SK('계획','Plan'):i===2?SK('입고 대기','Por recibir'):i===3?SK('입고','Recibido'):i===4?SK('포장','Empacado'):SK('발송','Enviado'));
+      out.push('<span class="'+(st&&i<st?'done':(st===i?'now':''))+'">'+esc(lab)+'</span>'); }
+    return '<div class="sp-flow">'+out.join('▶')+'</div>';
+  }
+  function spRenderPanel(){
+    var f=SP.form, it=SP.cur.item, root=$('spPanelBody'); if(!root||!f) return;
+    var h='';
+    if(SP.msg) h+='<div class="'+(SP.msg.cls||'sp-okb')+'">'+SP.msg.html+'</div>';
+    h+='<div class="sp-box">';
+    if(SP.cur.fixed){
+      var sub=[]; if(it.oe&&f.code_kind!=='oe') sub.push('OE '+it.oe); if(it.syd&&f.code_kind!=='syd') sub.push('SYD '+it.syd); if(it.code&&f.code_kind!=='code') sub.push('CTR '+it.code); if(it.title) sub.push(it.title);
+      h+='<div class="sp-ph"><span class="no">'+esc(SP_KIND[f.code_kind]+' '+f.code)+'</span>'+(sub.length?'<span class="s">'+esc(sub.join(' · '))+'</span>':'')+'</div>'+spFlowHTML(Number(it.stage)||null);
+    } else {
+      h+='<div class="sp-lab" style="margin-top:0">'+SK('샘플 번호 (계획표에 없으면 플랫폼에 새 샘플로 생깁니다)','Número de muestra (si no está en el plan, se crea nueva)')+'</div>'
+        +'<div class="sp-seg k3" id="spKind">'+['oe','syd','code'].map(function(k){ return '<button type="button" data-sp="kind" data-k="'+k+'" class="'+(f.code_kind===k?'on':'')+'">'+SP_KIND[k]+'</button>'; }).join('')+'</div>'
+        +'<input class="sp-inp sp-full" id="spCode" style="margin-top:8px" autocomplete="off" value="'+esc(f.code)+'" placeholder="'+esc(SK('번호 스캔 또는 입력','Escanee o escriba el número'))+'">';
+    }
+    h+='<div class="sp-lab">'+SK('무엇을 기록하나요?','¿Qué registra?')+'</div><div class="sp-seg" id="spEv">'
+      +['received','packed','shipped'].map(function(k){ var e=SP_EV[k]; return '<button type="button" data-sp="ev" data-k="'+k+'" class="'+(f.event===k?'on':'')+'">'+esc(SK(e.ko,e.es))+'<small>→ '+spCirc(e.st)+'</small></button>'; }).join('')+'</div>'
+      +'<div class="sp-hint">'+SK('단계는 앞으로만 갑니다. 이미 지난 단계를 다시 보내면 사진 · 무게만 더해집니다.','La etapa sólo avanza. Si reenvía una etapa ya pasada sólo se agregan fotos y peso.')+'</div>'
+      +'<div class="sp-lab">'+SK('날짜','Fecha')+'</div><input class="sp-inp sp-full" type="date" id="spDate" max="'+spTodayMx()+'" value="'+esc(f.date)+'">'
+      +'<div class="sp-g2"><div><div class="sp-lab">'+SK('무게 (1개당)','Peso (por pieza)')+'</div><div class="sp-unit"><input class="sp-inp" id="spW" inputmode="decimal" autocomplete="off" value="'+esc(f.weight_kg)+'"><i>kg</i></div></div>'
+      +'<div><div class="sp-lab">'+SK('수량','Cantidad')+'</div><div class="sp-unit"><input class="sp-inp" id="spQ" inputmode="numeric" autocomplete="off" value="'+esc(f.qty)+'"><i>'+SK('개','pzas')+'</i></div></div></div>'
+      +'<div class="sp-hint" id="spTot"></div>';
+    if(f.event==='shipped'){
+      var isOther=f.carrier && SP_CARRIERS.indexOf(f.carrier)<0;
+      h+='<div class="sp-g2"><div><div class="sp-lab">'+SK('운송사','Paquetería')+'</div><select class="sp-inp" id="spCar">'
+        +'<option value="">—</option>'+SP_CARRIERS.map(function(c){ return '<option'+(f.carrier===c?' selected':'')+'>'+c+'</option>'; }).join('')
+        +'<option value="__other"'+(isOther||f.carrier==='__other'?' selected':'')+'>'+SK('기타 (직접 입력)','Otra (escribir)')+'</option></select>'
+        +((isOther||f.carrier==='__other')?'<input class="sp-inp sp-full" id="spCarO" style="margin-top:6px" autocomplete="off" value="'+esc(f.carrier_other)+'" placeholder="'+esc(SK('운송사 이름','Nombre de la paquetería'))+'">':'')+'</div>'
+        +'<div><div class="sp-lab">'+SK('운송장 번호','Número de guía')+' *</div><input class="sp-inp sp-full" id="spTrk" autocomplete="off" value="'+esc(f.tracking)+'" placeholder="'+esc(SK('스캔 또는 입력','Escanee o escriba'))+'"></div></div>';
+    }
+    h+='<div class="sp-lab">'+SK('사진','Fotos')+' <span class="sp-sm">('+SK('최대 3장 · 1600px로 줄여 보냄','máx. 3 · se reducen a 1600px')+')</span></div><div class="sp-photos">'
+      +SP.photos.map(function(u,i){ return '<div class="sp-th" style="background-image:url(\''+u+'\')"><button type="button" data-sp="delph" data-i="'+i+'" title="'+esc(SK('빼기','Quitar'))+'">✕</button></div>'; }).join('')
+      +(SP.photos.length<3?'<label class="sp-add">＋<small>📷 '+SK('촬영','Foto')+'</small><input type="file" id="spFile" accept="image/*" capture="environment" multiple style="display:none"></label>':'')+'</div>'
+      +'<div class="sp-lab">'+SK('메모','Nota')+'</div><input class="sp-inp sp-full" id="spNote" autocomplete="off" maxlength="500" value="'+esc(f.note)+'" placeholder="'+esc(SK('예: 박스 파손, 수량 1개 부족','Ej.: caja dañada, falta 1 pieza'))+'">'
+      +'<div style="margin-top:16px"><button type="button" class="sp-btn go" id="spSend" data-sp="send" style="width:100%;padding:15px;font-size:18px"'+(SP.busy?' disabled':'')+'>'
+      +(SP.busy?SK('보내는 중…','Enviando…'):SK('플랫폼에 기록 보내기','Enviar a la plataforma'))+'</button></div>'
+      +'<div class="sp-hint" style="text-align:center">'+SK('보낸 사람','Registra')+': '+esc((S&&S.user&&S.user.name)||'—')+' · '
+      +SK('통신이 안 되면 ERP에 저장해 두고 자동으로 다시 보냅니다.','Si no hay conexión se guarda en el ERP y se reenvía automáticamente.')+'</div></div>'
+      +'<div class="sp-box"><div class="sp-lab" style="margin-top:0">'+SK('이 샘플의 ERP 기록','Registros ERP de esta muestra')+'</div><div id="spPanelRecs"></div></div>';
+    root.innerHTML=h;
+    $('spPanelHead').textContent=SK('📦 샘플 기록','📦 Registro de muestra');
+    spUpdTotal(); spRenderPanelRecs();
+  }
+  function spRenderPanelRecs(){
+    var el=$('spPanelRecs'); if(!el||!SP.form) return;
+    var key=spNorm(SP.form.code), it=SP.cur&&SP.cur.item, keys=[key];
+    if(it){ ['oe','syd','code'].forEach(function(k){ if(it[k]) keys.push(spNorm(it[k])); }); }
+    var rows=SP.recs.filter(function(r){ return keys.indexOf(spNorm(r.code))>=0; });
+    el.innerHTML=spRecTable(rows,false);
+  }
+  function spUpdTotal(){
+    var el=$('spTot'); if(!el||!SP.form) return;
+    var w=Number(String(SP.form.weight_kg).replace(',','.')), q=Number(SP.form.qty);
+    el.textContent=(w>0&&q>0)?(SK('합계 ','Total ')+(Math.round(w*q*1000)/1000).toFixed(2)+' kg'):'';
+  }
+  function spSyncForm(){
+    var f=SP.form; if(!f) return;
+    var v=function(id){ var e=$(id); return e?e.value:null; };
+    if(v('spCode')!=null) f.code=v('spCode');
+    if(v('spDate')!=null) f.date=v('spDate');
+    if(v('spW')!=null) f.weight_kg=v('spW');
+    if(v('spQ')!=null) f.qty=v('spQ');
+    if(v('spCar')!=null) f.carrier=v('spCar');
+    if(v('spCarO')!=null) f.carrier_other=v('spCarO');
+    if(v('spTrk')!=null) f.tracking=v('spTrk');
+    if(v('spNote')!=null) f.note=v('spNote');
+  }
+  var SP_ERR={ bad_code:['코드를 확인하세요 (영문 · 숫자 · 하이픈 3~40자)','Revise el código (3–40 letras, números o guiones)'],
+    bad_code_kind:['코드 종류를 고르세요','Elija el tipo de código'], bad_weight:['무게를 확인하세요 (0 초과 · 500kg 이하)','Revise el peso (0–500 kg)'],
+    bad_qty:['수량은 1 이상의 정수','La cantidad debe ser entero ≥ 1'], tracking_required:['발송은 운송장 번호가 필요합니다','El envío requiere número de guía'],
+    bad_date:['날짜를 확인하세요','Revise la fecha'], future_date:['오늘 이후 날짜는 넣을 수 없습니다','No se permiten fechas futuras'],
+    too_many_photos:['사진은 3장까지','Máximo 3 fotos'], bad_photo:['사진을 읽을 수 없습니다','No se pudo leer la foto'], photo_too_big:['사진이 너무 큽니다','La foto es muy grande'],
+    migration_required:['0383 마이그레이션이 필요합니다(npm run migrate)','Falta la migración 0383'], read_only:['읽기 전용 권한입니다','Sólo lectura'], forbidden:['권한이 없습니다','Sin permiso'] };
+  function spErrTxt(code,note){ var e=SP_ERR[code]; return e?SK(e[0],e[1]):(note||code||SK('저장 실패','Error al guardar')); }
+  function spSend(){
+    if(SP.busy) return; spSyncForm();
+    var f=SP.form; if(!f) return;
+    if(!String(f.code||'').trim()){ SP.msg={cls:'sp-err',html:esc(SK('샘플 번호를 넣으세요','Escriba el número de muestra'))}; spRenderPanel(); return; }
+    if(f.event==='shipped' && !String(f.tracking||'').trim()){ SP.msg={cls:'sp-err',html:esc(spErrTxt('tracking_required'))}; spRenderPanel(); return; }
+    var carrier=f.carrier==='__other'?String(f.carrier_other||'').trim():f.carrier;
+    var body={ code_kind:f.code_kind, code:f.code, event:f.event, date:f.date, weight_kg:f.weight_kg, qty:f.qty,
+               carrier:f.event==='shipped'?(carrier||null):null, tracking:f.event==='shipped'?f.tracking:null, note:f.note, photos:SP.photos.slice() };
+    SP.busy=true; SP.msg=null; spRenderPanel();
+    fetch(API+'/api/warehouse/samples/records',{method:'POST',headers:JH,body:JSON.stringify(body)}).then(spJSON).then(function(o){
+      SP.busy=false;
+      if(!o.ok){ SP.msg={cls:'sp-err',html:'❌ '+esc(spErrTxt(o.body.error,o.body.note))}; beep(false); spRenderPanel(); return; }
+      var p=o.body.push||{}, rec=o.body.record||{};
+      if(p.status==='sent'){
+        var ln=rec.result||{};
+        SP.msg={cls:'sp-okb',html:'✅ '+esc(SK('플랫폼에 반영됐습니다','Registrado en la plataforma'))+(ln.created?' · 🏭 '+esc(SK('새 샘플 생성','muestra nueva creada')):'')
+          +(ln.photos_added!=null?' · 📷 +'+esc(ln.photos_added):'')+' <span class="sp-sm">'+esc(rec.ref||'')+'</span>'};
+        beep(true);
+      } else if(p.status==='error'){
+        SP.msg={cls:'sp-err',html:'❌ '+esc(SK('플랫폼이 거부했습니다','La plataforma lo rechazó'))+' — '+esc(rec.last_error||p.error||'')+'<div class="sp-sm">'+esc(SK('ERP에는 저장됐습니다. 「보낸 기록」에서 고쳐 다시 보내세요.','Quedó guardado en el ERP. Corríjalo en «Enviados».'))+'</div>'};
+        beep(false);
+      } else {
+        SP.msg={cls:'sp-warn',html:'⏳ '+esc(SK('ERP에 저장했습니다 — 플랫폼 전송은 자동으로 다시 시도합니다.','Guardado en el ERP — el envío se reintentará automáticamente.'))
+          +((p.error&&p.error!=='no_key')?'<div class="sp-sm">'+esc(rec.last_error||p.error)+'</div>':'')};
+      }
+      // 같은 샘플에 이어서 기록할 수 있게 사진 · 메모 · 운송장만 비운다
+      SP.photos=[]; f.note=''; f.tracking='';
+      if(rec.code){ f.code=rec.code; f.code_kind=rec.code_kind; }
+      spLoadRecs(); spRenderPanel();
+    }).catch(function(){ SP.busy=false; SP.msg={cls:'sp-err',html:esc(SK('통신 오류 — 다시 눌러 주세요(아직 저장되지 않았습니다).','Error de conexión — intente de nuevo (no se guardó).'))}; spRenderPanel(); });
+  }
+  function spAddFiles(files){
+    var arr=Array.prototype.slice.call(files||[]).filter(function(f){ return /^image\//.test(f.type||'image/'); });
+    var room=3-SP.photos.length; if(room<=0) return;
+    arr=arr.slice(0,room); spSyncForm();
+    var chain=Promise.resolve();
+    arr.forEach(function(file){ chain=chain.then(function(){ return resizeImage(file,1600,0.72).then(function(u){ if(u && SP.photos.length<3) SP.photos.push(u); }); }); });
+    chain.then(function(){ spRenderPanel(); });
+  }
+  function spResend(id){
+    var r=SP.recs.filter(function(x){ return Number(x.id)===Number(id); })[0]; if(!r) return;
+    var body={};
+    if(r.push_status==='error'){
+      var nv=window.prompt(SK('코드를 고칠까요? (그대로 보내려면 확인)','¿Corregir el código? (Aceptar para enviar igual)'), r.code);
+      if(nv===null) return;
+      if(String(nv).trim() && String(nv).trim().toUpperCase()!==String(r.code).toUpperCase()) body={code:nv, code_kind:r.code_kind};
+    }
+    fetch(API+'/api/warehouse/samples/records/'+id+'/resend',{method:'POST',headers:JH,body:JSON.stringify(body)}).then(spJSON).then(function(o){
+      if(!o.ok){ alert(spErrTxt(o.body.error,o.body.note)); return; }
+      var p=o.body.push||{};
+      if(p.status==='error') alert('❌ '+((o.body.record&&o.body.record.last_error)||p.error||''));
+      spLoadRecs(); spLoadList();
+    }).catch(function(){ alert(SK('통신 오류','Error de conexión')); });
+  }
+  function spRemove(id){
+    if(!confirm(SK('이 기록을 지울까요? (플랫폼에는 아직 반영되지 않은 기록)','¿Eliminar este registro? (aún no está en la plataforma)'))) return;
+    fetch(API+'/api/warehouse/samples/records/'+id+'/remove',{method:'POST',headers:JH,body:'{}'}).then(spJSON).then(function(o){
+      if(!o.ok){ alert(spErrTxt(o.body.error,o.body.note)); return; } spLoadRecs();
+    }).catch(function(){ alert(SK('통신 오류','Error de conexión')); });
+  }
+  var SP_PH={ ids:[], i:0, cache:{} };
+  function spShowPhotos(id){
+    var r=SP.recs.filter(function(x){ return Number(x.id)===Number(id); })[0]; if(!r||!r.photo_ids||!r.photo_ids.length) return;
+    SP_PH.ids=r.photo_ids.slice(); SP_PH.i=0; $('spView').classList.add('on'); spPhotoAt(0);
+  }
+  function spPhotoAt(i){
+    SP_PH.i=(i+SP_PH.ids.length)%SP_PH.ids.length; var pid=SP_PH.ids[SP_PH.i], img=$('spViewImg');
+    $('spViewN').textContent=(SP_PH.i+1)+' / '+SP_PH.ids.length;
+    if(SP_PH.cache[pid]){ img.src=SP_PH.cache[pid]; return; }
+    img.removeAttribute('src');
+    fetch(API+'/api/warehouse/samples/photo/'+pid,{headers:AUTH}).then(function(r){return r.json();}).then(function(d){
+      if(d&&d.image_data){ SP_PH.cache[pid]=d.image_data; if(SP_PH.ids[SP_PH.i]===pid) img.src=d.image_data; }
+    }).catch(function(){});
+  }
+  function spFind(val){
+    var k=spNorm(val); if(!k) return;
+    var hit=null;
+    SP.list.forEach(function(it){ if(hit) return; if([it.oe,it.syd,it.code].some(function(c){ return c && spNorm(c)===k; })) hit=it; });
+    spOpen(hit, hit?null:String(val).trim());
+  }
+  function spInit(){
+    var sec=$('spSec'), pan=$('spPanel'); if(!sec||!pan) return;
+    sec.addEventListener('click',function(e){
+      var b=e.target.closest('[data-sp]'); if(!b) return; var a=b.getAttribute('data-sp');
+      if(a==='tab-list'){ SP.tab='list'; spRender(); }
+      else if(a==='tab-recs'){ SP.tab='recs'; spRender(); spLoadRecs(); }
+      else if(a==='new'){ var fi=$('spFind'); spOpen(null, fi?fi.value:''); }
+      else if(a==='reload'){ SP.listOk=null; spRender(); spLoadList(true); spLoadRecs(); }
+      else if(a==='open'){ spOpen(SP.list[Number(b.getAttribute('data-i'))]||null); }
+      else if(a==='resend'){ spResend(b.getAttribute('data-id')); }
+      else if(a==='remove'){ spRemove(b.getAttribute('data-id')); }
+      else if(a==='photos'){ spShowPhotos(b.getAttribute('data-id')); }
+    });
+    sec.addEventListener('keydown',function(e){
+      if(e.key!=='Enter') return;
+      if(e.target.id==='spFind'){ e.preventDefault(); spFind(e.target.value); }
+      if(e.target.id==='spRecQ'){ e.preventDefault(); SP.recQ=String(e.target.value||'').trim(); spLoadRecs(); }
+    });
+    sec.addEventListener('change',function(e){ if(e.target.id==='spRecSt'){ SP.recFilter=e.target.value; spLoadRecs(); } });
+    $('spBack').addEventListener('click',spClose);
+    pan.addEventListener('click',function(e){
+      var b=e.target.closest('[data-sp]'); if(!b) return; var a=b.getAttribute('data-sp');
+      if(a==='kind'){ spSyncForm(); SP.form.code_kind=b.getAttribute('data-k'); spRenderPanel(); }
+      else if(a==='ev'){ spSyncForm(); SP.form.event=b.getAttribute('data-k'); spRenderPanel(); }
+      else if(a==='delph'){ spSyncForm(); SP.photos.splice(Number(b.getAttribute('data-i')),1); spRenderPanel(); }
+      else if(a==='send'){ spSend(); }
+      else if(a==='resend'){ spResend(b.getAttribute('data-id')); }
+      else if(a==='remove'){ spRemove(b.getAttribute('data-id')); }
+      else if(a==='photos'){ spShowPhotos(b.getAttribute('data-id')); }
+    });
+    pan.addEventListener('input',function(e){ if(e.target.id==='spW'||e.target.id==='spQ'){ spSyncForm(); spUpdTotal(); } });
+    pan.addEventListener('change',function(e){
+      if(e.target.id==='spFile'){ spAddFiles(e.target.files); e.target.value=''; }
+      else if(e.target.id==='spCar'){ spSyncForm(); spRenderPanel(); }
+    });
+    pan.addEventListener('keydown',function(e){ if(e.key==='Enter' && e.target.id==='spCode'){ e.preventDefault(); var w=$('spW'); if(w) w.focus(); } });
+    $('spViewClose').addEventListener('click',function(){ $('spView').classList.remove('on'); });
+    $('spViewPrev').addEventListener('click',function(){ spPhotoAt(SP_PH.i-1); });
+    $('spViewNext').addEventListener('click',function(){ spPhotoAt(SP_PH.i+1); });
+    $('spBack').textContent=SK('← 목록','← Lista');
+    $('spViewClose').textContent=SK('닫기','Cerrar');
+    spRender();
+    if(S){ spLoadList(); spLoadRecs(); setInterval(function(){ if(!SP.cur){ spLoadList(); if(SP.tab==='recs'||SP.pending) spLoadRecs(); } },60000); }
+  }
+
   initLangBtn(); initShipTabs(); pdaInit(); startI18n();
+  spInit();
   if(S){ loadQueue(); loadShipQueue(); setInterval(function(){ loadQueue(); loadShipQueue(); },25000); }
 
   // 테스트 훅 — 운영 동작에는 영향 없음(jsdom 에서 인쇄물 생성 함수를 그대로 검증하기 위한 창구).
@@ -1868,7 +2291,8 @@
   try{
     window.__WH__={
       pedidoText:pedidoText, poBadge:poBadge,
-      buildPackingListHTML:buildPackingListHTML, buildLabelsHTML:buildLabelsHTML
+      buildPackingListHTML:buildPackingListHTML, buildLabelsHTML:buildLabelsHTML,
+      SP:SP, spRender:spRender, spOpen:spOpen, spSend:spSend, spStatusHTML:spStatusHTML, spGuessKind:spGuessKind, spFind:spFind
     };
   }catch(e){}
 })();

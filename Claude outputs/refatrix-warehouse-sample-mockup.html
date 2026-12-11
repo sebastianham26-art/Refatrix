@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>목업 · 창고 📦 샘플 진행 → 플랫폼 전송</title>
+<style>
+:root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;--steel:#52708A;--steel-d:#33495C;--gold:#B8893B;--red:#C0533B;--green:#3E7D5A;--radius:16px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'IBM Plex Sans KR',system-ui,-apple-system,'Malgun Gothic',sans-serif;padding:16px;line-height:1.45}
+.wrap{max-width:980px;margin:0 auto}
+.mock{background:#FFF7E6;border:1px dashed var(--gold);border-radius:12px;padding:10px 14px;font-size:13px;color:#6b4e17;margin-bottom:12px}
+.mock b{color:#4a3510}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.steps button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-weight:800;font-size:14px;cursor:pointer;color:var(--steel-d)}
+.steps button.on{background:var(--steel-d);color:#fff;border-color:var(--steel-d)}
+.head{background:var(--steel);color:#fff;padding:18px 22px;border-radius:var(--radius);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.head h1{margin:0;font-size:26px;font-weight:800}
+.head .who{font-size:14px;color:#e7eef4;text-align:right}
+.head .who b{color:#fff;font-size:16px}
+.sec{margin-top:18px}
+.sec-t{font-size:17px;font-weight:800;color:var(--steel-d);margin:0 4px 4px;display:flex;align-items:center;justify-content:space-between}
+.cnt{font-weight:800;color:#fff;background:var(--steel);border-radius:999px;padding:2px 14px;font-size:16px}
+.note{font-size:13px;color:var(--muted);font-weight:600;margin:0 4px 12px}
+.dim{opacity:.45}
+.dim .qcard{cursor:default}
+.qcard{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin-bottom:12px;display:grid;grid-template-columns:1fr auto;gap:4px 16px;cursor:pointer}
+.qcard:hover{border-color:var(--steel)}
+.qcard .no{font-size:24px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+.qcard .sub{font-size:15px;font-weight:700;color:#3a372f}
+.qcard .meta{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted);font-weight:600}
+.qcard .meta b{color:#3a372f}
+.stage{grid-column:2;grid-row:1/span 3;align-self:center;text-align:center;min-width:92px}
+.stage .n{font-size:34px;font-weight:800;line-height:1;color:var(--steel-d)}
+.stage .l{font-size:13px;font-weight:800;color:var(--muted);margin-top:4px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.inp{font-size:17px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;flex:1 1 260px;font-weight:700}
+.btn{background:var(--steel);color:#fff;border:none;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:800;cursor:pointer}
+.btn.alt{background:#eef1f4;color:var(--steel-d);border:1px solid #d3e2ec}
+.btn.go{background:var(--green)}
+.btn.big{width:100%;padding:16px;font-size:18px}
+.flow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;font-weight:800;color:var(--muted);margin:2px 0 10px}
+.flow span{padding:3px 10px;border-radius:999px;background:#eee}
+.flow span.now{background:var(--steel-d);color:#fff}
+.flow span.done{background:#e1ece5;color:var(--green)}
+/* 패널 */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin-bottom:12px}
+.ph{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.ph .no{font-size:26px;font-weight:800}
+.ph .s{font-size:15px;font-weight:700;color:var(--steel-d)}
+.lab{font-size:14px;font-weight:800;color:var(--steel-d);margin:14px 0 6px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.seg button{border:2px solid var(--line);background:#fff;border-radius:12px;padding:14px 6px;font-size:16px;font-weight:800;cursor:pointer;color:#3a372f}
+.seg button small{display:block;font-size:12px;color:var(--muted);font-weight:700;margin-top:2px}
+.seg button.on{border-color:var(--steel-d);background:#e9eff4;color:var(--steel-d)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2 .inp{flex:none;width:100%}
+.unit{position:relative}
+.unit .inp{padding-right:44px}
+.unit i{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-weight:800}
+.hint{font-size:12.5px;color:var(--muted);font-weight:600;margin-top:4px}
+.photos{display:flex;gap:10px;flex-wrap:wrap}
+.ph-th{width:96px;height:96px;border-radius:12px;background:linear-gradient(135deg,#c9d3db,#8ea2b3);position:relative;display:flex;align-items:flex-end;justify-content:center;color:#fff;font-size:11px;font-weight:800;padding-bottom:6px}
+.ph-th .x{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.55);border-radius:999px;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:13px}
+.ph-add{width:96px;height:96px;border-radius:12px;border:2px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--steel-d);font-weight:800;font-size:28px;cursor:pointer;background:#fff}
+.ph-add small{font-size:12px}
+.hide{display:none}
+.warn{background:#fdece9;border:1px solid #e9b8ad;color:#8a3a29;border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:700}
+/* 이력 */
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);font-size:14px}
+th,td{padding:10px 10px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
+th{background:#f1f3f5;font-size:12.5px;color:var(--steel-d);font-weight:800}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.st{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:800;white-space:nowrap}
+.st.ok{background:#e1ece5;color:var(--green)}
+.st.wait{background:#fff1d6;color:#8a5d0f}
+.st.err{background:#fdece9;color:var(--red)}
+.st.new{background:#e9eff4;color:var(--steel-d)}
+.small{font-size:12px;color:var(--muted);font-weight:600}
+@media(max-width:620px){.grid2{grid-template-columns:1fr}.stage .n{font-size:28px}.qcard .no{font-size:20px}th:nth-child(5),td:nth-child(5){display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="mock"><b>목업</b> · 실제 동작 없음 · 숫자와 코드는 예시입니다. 아래 버튼으로 화면을 바꿔 볼 수 있습니다.</div>
+  <div class="steps">
+    <button class="on" data-v="list">① 창고 첫 화면 · 샘플 목록</button>
+    <button data-v="form">② 샘플 기록 입력</button>
+    <button data-v="hist">③ 보낸 이력 · 전송 상태</button>
+  </div>
+
+  <div class="head"><h1>창고</h1><div class="who"><b>Luis</b><br>창고 담당</div></div>
+
+  <!-- ① 목록 -->
+  <div id="v-list">
+    <div class="sec dim">
+      <div class="sec-t">포장 대기 <span class="cnt">3</span></div>
+      <div class="qcard"><div><div class="no">Q-2026-1208</div><div class="sub">Refaccionaria El Norte</div></div><div class="stage"><div class="n">12</div><div class="l">남은 수량</div></div></div>
+    </div>
+    <div class="sec dim"><div class="sec-t">출고 대기 <span class="cnt">1</span></div></div>
+
+    <div class="sec">
+      <div class="sec-t">📦 샘플 진행 (플랫폼) <span class="cnt">4</span></div>
+      <div class="note">REFATRIX Platform 샘플 계획표에서 ②~④ 단계인 샘플입니다. 카드를 누르면 입고·포장·발송을 기록합니다.</div>
+      <div class="toolbar">
+        <input class="inp" placeholder="OE · SYD · CTR 번호 스캔 또는 입력 (목록에 없으면 새로 등록)">
+        <button class="btn" data-go="form">＋ 목록에 없는 샘플</button>
+        <button class="btn alt">↻</button>
+      </div>
+
+      <div class="qcard" data-go="form">
+        <div><div class="no">OE 54500-BCAA0</div><div class="sub">SYD 1006200 · 볼조인트 · Versa 2012-2019</div>
+          <div class="meta"><span>계획 <b>2개</b></span><span>요청 <b>12/03</b></span></div></div>
+        <div class="stage"><div class="n">②</div><div class="l">입고 대기</div></div>
+      </div>
+      <div class="qcard" data-go="form">
+        <div><div class="no">SYD 1505033</div><div class="sub">OE 48820-0D010 · 스태빌라이저 링크</div>
+          <div class="meta"><span>입고 <b>12/09 · 1.20kg × 2</b></span><span>📷 <b>2</b></span></div></div>
+        <div class="stage"><div class="n">③</div><div class="l">입고됨 · 포장 전</div></div>
+      </div>
+      <div class="qcard" data-go="form">
+        <div><div class="no">OE 4056A043</div><div class="sub">SYD 2003114 · 타이로드 엔드</div>
+          <div class="meta"><span>포장 <b>12/10 · 0.85kg × 4</b></span><span>📷 <b>3</b></span></div></div>
+        <div class="stage"><div class="n">④</div><div class="l">포장됨 · 발송 전</div></div>
+      </div>
+      <div class="qcard" data-go="form">
+        <div><div class="no">OE 51350-TF0-003</div><div class="sub">SYD — · 부싱 · 🏭 ERP 창고에서 등록</div>
+          <div class="meta"><span>입고 <b>12/11 · 0.40kg × 1</b></span></div></div>
+        <div class="stage"><div class="n">③</div><div class="l">입고됨 · 포장 전</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 입력 -->
+  <div id="v-form" class="hide">
+    <div class="sec">
+      <button class="btn alt" data-go="list">← 목록</button>
+      <div class="card" style="margin-top:12px">
+        <div class="ph"><span class="no">OE 54500-BCAA0</span><span class="s">SYD 1006200 · 볼조인트</span></div>
+        <div class="flow"><span class="done">① 계획</span>▶<span class="now">② 입고 대기</span>▶<span>③ 입고</span>▶<span>④ 포장</span>▶<span>⑤ 발송</span></div>
+
+        <div class="lab">무엇을 기록하나요?</div>
+        <div class="seg" id="evseg">
+          <button class="on" data-ev="received">📥 입고<small>→ ③</small></button>
+          <button data-ev="packed">📦 포장<small>→ ④</small></button>
+          <button data-ev="shipped">🚚 발송<small>→ ⑤</small></button>
+        </div>
+        <div class="hint">단계는 앞으로만 갑니다. 이미 ③인 샘플에 「입고」를 다시 보내면 사진·무게만 더해집니다.</div>
+
+        <div class="lab">날짜</div>
+        <input class="inp" type="date" value="2026-12-11" style="width:100%">
+
+        <div class="grid2" style="margin-top:4px">
+          <div><div class="lab">무게 (1개당)</div><div class="unit"><input class="inp" value="1.35" inputmode="decimal"><i>kg</i></div></div>
+          <div><div class="lab">수량</div><div class="unit"><input class="inp" value="2" inputmode="numeric"><i>개</i></div></div>
+        </div>
+        <div class="hint">합계 2.70 kg</div>
+
+        <div id="shipf" class="hide">
+          <div class="grid2">
+            <div><div class="lab">운송사</div>
+              <select class="inp" style="width:100%"><option>DHL</option><option>FedEx</option><option>Estafeta</option><option>Paquetexpress</option><option>기타 (직접 입력)</option></select></div>
+            <div><div class="lab">운송장 번호</div><input class="inp" placeholder="스캔 또는 입력" style="width:100%"></div>
+          </div>
+        </div>
+
+        <div class="lab">사진 <span class="small">(한 번에 최대 3장 · 자동으로 1600px로 줄여 보냄)</span></div>
+        <div class="photos">
+          <div class="ph-th"><span class="x">✕</span>제품 앞면</div>
+          <div class="ph-th"><span class="x">✕</span>박스 라벨</div>
+          <div class="ph-add">＋<small>📷 촬영</small></div>
+        </div>
+
+        <div class="lab">메모</div>
+        <input class="inp" placeholder="예: 박스 파손, 수량 1개 부족" style="width:100%">
+
+        <div style="margin-top:16px"><button class="btn go big">플랫폼에 기록 보내기</button></div>
+        <div class="hint" style="text-align:center">보낸 사람: Luis (로그인 이름) · 통신이 안 되면 ERP에 저장해 두고 자동으로 다시 보냅니다.</div>
+      </div>
+
+      <div class="card">
+        <div class="lab" style="margin-top:0">이 샘플의 ERP 기록</div>
+        <table><thead><tr><th>시각</th><th>기록</th><th>무게·수량</th><th>상태</th><th>사진</th></tr></thead>
+        <tbody><tr><td colspan="5" class="small" style="text-align:center;padding:14px">아직 기록이 없습니다</td></tr></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ 이력 -->
+  <div id="v-hist" class="hide">
+    <div class="sec">
+      <div class="sec-t">📤 보낸 기록 <span class="cnt">5</span></div>
+      <div class="note">최근 30일. ⏳ 대기는 몇 분마다 자동으로 다시 보냅니다. ❌ 오류는 내용을 고친 뒤 [다시 보내기]를 누르세요.</div>
+      <div class="toolbar">
+        <select class="inp" style="flex:0 1 200px"><option>전체 상태</option><option>⏳ 대기</option><option>❌ 오류</option></select>
+        <input class="inp" placeholder="코드 · 운송장 검색">
+      </div>
+      <div class="warn" style="margin-bottom:12px">❌ 1건 · OE 9999-XX: 플랫폼이 거부 — 코드 형식 오류. 코드를 고쳐 다시 보내 주세요.</div>
+      <table>
+        <thead><tr><th>시각</th><th>샘플</th><th>기록</th><th>무게·수량</th><th>사진·운송장</th><th>상태</th></tr></thead>
+        <tbody>
+          <tr><td>12/11 15:42<div class="small">Luis</div></td><td><b>OE 54500-BCAA0</b><div class="small">SYD 1006200</div></td><td>📥 입고</td><td class="num">1.35kg × 2</td><td>📷 2</td><td><span class="st ok">✅ ③ 반영</span></td></tr>
+          <tr><td>12/11 15:20<div class="small">Luis</div></td><td><b>OE 51350-TF0-003</b><div class="small">계획표에 없음</div></td><td>📥 입고</td><td class="num">0.40kg × 1</td><td>📷 1</td><td><span class="st new">🏭 새 샘플 생성</span></td></tr>
+          <tr><td>12/11 11:05<div class="small">Luis</div></td><td><b>SYD 1505033</b></td><td>🚚 발송</td><td class="num">—</td><td>DHL 1234567890</td><td><span class="st wait">⏳ 대기 · 2회 시도</span></td></tr>
+          <tr><td>12/10 17:30<div class="small">Luis</div></td><td><b>OE 4056A043</b></td><td>📦 포장</td><td class="num">0.85kg × 4</td><td>📷 3</td><td><span class="st ok">✅ ④ 반영</span></td></tr>
+          <tr><td>12/10 09:12<div class="small">Luis</div></td><td><b>OE 9999-XX</b></td><td>📥 입고</td><td class="num">0.50kg × 1</td><td>📷 1</td><td><span class="st err">❌ 오류</span><div><button class="btn alt" style="padding:4px 10px;font-size:12px;margin-top:4px">다시 보내기</button></div></td></tr>
+        </tbody>
+      </table>
+      <div class="hint" style="margin-top:10px">같은 기록을 다시 보내도 플랫폼에서는 한 번만 반영됩니다 (ERP 기록 번호 기준).</div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var views=['list','form','hist'];
+  function show(v){views.forEach(function(x){document.getElementById('v-'+x).classList.toggle('hide',x!==v);});
+    document.querySelectorAll('.steps button').forEach(function(b){b.classList.toggle('on',b.dataset.v===v);});window.scrollTo(0,0);}
+  document.querySelectorAll('.steps button').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.v);});});
+  document.querySelectorAll('[data-go]').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.go);});});
+  document.querySelectorAll('#evseg button').forEach(function(b){b.addEventListener('click',function(){
+    document.querySelectorAll('#evseg button').forEach(function(x){x.classList.toggle('on',x===b);});
+    document.getElementById('shipf').classList.toggle('hide',b.dataset.ev!=='shipped');});});
+})();
+</script>
+</body>
+</html>
