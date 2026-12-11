@@ -6,7 +6,7 @@
 //     Invoice{ versionCode, series, number, date, paymentFormCode, paymentMethodCode, currencyCode, typeCode,
 //              expeditionZipCode, exportCode, issuer{id}, recipient{tin,legalName,taxRegimeCode,cfdiUseCode,zipCode,email},
 //              items[{itemCode,quantity,unitOfMeasurementCode,description,unitPrice,taxObjectCode,itemTaxes[]}],
-//              relatedInvoices[{relationshipTypeCode,uuid}], payments[{…, paidInvoices[]}] }
+//              relatedInvoices[{relationshipTypeCode,uuid}], complement.payment{…, paidInvoices[]} }
 //   발행자는 ID(참조)로만 보낸다 — CSD 는 FiscalAPI 에만 있다.
 // =====================================================================
 import { round2 } from './permissions.js';
@@ -417,7 +417,9 @@ export function buildPago({ plan, customer, settings, folio, form, payDate, date
     issuer: { id: settings.issuer_id },
     recipient,
     items: [{ itemCode: '84111506', quantity: 1, unitOfMeasurementCode: 'ACT', description: 'Pago', unitPrice: 0, taxObjectCode: '01' }],
-    payments: [{
+    // 2026-12-11 · FiscalAPI v4 는 최상위 payments 를 폐기 — 결제 정보는 complement.payment(객체 1개)에 넣는다
+    //   (최상위 payments 로 보내면 「tipo P requiere complement.paid y no admite otro complemento」 400)
+    complement: { payment: {
       paymentDate: `${ymdOf(payDate)}T12:00:00`,
       paymentFormCode: form,
       currencyCode: 'MXN',
@@ -438,7 +440,7 @@ export function buildPago({ plan, customer, settings, folio, form, payDate, date
         taxObjectCode: '02',
         paidInvoiceTaxes: [{ taxCode: '002', taxTypeCode: 'Tasa', taxRate: '0.160000', taxFlagCode: 'T' }],
       })),
-    }],
+    } },
   };
   return JSON.parse(JSON.stringify(inv));
 }
