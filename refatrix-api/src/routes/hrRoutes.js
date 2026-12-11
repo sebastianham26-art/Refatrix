@@ -1358,7 +1358,12 @@ export default async function hrRoutes(app) {
       const hol = await loadHolidays(query, qy.start, qy.end);
       days = leaveWorkdays(qy.start, qy.end, settings.schedule, hol.set);
     }
-    return { employee: { id: emp.id, name: emp.name, hire_date: emp.hire_date }, years: bal.years, ...vacPlan(bal, days) };
+    const plan = vacPlan(bal, days);
+    // 무급 처리 선택 시 참고: 그 날의 세전 일급(SD) × 모자라는 일수(세전, 주급에서 차감)
+    const sal = (await loadSalaries(query)).get(emp.id) || [];
+    const sd = rateOn(sal, isYmd(qy.start) ? qy.start : mxToday()) || 0;
+    return { employee: { id: emp.id, name: emp.name, hire_date: emp.hire_date }, years: bal.years, ...plan,
+      unpaid_whole: Math.floor(plan.shortage), sd, unpaid_amount: round2(sd * Math.floor(plan.shortage)) };
   }));
   // 휴가 신청 → 전자결재 임시저장(본인이 기안). 상신은 화면이 이어서 /api/approvals/:id/submit 호출.
   //   body: { employee_id?(인사담당만 — 다른 직원 대신), leave_type, start_date, end_date, reason, force? }
@@ -1388,15 +1393,27 @@ export default async function hrRoutes(app) {
     // 2026-12-09 휴가 선사용(가불): 잔여가 모자라면 다음 휴가 발생분에서 빌려 씀 — 누적 최대 VAC_ADVANCE_MAX 일(잔여 −10 까지)
     //   기록은 일반 휴가와 같음(승인 → 사용) → 잔여가 음수로 남고, 다음 입사 기념일 발생분에서 자동 차감
     const plan = vacPlan(bal, days);
-    const after = plan.after, advance = plan.advance;
+    // 2026-12-11 모자라는 휴가 처리를 신청자가 고름: 'advance' = 다음 휴가에서 빌려 씀(선사용) · 'unpaid' = 무급(급여에서 차감)
+    const mode = b.shortage_mode === 'unpaid' ? 'unpaid' : (b.shortage_mode === 'advance' || b.advance === true ? 'advance' : null);
+    let after = plan.after, advance = plan.advance;
+    let vacDays = days, unpaidDays = 0, vacEnd = b.end_date, unpaidStart = null;
+    if (plan.shortage > 0 && mode === 'unpaid') {
+      // 앞쪽 근무일은 남은 휴가로, 나머지 근무일은 무급 허가(permiso sin goce)로 나눔
+      const wds = dateRange(b.start_date, b.end_date).filter((d) => settings.schedule[String(isoDow(d))] && !hol.set.has(d));
+      vacDays = Math.max(0, Math.min(wds.length, Math.floor(Math.max(0, bal.available))));
+      unpaidDays = wds.length - vacDays;
+      vacEnd = vacDays > 0 ? wds[vacDays - 1] : null;
+      unpaidStart = wds[vacDays];
+      after = Math.round((bal.available - vacDays) * 10) / 10; advance = 0;
+    }
     if (advance > 0) {
       const ng = plan.next_grant;
       const info = plan;
       if (after < -VAC_ADVANCE_MAX && !(hr && b.force === true)) {
         stop(409, 'vac_advance_limit', { ...info, note: `선사용 한도 초과 — 신청 후 잔여 ${after}일 (최대 −${VAC_ADVANCE_MAX}일까지 빌려 쓸 수 있습니다)` });
       }
-      if (b.advance !== true && !(hr && b.force === true)) {
-        stop(409, 'vac_insufficient', { ...info, advance_ok: true,
+      if (mode !== 'advance' && !(hr && b.force === true)) {
+        stop(409, 'vac_insufficient', { ...info, advance_ok: !plan.over_limit, unpaid_ok: true,
           note: `남은 휴가 ${bal.available}일 · 신청 ${days}일 — ${advance}일을 다음 휴가${ng ? `(${ng.date} 발생 ${ng.days}일)` : ''}에서 빌려 써야 합니다` });
       }
     }
@@ -1407,6 +1424,10 @@ export default async function hrRoutes(app) {
       `■ 종류: ${LEAVE_LABEL[b.leave_type]}`,
       `■ 기간: ${b.start_date} ~ ${b.end_date} · 근무일 ${days}일 (휴무일·공휴일 제외)`,
       b.leave_type === 'vacaciones' ? `■ 휴가 잔여: 신청 전 ${bal.available}일 → 승인 시 ${after}일` : null,
+      unpaidDays > 0 ? `■ 모자라는 휴가 처리(신청자 선택): 무급 — 급여에서 차감` : null,
+      unpaidDays > 0 && vacDays > 0 ? `   · 휴가 사용 ${vacDays}일: ${b.start_date} ~ ${vacEnd}` : null,
+      unpaidDays > 0 ? `   · 무급 ${unpaidDays}일: ${unpaidStart} ~ ${b.end_date} — 해당 주급에서 일급만큼 차감(Permiso sin goce)` : null,
+      advance > 0 ? `■ 모자라는 휴가 처리(신청자 선택): 선사용 — 다음 휴가에서 빌려 씀` : null,
       advance > 0 ? `■ ⚠ 휴가 선사용 ${advance}일 — 다음 휴가 발생분에서 차감${bal.next_grant ? ` (${bal.next_grant.date} 발생 예정 ${bal.next_grant.days}일 → 차감 후 ${Math.round((after + bal.next_grant.days) * 10) / 10}일)` : ''} · 선사용 한도 ${VAC_ADVANCE_MAX}일` : null,
       reason ? `■ 사유: ${reason}` : null,
       b.leave_type !== 'vacaciones' ? `■ 급여 처리(본인 희망): ${pref === 'deduct' ? '공제 희망 — 그날 급여에서 뺍니다' : '불공제 희망 — 급여를 그대로 받기를 요청합니다'}` : '■ 급여 처리: 연차 휴가 — 휴가 잔여에서 차감, 급여 공제 없음',
@@ -1417,18 +1438,27 @@ export default async function hrRoutes(app) {
     return withTx(async (c) => {
       const q = c.query.bind(c);
       const d = await createApprovalDraft(q, uid, {
-        title: `${b.leave_type === 'vacaciones' ? '휴가신청' : '허가신청'} · ${emp.name} · ${b.start_date}${b.end_date !== b.start_date ? ' ~ ' + b.end_date : ''} (${days}일)`,
+        title: `${b.leave_type === 'vacaciones' ? '휴가신청' : '허가신청'} · ${emp.name} · ${b.start_date}${b.end_date !== b.start_date ? ' ~ ' + b.end_date : ''} (${days}일${unpaidDays > 0 ? ` · 무급 ${unpaidDays}일` : advance > 0 ? ` · 선사용 ${advance}일` : ''})`,
         vendor: emp.name, category_id: Number(cat.id), body_rich: lines.map((v) => ({ t: 'p', v })),
         pay_due: b.start_date, pay_method: '계좌이체', iva_applied: false, currency: 'MXN', payment_type: 'once', orig_sub: 0,
         auto_note: `인사 › 휴가 신청 · ${emp.name} · ${LEAVE_LABEL[b.leave_type]} ${days}일`,
       });
       await q(`UPDATE approval_documents SET exec_required=false WHERE id=$1`, [d.id]);
-      const lid = Number((await q(`INSERT INTO hr_leave_requests (employee_id, leave_type, start_date, end_date, days, reason, document_id, created_by)
+      let lid = null, uid2 = null;
+      if (vacDays > 0) lid = Number((await q(`INSERT INTO hr_leave_requests (employee_id, leave_type, start_date, end_date, days, reason, document_id, created_by)
                                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [emp.id, b.leave_type, b.start_date, b.end_date, days, reason, d.id, uid])).rows[0].id);
+        [emp.id, b.leave_type, b.start_date, vacEnd, vacDays, reason, d.id, uid])).rows[0].id);
+      if (unpaidDays > 0) {
+        // 무급 부분: 같은 결재 문서에 묶인 무급 허가 — 신청자가 무급을 골랐으므로 공제 결정은 확정(승인자 결정 불필요)
+        uid2 = Number((await q(`INSERT INTO hr_leave_requests (employee_id, leave_type, start_date, end_date, days, reason, document_id, created_by)
+                                   VALUES ($1,'permiso_sin_goce',$2,$3,$4,$5,$6,$7) RETURNING id`,
+          [emp.id, unpaidStart, b.end_date, unpaidDays, `휴가 부족분 무급 처리${reason ? ' · ' + reason : ''}`, d.id, uid])).rows[0].id);
+        await q(`UPDATE hr_leave_requests SET decided_deduct=true, decided_by=$2, decided_at=now() WHERE id=$1`, [uid2, uid]);
+        if (!lid) lid = uid2;
+      }
       if (b.leave_type !== 'vacaciones') await q(`UPDATE hr_leave_requests SET deduct_pref=$2, alt_plan=$3 WHERE id=$1`, [lid, pref, altPlan]);
-      await hrLog({ userId: uid, kind: 'hr_leave_request', target: `hr_leave:${lid}`, detail: { employee_id: emp.id, type: b.leave_type, start: b.start_date, end: b.end_date, days, document_id: d.id, advance: advance || 0, balance_after: after } });
-      return { ok: true, id: lid, document_id: d.id, days, advance, balance_after: after, url: `refatrix-approval.html#doc=${d.id}` };
+      await hrLog({ userId: uid, kind: 'hr_leave_request', target: `hr_leave:${lid}`, detail: { employee_id: emp.id, type: b.leave_type, start: b.start_date, end: b.end_date, days, document_id: d.id, advance: advance || 0, unpaid_days: unpaidDays, unpaid_id: uid2, balance_after: after } });
+      return { ok: true, id: lid, document_id: d.id, days, advance, unpaid_days: unpaidDays, vac_days: vacDays, balance_after: after, url: `refatrix-approval.html#doc=${d.id}` };
     });
   }));
   // 신청 취소 — 결재 전(임시저장)이면 문서도 지운다. 결재 중·승인 건은 전자결재에서 처리(회수·반려).
@@ -1444,6 +1474,7 @@ export default async function hrRoutes(app) {
       const q = c.query.bind(c);
       if (l.doc_phase === 'draft' && l.document_id) await q(`UPDATE approval_documents SET deleted_at=now(), updated_at=now() WHERE id=$1 AND status='draft' AND deleted_at IS NULL`, [l.document_id]);
       await q(`UPDATE hr_leave_requests SET cancelled_at=now(), cancelled_by=$2 WHERE id=$1`, [id, uid]);
+      if (l.document_id) await q(`UPDATE hr_leave_requests SET cancelled_at=now(), cancelled_by=$2 WHERE document_id=$1 AND cancelled_at IS NULL`, [l.document_id, uid]);   // 휴가+무급으로 나뉜 신청
       await hrLog({ userId: uid, kind: 'hr_leave_cancel', target: `hr_leave:${id}` });
       return { ok: true };
     });

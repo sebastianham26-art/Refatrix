@@ -846,7 +846,8 @@ function hcVacLoad(){
 }
 // 선사용 확인은 그 직원·그 기간에만 유효(기간을 바꾸면 다시 체크)
 function hcKey(){const v=HCVAC;return v?v.employee.id+'|'+(($('#hcS')||{}).value||'')+'|'+(($('#hcE')||{}).value||'')+'|'+v.shortage:'';}
-function hcAdvOk(){return !!HCVAC&&ui.hcAdvKey===hcKey();}
+function hcAdvOk(){return !!HCVAC&&ui.hcAdvKey===hcKey()+'|'+(ui.hcMode||'');}
+function hcModeOk(){if(!HCVAC||ui.hcModeKey!==hcKey())return null;const m=ui.hcMode;if(m==='advance'&&HCVAC.over_limit)return null;return m||null;}
 function hcVacPaint(){
  const box=$('#hcVac'),v=HCVAC;if(!box||!v)return;
  const red='color:#b42318;font-weight:700',D=x=>x<0?'<span style="'+red+'">'+x+'일</span>':x+'일';
@@ -857,19 +858,25 @@ function hcVacPaint(){
   (v.borrowed_before>0?row('이미 빌려 쓴 휴가',v.borrowed_before+'일 (선사용 중)',red):'')+
   row('이번 신청',v.days>0?'<b>'+v.days+'일</b> <span class="sub">(근무일만 · 휴무일·공휴일 제외)</span>':'<span class="sub">기간을 고르세요</span>')+
   row('신청 후 남는 휴가',D(v.after));
- if(v.shortage>0){
-  h+=row('모자라는 휴가','<b>'+v.shortage+'일</b> → 다음 휴가에서 빌려 씀 (선사용)',red)+
-   (v.next_grant?row('다음 휴가 발생',v.next_grant.date+' · '+v.next_grant.days+'일 발생 → '+(v.shortage+v.borrowed_before)+'일 차감 → <b>'+v.after_grant+'일</b> 남음'):'');
- }
+ const vacUse=Math.min(v.days,Math.floor(Math.max(0,v.available))),unpaidN=v.days-vacUse;
+ const fm=x=>(Math.round(x*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ if(v.shortage>0)h+=row('모자라는 휴가','<b>'+v.shortage+'일</b> — 아래에서 처리 방법을 고르세요',red);
  h+='</table>';
- if(v.over_limit){
-  h+='<p style="margin:8px 0 0;'+red+'">선사용 한도 초과 — 신청 후 잔여 '+v.after+'일. 최대 −'+v.advance_max+'일까지만 빌려 쓸 수 있습니다. 기간을 줄이세요.</p>';
- }else if(v.shortage>0){
-  h+='<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-weight:600;cursor:pointer"><input type="checkbox" id="hcAdv" style="width:18px;height:18px;margin-top:1px"'+(hcAdvOk()?' checked':'')+'> <span>확인했습니다 — 모자라는 <b>'+v.shortage+'일</b>을 '+(v.next_grant?v.next_grant.date+' 발생 휴가':'다음 휴가')+'에서 차감합니다. (선사용 한도 '+v.advance_max+'일)</span></label>';
+ if(v.shortage>0){
+  // 신청자가 고름: ① 다음 휴가에서 빌려 쓰기(선사용) ② 무급 — 급여에서 차감
+  const mode=hcModeOk();
+  const opt=(val,title,desc,dis)=>'<label style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;margin-top:6px;border:1px solid '+(mode===val?'#2563eb':'#d0d5dd')+';border-radius:8px;cursor:'+(dis?'not-allowed':'pointer')+';background:#fff;opacity:'+(dis?.55:1)+'">'+
+   '<input type="radio" name="hcMode" value="'+val+'" style="width:18px;height:18px;margin-top:1px"'+(mode===val?' checked':'')+(dis?' disabled':'')+'><span><b>'+title+'</b><br><span class="sub">'+desc+'</span></span></label>';
+  h+='<div style="margin-top:10px;font-weight:700">모자라는 휴가 처리 방법</div>'+
+   opt('advance','① 다음 휴가에서 빌려 쓰기 (선사용)',v.over_limit?'선사용 한도 초과 — 신청 후 잔여 '+v.after+'일 (최대 −'+v.advance_max+'일). 이 방법은 쓸 수 없습니다.':
+     ('급여는 그대로. '+(v.next_grant?v.next_grant.date+' 발생 '+v.next_grant.days+'일에서 '+(v.shortage+v.borrowed_before)+'일 차감 → '+v.after_grant+'일 남음':'다음 휴가에서 차감')+' · 한도 '+v.advance_max+'일'),v.over_limit)+
+   opt('unpaid','② 무급 — 급여에서 차감','휴가 '+vacUse+'일 사용 + <b>무급 '+unpaidN+'일</b> → 해당 주급에서 일급만큼 차감'+(v.sd?' (세전 일급 '+fm(v.sd)+' × '+unpaidN+'일 ≈ '+fm(v.sd*unpaidN)+')':'')+'. 휴가 잔여는 '+(Math.round((v.available-vacUse)*10)/10)+'일이 됩니다.',false);
+  if(mode)h+='<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-weight:600;cursor:pointer"><input type="checkbox" id="hcAdv" style="width:18px;height:18px;margin-top:1px"'+(hcAdvOk()?' checked':'')+'> <span>확인했습니다 — '+
+   (mode==='advance'?'모자라는 <b>'+v.shortage+'일</b>을 '+(v.next_grant?v.next_grant.date+' 발생 휴가':'다음 휴가')+'에서 차감합니다.':'<b>'+unpaidN+'일</b>은 무급으로 처리되어 급여에서 차감됩니다.')+'</span></label>';
  }
  box.innerHTML=h+'</div>';
  const btn=document.querySelector('[data-act="hrsubmit"][data-kind="leave"]');
- if(btn){const block=v.over_limit||(v.shortage>0&&!hcAdvOk());btn.disabled=!!block;btn.title=block?(v.over_limit?'선사용 한도 초과':'선사용 확인을 체크하세요'):'';btn.style.opacity=block?.5:1;}
+ if(btn){const block=v.shortage>0&&(!hcModeOk()||!hcAdvOk());btn.disabled=!!block;btn.title=block?(!hcModeOk()?'모자라는 휴가 처리 방법을 고르세요':'확인을 체크하세요'):'';btn.style.opacity=block?.5:1;}
 }
 function hrComposeHtml(kind){
  if(kind==='leave')setTimeout(hcVacLoad,0);
@@ -1790,8 +1797,10 @@ const H={
   const pr=document.querySelector('input[name="hcP"]:checked');
   let path,body;
   if(kind==='leave'){path='/api/hr/leaves';body={leave_type:'vacaciones',start_date:v('hcS'),end_date:v('hcE'),reason:v('hcR')};
-   if(HCVAC&&HCVAC.over_limit){toast('선사용 한도('+HCVAC.advance_max+'일)를 넘습니다 — 기간을 줄이세요');return;}
-   if(HCVAC&&HCVAC.shortage>0){if(!hcAdvOk()){toast('모자라는 휴가 '+HCVAC.shortage+'일 선사용 확인을 체크하세요');return;}body.advance=true;}}
+   if(HCVAC&&HCVAC.shortage>0){const m=hcModeOk();
+    if(!m){toast('모자라는 휴가 '+HCVAC.shortage+'일 — 처리 방법(선사용 / 무급)을 고르세요');return;}
+    if(!hcAdvOk()){toast('확인을 체크하세요');return;}
+    body.shortage_mode=m;if(m==='advance')body.advance=true;}}
   else{path='/api/hr/outings';body={work_date:v('hcD'),time_from:v('hcF'),time_to:v('hcT')||null,reason:v('hcR'),deduct_pref:pr?pr.value:null,alt_plan:v('hcA')||null};}
   const emp=v('hcEmp');
   if($('#hcEmp')&&!emp){toast('신청 직원을 고르세요');return;}
@@ -1806,7 +1815,7 @@ const H={
      if(!ok)throw e;
      r=await api('POST',path,Object.assign({},body,{advance:true}));
     }else throw e;}
-   try{await api('POST','/api/approvals/'+r.document_id+'/submit');toast('결재를 올렸습니다'+(r.advance>0?' · 휴가 선사용 '+r.advance+'일':''));}catch(e){toast('임시저장은 됐지만 상신하지 못했습니다: '+errText(e));}
+   try{await api('POST','/api/approvals/'+r.document_id+'/submit');toast('결재를 올렸습니다'+(r.advance>0?' · 휴가 선사용 '+r.advance+'일':'')+(r.unpaid_days>0?' · 무급 '+r.unpaid_days+'일':''));}catch(e){toast('임시저장은 됐지만 상신하지 못했습니다: '+errText(e));}
    ui.cd=null;await loadList();await openDoc(r.document_id);}
   catch(e){toast(errText(e));}finally{ui.busy=false;}
  },
@@ -1969,7 +1978,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const t=e.target;
- if(t.id==='hcAdv'){ui.hcAdvKey=t.checked?hcKey():null;hcVacPaint();return;}
+ if(t.id==='hcAdv'){ui.hcAdvKey=t.checked?hcKey()+'|'+(ui.hcMode||''):null;hcVacPaint();return;}
+ if(t.name==='hcMode'){ui.hcMode=t.value;ui.hcModeKey=hcKey();hcVacPaint();return;}
  if(t.id==='hcS'||t.id==='hcE'){hcVacLoad();return;}
  if(t.id==='hcEmp'){if(ui.cd)ui.cd._hrEmp=t.value;hcVacLoad();return;}
  if(t.dataset.f==='category_id'&&ui.cd&&!ui.cd.id&&!ui.cd.revise){const nw=HRCAT(t.value);ui.cd.category_id=t.value;if(nw||ui.cd._hr){ui.cd._hr=nw;render();return;}}
