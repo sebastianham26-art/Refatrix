@@ -78,7 +78,7 @@ export const SERVICES = [
     console: 'https://refatrix-platform.netlify.app/',
     fields: [
       { name: 'REFATRIX_SAMPLE_TRK_KEY', label: 'ERP 창고 연동 키', secret: true, required: true, hint: '플랫폼 샘플 진행(sample_track) › 🔑 ERP 창고 연동 › 키 발급 — 한 번만 보이는 값을 앞뒤 공백 없이' },
-      { name: 'SAMPLE_TRK_PHOTO_FMT', label: '사진 형식', secret: false, hint: '비우면 b64(base64 문자열). 플랫폼 요청서가 다르면 dataurl 또는 obj' },
+      { name: 'SAMPLE_TRK_PHOTO_FMT', label: '사진 형식', secret: false, hint: '비우면 obj — {name, mime, data(base64 본문)}. 플랫폼 요청서 [REFATRIX-WH-PHOTO] 기본값. 바꿀 일 없음' },
     ],
     uses: [
       '창고 화면 「📦 샘플 진행」 받을 샘플 목록',

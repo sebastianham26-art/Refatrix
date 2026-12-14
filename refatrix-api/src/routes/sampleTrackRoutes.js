@@ -30,9 +30,11 @@ const NOTE = {
   too_many_photos: '사진은 한 번에 3장까지입니다.',
   bad_photo: '사진 형식을 읽을 수 없습니다(JPEG · PNG · WEBP).',
   photo_too_big: '사진이 너무 큽니다 — 다시 찍어 주세요.',
-  migration_required: '0383 마이그레이션이 필요합니다 — Railway 콘솔에서 npm run migrate.',
+  migration_required: '0383 · 0384 마이그레이션이 필요합니다 — Railway 콘솔에서 npm run migrate.',
 };
-const isMissingTable = (e) => e && (e.code === '42P01' || /wh_sample_(records|photos)/.test(String(e.message || '')) && /does not exist/.test(String(e.message || '')));
+const isMissingTable = (e) => e && (e.code === '42P01'
+  || (e.code === '42703' && /photos_(sent|in|added|skipped)|photo_resend_at/.test(String(e.message || '')))   // 0384 전
+  || (/wh_sample_(records|photos)/.test(String(e.message || '')) && /does not exist/.test(String(e.message || ''))));
 const toNum = (v) => (v == null ? null : Number(v));
 
 function rowOut(r) {
@@ -42,14 +44,20 @@ function rowOut(r) {
     by_name: r.by_name, created_at: r.created_at, push_status: r.push_status, push_attempts: Number(r.push_attempts || 0),
     next_try_at: r.next_try_at, pushed_at: r.pushed_at, last_error: r.last_error, result: r.result || null,
     photo_ids: (r.photo_ids || []).map(Number),
+    photos_sent: toNum(r.photos_sent), photos_in: toNum(r.photos_in), photos_added: toNum(r.photos_added),
+    photos_skipped: Array.isArray(r.photos_skipped) ? r.photos_skipped : [],
   };
 }
 const SELECT = `
   SELECT r.id, r.code_kind, r.code, r.event, to_char(r.event_date,'YYYY-MM-DD') AS event_date, r.weight_kg, r.qty,
          r.carrier, r.tracking, r.note, r.by_name, r.created_at, r.push_status, r.push_attempts, r.next_try_at,
-         r.pushed_at, r.last_error, r.result,
+         r.pushed_at, r.last_error, r.result, r.photos_sent, r.photos_in, r.photos_added, r.photos_skipped,
          COALESCE((SELECT array_agg(p.id ORDER BY p.seq, p.id) FROM wh_sample_photos p WHERE p.record_id=r.id), '{}') AS photo_ids
     FROM wh_sample_records r`;
+
+const pushOut = (p) => ({ status: p.status, error: p.error || null, skipped: !!p.skipped,
+  photos: p.photos ?? null, photos_sent: p.photos_sent ?? null, photos_in: p.photos_in ?? null,
+  photos_added: p.photos_added ?? null, photos_skipped: p.photos_skipped || [] });
 
 export default async function sampleTrackRoutes(app) {
   const view = { preHandler: [authGuard, requirePage('warehouse')] };
@@ -119,17 +127,31 @@ export default async function sampleTrackRoutes(app) {
       throw e;
     }
     const push = await pushRecord(id);
-    const row = (await query(`${SELECT} WHERE r.id=$1`, [id])).rows[0];
-    return { ok: true, record: rowOut(row), push: { status: push.status, error: push.error || null, skipped: !!push.skipped } };
+    let row;
+    try { row = (await query(`${SELECT} WHERE r.id=$1`, [id])).rows[0]; } catch (e) {
+      if (isMissingTable(e)) return reply.code(503).send({ error: 'migration_required', note: NOTE.migration_required });
+      throw e;
+    }
+    return { ok: true, record: rowOut(row), push: pushOut(push) };
   });
 
   app.post('/api/warehouse/samples/records/:id/resend', edit, async (req, reply) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ error: 'bad_id' });
-    const cur = (await query(`SELECT id, push_status, code_kind FROM wh_sample_records WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
+    const cur = (await query(
+      `SELECT r.id, r.push_status, r.code_kind, (SELECT COUNT(*)::int FROM wh_sample_photos p WHERE p.record_id=r.id) AS n_photos
+         FROM wh_sample_records r WHERE r.id=$1 AND r.deleted_at IS NULL`, [id])).rows[0];
     if (!cur) return reply.code(404).send({ error: 'not_found' });
-    if (cur.push_status === 'sent') return reply.code(409).send({ error: 'already_sent', note: '이미 플랫폼에 반영된 기록입니다.' });
     const b = req.body || {};
+    if (cur.push_status === 'sent') {
+      // 반영된 기록은 「사진만 다시 보내기」만 — 같은 ref 로 보내면 플랫폼은 사진만 더한다(중복 사진은 걸러 줌)
+      if (b.photos_only !== true) return reply.code(409).send({ error: 'already_sent', note: '이미 플랫폼에 반영된 기록입니다.' });
+      if (!Number(cur.n_photos)) return reply.code(409).send({ error: 'no_photos', note: '이 기록에는 사진이 없습니다.' });
+      await query(`UPDATE wh_sample_records SET push_status='pending', next_try_at=now() WHERE id=$1 AND push_status='sent'`, [id]);
+      const push = await pushRecord(id);
+      const row = (await query(`${SELECT} WHERE r.id=$1`, [id])).rows[0];
+      return { ok: true, record: rowOut(row), push: pushOut(push) };
+    }
     if (b.code != null || b.code_kind != null) {
       const kind = String(b.code_kind || cur.code_kind).toLowerCase();
       if (!KINDS.includes(kind)) return reply.code(400).send({ error: 'bad_code_kind', note: NOTE.bad_code_kind });
@@ -140,14 +162,14 @@ export default async function sampleTrackRoutes(app) {
     await query(`UPDATE wh_sample_records SET push_status='pending', next_try_at=now() WHERE id=$1 AND push_status<>'sent'`, [id]);
     const push = await pushRecord(id);
     const row = (await query(`${SELECT} WHERE r.id=$1`, [id])).rows[0];
-    return { ok: true, record: rowOut(row), push: { status: push.status, error: push.error || null, skipped: !!push.skipped } };
+    return { ok: true, record: rowOut(row), push: pushOut(push) };
   });
 
   app.post('/api/warehouse/samples/records/:id/remove', edit, async (req, reply) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ error: 'bad_id' });
     const r = (await query(
-      `UPDATE wh_sample_records SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL AND push_status<>'sent' RETURNING id`, [id])).rows[0];
+      `UPDATE wh_sample_records SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL AND push_status<>'sent' AND pushed_at IS NULL RETURNING id`, [id])).rows[0];
     if (!r) return reply.code(409).send({ error: 'cannot_remove', note: '이미 플랫폼에 반영된 기록은 지울 수 없습니다.' });
     return { ok: true };
   });

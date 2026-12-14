@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix · 창고 포장 · build 1211smp</title>
+<title>Refatrix · 창고 포장 · build 1214sph</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;--steel:#52708A;--steel-d:#33495C;--gold:#B8893B;--red:#C0533B;--green:#3E7D5A;--radius:16px;}
   *{box-sizing:border-box}
@@ -605,7 +605,7 @@
   function mxHoy(){ return new Date(Date.now()-360*60000).toISOString().slice(0,10); }
 
 (function(){
-  try{ console.log('[refatrix-warehouse] build 1211smp — 0383 샘플 진행 → 플랫폼'); }catch(e){}
+  try{ console.log('[refatrix-warehouse] build 1214sph — 0384 샘플 사진 전송'); }catch(e){}
   try{ console.log('[refatrix-warehouse] photo lazy-load active'); }catch(e){}  // 재배포용 마커
   function sess(){
     try{ var r=sessionStorage.getItem('refatrix_session'); if(r){ var o=JSON.parse(r); if(o&&o.token) return o; } }catch(e){}
@@ -1960,7 +1960,18 @@
   function spKg(v){ var n=Number(v); return (v==null||!isFinite(n))?'—':(n.toFixed(n<10?2:1)+'kg'); }
   function spJSON(r){ return r.json().catch(function(){ return {}; }).then(function(b){ return {ok:r.ok,status:r.status,body:b||{}}; }); }
 
+  // 사진 전송 결과(0384) — 플랫폼 응답 photos_in · photos_skipped
+  function spPhotoLine(r){
+    var n=(r.photo_ids||[]).length; if(!n) return '';
+    if(r.photos_in==null) return r.push_status==='sent'?'<div class="sp-sm" style="color:#8a5d0f">📷 '+SK('사진 전송 결과 없음 — 다시 보내기 필요','Sin confirmación de fotos — reenviar')+'</div>':'';
+    var skip=(r.photos_skipped||[]).length, bad=(Number(r.photos_in)<n)||skip>0;
+    return '<div class="sp-sm" style="color:'+(bad?'#8a3a29':'var(--green)')+'">📷 '+SK('사진 ','Fotos ')+esc(r.photos_in)+'/'+n+SK('장 전송',' enviadas')
+      +(r.photos_added!=null?' · '+SK('새로 ','nuevas ')+esc(r.photos_added):'')+(skip?' · ⚠ '+SK('못 읽음 ','no leídas ')+skip:'')+'</div>';
+  }
   function spStatusHTML(r){
+    return spStatusBadge(r)+spPhotoLine(r);
+  }
+  function spStatusBadge(r){
     if(r.push_status==='sent'){
       var ln=r.result||{}, st=ln.stage!=null?ln.stage:null;
       if(ln.created) return '<span class="sp-st new">🏭 '+SK('새 샘플 생성','Muestra nueva creada')+'</span>';
@@ -2051,11 +2062,13 @@
       var side=[];
       if(r.photo_ids&&r.photo_ids.length) side.push('<button type="button" class="sp-btn alt sm" data-sp="photos" data-id="'+r.id+'">📷 '+r.photo_ids.length+'</button>');
       if(r.tracking) side.push(esc((r.carrier?r.carrier+' ':'')+r.tracking));
-      var acts='';
+      var acts='', nph=(r.photo_ids||[]).length;
       if(r.push_status!=='sent'){
         acts='<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap">'
           +'<button type="button" class="sp-btn alt sm" data-sp="resend" data-id="'+r.id+'">'+(r.push_status==='error'?SK('다시 보내기','Reenviar'):SK('지금 보내기','Enviar ya'))+'</button>'
-          +'<button type="button" class="sp-btn alt sm" data-sp="remove" data-id="'+r.id+'" title="'+esc(SK('기록 삭제','Eliminar'))+'">🗑</button></div>';
+          +(r.pushed_at?'':'<button type="button" class="sp-btn alt sm" data-sp="remove" data-id="'+r.id+'" title="'+esc(SK('기록 삭제','Eliminar'))+'">🗑</button>')+'</div>';
+      } else if(nph && (r.photos_in==null || Number(r.photos_in)<nph)){
+        acts='<div style="margin-top:5px"><button type="button" class="sp-btn alt sm" data-sp="rephoto" data-id="'+r.id+'">📷 '+SK('사진 다시 보내기','Reenviar fotos')+'</button></div>';
       }
       h+='<tr data-rec="'+r.id+'"><td>'+esc(fmtDT(r.created_at))+'<div class="sp-sm">'+esc(r.by_name||'')+'</div></td>'
         +(withSample?'<td><b>'+esc(SP_KIND[r.code_kind]+' '+r.code)+'</b><div class="sp-sm">'+esc(r.ref)+'</div></td>':'')
@@ -2172,7 +2185,11 @@
       if(p.status==='sent'){
         var ln=rec.result||{};
         SP.msg={cls:'sp-okb',html:'✅ '+esc(SK('플랫폼에 반영됐습니다','Registrado en la plataforma'))+(ln.created?' · 🏭 '+esc(SK('새 샘플 생성','muestra nueva creada')):'')
-          +(ln.photos_added!=null?' · 📷 +'+esc(ln.photos_added):'')+' <span class="sp-sm">'+esc(rec.ref||'')+'</span>'};
+          +(p.photos?' · 📷 '+esc(SK('사진 ','fotos '))+esc(p.photos_in!=null?p.photos_in:0)+'/'+esc(p.photos)+esc(SK('장 전송',' enviadas')):'')
+          +' <span class="sp-sm">'+esc(rec.ref||'')+'</span>'
+          +((p.photos && (Number(p.photos_in||0)<Number(p.photos) || (p.photos_skipped||[]).length))
+            ?'<div class="sp-sm" style="color:#8a3a29">⚠ '+esc(SK('플랫폼이 받은 사진이 모자랍니다 — 「보낸 기록」에서 [사진 다시 보내기]','La plataforma no recibió todas las fotos — use [Reenviar fotos]'))
+              +((p.photos_skipped||[]).length?' · '+esc((p.photos_skipped||[]).map(function(x){ return (x&&(x.reason||x.error))||String(x); }).join(', ')):'')+'</div>':'')};
         beep(true);
       } else if(p.status==='error'){
         SP.msg={cls:'sp-err',html:'❌ '+esc(SK('플랫폼이 거부했습니다','La plataforma lo rechazó'))+' — '+esc(rec.last_error||p.error||'')+'<div class="sp-sm">'+esc(SK('ERP에는 저장됐습니다. 「보낸 기록」에서 고쳐 다시 보내세요.','Quedó guardado en el ERP. Corríjalo en «Enviados».'))+'</div>'};
@@ -2192,7 +2209,7 @@
     var room=3-SP.photos.length; if(room<=0) return;
     arr=arr.slice(0,room); spSyncForm();
     var chain=Promise.resolve();
-    arr.forEach(function(file){ chain=chain.then(function(){ return resizeImage(file,1600,0.72).then(function(u){ if(u && SP.photos.length<3) SP.photos.push(u); }); }); });
+    arr.forEach(function(file){ chain=chain.then(function(){ return resizeImage(file,1600,0.85).then(function(u){ if(u && SP.photos.length<3) SP.photos.push(u); }); }); });   // 플랫폼 요청: 긴 변 1600px · JPEG 85%
     chain.then(function(){ spRenderPanel(); });
   }
   function spResend(id){
@@ -2208,6 +2225,15 @@
       var p=o.body.push||{};
       if(p.status==='error') alert('❌ '+((o.body.record&&o.body.record.last_error)||p.error||''));
       spLoadRecs(); spLoadList();
+    }).catch(function(){ alert(SK('통신 오류','Error de conexión')); });
+  }
+  function spRePhoto(id){
+    fetch(API+'/api/warehouse/samples/records/'+id+'/resend',{method:'POST',headers:JH,body:JSON.stringify({photos_only:true})}).then(spJSON).then(function(o){
+      if(!o.ok){ alert(spErrTxt(o.body.error,o.body.note)); return; }
+      var p=o.body.push||{};
+      if(p.status==='sent') alert('📷 '+SK('사진 ','Fotos ')+(p.photos_in||0)+'/'+(p.photos||0)+SK('장 전송',' enviadas'));
+      else alert((p.status==='error'?'❌ ':'⏳ ')+((o.body.record&&o.body.record.last_error)||p.error||''));
+      spLoadRecs();
     }).catch(function(){ alert(SK('통신 오류','Error de conexión')); });
   }
   function spRemove(id){
@@ -2246,6 +2272,7 @@
       else if(a==='reload'){ SP.listOk=null; spRender(); spLoadList(true); spLoadRecs(); }
       else if(a==='open'){ spOpen(SP.list[Number(b.getAttribute('data-i'))]||null); }
       else if(a==='resend'){ spResend(b.getAttribute('data-id')); }
+      else if(a==='rephoto'){ spRePhoto(b.getAttribute('data-id')); }
       else if(a==='remove'){ spRemove(b.getAttribute('data-id')); }
       else if(a==='photos'){ spShowPhotos(b.getAttribute('data-id')); }
     });
@@ -2263,6 +2290,7 @@
       else if(a==='delph'){ spSyncForm(); SP.photos.splice(Number(b.getAttribute('data-i')),1); spRenderPanel(); }
       else if(a==='send'){ spSend(); }
       else if(a==='resend'){ spResend(b.getAttribute('data-id')); }
+      else if(a==='rephoto'){ spRePhoto(b.getAttribute('data-id')); }
       else if(a==='remove'){ spRemove(b.getAttribute('data-id')); }
       else if(a==='photos'){ spShowPhotos(b.getAttribute('data-id')); }
     });
@@ -2292,7 +2320,7 @@
     window.__WH__={
       pedidoText:pedidoText, poBadge:poBadge,
       buildPackingListHTML:buildPackingListHTML, buildLabelsHTML:buildLabelsHTML,
-      SP:SP, spRender:spRender, spOpen:spOpen, spSend:spSend, spStatusHTML:spStatusHTML, spGuessKind:spGuessKind, spFind:spFind
+      SP:SP, spRender:spRender, spPhotoLine:spPhotoLine, spOpen:spOpen, spSend:spSend, spStatusHTML:spStatusHTML, spGuessKind:spGuessKind, spFind:spFind
     };
   }catch(e){}
 })();

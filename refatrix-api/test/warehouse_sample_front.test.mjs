@@ -32,9 +32,9 @@ const LIST = [
 ];
 const RECS = [
   { id: 11, ref: 'ERP-WS-11', code_kind: 'oe', code: '54500-BCAA0', event: 'received', event_date: '2026-12-11', weight_kg: 1.35, qty: 2, by_name: 'Luis',
-    created_at: '2026-12-11T21:42:00Z', push_status: 'sent', push_attempts: 1, result: { ref: 'ERP-WS-11', ok: true, stage: 3 }, photo_ids: [5, 6] },
+    created_at: '2026-12-11T21:42:00Z', push_status: 'sent', push_attempts: 1, result: { ref: 'ERP-WS-11', ok: true, stage: 3 }, photo_ids: [5, 6], photos_in: 2, photos_added: 2, photos_skipped: [] },
   { id: 12, ref: 'ERP-WS-12', code_kind: 'oe', code: '51350-TF0-003', event: 'received', event_date: '2026-12-11', by_name: 'Luis',
-    created_at: '2026-12-11T21:20:00Z', push_status: 'sent', push_attempts: 1, result: { created: true, stage: 3 }, photo_ids: [] },
+    created_at: '2026-12-11T21:20:00Z', push_status: 'sent', push_attempts: 1, result: { created: true, stage: 3 }, photo_ids: [7], photos_in: null },
   { id: 13, ref: 'ERP-WS-13', code_kind: 'syd', code: '1505033', event: 'shipped', event_date: '2026-12-11', carrier: 'DHL', tracking: '123',
     created_at: '2026-12-11T17:05:00Z', push_status: 'pending', push_attempts: 2, last_error: '플랫폼 연결 실패', photo_ids: [] },
   { id: 14, ref: 'ERP-WS-14', code_kind: 'oe', code: '9999-XX', event: 'received', event_date: '2026-12-10',
@@ -60,7 +60,7 @@ async function boot(lang, cfg = {}) {
         if (/\/api\/warehouse\/samples\/records\/\d+\/remove/.test(u)) return json({ ok: true });
         if (/\/api\/warehouse\/samples\/records$/.test(u) && o.method === 'POST') return json(cfg.post || { ok: true,
           record: { id: 20, ref: 'ERP-WS-20', code_kind: 'syd', code: '1505033', event: 'packed', push_status: 'sent', result: { stage: 4, photos_added: 1 }, photo_ids: [] },
-          push: { status: 'sent' } });
+          push: { status: 'sent', photos: 2, photos_in: 1, photos_added: 1, photos_skipped: [{ name: 'X_2.jpg', reason: 'base64_invalido' }] } });
         if (/\/api\/warehouse\/samples\/records/.test(u)) return json({ enabled: cfg.enabled !== false, items: RECS, pending: 1, error: 1 });
         if (/\/api\/warehouse\/samples\/photo\/\d+/.test(u)) return json({ id: 5, image_data: 'data:image/jpeg;base64,AAAA' });
         if (/\/api\/warehouse\/samples/.test(u)) return json(cfg.list || { enabled: true, ok: true, items: LIST });
@@ -117,6 +117,8 @@ test('① 목록 · ② 패널 · ③ 보내기', opts, async () => {
   assert.equal(p.body.carrier, 'Tres Guerras'); assert.equal(p.body.tracking, 'TG-555'); assert.equal(p.body.weight_kg, '1.2'); assert.equal(p.body.qty, '3');
   assert.match(p.body.date, /^\d{4}-\d{2}-\d{2}$/); assert.deepEqual(p.body.photos, []);
   assert.match(doc.getElementById('spPanelBody').textContent, /플랫폼에 반영됐습니다/);
+  assert.match(doc.getElementById('spPanelBody').textContent, /사진 1\/2장 전송/);
+  assert.match(doc.getElementById('spPanelBody').textContent, /받은 사진이 모자랍니다.*base64_invalido/);
   assert.equal(doc.getElementById('spTrk') ? doc.getElementById('spTrk').value : '', '', '보낸 뒤 운송장 비움');
 
   click(win, doc.getElementById('spBack')); await tick();
@@ -187,7 +189,12 @@ test('⑤ 보낸 기록 탭', opts, async () => {
   assert.match(rows[2].textContent, /⏳ 대기 · 2회 시도/); assert.match(rows[2].textContent, /지금 보내기/);
   assert.match(rows[3].textContent, /❌ 오류/); assert.match(rows[3].textContent, /codigo_invalido/); assert.match(rows[3].textContent, /다시 보내기/);
   assert.ok(!rows[0].querySelector('[data-sp="resend"]'), '반영된 건은 버튼 없음');
-  click(win, rows[3].querySelector('[data-sp="resend"]')); await tick(80);
+  assert.match(rows[0].textContent, /사진 2\/2장 전송 · 새로 2/); assert.ok(!rows[0].querySelector('[data-sp="rephoto"]'), '다 받았으면 버튼 없음');
+  assert.match(rows[1].textContent, /사진 전송 결과 없음/);
+  click(win, rows[1].querySelector('[data-sp="rephoto"]')); await tick(80);
+  assert.deepEqual(posts(calls).find((c) => /\/12\/resend/.test(c.url)).body, { photos_only: true });
+  assert.ok(calls.some((c) => c.alert && /사진/.test(c.alert)));
+  click(win, doc.querySelectorAll('#spSec tr[data-rec]')[3].querySelector('[data-sp="resend"]')); await tick(80);   // 다시 그려졌으니 새로 찾는다
   const rs = posts(calls).find((c) => /\/14\/resend/.test(c.url));
   assert.deepEqual(rs.body, { code: 'CQ0101', code_kind: 'oe' });
   click(win, doc.querySelectorAll('#spSec tr[data-rec]')[2].querySelector('[data-sp="resend"]')); await tick(80);

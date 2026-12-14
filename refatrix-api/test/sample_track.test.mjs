@@ -11,6 +11,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 
 const PG = process.env.TEST_PG_URL || '';
 if (PG) process.env.DATABASE_URL = PG;
@@ -52,7 +53,16 @@ test('A. 입력 검사 · 정규화 · 플랫폼 줄', () => {
   assert.equal(it.date, '2026-12-10'); assert.equal(it.weight_kg, 1.35); assert.equal(it.qty, 2); assert.equal(it.by, 'Luis');
   assert.equal(it.photos[0], IMG.split(',')[1], 'b64 = 접두어 없는 base64');
   assert.equal(K.buildItem(rec, [{ image_data: IMG }], 'dataurl').photos[0], IMG);
-  assert.deepEqual(K.buildItem(rec, [{ image_data: IMG2 }], 'obj').photos[0], { mime: 'image/png', b64: IMG2.split(',')[1] });
+  assert.deepEqual(K.buildItem(rec, [{ image_data: IMG2, seq: 2 }], 'obj').photos[0], { name: '54500BCAA0_2.png', mime: 'image/png', data: IMG2.split(',')[1] });
+  delete process.env.SAMPLE_TRK_PHOTO_FMT;
+  assert.deepEqual(Object.keys(K.buildItem(rec, [{ image_data: IMG, seq: 1 }]).photos[0]), ['name', 'mime', 'data'], '기본 = obj {name,mime,data}');
+  assert.ok(!K.buildItem(rec, [{ image_data: IMG }]).photos[0].data.startsWith('data:'), 'data = 접두어 없는 본문');
+  process.env.SAMPLE_TRK_PHOTO_FMT = 'weird';
+  assert.equal(typeof K.buildItem(rec, [{ image_data: IMG }]).photos[0], 'object', '모르는 설정값 → obj');
+  delete process.env.SAMPLE_TRK_PHOTO_FMT;
+  assert.deepEqual(K.chunkPhotos([1, 2, 3, 4, 5, 6, 7]), [[1, 2, 3], [4, 5, 6], [7]]);
+  assert.deepEqual(K.chunkPhotos([]), [[]]);
+  assert.equal(K.b64Len('data:image/jpeg;base64,QUJD'), 4); assert.equal(K.b64Len('QUJD'), 4);
   assert.equal(K.buildItem({ ...rec, weight_kg: null, qty: null }, []).photos, undefined);
   assert.equal(K.idOfRef('ERP-WS-12'), 12); assert.equal(K.idOfRef('X'), null);
 
@@ -102,17 +112,33 @@ function mockPlatform() {
         const code = it.oe || it.syd || it.code;
         if (!code) { results.push({ ref: it.ref, ok: false, error: 'codigo_requerido' }); continue; }
         if (/^ZZERR/.test(code)) { results.push({ ref: it.ref, ok: false, error: 'codigo_invalido' }); continue; }
-        if (S.refs.has(it.ref)) { const s = S.refs.get(it.ref); results.push({ ref: it.ref, ok: true, repeat: true, stage: s.stage, photos_added: 0 }); continue; }
-        let s = S.samples.find((x) => (it.oe && nOe(x.oe) === nOe(it.oe)) || (it.syd && x.syd === it.syd) || (it.code && x.code === it.code));
+        // 사진: 줄 안의 photos = [{name,mime,data}] 만 읽는다. data 없는 칸은 받지 않음(= v1 {mime,b64} 이 0장이던 이유)
+        const ph = Array.isArray(it.photos) ? it.photos : [];
+        const got = ph.filter((p) => p && typeof p === 'object' && typeof p.data === 'string' && p.data);
+        const skipped = [];
+        let added = 0;
+        if (got.length > 3) skipped.push({ reason: 'max_3_per_call' });
+        const s0 = S.refs.get(it.ref);
+        let s = s0 || S.samples.find((x) => (it.oe && nOe(x.oe) === nOe(it.oe)) || (it.syd && x.syd === it.syd) || (it.code && x.code === it.code));
         let created = false;
         if (!s) { s = { id: S.samples.length + 1, oe: it.oe || null, syd: it.syd || null, code: it.code || null, stage: 2, src: 'erp' }; S.samples.push(s); created = true; }
+        for (const p of got.slice(0, 3)) {
+          const body = p.data.replace(/^data:[^,]*,/, '');
+          if (!/^[A-Za-z0-9+/=]+$/.test(body)) { skipped.push({ name: p.name, reason: 'base64_invalido' }); continue; }
+          if (body.length > 6 * 1024 * 1024) { skipped.push({ name: p.name, reason: 'mayor_6mb' }); continue; }
+          const h = crypto.createHash('sha256').update(Buffer.from(body, 'base64')).digest('hex');
+          if (!S.photos.has(h)) { S.photos.set(h, s.id); added += 1; }
+        }
+        S.lastPhotoShapes = ph.map((p) => (p && typeof p === 'object' ? Object.keys(p).sort().join(',') : typeof p));
+        if (s0) {            // 같은 ref — 단계 · 무게 중복 없이 사진만
+          results.push({ ref: it.ref, code: 'X', ok: true, repeat: true, stage: s.stage, photos_in: got.length, photos_added: added, photos_skipped: skipped });
+          continue;
+        }
         s.stage = Math.max(s.stage, STG[it.event] || s.stage);
         if (it.weight_kg != null) s.weight_kg = it.weight_kg;
         if (it.tracking) { s.tracking = it.tracking; s.carrier = it.carrier; }
-        let added = 0;
-        for (const p of it.photos || []) { const h = crypto.createHash('sha256').update(String(p)).digest('hex'); if (!S.photos.has(h)) { S.photos.set(h, s.id); added += 1; } }
         S.refs.set(it.ref, s);
-        results.push({ ref: it.ref, ok: true, created, stage: s.stage, photos_added: added });
+        results.push({ ref: it.ref, ok: true, created, stage: s.stage, photos_in: got.length, photos_added: added, photos_skipped: skipped });
       }
       send(200, { ok: true, results });
     });
@@ -129,6 +155,8 @@ test('B. 실제 서버 + PostgreSQL + 가짜 플랫폼', { skip: !PG && 'TEST_PG
   const app = buildApp(); await app.ready();
   const TAG = 'smpT_';
   await query(`DELETE FROM wh_sample_records`);
+  const M0384 = fs.readFileSync(new URL('../migrations/0384_wh_sample_photo_resend.sql', import.meta.url), 'utf8');
+  await query(M0384);   // 0384 칸 (멱등)
   const mk = async (role, login) => Number((await query(
     `INSERT INTO users (name, role, pin_hash, login_id) VALUES ($1,$2,'x',$3) RETURNING id`, [TAG + login, role, TAG + login])).rows[0].id);
   const dir = await mk('director', 'dir'), wh = await mk('warehouse', 'wh'), sales = await mk('sales', 'sales'), ro = await mk('warehouse', 'ro');
@@ -161,12 +189,14 @@ test('B. 실제 서버 + PostgreSQL + 가짜 플랫폼', { skip: !PG && 'TEST_PG
   let q = await K.runQueue();
   assert.equal(q.sent, 1, JSON.stringify(q));
   let row = (await query(`SELECT push_status, push_attempts, result, last_error FROM wh_sample_records WHERE id=$1`, [id1])).rows[0];
-  assert.equal(row.push_status, 'sent'); assert.equal(row.result.stage, 3); assert.equal(row.result.photos_added, 1); assert.equal(row.last_error, null);
+  assert.equal(row.push_status, 'sent'); assert.equal(row.result.stage, 3); assert.equal(row.result.photos_added, 1); assert.equal(row.result.photos_in, 1); assert.equal(row.last_error, null);
   const sent = M.S.calls.at(-1);
   assert.equal(sent.fn, 'app_ext_trk_recv'); assert.equal(sent.apikey, 'anon-test');
   assert.equal(sent.body.p_items[0].ref, 'ERP-WS-' + id1); assert.equal(sent.body.p_items[0].oe, '54500-BCAA0');
   assert.equal(sent.body.p_items[0].weight_kg, 1.35); assert.equal(sent.body.p_items[0].by, TAG + 'wh');
   assert.equal(M.S.samples[0].stage, 3);
+  assert.deepEqual(M.S.lastPhotoShapes, ['data,mime,name'], '사진은 줄 안 photos[{name,mime,data}]');
+  assert.equal(sent.body.photos, undefined, '바깥(p_key 옆)에는 두지 않는다');
 
   // 3. 목록 프록시 — ②~④만, 정규화
   r = await call(wh, 'GET', '/api/warehouse/samples?force=1');
@@ -184,6 +214,7 @@ test('B. 실제 서버 + PostgreSQL + 가짜 플랫폼', { skip: !PG && 'TEST_PG
   q = await K.runQueue();
   row = (await query(`SELECT push_status, result FROM wh_sample_records WHERE id=$1`, [id1])).rows[0];
   assert.equal(row.push_status, 'sent'); assert.equal(row.result.repeat, true); assert.equal(M.S.photos.size, nPh);
+  assert.equal(row.result.photos_in, 1); assert.equal(row.result.photos_added, 0);
   r = await call(wh, 'POST', `/api/warehouse/samples/records/${id1}/resend`, {});
   assert.equal(r.statusCode, 409, '이미 반영된 기록은 다시 보내지 않는다');
 
@@ -248,5 +279,83 @@ test('B. 실제 서버 + PostgreSQL + 가짜 플랫폼', { skip: !PG && 'TEST_PG
     r = await call(ro, 'POST', '/api/warehouse/samples/records', { code_kind: 'oe', code: 'ABC-123', event: 'received' });
     assert.equal(r.statusCode, 403); assert.equal(r.json().error, 'read_only');
   }
+
+  // ===== 12. [REFATRIX-WH-PHOTO] 2026-12-14 =====
+  const pj = (x) => ({ in: x.photos_in, added: x.photos_added, skipped: x.photos_skipped });
+  // 5-1 시험 샘플 + 사진 1장 → photos_in 1 · photos_added 1
+  const P1 = 'data:image/jpeg;base64,' + crypto.randomBytes(3000).toString('base64');
+  r = await call(wh, 'POST', '/api/warehouse/samples/records', { code_kind: 'oe', code: 'ZZTEST-PH1', event: 'received', weight_kg: 0.5, qty: 1, photos: [P1] });
+  j = r.json(); assert.equal(j.push.status, 'sent');
+  assert.deepEqual(pj(j.push), { in: 1, added: 1, skipped: [] }); assert.equal(j.push.photos, 1); assert.equal(j.push.photos_sent, 1);
+  assert.equal(j.record.photos_in, 1); assert.equal(j.record.photos_added, 1); assert.deepEqual(j.record.photos_skipped, []);
+  console.log('[5-1]', JSON.stringify({ ref: j.record.ref, ...pj(j.record.result) }));
+  const idP1 = j.record.id;
+  // 5-2 같은 기록 다시 보내기(사진만) → photos_in 1 · photos_added 0
+  const stage0 = M.S.samples.at(-1).stage;
+  r = await call(wh, 'POST', `/api/warehouse/samples/records/${idP1}/resend`, { photos_only: true });
+  j = r.json(); assert.equal(j.push.status, 'sent'); assert.deepEqual(pj(j.push), { in: 1, added: 0, skipped: [] });
+  assert.equal(j.record.photos_added, 1, '누계는 그대로 1'); assert.equal(M.S.samples.at(-1).stage, stage0);
+  console.log('[5-2]', JSON.stringify({ ref: j.record.ref, ...pj(j.record.result) }));
+  r = await call(wh, 'POST', `/api/warehouse/samples/records/${idP1}/resend`, {}); assert.equal(r.statusCode, 409, 'photos_only 없으면 409');
+  r = await call(wh, 'POST', `/api/warehouse/samples/records/${id1 + 1}/resend`, { photos_only: true });
+  assert.equal(r.json().error, 'no_photos');
+  // 5-3 사진 5장 기록 → 3 + 2 로 나눠 보냄 · photos_added 합계 5
+  process.env.REFATRIX_SAMPLE_TRK_KEY = '';
+  const P = [0, 1, 2, 3, 4].map(() => 'data:image/jpeg;base64,' + crypto.randomBytes(2000).toString('base64'));
+  r = await call(wh, 'POST', '/api/warehouse/samples/records', { code_kind: 'oe', code: 'ZZTEST-PH5', event: 'received', photos: P.slice(0, 3) });
+  const id5 = r.json().record.id;
+  await query(`INSERT INTO wh_sample_photos (record_id, seq, image_data, bytes) VALUES ($1,4,$2,1),($1,5,$3,1)`, [id5, P[3], P[4]]);   // 화면은 한 번에 3장 — 서버 분할 확인용
+  process.env.REFATRIX_SAMPLE_TRK_KEY = 'k-good';
+  const nCalls = M.S.calls.length;
+  await query(`UPDATE wh_sample_records SET next_try_at=now() WHERE id=$1`, [id5]);
+  q = await K.runQueue(); assert.equal(q.sent, 1);
+  const parts = M.S.calls.slice(nCalls).filter((c) => c.fn === 'app_ext_trk_recv');
+  assert.deepEqual(parts.map((c) => c.body.p_items[0].photos.length), [3, 2], '3장 이하씩');
+  assert.ok(parts.every((c) => c.body.p_items[0].ref === 'ERP-WS-' + id5 && c.body.p_items[0].oe === 'ZZTEST-PH5'), '같은 ref · 같은 코드');
+  assert.deepEqual(parts[1].body.p_items[0].photos.map((x) => x.name), ['ZZTESTPH5_4.jpg', 'ZZTESTPH5_5.jpg']);
+  row = (await query(`SELECT photos_sent, photos_in, photos_added, photos_skipped, result FROM wh_sample_records WHERE id=$1`, [id5])).rows[0];
+  assert.equal(row.photos_sent, 5); assert.equal(row.photos_in, 5); assert.equal(row.photos_added, 5); assert.deepEqual(row.photos_skipped, []); assert.equal(row.result.parts, 2);
+  console.log('[5-3]', JSON.stringify({ ref: 'ERP-WS-' + id5, parts: row.result.parts, photos_in: row.photos_in, photos_added: row.photos_added, photos_skipped: row.photos_skipped }));
+  // 5-4 큰 사진(4000px 원본) — 화면(실제 Chromium)이 줄인 결과를 그대로 보냄 → photos_skipped 비어 있음
+  const BIG = process.env.BIG_RESIZED && fs.existsSync(process.env.BIG_RESIZED) ? fs.readFileSync(process.env.BIG_RESIZED, 'utf8').trim() : null;
+  if (BIG) {
+    r = await call(wh, 'POST', '/api/warehouse/samples/records', { code_kind: 'oe', code: 'ZZTEST-PH4K', event: 'received', photos: [BIG] });
+    j = r.json(); assert.equal(j.push.status, 'sent', r.body); assert.deepEqual(pj(j.push), { in: 1, added: 1, skipped: [] });
+    console.log('[5-4]', JSON.stringify({ ref: j.record.ref, kb: Math.round(K.b64Len(BIG) / 1024), ...pj(j.record.result) }));
+  }
+  // ERP 쪽 6MB 초과 사진은 싣지 않고 이유를 남긴다
+  process.env.REFATRIX_SAMPLE_TRK_KEY = '';
+  r = await call(wh, 'POST', '/api/warehouse/samples/records', { code_kind: 'oe', code: 'ZZTEST-PHBIG', event: 'received', photos: [P[0]] });
+  const idHuge = r.json().record.id;
+  await query(`UPDATE wh_sample_photos SET image_data=$2 WHERE record_id=$1`, [idHuge, 'data:image/jpeg;base64,' + 'A'.repeat(6 * 1024 * 1024 + 8)]);
+  process.env.REFATRIX_SAMPLE_TRK_KEY = 'k-good';
+  await query(`UPDATE wh_sample_records SET next_try_at=now() WHERE id=$1`, [idHuge]);
+  const nC2 = M.S.calls.length;
+  q = await K.runQueue();
+  assert.equal(M.S.calls.slice(nC2).filter((c) => c.fn === 'app_ext_trk_recv')[0].body.p_items[0].photos, undefined, '6MB 초과는 싣지 않음');
+  row = (await query(`SELECT photos_in, photos_skipped FROM wh_sample_records WHERE id=$1`, [idHuge])).rows[0];
+  assert.equal(row.photos_in, 0); assert.equal(row.photos_skipped[0].reason, 'erp_too_big_6mb');
+  // 로그에 base64 본문이 없다
+  const st = (await call(dir, 'GET', '/api/warehouse/samples/state')).body;
+  assert.ok(!st.includes(P1.split(',')[1].slice(0, 40)), '로그에 사진 본문 없음'); assert.ok(!st.includes('k-good'), '로그에 키 없음');
+  assert.match(st, /"photos":5|"photos":3/);
+
+  // 4. 0384 — v1 때 보낸(사진 0장으로 간) 기록 → 대기로 되돌려 같은 ref 로 다시 보냄 · 다시 돌려도 한 번만
+  const legacy = Number((await query(
+    `INSERT INTO wh_sample_records (code_kind, code, event, event_date, by_name, push_status, pushed_at, result)
+     VALUES ('oe','ZZTEST-LEG','received','2026-12-11','Luis','sent', now(), '{"ok":true,"stage":3}') RETURNING id`)).rows[0].id);
+  await query(`INSERT INTO wh_sample_photos (record_id, seq, image_data, bytes) VALUES ($1,1,$2,1)`, [legacy, 'data:image/jpeg;base64,' + crypto.randomBytes(1500).toString('base64')]);
+  const legacyNoPh = Number((await query(
+    `INSERT INTO wh_sample_records (code_kind, code, event, event_date, push_status, pushed_at) VALUES ('oe','ZZTEST-LEG0','received','2026-12-11','sent', now()) RETURNING id`)).rows[0].id);
+  await query(M0384);
+  row = (await query(`SELECT push_status, last_error FROM wh_sample_records WHERE id=$1`, [legacy])).rows[0];
+  assert.equal(row.push_status, 'pending'); assert.match(row.last_error, /사진 재전송/);
+  assert.equal((await query(`SELECT push_status FROM wh_sample_records WHERE id=$1`, [legacyNoPh])).rows[0].push_status, 'sent', '사진 없는 기록은 그대로');
+  r = await call(wh, 'POST', `/api/warehouse/samples/records/${legacy}/remove`, {}); assert.equal(r.statusCode, 409, '한 번 보낸 기록은 대기여도 못 지움');
+  q = await K.runQueue();
+  row = (await query(`SELECT push_status, photos_in, photos_added, last_error FROM wh_sample_records WHERE id=$1`, [legacy])).rows[0];
+  assert.equal(row.push_status, 'sent'); assert.equal(row.photos_in, 1); assert.equal(row.photos_added, 1); assert.equal(row.last_error, null);
+  await query(M0384);
+  assert.equal((await query(`SELECT push_status FROM wh_sample_records WHERE id=$1`, [legacy])).rows[0].push_status, 'sent', '0384 다시 돌려도 재대기 안 함');
   r = await app.inject({ method: 'GET', url: '/api/warehouse/samples/records' }); assert.equal(r.statusCode, 401);
 });

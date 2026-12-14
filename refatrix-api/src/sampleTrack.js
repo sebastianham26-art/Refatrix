@@ -13,15 +13,23 @@
 //   비밀키: REFATRIX_SAMPLE_TRK_KEY (Railway 변수 또는 ERP 관리 › 외부 서비스 키). 없으면 저장만 하고 보내지 않는다.
 //   플랫폼 주소 · 공개키는 devReqPush.js 와 같은 값(PLATFORM_SUPA_URL · PLATFORM_SUPA_KEY)을 쓴다.
 //
-//   ⚠ 확인 필요(요청서 원문 대조): 사진 형식 · 날짜 칸 이름. 바꿀 곳은 buildItem() 한 곳.
-//     SAMPLE_TRK_PHOTO_FMT = b64(기본 · base64 문자열 배열) | dataurl(data:image/…;base64,… 문자열) | obj({mime, b64})
+//   사진 (2026-12-14 · 플랫폼 요청서 [REFATRIX-WH-PHOTO] 반영 · 0384)
+//     · 각 줄의 photos = [{ name, mime, data }] — data = 접두어 없는 base64 본문. ERP DB(wh_sample_photos)에서 읽어 싣는다
+//     · 한 번 호출에 3장까지. 더 많으면 같은 ref · 같은 코드로 나눠 보낸다(플랫폼은 두 번째부터 사진만 더한다)
+//     · 1장 base64 6MB 초과는 싣지 않고 ERP 쪽 skipped 로 남긴다(화면에서 1600px로 줄여 저장하므로 보통 없음)
+//     · 응답 photos_in · photos_added · photos_skipped 를 합쳐 기록에 남기고 창고 화면에 「사진 n장 전송」으로 보인다
+//     · 로그에는 장수 · 크기만 남긴다(base64 본문 금지)
+//     SAMPLE_TRK_PHOTO_FMT = obj(기본 · {name,mime,data}) | b64(문자열) | dataurl(data:image/…;base64,… 문자열)
+//     ※ v1(2026-12-11)의 obj 는 {mime, b64} 모양이라 플랫폼이 data 칸을 찾지 못해 사진 0장으로 보였다 → 이번에 고침
 // =====================================================================
 import { query } from './db.js';
 
 const PF_URL = () => (process.env.PLATFORM_SUPA_URL || 'https://hvwteeecvukddmurzlfm.supabase.co').replace(/\/$/, '');
 const PF_ANON = () => process.env.PLATFORM_SUPA_KEY || 'sb_publishable_-hlx1MHlTNEwyif6nePYHA_ue_r8mV0';
 const KEY = () => String(process.env.REFATRIX_SAMPLE_TRK_KEY || '').trim();
-const PHOTO_FMT = () => String(process.env.SAMPLE_TRK_PHOTO_FMT || 'b64').trim().toLowerCase();
+const PHOTO_FMT = () => { const f = String(process.env.SAMPLE_TRK_PHOTO_FMT || 'obj').trim().toLowerCase(); return ['obj', 'b64', 'dataurl'].includes(f) ? f : 'obj'; };
+export const PHOTOS_PER_CALL = 3;
+export const MAX_PHOTO_B64 = 6 * 1024 * 1024;           // 플랫폼 1장 상한(base64 기준)
 export const sampleTrkEnabled = () => !!KEY() && process.env.SAMPLE_TRK_ENABLED !== '0';
 
 export const EVENTS = ['received', 'packed', 'shipped'];
@@ -92,14 +100,17 @@ export function buildItem(rec, photos = [], fmt = PHOTO_FMT()) {
   if (rec.tracking) it.tracking = rec.tracking;
   if (rec.note) it.note = rec.note;
   if (rec.by_name) it.by = rec.by_name;
-  const ph = (photos || []).map((p) => String(p.image_data || p)).filter(Boolean);
+  const ph = (photos || []).map((p, i) => (typeof p === 'string' ? { image_data: p, seq: i + 1 } : p)).filter((p) => p && p.image_data);
   if (ph.length) {
-    it.photos = ph.map((u) => {
-      const m = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/i.exec(u);
-      const mime = m ? m[1].toLowerCase() : 'image/jpeg', b64 = m ? m[2] : u;
+    const stem = String(rec.code || 'foto').replace(/[^A-Za-z0-9]+/g, '').toUpperCase() || 'FOTO';
+    it.photos = ph.map((p, i) => {
+      const u = String(p.image_data);
+      const m = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is.exec(u);
+      const mime = m ? m[1].toLowerCase() : 'image/jpeg', b64 = (m ? m[2] : u).replace(/\s+/g, '');
       if (fmt === 'dataurl') return 'data:' + mime + ';base64,' + b64;
-      if (fmt === 'obj') return { mime, b64 };
-      return b64;
+      if (fmt === 'b64') return b64;
+      const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+      return { name: `${stem}_${Number(p.seq) || i + 1}.${ext}`, mime, data: b64 };
     });
   }
   return it;
@@ -170,6 +181,14 @@ export function interpretRecv(res, ref) {
 // 재시도 간격(분): 1 2 4 8 16 32 60 60 …
 export const backoffMin = (attempts) => Math.min(60, 2 ** Math.max(0, Number(attempts || 1) - 1));
 
+export const b64Len = (u) => { const s = String(u || ''); const k = s.indexOf(','); return s.startsWith('data:') && k > 0 ? s.length - k - 1 : s.length; };
+/** 사진 n장 → 3장씩 묶음. 사진이 없으면 빈 묶음 1개(사진 없이 한 번 호출). */
+export function chunkPhotos(arr, n = PHOTOS_PER_CALL) {
+  const a = Array.isArray(arr) ? arr : [];
+  if (!a.length) return [[]];
+  const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out;
+}
+
 const INFLIGHT = new Set();
 const LOG = [];
 function note(e) { LOG.unshift({ at: new Date().toISOString(), ...e }); LOG.length = Math.min(LOG.length, 30); }
@@ -180,7 +199,7 @@ async function loadRecord(id, exec) {
             note, by_name, push_status, push_attempts, deleted_at
        FROM wh_sample_records WHERE id=$1`, [id])).rows[0];
   if (!rec) return null;
-  const photos = (await exec(`SELECT image_data FROM wh_sample_photos WHERE record_id=$1 ORDER BY seq, id`, [id])).rows;
+  const photos = (await exec(`SELECT id, seq, image_data FROM wh_sample_photos WHERE record_id=$1 ORDER BY seq, id`, [id])).rows;
   return { rec, photos };
 }
 
@@ -195,19 +214,51 @@ export async function pushRecord(id, { exec = query, fetchImpl } = {}) {
     if (!got || got.rec.deleted_at) return { status: 'error', error: 'not_found', skipped: true };
     if (got.rec.push_status === 'sent') return { status: 'sent', skipped: true };
     const ref = refOf(id);
-    const res = await callRpc('app_ext_trk_recv', { p_key: KEY(), p_items: [buildItem(got.rec, got.photos)] }, { fetchImpl });
-    const out = interpretRecv(res, ref);
+    // 사진 묶음 — 6MB 넘는 사진은 싣지 않고(ERP skipped) 나머지를 3장씩
+    const local = got.photos.map((p, i) => ({ ...p, seq: Number(p.seq) || i + 1 }));
+    const tooBig = local.filter((p) => b64Len(p.image_data) > MAX_PHOTO_B64);
+    const okPh = local.filter((p) => b64Len(p.image_data) <= MAX_PHOTO_B64);
+    const groups = chunkPhotos(okPh, PHOTOS_PER_CALL);
+    const agg = { photos_sent: 0, photos_in: 0, photos_added: 0, photos_skipped: tooBig.map((p) => ({ name: 'foto_' + p.seq, reason: 'erp_too_big_6mb' })) };
+    let out = null, lastRes = null, lines = [];
+    for (let g = 0; g < groups.length; g += 1) {
+      const item = buildItem(got.rec, groups[g]);
+      const res = await callRpc('app_ext_trk_recv', { p_key: KEY(), p_items: [item] }, { fetchImpl });
+      lastRes = res;
+      const o = interpretRecv(res, ref);
+      note({ ref, part: groups.length > 1 ? `${g + 1}/${groups.length}` : null, status: o.status, http: res.status ?? null,
+        photos: groups[g].length, kb: Math.round(groups[g].reduce((n, p) => n + b64Len(p.image_data), 0) / 1024),
+        photos_in: o.line && o.line.photos_in != null ? Number(o.line.photos_in) : null,
+        photos_added: o.line && o.line.photos_added != null ? Number(o.line.photos_added) : null, error: o.error || null });
+      out = o;
+      if (o.status !== 'sent') break;                       // 나머지 묶음은 다음 시도에 처음부터(플랫폼이 같은 사진을 걸러 준다)
+      agg.photos_sent += groups[g].length;
+      if (o.line) {
+        lines.push(o.line);
+        agg.photos_in += Number(o.line.photos_in || 0);
+        agg.photos_added += Number(o.line.photos_added || 0);
+        if (Array.isArray(o.line.photos_skipped)) agg.photos_skipped.push(...o.line.photos_skipped.slice(0, 20));
+      }
+    }
     const attempts = Number(got.rec.push_attempts || 0) + 1;
+    const line = lines.length ? { ...lines[lines.length - 1], ...agg, parts: groups.length, created: lines.some((l) => l && l.created) || undefined } : (out && out.line) || null;
+    const sent = out.status === 'sent';
     await exec(
       `UPDATE wh_sample_records
           SET push_status=$2, push_attempts=$3, last_error=$4,
               result=COALESCE($5::jsonb, result),
               pushed_at=CASE WHEN $2='sent' THEN now() ELSE pushed_at END,
-              next_try_at=now() + make_interval(mins => $6::int)
+              next_try_at=now() + make_interval(mins => $6::int),
+              photos_sent=CASE WHEN $2='sent' THEN $7::int ELSE photos_sent END,
+              photos_in=CASE WHEN $2='sent' THEN $8::int ELSE photos_in END,
+              photos_added=CASE WHEN $2='sent' THEN COALESCE(photos_added,0) + $9::int ELSE photos_added END,
+              photos_skipped=CASE WHEN $2='sent' THEN $10::jsonb ELSE photos_skipped END
         WHERE id=$1 AND push_status<>'sent'`,
-      [id, out.status, attempts, out.status === 'sent' ? null : (out.error || null),
-        out.line ? JSON.stringify(out.line) : null, backoffMin(attempts)]);
-    note({ ref, status: out.status, http: res.status ?? null, error: out.error || null });
+      [id, out.status, attempts, sent ? null : (out.error || null),
+        line ? JSON.stringify(line) : null, backoffMin(attempts),
+        agg.photos_sent, agg.photos_in, agg.photos_added, JSON.stringify(agg.photos_skipped)]);
+    void lastRes;
+    out = { ...out, line, photos: local.length, photos_sent: agg.photos_sent, photos_in: agg.photos_in, photos_added: agg.photos_added, photos_skipped: agg.photos_skipped };
     return out;
   } catch (e) {
     note({ ref: refOf(id), status: 'pending', error: 'exception: ' + String((e && e.message) || e).slice(0, 200) });
