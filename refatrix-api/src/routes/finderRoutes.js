@@ -10,6 +10,7 @@ import { authGuard, requirePage } from '../middleware/authGuard.js';
 import { fieldVisible } from '../permissions.js';
 import { computeQuoteLine, computeQuoteTotals, stockFlag } from '../quotes.js';
 import { logEvent } from '../audit.js';
+import { bawReady } from '../bawCodes.js';   // 1214 · 제품 BAW 칸(0385)
 
 const norm = (s) => String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '');
 const escLike = (s) => s.replace(/([%_\\])/g, '\\$1');
@@ -96,6 +97,7 @@ export default async function finderRoutes(app) {
     const out = { q: String(req.query.q || ''), items: [], price_included: canPrice };
     if (nq.length < 2) return out;
     const like = '%' + escLike(nq) + '%';
+    const bawOn = await bawReady();   // 1214
     const pids = (await query(
       `SELECT DISTINCT pid FROM (
          SELECT p.id AS pid FROM products p
@@ -105,7 +107,9 @@ export default async function finderRoutes(app) {
          SELECT s.product_id FROM product_syd_codes s
           WHERE regexp_replace(upper(s.syd_code), '[^A-Z0-9]', '', 'g') LIKE $1
          UNION ALL
-         SELECT x.product_id FROM product_xref_codes x WHERE x.norm_code LIKE $1
+         SELECT x.product_id FROM product_xref_codes x WHERE x.norm_code LIKE $1${bawOn ? `
+         UNION ALL
+         SELECT b.product_id FROM product_baw_codes b WHERE b.baw_norm LIKE $1` : ''}
        ) t LIMIT 30`, [like])).rows.map((r) => Number(r.pid));
     out.items = await bundle(pids, canPrice);
     out.items.sort((a, b) => a.ctr.localeCompare(b.ctr));
@@ -132,6 +136,7 @@ export default async function finderRoutes(app) {
 
     const norms = [...new Set(clean.map((c) => c.norm).filter(Boolean))];
     const map = new Map();
+    const bawOn = await bawReady();   // 1214 · BAW 칸은 SYD 다음(교차참조와 같은 등급 3)
     const rows = norms.length ? (await query(
       `SELECT norm, pid, pri FROM (
          SELECT regexp_replace(upper(p.code), '[^A-Z0-9]', '', 'g') AS norm, p.id AS pid, 1 AS pri
@@ -144,7 +149,11 @@ export default async function finderRoutes(app) {
          UNION ALL
          SELECT x.norm_code, x.product_id, 3
            FROM product_xref_codes x JOIN products p ON p.id = x.product_id AND p.deleted_at IS NULL
-          WHERE x.norm_code = ANY($1)
+          WHERE x.norm_code = ANY($1)${bawOn ? `
+         UNION ALL
+         SELECT b.baw_norm, b.product_id, 3
+           FROM product_baw_codes b JOIN products p ON p.id = b.product_id AND p.deleted_at IS NULL
+          WHERE b.baw_norm = ANY($1)` : ''}
        ) t ORDER BY pri`, [norms])).rows : [];
     for (const r of rows) if (!map.has(r.norm)) map.set(r.norm, Number(r.pid));
 

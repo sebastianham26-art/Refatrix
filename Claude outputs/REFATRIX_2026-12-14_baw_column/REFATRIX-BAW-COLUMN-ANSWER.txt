@@ -1,0 +1,25 @@
+[REFATRIX-BAW-COLUMN-ANSWER]
+db: products.baw TEXT NOT NULL DEFAULT '' (원문 · ' // ' 구분 · 대문자 · 중복 제거) + 색인 표 product_baw_codes(product_id, baw_code, baw_norm · PK(product_id, baw_norm) · baw_norm 일반 · text_pattern_ops 색인). baw_norm = 대문자 + 영숫자만(하이픈 · 공백 · 대소문자 무시). 한 CTR 에 BAW 여러 개 · 한 BAW 가 여러 CTR 모두 허용. 마이그레이션 refatrix-api/migrations/0385_products_baw.sql (IF NOT EXISTS · 재실행 안전)
+api: 2026-12-14 반영(version "2026-12-14")
+  · GET /api/pf-catalog/items · /items/:id — 줄마다 baw(ERP 제품 BAW 칸 · 없으면 ""). q 가 BAW 로도 찾음(하이픈 · 공백 · 대소문자 무시 · 부분일치). fields=baw 가능.
+    ⚠ 12-02 부터 baw 에 담던 크로스레퍼런스 마스터 BAW 는 baw_xref 로 옮김(refs.BAW 는 그대로 마스터 값)
+  · POST /items/:id/confirm — fields.baw · loaded.baw 저장. rev 다르면 409 {error:"stale_review", message:"다른 사람이 먼저 고쳤습니다 — …", current:{…}}. 이력(product_change_log source platform · changes.baw {from,to} · _pf 사용자) + pf_catalog_confirms note. 응답 200 {item:{…, baw, rev}}. baw 를 보내지 않으면 기존 값 그대로(loaded 에 baw 없으면 검사도 안 함)
+  · POST /items(신규 CTR) — baw 오면 저장 · 없으면 ""
+  · GET /health — routes 에 "items.baw"(0385 적용 + 카탈로그 API 열림일 때만) · migrations.products_baw
+screens: 제품 수정(제품 상세 = 수정 모달): SYD 칸 옆 「BAW 코드」 칸 · 직접 수정 · 이력(Clave BAW) · 0385 전이면 칸 잠금 / 제품 조회 목록: SYD 칸 아래 「BAW …」 줄 · BAW 로 검색(xref_hit source product_baw) / 제품찾기 코드 검색 · 코드+수량 일괄 비교: BAW 로 찾음 / 견적 입력(masiva · 코드 붙여넣기 · 직접 입력): 고객 코드가 BAW 면 그 BAW 가 붙은 CTR 로 자동 매칭 — 순서 CTR → SYD∪OE → BAW 칸 → 크로스레퍼런스 마스터 → 교차참조, 브랜드 BAW/자동일 때만 · 매칭되면 개발요청(Other)에 안 오름 · 이미 올라간 미완료 개발요청은 자동 매칭(개발완료)으로 해제 / 견적 제품 검색(자동완성)도 BAW 로 / 엑셀: 제품 마스터 엑셀 BAW 열(정보용 · 업로드 파서는 읽지 않음)
+existing_baw: ERP 에 BAW 정보 두 곳 —
+  ① product_xref_codes(brand 'BAW') = CTR 에 직접 연결된 경쟁사 교차참조 → 새 baw 칸으로 옮겨 담기 제안: baw 칸이 비어 있는 CTR 만 채움 · 이력 source 'baw_backfill' · 교차참조 원본은 그대로 (refatrix-api/scripts/baw_backfill_from_xref.sql · 승인 전 실행 안 함)
+  ② 크로스레퍼런스 마스터(xref_master_versions/rows/codes · 활성 판) = BAW → 같은 행 SYD → ERP SYD → CTR 추정 연결 → 옮기지 않음(플랫폼이 baw_xref 로 보고 판정)
+  건수: 운영 DB 를 이 작업에서 조회할 수 없어 읽기 전용 쿼리를 준비함 — refatrix-api/scripts/baw_existing_count.sql (①행 · CTR · 코드 · baw 빈 CTR 수 / ② 연결 · 전체). ERP 에서 실행해 결과를 따로 회신
+patch: REFATRIX_2026-12-14_baw_column.diff (전체) · 백엔드 zip REFATRIX_2026-12-14_baw_column_BACKEND.zip · 프론트 zip REFATRIX_2026-12-14_baw_column_FRONTEND.zip
+  신규 refatrix-api/migrations/0385_products_baw.sql · refatrix-api/src/bawCodes.js · scripts 2개 · test 2개
+  수정 refatrix-api/src/pfCatalog.js · pfCatalogCreate.js · quoteBuild.js · devMatchSweep.js · productDelete.js · src/routes/pfCatalogRoutes.js · productRoutes.js · quoteRoutes.js · finderRoutes.js · devRequestRoutes.js · refatrix-products.html · refatrix-quote.html
+test: 실제 PostgreSQL 16 + 서버(app.inject) — test/baw_column_1214.test.mjs 통과
+  1 confirm baw "ZZBAW1 // ZZBAW2" → 200 · 응답 item.baw "ZZBAW1 // ZZBAW2" · applied {baw:{from:"",to:"ZZBAW1 // ZZBAW2"}} · 이력 1건(platform · _pf CTR Kim) · 색인 2줄 · 같은 rev 재전송 409 stale_review + current
+  2 baw 없이 scode 만 confirm → 200 · applied [scode] · baw "ZZBAW1 // ZZBAW2" 유지 · 색인 유지
+  3 GET /items?q=zzbaw1 · q=zz-baw 2 · q=ZZBAW → 그 제품 나옴
+  4 견적 코드 해석 ZZBAW2 → 그 CTR 1건(matched_by xref · xref {brand BAW, code ZZBAW2, source product_baw}) · brand=BAW + zz-baw2 도 · brand=GROB 이면 안 걸림 · 미완료 개발요청 ZZBAW2 → 개발완료(그 CTR)
+  5 health routes 에 items.baw · migrations.products_baw true
+  6 confirm baw "" → 200 · baw "" · 색인 0줄 · ZZBAW1 견적 매칭 없음 · 시험 제품 삭제
+  (운영 서버 시험은 배포 후 진행 — 결과는 배포 뒤 따로 회신)
+[/REFATRIX-BAW-COLUMN-ANSWER]

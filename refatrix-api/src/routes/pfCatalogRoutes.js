@@ -28,6 +28,11 @@
 //   2026-12-02 · vehicles 이미 있음 → OE 참고(cat+pos 교체 · 새 줄 추가) · sales_ytd · segment · origin 갱신 · 연식은 빈 칸만 → updated:{oe, fields}
 //              · items 에 경쟁사 코드 baw · grob · vazlo · kyb · moog · yoko(' // ' 구분) + refs · ?fields= 로 칸 줄이기
 //              · confirm 409 에 message · current · GET /api/pf-catalog/health(인증 없음)
+//   2026-12-14 · BAW 코드 칸(0385 products.baw · product_baw_codes) — [REFATRIX-BAW-COLUMN]
+//              · items · items/:id 의 baw = **ERP 제품 BAW 칸**(' // ' 구분 · 없으면 '') · q 가 BAW 로도 찾는다(하이픈 · 공백 · 대소문자 무시)
+//              · 크로스레퍼런스 마스터에서 온 BAW 는 baw_xref(종전 baw 값) · refs.BAW 는 그대로 마스터 값
+//              · confirm · items(create) 가 fields.baw / baw 를 받는다 — 보내지 않으면 기존 값 그대로
+//              · health.routes 에 'items.baw'(0385 적용 후에만) — 플랫폼은 이 값이 있을 때만 BAW 확정을 보낸다
 //   POST   /api/pf-catalog/items/:id/oe-add {oe, note, source}   12-02b · 샘플 계획표 견적 OE 를 OE 칸 끝에 추가만(확인완료 아님)
 //          confirm 에 mode:'oe_add' 또는 note 「샘플 계획표 · 견적 OE 추가…」 가 오면 같은 처리(플랫폼 v12 과도기)
 //
@@ -46,7 +51,8 @@ import { loadPerf, parseMonths, parseCodes } from '../pfPerf.js';   // 2026-11-1
 import { loadPurchases, loadStock } from '../pfInventory.js';         // 2026-11-11 · 재고연관성(구매이력 · 재고)
 import { createItem, pfCreateReady } from '../pfCatalogCreate.js';    // 2026-11-11 · 샘플 검토 신규 CTR 생성
 import { parseApplications, appWarnings } from '../productImport.js';   // 2026-11-27 · 확인완료 적용차종 알림
-import { competitorCodesFor, xrefMasterReady } from '../xrefMaster.js';   // 2026-12-02 · 제품 목록 경쟁사 코드
+import { competitorCodesFor, xrefMasterReady } from '../xrefMaster.js';
+import { bawReady } from '../bawCodes.js';   // 2026-12-14 · 제품 BAW 칸(0385)   // 2026-12-02 · 제품 목록 경쟁사 코드
 import { pfVehReady, normVehicleInput, receiveVehicle, listVehicles, oeMatches, linkLines, listVehicleOe } from '../pfVehicles.js';   // 2026-11-27 · 신규 차종 · 12-04 v3 append · 연결 상태
 import {
   pfCatalogReady, listItems, summary, getItem, saveDraft, discardDraft, confirmItem,
@@ -65,7 +71,7 @@ function publicIp(req) {
 const num = (v, lim) => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) <= lim ? n : null; };
 
 const PF_TYP = 'pf_cat';
-export const PF_API_VERSION = '2026-12-04';
+export const PF_API_VERSION = '2026-12-14';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clean = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n) || null;
 const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
@@ -100,7 +106,8 @@ const CONFLICT_MSG = {
 };
 
 // 12-02 · 제품 목록 경쟁사 코드 — ERP 이름(xrefMaster) → 응답 칸 이름. VASLO 는 ERP 에서 VAZLO 로 통일돼 있다.
-const COMP_FIELDS = [['BAW', 'baw'], ['GROB', 'grob'], ['VAZLO', 'vazlo'], ['KYB', 'kyb'], ['MOOG', 'moog'], ['YOKOMITSU', 'yoko']];
+//   12-14 · baw 는 ERP 제품 BAW 칸(rowView)이 쓴다 — 마스터의 BAW 는 baw_xref 로 옮겼다(refs.BAW 는 그대로 마스터 값).
+const COMP_FIELDS = [['BAW', 'baw_xref'], ['GROB', 'grob'], ['VAZLO', 'vazlo'], ['KYB', 'kyb'], ['MOOG', 'moog'], ['YOKOMITSU', 'yoko']];
 async function attachCompetitors(items) {
   if (!items || !items.length) return items;
   let map = new Map();
@@ -129,12 +136,15 @@ export default async function pfCatalogRoutes(app) {
   // 12-02 · 상태 확인(인증 없음 · 민감 정보 없음) — 플랫폼이 「ERP 대기」 이유를 보여 줄 때
   app.get('/api/pf-catalog/health', async (req, reply) => {
     reply.header('cache-control', 'no-store');
-    const [cat, veh, xm] = await Promise.all([pfCatalogReady(), pfVehReady(), xrefMasterReady()]);
+    const [cat, veh, xm, baw] = await Promise.all([pfCatalogReady(), pfVehReady(), xrefMasterReady(), bawReady()]);
+    const routes = ['login', 'items', 'items.create', 'confirm', 'oe-add', 'vehicles', 'vehicles.get', 'vehicles.post', 'vehicles.oe', 'health'];
+    // 12-14 · BAW 칸(0385)이 있고 카탈로그 API 가 열려 있을 때만 — 없으면 플랫폼은 BAW 확정을 「ERP 대기」 로 쌓아 둔다
+    if (baw && cat) routes.splice(2, 0, 'items.baw');
     return {
       ok: true, version: PF_API_VERSION,
       // 12-04 · 차종 OE 참조는 별도 표가 아니라 pf_vehicles.oe_ref(JSONB) 에 있다 — pf_vehicle_oe 는 같은 값
-      migrations: { pf_catalog: cat, pf_vehicles: veh, pf_vehicle_oe: veh, xref_master: xm },
-      routes: ['login', 'items', 'items.create', 'confirm', 'oe-add', 'vehicles', 'vehicles.get', 'vehicles.post', 'vehicles.oe', 'health'],
+      migrations: { pf_catalog: cat, pf_vehicles: veh, pf_vehicle_oe: veh, xref_master: xm, products_baw: baw },
+      routes,
     };
   });
 
@@ -216,7 +226,7 @@ export default async function pfCatalogRoutes(app) {
     if (r.status === 409) return reply.code(409).send(r.body);
     if (r.error) return reply.code(400).send(r);
     pushProductsSoon([r.code], { app });          // CRM 에는 비활성으로 — 가격 없이 판매 중으로 나가지 않는다
-    if (r.has_syd || r.has_oe) scheduleDevMatchSweep({});   // 개발요청 자동 매칭(개발완료 전환) 점검
+    if (r.has_syd || r.has_oe || r.has_baw) scheduleDevMatchSweep({});   // 개발요청 자동 매칭(개발완료 전환) 점검
     const note = req.body && req.body.note ? String(req.body.note).slice(0, 300) : null;
     await logEvent({ userId: null, action: 'create', target: 'pf_catalog_create',
       detail: { code: r.code, by: req.pf.name, category: r.category, source: r.source, note } }).catch(() => {});
@@ -414,7 +424,7 @@ export default async function pfCatalogRoutes(app) {
     // 바뀐 것이 있을 때만 — 「그대로 맞음」 확인은 ERP 값이 그대로라 보낼 것이 없다.
     if (changed.length) {
       pushProductsSoon([r.code], { app });
-      if (r.applied.scode || r.applied.oe) scheduleDevMatchSweep({});
+      if (r.applied.scode || r.applied.oe || r.applied.baw) scheduleDevMatchSweep({});
     }
     await logEvent({ userId: null, action: 'update', target: 'pf_catalog_confirm',
       detail: { code: r.code, by: req.pf.name, fields: changed, chosen: Object.keys(r.chosen) } }).catch(() => {});

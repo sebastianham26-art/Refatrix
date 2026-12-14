@@ -18,6 +18,7 @@ import { recordPriceChange } from '../priceMaster.js';   // 0229 — 정가가 �
 import { rackStockReady, rackMap } from '../rackStock.js';   // 0245 · 제품찾기 랙 × 수량
 import { kitsFor, kitBuildable } from '../vioPromos.js';   // 0293 · 키트 구성품
 import { pushProductsSoon } from '../productSync.js';   // 0302 · 제품 수정 → CRM 즉시 전송(3초 묶음)
+import { bawReady, formatBaw, normBaw, syncBaw } from '../bawCodes.js';   // 2026-12-14 · 제품 BAW 칸(0385) — 상세 · 수정 · 검색 · 엑셀
 import { searchMaster, normBrand as xmBrand, normCode as xmNorm } from '../xrefMaster.js';   // 0325 · 경쟁사 코드(크로스레퍼런스 마스터)로 제품찾기
 import { dimsReady, tableToRows, previewDims, applyDims, exportDims, previewBoxes, applyBoxes, exportBoxes, boxRowsFromSizes, boxConflicts, dimsMap } from '../productDims.js';   // 0327 · 0328 · 무게 · 포장 박스
 import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL } from '../vehicleMap.js';
@@ -91,6 +92,7 @@ function editEq(a, b, isNum) {
 }
 
 export default async function productRoutes(app) {
+  bawReady().catch(() => {});   // 1214 · 기동 때 한 번 확인(견적 검색 SQL 이 동기로 상태를 본다)
   // 제품 목록: 검색 + 페이징 (SKU ~5,000 대비, 한 번에 다 보내지 않음)
   // 민감 필드(원가·마진 등)는 권한 없으면 응답에서 제거(데이터 최소 전송).
   app.get('/api/products', { preHandler: [authGuard, requirePage('products')] }, async (req) => {
@@ -156,6 +158,16 @@ export default async function productRoutes(app) {
           xn.length >= 5 ? [xn, xn + '%'] : [xn])).rows;
         for (const x of xr) if (!xrefHit.has(Number(x.product_id))) xrefHit.set(Number(x.product_id), { brand: xmBrand(x.brand), code: x.xref_code, syd: null, source: 'product_xref' });
       } catch (_) { /* 0130 미적용 */ }
+    }
+    // 1214 · ERP 제품 BAW 칸(product_baw_codes) — 2자 이상 정규화 부분일치. 걸린 제품에 xref_hit {brand:'BAW', source:'product_baw'}
+    const bawOn = await bawReady();
+    const bn = normBaw(q);
+    if (q && bawOn && bn.length >= 2) {
+      try {
+        const br = (await query(
+          `SELECT product_id, baw_code FROM product_baw_codes WHERE baw_norm LIKE $1 ORDER BY (baw_norm = $2) DESC LIMIT 200`, [`%${bn}%`, bn])).rows;
+        for (const x of br) if (!xrefHit.has(Number(x.product_id))) xrefHit.set(Number(x.product_id), { brand: 'BAW', code: x.baw_code, syd: null, source: 'product_baw' });
+      } catch (e) { try { console.error('[products] baw', e.message); } catch (_) {} }
     }
     const xrefIds = [...xrefHit.keys()];
     if (q) {
@@ -247,7 +259,7 @@ export default async function productRoutes(app) {
     // Backorder(미입고 발주잔량)는 구매모듈 뷰 v_backorder(Σ qty−received_qty, 취소 제외)에서 LEFT JOIN.
     const rows = (await query(
       `SELECT p.id, p.code, p.scode, p.app, p.ean, p.name, p.list_price, p.discount, p.iva_rate,
-              p.stock_qty, p.avg_cost, p.rack_location, p.material,
+              p.stock_qty, p.avg_cost, p.rack_location, p.material, ${bawOn ? 'p.baw' : "''::text AS baw"},
               p.is_active, p.inactive_reason, ${oeOn ? 'p.oe' : 'NULL::text AS oe'},
               COALESCE(bo.backorder_qty, 0) AS backorder_qty,
               COALESCE(inc.incoming_qty, 0) AS incoming_qty,
@@ -335,8 +347,10 @@ export default async function productRoutes(app) {
   app.get('/api/products/master-export', { preHandler: [authGuard, requirePage('products')] }, async (req) => {
     const { perm } = req.ctx;
     const oeOn = await oeReady();
+    const bawOnX = await bawReady();   // 1214
     const rows = (await query(
       `SELECT p.code, p.scode, p.app, p.name, p.sat_code, p.origin, ${oeOn ? 'p.oe' : 'NULL::text AS oe'},
+              ${bawOnX ? 'p.baw' : "''::text AS baw"},
               p.list_price, p.iva_rate, p.ean, p.location,
               p.list_price_syd, p.price_customer_syd, p.price_customer_ctr,
               p.material, p.rack_location, p.stock_qty,
@@ -355,6 +369,7 @@ export default async function productRoutes(app) {
         rack_location: r.rack_location, stock_qty: num(r.stock_qty) || 0,
         backorder_qty: num(r.backorder_qty) || 0,
         oe: r.oe || null,   // 0228 — 다운로드 → 수정 → 재업로드 라운드트립
+        baw: r.baw || '',   // 1214 · BAW 코드(정보용 — 업로드 파서는 이 열을 읽지 않는다)
       };
       if (canPrice) {
         o.list_price = num(r.list_price);
@@ -653,15 +668,17 @@ export default async function productRoutes(app) {
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return reply.code(400).send({ error: 'bad_id' });
     const oeOn = await oeReady();
+    const bawOnM = await bawReady();   // 1214
     const r = (await query(
       `SELECT id, code, scode, app, name, sat_code, origin, list_price, iva_rate, ean, location,
               list_price_syd, price_customer_syd, price_customer_ctr, material, rack_location,
-              stock_qty, avg_cost, ${oeOn ? 'oe' : 'NULL::text AS oe'}
+              stock_qty, avg_cost, ${oeOn ? 'oe' : 'NULL::text AS oe'}, ${bawOnM ? 'baw' : "''::text AS baw"}
          FROM products WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!r) return reply.code(404).send({ error: 'not_found' });
     const num = (v) => (v == null ? null : Number(v));
     return {
       oe: r.oe || null, oe_ready: oeOn,
+      baw: r.baw || '', baw_ready: bawOnM,   // 1214
       id: Number(r.id), code: r.code, scode: r.scode, app: r.app, name: r.name,
       sat_code: r.sat_code, origin: r.origin, list_price: num(r.list_price), iva_rate: num(r.iva_rate),
       ean: r.ean, location: r.location, list_price_syd: num(r.list_price_syd),
@@ -702,6 +719,8 @@ export default async function productRoutes(app) {
     if (oeItems) values.oe = formatOe(oeItems);
     const sydCodes = splitSyd(values.scode);
     const apps = parseApplications(values.app);
+    // 1214 · BAW 코드 — 0385 전이면 조용히 쉰다
+    if (b.baw !== undefined && (await bawReady())) { const fb = formatBaw(b.baw); if (fb) values.baw = fb; }
     const created = await withTx(async (c) => {
       const cols = []; const vals = []; const ph = [];
       for (const [k, v] of Object.entries(values)) { vals.push(v); cols.push(k); ph.push(`$${vals.length}`); }
@@ -711,6 +730,7 @@ export default async function productRoutes(app) {
       await syncSydShared(c, r.id, sydCodes);
       await syncAppShared(c, r.id, apps);
       if (oeItems) await syncOe(c, r.id, oeItems);
+      if (values.baw) await syncBaw(c, r.id, values.baw);   // 1214
       if (values.list_price != null) await recordPriceChange(c, { productId: Number(r.id), oldPrice: null, newPrice: values.list_price, source: 'manual', userId });
       const changes = {};
       for (const [k, v] of Object.entries(values)) if (v != null) changes[k] = { from: null, to: v };
@@ -771,11 +791,19 @@ export default async function productRoutes(app) {
         nextVals[f] = nv;
       }
     }
+    // 1214 · BAW 코드 — 보냈을 때만 비교 · 저장(대문자 · ' // ' 정리). 0385 전이면 무시
+    let wantBaw = false;
+    if (b.baw !== undefined && (await bawReady())) {
+      const curBaw = (await query(`SELECT baw FROM products WHERE id=$1`, [id])).rows[0]?.baw ?? '';
+      const nb = formatBaw(b.baw);
+      wantBaw = true;
+      if (nb !== String(curBaw || '')) { changes.baw = { from: curBaw || null, to: nb || null }; nextVals.baw = nb; }
+    }
     const chFields = Object.keys(nextVals);
     const wantSyd = b.scode !== undefined;
     const wantApp = b.app !== undefined;
     const wantOe = oeOnP && b.oe !== undefined;
-    if (!chFields.length && !wantSyd && !wantApp && !wantOe) return { ok: true, unchanged: true };
+    if (!chFields.length && !wantSyd && !wantApp && !wantOe && !wantBaw) return { ok: true, unchanged: true };
 
     await withTx(async (c) => {
       if (chFields.length) {
@@ -789,6 +817,7 @@ export default async function productRoutes(app) {
       if (wantSyd) await syncSydShared(c, id, splitSyd(nextVals.scode !== undefined ? nextVals.scode : cur.scode));
       if (wantApp) await syncAppShared(c, id, parseApplications(nextVals.app !== undefined ? nextVals.app : cur.app));
       if (wantOe) await syncOe(c, id, parseOe(nextVals.oe !== undefined ? nextVals.oe : cur.oe));
+      if (nextVals.baw !== undefined) await syncBaw(c, id, nextVals.baw);   // 1214 · 바뀐 경우만(색인 = 원문)
       if (changes.list_price) await recordPriceChange(c, { productId: id, oldPrice: changes.list_price.from, newPrice: changes.list_price.to, source: 'manual', userId });
       if (chFields.length) {
         await logProductChange(c.query.bind(c), {
@@ -799,7 +828,7 @@ export default async function productRoutes(app) {
       await logEvent({ userId, action: 'update', target: 'product_manual', detail: { code: nextVals.code || cur.code, fields: chFields } });
     }
     // 2026-10-12 — 코드·SYD·OE 가 바뀌면 개발목록 자동 매칭(응답을 기다리게 하지 않음 · 연속 수정은 1회로 묶음)
-    const devMatchQueued = !!(changes.code || wantSyd || wantOe);
+    const devMatchQueued = !!(changes.code || wantSyd || wantOe || changes.baw);
     if (devMatchQueued) scheduleDevMatchSweep({ userId });
     // 0302 · 현장 수정은 그 즉시 CRM 에도 — 코드가 바뀌었으면 옛 코드(비활성으로 알림은 5분 주기가)와 새 코드 둘 다
     if (chFields.length) pushProductsSoon([nextVals.code || cur.code], { actorUserId: userId, app });

@@ -14,6 +14,7 @@ import { oeReady, oeByProduct, matchSourceFor } from './oeCodes.js';
 import { expandKitLines, normKitNo, stampKitNos } from './vioPromos.js';
 import { stampLineMeta as stampOeMeta } from './oeCodes.js';
 import { xrefMasterReady, bridgeOne, normBrand, normCode as xmNorm } from './xrefMaster.js';   // 0325 · 경쟁사 → SYD → CTR
+import { productsByBaw, bawReadyCached } from './bawCodes.js';   // 1214 · ERP 제품 BAW 칸(0385)
 /** 0228 OE 스냅샷 + 0306 키트 번호 — 저장 경로 네 곳(화면·복제·CRM·리드포털)이 모두 이 함수를 부른다. */
 export async function stampLineMeta(c, quoteId, lines) {
   await stampOeMeta(c, quoteId, lines);
@@ -139,7 +140,8 @@ export function quoteLineCodeMatch(a, k) {
   return `(${N(a + '.ctr_code')} LIKE $${k}
        OR ${N(a + '.input_code')} LIKE $${k}
        OR ${a}.product_id IN (SELECT s.product_id FROM product_syd_codes s WHERE ${N('s.syd_code')} LIKE $${k}
-                              UNION SELECT x.product_id FROM product_xref_codes x WHERE x.norm_code LIKE $${k}))`;
+                              UNION SELECT x.product_id FROM product_xref_codes x WHERE x.norm_code LIKE $${k}${bawReadyCached() ? `
+                              UNION SELECT b.product_id FROM product_baw_codes b WHERE b.baw_norm LIKE $${k}` : ''}))`;
 }
 
 
@@ -153,6 +155,10 @@ export function quoteLineCodeMatch(a, k) {
 //     · 경쟁사(BAW·GROB·VAZLO·KYB·MOOG) → ③마스터(그 브랜드 칸만) → ④교차참조(그 브랜드) → ⑤CTR 정확일치
 //       경쟁사 숫자 코드가 우연히 SYD 코드와 같을 수 있어(GROB 2509007 = SYD 2509007) SYD 단계는 건너뛴다.
 //     ③은 「경쟁사 코드 → 마스터의 같은 행 SYD → ERP 에 등록된 SYD → CTR」. matched_by='xref', 매치마다 xref:{brand, code, syd}.
+//   1214 — ③ 앞에 ②ᵇ「ERP 제품 BAW 칸」(0385 product_baw_codes · 플랫폼 BAW 카탈로그 확정)을 둔다.
+//     · 없음/CTR/SYD 또는 BAW 를 골랐을 때만(GROB · KYB… 를 고르면 건너뛴다). 걸리면 ③ · ④ 는 보지 않는다
+//       — 사람이 확정한 연결이 마스터의 SYD 경유 추정보다 앞선다. 응답 모양은 ③ 과 같다(matched_by='xref',
+//       xref:{brand:'BAW', code, syd:null, source:'product_baw'}) — 견적 화면 · 개발요청(Other) 처리가 그대로 맞는다.
 export async function resolveCode(code, opts = {}) {
   const c = String(code || '').trim();
   if (!c) return { matches: [], source: 'none' };
@@ -192,9 +198,20 @@ export async function resolveCode(code, opts = {}) {
     source = !rows.length ? 'none' : (kinds.size === 1 ? [...kinds][0] : 'mixed');
   }
   if (!rows.length) {
+    // 2ᵇ) 1214 · ERP 제품 BAW 칸(product_baw_codes) — 그 BAW 가 붙은 CTR
+    if (!competitor || brand === 'BAW') {
+      try {
+        for (const r of await productsByBaw(c)) {
+          if (via.has(Number(r.id))) continue;
+          rows.push(r);
+          via.set(Number(r.id), 'xref');
+          xinfo.set(Number(r.id), { brand: 'BAW', code: r.baw_code, syd: null, source: 'product_baw' });
+        }
+      } catch (_) { /* 0385 미적용 · 조회 실패는 「못 찾음」과 같게 */ }
+    }
     // 3) 0325 · 크로스레퍼런스 마스터 — 경쟁사 코드 → 같은 행 SYD → ERP SYD → CTR
     try {
-      if (await xrefMasterReady()) {
+      if (!rows.length && await xrefMasterReady()) {
         const br = await bridgeOne(c, { brand: competitor ? brand : null });
         if (br.products.size) {
           const ids = [...br.products.keys()];

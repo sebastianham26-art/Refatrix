@@ -32,6 +32,7 @@ export const CLEANUP_TABLES = {
   product_applications: '적용차종',
   product_oe_codes: 'OE 번호',          // 0228
   product_xref_codes: '경쟁사 교차참조',
+  product_baw_codes: 'BAW 코드',          // 0385
   xref_snapshot_rows: '교차참조 백업 행',
   product_status_log: '판매상태 전환 이력',
   product_status_check_items: '판매상태 점검 항목',

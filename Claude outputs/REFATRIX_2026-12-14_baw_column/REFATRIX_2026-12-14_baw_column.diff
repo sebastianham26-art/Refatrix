@@ -1,0 +1,1346 @@
+diff -ruN -x node_modules orig/refatrix-api/migrations/0385_products_baw.sql w/refatrix-api/migrations/0385_products_baw.sql
+--- orig/refatrix-api/migrations/0385_products_baw.sql	1969-12-31 18:00:00.000000000 -0600
++++ w/refatrix-api/migrations/0385_products_baw.sql	2026-12-14 14:43:25.261623407 -0600
+@@ -0,0 +1,24 @@
++-- =====================================================================
++-- 0385_products_baw.sql — 2026-12-14 · ERP 제품(CTR)에 BAW 코드 칸
++--   요청서: [REFATRIX-BAW-COLUMN] 플랫폼 「BAW 카탈로그」 확정 → ERP 제품 BAW 칸(SYD 칸 scode 와 같은 방식)
++--
++--   products.baw          : 원문(표시 · 편집용). 여러 코드는 ' // ' 로 구분 — 예 'BA582 // BA582E // BA582P'
++--                           빈 값 = '' (NULL 아님)
++--   product_baw_codes     : 검색 · 견적 매칭용 색인(product_syd_codes 와 같은 역할).
++--                           baw_norm = 대문자 + 영숫자만(하이픈 · 공백 · 대소문자 무시)
++--                           한 CTR 에 BAW 여러 개 · 한 BAW 가 여러 CTR 에 붙는 것 모두 허용(정리는 플랫폼에서)
++--
++--   기존 product_xref_codes(경쟁사 교차참조 · 브랜드별 업로드)와 크로스레퍼런스 마스터(xref_master)는 건드리지 않는다.
++--   → 교차참조 「BAW 지우기」(xrefRoutes)가 이 칸을 지우지 않고, 이 칸 수정이 업로드 자료를 지우지 않는다.
++-- =====================================================================
++ALTER TABLE products ADD COLUMN IF NOT EXISTS baw TEXT NOT NULL DEFAULT '';
++
++CREATE TABLE IF NOT EXISTS product_baw_codes (
++  product_id  BIGINT NOT NULL REFERENCES products(id),
++  baw_code    TEXT NOT NULL,          -- 원문 코드(표시용)
++  baw_norm    TEXT NOT NULL,          -- 정규화 코드(매칭용)
++  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
++  PRIMARY KEY (product_id, baw_norm)
++);
++CREATE INDEX IF NOT EXISTS product_baw_codes_norm_idx ON product_baw_codes (baw_norm);
++CREATE INDEX IF NOT EXISTS product_baw_codes_norm_like_idx ON product_baw_codes (baw_norm text_pattern_ops);
+diff -ruN -x node_modules orig/refatrix-api/scripts/baw_backfill_from_xref.sql w/refatrix-api/scripts/baw_backfill_from_xref.sql
+--- orig/refatrix-api/scripts/baw_backfill_from_xref.sql	1969-12-31 18:00:00.000000000 -0600
++++ w/refatrix-api/scripts/baw_backfill_from_xref.sql	2026-12-14 14:53:59.747778917 -0600
+@@ -0,0 +1,42 @@
++-- =====================================================================
++-- baw_backfill_from_xref.sql — 2026-12-14 · [REFATRIX-BAW-COLUMN] 4번 옮겨 담기 (제안 · 승인 전 실행 금지)
++--   대상: product_xref_codes 의 brand BAW(= CTR 에 직접 붙은 BAW) → products.baw + product_baw_codes
++--   규칙: · baw 칸이 **비어 있는** CTR 만 채운다(플랫폼 · ERP 에서 이미 넣은 값은 건드리지 않음)
++--         · 코드는 대문자 · 정규화 중복 제거 · ' // ' 로 이음
++--         · 제품 이력 1건씩(source 'baw_backfill' · from '' → to …) — ERP 제품 이력 화면에 보인다
++--         · product_xref_codes 는 그대로 둔다(지우지 않음)
++--         · 크로스레퍼런스 마스터(SYD 경유 추정)는 옮기지 않는다 — 플랫폼 BAW 카탈로그가 baw_xref 로 보고 판정
++--   실행 전: baw_existing_count.sql ① 의 ctr_baw_empty 건수를 플랫폼에 알리고 승인 받기
++--   실행: Railway › Postgres › Query 에 전체 붙여넣기(한 트랜잭션). 마지막 SELECT 가 옮긴 건수.
++--   CRM 전송: 이 스크립트는 CRM 에 보내지 않는다(BAW 는 CRM 칸이 아님).
++-- =====================================================================
++BEGIN;
++CREATE TEMP TABLE _baw_fill ON COMMIT DROP AS
++SELECT p.id AS product_id, p.code,
++       string_agg(t.code, ' // ' ORDER BY t.first_id) AS baw
++  FROM products p
++  JOIN (SELECT DISTINCT ON (x.product_id, x.norm_code) x.product_id, x.norm_code, upper(btrim(x.xref_code)) AS code, x.id AS first_id
++          FROM product_xref_codes x
++         WHERE upper(btrim(COALESCE(x.brand,''))) = 'BAW' AND x.norm_code <> ''
++         ORDER BY x.product_id, x.norm_code, x.id) t ON t.product_id = p.id
++ WHERE p.deleted_at IS NULL AND btrim(COALESCE(p.baw,'')) = ''
++ GROUP BY p.id, p.code;
++
++UPDATE products p SET baw = f.baw, updated_by = NULL FROM _baw_fill f WHERE p.id = f.product_id;
++
++INSERT INTO product_baw_codes (product_id, baw_code, baw_norm)
++SELECT DISTINCT ON (x.product_id, x.norm_code) x.product_id, upper(btrim(x.xref_code)), x.norm_code
++  FROM product_xref_codes x JOIN _baw_fill f ON f.product_id = x.product_id
++ WHERE upper(btrim(COALESCE(x.brand,''))) = 'BAW' AND x.norm_code <> ''
++ ORDER BY x.product_id, x.norm_code, x.id
++ON CONFLICT DO NOTHING;
++
++INSERT INTO product_change_log (product_id, code, action, source, changes, changed_by)
++SELECT f.product_id, f.code, 'update', 'baw_backfill',
++       jsonb_build_object('baw', jsonb_build_object('from', '', 'to', f.baw),
++                          '_note', jsonb_build_object('from', NULL, 'to', '교차참조(product_xref_codes) BAW → BAW 칸 옮겨 담기 2026-12-14')),
++       NULL
++  FROM _baw_fill f;
++
++SELECT count(*)::int AS ctr_filled, sum(array_length(string_to_array(baw, ' // '), 1))::int AS baw_codes FROM _baw_fill;
++COMMIT;
+diff -ruN -x node_modules orig/refatrix-api/scripts/baw_existing_count.sql w/refatrix-api/scripts/baw_existing_count.sql
+--- orig/refatrix-api/scripts/baw_existing_count.sql	1969-12-31 18:00:00.000000000 -0600
++++ w/refatrix-api/scripts/baw_existing_count.sql	2026-12-14 14:53:59.745661122 -0600
+@@ -0,0 +1,28 @@
++-- =====================================================================
++-- baw_existing_count.sql — 2026-12-14 · [REFATRIX-BAW-COLUMN] 4번 「이미 ERP 에 있는 BAW 정보」 건수 (읽기 전용 · 아무것도 바꾸지 않음)
++--   Railway › Postgres › Query 에 그대로 붙여넣어 실행 → 결과 표를 플랫폼에 회신
++--   ① 제품 교차참조 product_xref_codes(brand BAW)   : CTR 에 직접 연결된 BAW — 옮겨 담기 대상(제안)
++--   ② 크로스레퍼런스 마스터(활성 판) BAW             : BAW → 같은 행 SYD → ERP SYD → CTR 로 추정 연결 — 옮기지 않음(참고)
++--   ③ 새 baw 칸(0385) 현재 상태
++-- =====================================================================
++SELECT '① product_xref_codes BAW' AS src,
++       count(*)::int AS rows, count(DISTINCT x.product_id)::int AS ctr, count(DISTINCT x.norm_code)::int AS baw_codes,
++       count(DISTINCT x.product_id) FILTER (WHERE btrim(COALESCE(p.baw,'')) = '')::int AS ctr_baw_empty
++  FROM product_xref_codes x JOIN products p ON p.id = x.product_id AND p.deleted_at IS NULL
++ WHERE upper(btrim(COALESCE(x.brand,''))) = 'BAW'
++UNION ALL
++SELECT '② xref_master BAW (활성 판 · SYD 로 CTR 연결되는 것)',
++       count(*)::int, count(DISTINCT s.product_id)::int, count(DISTINCT b.norm_code)::int, NULL
++  FROM xref_master_versions v
++  JOIN xref_master_codes b ON b.version_id = v.id AND b.brand = 'BAW'
++  JOIN xref_master_codes y ON y.version_id = v.id AND y.row_no = b.row_no AND y.brand = 'SYD'
++  JOIN product_syd_codes s ON regexp_replace(upper(s.syd_code), '[^A-Z0-9]', '', 'g') = y.norm_code
++  JOIN products p ON p.id = s.product_id AND p.deleted_at IS NULL
++ WHERE v.is_active
++UNION ALL
++SELECT '② xref_master BAW (활성 판 · 전체 코드)', count(*)::int, NULL, count(DISTINCT b.norm_code)::int, NULL
++  FROM xref_master_versions v JOIN xref_master_codes b ON b.version_id = v.id AND b.brand = 'BAW'
++ WHERE v.is_active
++UNION ALL
++SELECT '③ products.baw (새 칸 · 채워진 CTR)', count(*)::int, count(*)::int, NULL, NULL
++  FROM products p WHERE p.deleted_at IS NULL AND btrim(COALESCE(p.baw,'')) <> '';
+diff -ruN -x node_modules orig/refatrix-api/src/bawCodes.js w/refatrix-api/src/bawCodes.js
+--- orig/refatrix-api/src/bawCodes.js	1969-12-31 18:00:00.000000000 -0600
++++ w/refatrix-api/src/bawCodes.js	2026-12-14 14:43:37.553624137 -0600
+@@ -0,0 +1,71 @@
++// =====================================================================
++// Refatrix ERP · bawCodes.js — 제품(CTR) BAW 코드 칸 (0385 · 2026-12-14)
++//
++//   products.baw (원문 · ' // ' 구분) + product_baw_codes (색인 · baw_norm)
++//   규칙은 SYD(scode · product_syd_codes)와 같다: 원문을 고치면 색인을 지우고 다시 넣는다.
++//
++//   쓰는 곳: 플랫폼 카탈로그 확정(pfCatalog.confirmItem) · 신규 CTR(pfCatalogCreate) · ERP 제품 수정(productRoutes)
++//            견적 코드 해석(quoteBuild.resolveCode) · 제품 검색 · 제품찾기(finder) · 개발요청 자동 매칭(devMatchSweep)
++//
++//   반쪽배포 안전장치(oeCodes.oeReady 와 같은 방식): 0385 전에는 BAW 기능만 쉬고 나머지는 예전처럼 돈다.
++//   긍정은 영구 캐시, 부정은 30초마다 다시 본다.
++// =====================================================================
++import { query } from './db.js';
++
++/** 매칭 키 — 대문자 + 영숫자만. 'ba-582 e' → 'BA582E' */
++export const normBaw = (s) => String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '');
++
++/** 원문 → 코드 목록(표시 모양 · 중복 제거). 구분: '//' · 줄바꿈 · ';' · ','. 코드 안의 하이픈 · 공백은 그대로 둔다(대문자로). */
++export function splitBaw(raw) {
++  if (raw == null) return [];
++  const out = []; const seen = new Set();
++  for (const part of String(raw).split(/\/\/|\r?\n|;|,/)) {
++    const t = part.replace(/\s+/g, ' ').trim().toUpperCase();
++    const n = normBaw(t);
++    if (!n || seen.has(n)) continue;
++    seen.add(n); out.push(t);
++  }
++  return out;
++}
++
++/** 저장 모양 — 'BA582 // BA582E'. 없으면 ''. */
++export const formatBaw = (raw) => splitBaw(raw).join(' // ');
++
++let readyFlag = false; let probeAt = 0;
++export async function bawReady(exec = query) {
++  if (readyFlag) return true;
++  if (Date.now() - probeAt < 30000) return false;
++  probeAt = Date.now();
++  try {
++    const r = await exec(
++      `SELECT to_regclass('public.product_baw_codes') IS NOT NULL AS t,
++              EXISTS (SELECT 1 FROM information_schema.columns
++                       WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'baw') AS c`);
++    readyFlag = !!(r.rows[0] && r.rows[0].t && r.rows[0].c);
++  } catch (_) { readyFlag = false; }
++  return readyFlag;
++}
++/** 지금 알고 있는 상태(조회하지 않음) — SQL 조각을 동기로 만들 때. */
++export const bawReadyCached = () => readyFlag;
++export function setBawReady(v) { readyFlag = !!v; probeAt = Date.now(); }
++
++/** 색인 다시 쓰기 — c 는 트랜잭션 클라이언트(또는 query 를 가진 것). */
++export async function syncBaw(c, productId, raw) {
++  const pid = Number(productId);
++  await c.query(`DELETE FROM product_baw_codes WHERE product_id = $1`, [pid]);
++  for (const code of splitBaw(raw)) {
++    await c.query(
++      `INSERT INTO product_baw_codes (product_id, baw_code, baw_norm) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
++      [pid, code, normBaw(code)]);
++  }
++}
++
++/** BAW 코드 → 그 BAW 가 붙은 제품(삭제 제외). 정확일치(정규화). */
++export async function productsByBaw(code, exec = query) {
++  const n = normBaw(code);
++  if (!n || !(await bawReady(exec))) return [];
++  return (await exec(
++    `SELECT p.id, p.code, p.name, p.app, p.list_price, p.is_active, b.baw_code
++       FROM product_baw_codes b JOIN products p ON p.id = b.product_id AND p.deleted_at IS NULL
++      WHERE b.baw_norm = $1 ORDER BY p.code`, [n])).rows;
++}
+diff -ruN -x node_modules orig/refatrix-api/src/devMatchSweep.js w/refatrix-api/src/devMatchSweep.js
+--- orig/refatrix-api/src/devMatchSweep.js	2026-12-14 14:42:00.976280284 -0600
++++ w/refatrix-api/src/devMatchSweep.js	2026-12-14 14:45:42.042906608 -0600
+@@ -31,7 +31,8 @@
+ import { normCode } from './devDemand.js';
+ import { generateOfferSheets } from './offerSheets.js';
+ import { scheduleDevReqPush } from './devReqPush.js';   // 2026-11-09 · 자동 개발완료 → 플랫폼 목록에서 해제
+-import { xrefMasterReady, masterIndexFor, normBrand, COMPETITOR_BRANDS } from './xrefMaster.js';   // 0325 · 크로스레퍼런스 마스터(경쟁사 → SYD → CTR)
++import { xrefMasterReady, masterIndexFor, normBrand, COMPETITOR_BRANDS } from './xrefMaster.js';
++import { bawReady } from './bawCodes.js';   // 1214 · 제품 BAW 칸(0385) — 교차참조와 같은 등급(4)   // 0325 · 크로스레퍼런스 마스터(경쟁사 → SYD → CTR)
+ 
+ function clip1(s, max) { s = String(s == null ? '' : s); return s.length > max ? s.slice(0, max) + '…' : s; }
+ 
+@@ -197,6 +198,12 @@
+     const xrefs = (await query(`SELECT product_id, norm_code FROM product_xref_codes`)).rows;
+     for (const x of xrefs) claim(String(x.norm_code || ''), x.product_id, 4);
+   } catch (_) { /* 0130 미적용 시 무시 */ }
++  try {
++    if (await bawReady()) {
++      const baws = (await query(`SELECT product_id, baw_norm FROM product_baw_codes`)).rows;
++      for (const b of baws) claim(String(b.baw_norm || ''), b.product_id, 4);
++    }
++  } catch (_) { /* 0385 미적용 시 무시 */ }
+   // 삭제된 제품(활성 제품 목록에 없음)은 후보에서 뺀다
+   for (const m of index.values()) for (const pid of [...m.keys()]) if (!codeById.has(pid)) m.delete(pid);
+   // 0325 · ⑤ 크로스레퍼런스 마스터(경쟁사 코드 → SYD → CTR)
+diff -ruN -x node_modules orig/refatrix-api/src/pfCatalog.js w/refatrix-api/src/pfCatalog.js
+--- orig/refatrix-api/src/pfCatalog.js	2026-12-14 14:42:00.980354968 -0600
++++ w/refatrix-api/src/pfCatalog.js	2026-12-14 14:44:01.354740829 -0600
+@@ -20,12 +20,15 @@
+ import { parseOe, formatOe } from './oeParse.js';
+ import { syncOe } from './oeCodes.js';
+ import { canonPos, posText } from './productPositions.js';
++import { formatBaw, splitBaw, syncBaw, normBaw } from './bawCodes.js';   // 2026-12-14 · BAW 코드 칸(0385)
+ 
+ // CTR 이 고칠 수 있는 칸 — 제품 마스터 이름 그대로. 코드(키)·가격·재고·SAT 등은 없다.
+ //   1108 · pos(장착 위치) 추가 — 저장 칸은 products.mount_pos(0323). 비어 있으면 업로드(0292) 요약을 보여 준다.
+-export const PF_FIELDS = ['name', 'scode', 'app', 'oe', 'material', 'pos'];
++//   1214 · baw(BAW 코드 · ' // ' 구분) 추가 — 저장 칸 products.baw(0385) + 색인 product_baw_codes.
++//          요청에 baw 가 없으면 기존 값 그대로(보낸 칸만 다룬다). 점검 지문(FP_SQL)에는 넣지 않는다 — 아래 FP_SQL 설명.
++export const PF_FIELDS = ['name', 'scode', 'app', 'oe', 'material', 'pos', 'baw'];
+ export const PF_LABELS = {
+-  name: '제품명', scode: 'SYD 코드', app: '적용차종', oe: 'OE 번호', material: '소재', pos: '장착 위치',
++  name: '제품명', scode: 'SYD 코드', app: '적용차종', oe: 'OE 번호', material: '소재', pos: '장착 위치', baw: 'BAW 코드',
+ };
+ // 칸 이름 ≠ 제품 마스터 열 이름인 것만
+ export const PF_COLUMN = { pos: 'mount_pos' };
+@@ -42,9 +45,13 @@
+                                   to_regclass('public.pf_catalog_exports') AS c, to_regclass('public.pf_catalog_bulk_batches') AS d,
+                                   to_regclass('public.pf_catalog_rounds') AS e, to_regclass('public.product_positions') AS g,
+                                   EXISTS (SELECT 1 FROM information_schema.columns
+-                                           WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'mount_pos') AS f`);
+-    // 0303(잠금 · 일괄 검토완료) · 0292(장착 위치) · 0323(mount_pos)까지 있어야 연다 — 반쪽 상태로 쓰기 시작하면 확인완료 저장이 실패한다
+-    readyFlag = !!(r.rows[0] && r.rows[0].a && r.rows[0].b && r.rows[0].c && r.rows[0].d && r.rows[0].e && r.rows[0].f && r.rows[0].g);
++                                           WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'mount_pos') AS f,
++                                  to_regclass('public.product_baw_codes') AS h,
++                                  EXISTS (SELECT 1 FROM information_schema.columns
++                                           WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'baw') AS i`);
++    // 0303(잠금 · 일괄 검토완료) · 0292(장착 위치) · 0323(mount_pos) · 0385(baw)까지 있어야 연다 — 반쪽 상태로 쓰기 시작하면 확인완료 저장이 실패한다
++    const x = r.rows[0] || {};
++    readyFlag = !!(x.a && x.b && x.c && x.d && x.e && x.f && x.g && x.h && x.i);
+   } catch (_) { readyFlag = false; }
+   return readyFlag;
+ }
+@@ -69,6 +76,10 @@
+     const f = formatOe(parseOe(v));
+     return f ? f : null;
+   }
++  if (field === 'baw') {   // 1214 · 대문자 · 중복 제거 · ' // ' — 'ba582//BA582' 와 'BA582' 는 같은 값
++    if (v == null) return null;
++    return formatBaw(v) || null;
++  }
+   if (field === 'scode' || field === 'app') {
+     if (v == null) return null;
+     const parts = String(v).split(/\s*\/\/\s*/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+@@ -193,6 +204,7 @@
+       texto: a.app_text, marca: a.maker, modelo: a.model, desde: a.year_from, hasta: a.year_to,
+     })),
+     oe: parseOe(vals.oe).map((it) => ({ codigo: it.oe_code, tipo: it.rel === 'for' ? 'CONJUNTO' : 'OE' })),
++    baw: splitBaw(vals.baw),   // 1214
+   };
+ }
+ 
+@@ -201,6 +213,8 @@
+ /** 카탈로그 칸 지문 — 확인 때 저장한 값과 지금 값을 비교한다. 칸 순서 = PF_FIELDS. */
+ //   1108 · mount_pos 는 NULLIF — 비어 있으면 concat_ws 가 건너뛰어 0323 이전 지문과 똑같다(기존 확인완료가 재확인으로 뒤집히지 않음).
+ //   업로드(0292) 위치는 지문에 넣지 않는다 — 업로드를 다시 할 때마다 전 품목이 재확인이 되지 않게.
++//   1214 · baw 도 넣지 않는다 — BAW 는 플랫폼 「BAW 카탈로그」 쪽 판정이라, ERP 에서 BAW 만 고쳐도
++//          SYD 카탈로그 점검 확인완료가 「재확인」 으로 뒤집히지 않게. (지문이 그대로라 기존 확인완료도 모두 유지)
+ export const FP_SQL = (a = 'p') => `md5(concat_ws(chr(31),
+   COALESCE(btrim(${a}.name),''), COALESCE(btrim(${a}.scode),''), COALESCE(btrim(${a}.app),''),
+   COALESCE(btrim(${a}.oe),''), COALESCE(btrim(${a}.material),''), NULLIF(btrim(${a}.mount_pos),'')))`;
+@@ -279,7 +293,7 @@
+ /** 화면에 보낼 1행. 가격·재고 칸은 처음부터 SELECT 하지 않는다. */
+ export function rowView(r) {
+   const ps = posOf(r);
+-  const cur = { name: r.name, scode: r.scode, app: r.app, oe: r.oe, material: r.material, pos: ps.pos };
++  const cur = { name: r.name, scode: r.scode, app: r.app, oe: r.oe, material: r.material, pos: ps.pos, baw: r.baw || null };
+   const ds = draftState(cur, r.draft);
+   return {
+     id: Number(r.id),
+@@ -288,6 +302,7 @@
+     pos: ps.pos || '',                 // 1108 · 없으면 빈 문자열(플랫폼 요청)
+     pos_upload: ps.pos_upload || '',   // 업로드(0292) 요약 — 마스터 확인값과 다를 수 있다
+     pos_src: ps.pos_src,               // 'erp'(마스터 확인값) · 'upload'(업로드 요약) · null(없음)
++    baw: cur.baw || '',                // 1214 · ERP 제품 BAW 칸(' // ' 구분) · 없으면 빈 문자열
+     activo: r.is_active !== false,
+     status: r.status,
+     draft: ds,
+@@ -320,7 +335,7 @@
+                FROM product_applications pa GROUP BY pa.product_id) mk ON mk.product_id = p.id
+   LEFT JOIN ctr_vio_rank vr ON vr.ctr_code = upper(btrim(p.code))`;
+ 
+-const LIST_COLS = `p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, p.is_active, p.mount_pos,
++const LIST_COLS = `p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, p.is_active, p.mount_pos, p.baw,
+   r.draft, r.draft_note, r.draft_by_name, r.draft_at, r.confirmed_at, r.confirmed_by_name, r.confirm_count,
+   r.updated_at::text AS rev, r.confirmed_source,
+   (SELECT json_agg(json_build_object('r', rd.round, 'd', rd.reviewed_on) ORDER BY rd.round)
+@@ -353,7 +368,11 @@
+   if (s) {
+     params.push(`%${s.replace(/[\\%_]/g, (m) => '\\' + m)}%`);   // % _ 는 글자 그대로 찾는다
+     const i = params.length;
+-    where += ` AND (p.code ILIKE $${i} OR p.name ILIKE $${i} OR p.scode ILIKE $${i} OR p.app ILIKE $${i} OR p.oe ILIKE $${i})`;
++    // 1214 · BAW 코드 — 하이픈 · 공백 · 대소문자 무시(색인 baw_norm 부분일치). 영숫자 2자 미만이면 대지 않는다.
++    let bawCond = '';
++    const bn = normBaw(s);
++    if (bn.length >= 2) { params.push(`%${bn}%`); bawCond = ` OR p.id IN (SELECT b.product_id FROM product_baw_codes b WHERE b.baw_norm LIKE $${params.length})`; }
++    where += ` AND (p.code ILIKE $${i} OR p.name ILIKE $${i} OR p.scode ILIKE $${i} OR p.app ILIKE $${i} OR p.oe ILIKE $${i}${bawCond})`;
+   }
+   if (active === '1') where += ` AND p.is_active IS NOT FALSE`;
+   if (active === '0') where += ` AND p.is_active IS FALSE`;
+@@ -453,7 +472,7 @@
+ export async function saveDraft(id, { fields = {}, note, pf, loaded = null, rev }) {
+   return withTx(async (c) => {
+     const row = (await c.query(
+-      `SELECT p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, ${POS_COLS}, ${FP_SQL('p')} AS fp FROM products p
++      `SELECT p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, p.baw, ${POS_COLS}, ${FP_SQL('p')} AS fp FROM products p
+         ${POS_JOIN('p')}
+         WHERE ${TARGET_SQL} AND p.id = $1 FOR UPDATE OF p`, [Number(id)])).rows[0];
+     if (!row) return { error: 'not_found' };
+@@ -497,7 +516,7 @@
+ export async function confirmItem(id, { fields = {}, resolve = {}, note, pf, loaded = null, rev }) {
+   return withTx(async (c) => {
+     const row = (await c.query(
+-      `SELECT p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, ${POS_COLS}, ${FP_SQL('p')} AS fp FROM products p
++      `SELECT p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, p.baw, ${POS_COLS}, ${FP_SQL('p')} AS fp FROM products p
+         ${POS_JOIN('p')}
+         WHERE ${TARGET_SQL} AND p.id = $1 FOR UPDATE OF p`, [Number(id)])).rows[0];
+     if (!row) return { error: 'not_found' };
+@@ -525,7 +544,8 @@
+ 
+     if (fieldsApplied.length) {
+       const sets = []; const vals = [];
+-      for (const f of fieldsApplied) { vals.push(plan.apply[f].to); sets.push(`${colOf(f)} = $${vals.length}`); }
++      // baw 칸은 NOT NULL DEFAULT '' — 비우면 '' 로 저장(이력에는 null 로 남는다)
++      for (const f of fieldsApplied) { vals.push(f === 'baw' ? (plan.apply[f].to ?? '') : plan.apply[f].to); sets.push(`${colOf(f)} = $${vals.length}`); }
+       sets.push('updated_by = NULL');   // ERP 사용자가 아니다 — 확인자는 제품 이력(_pf)에 남는다
+       vals.push(cur.id);
+       await c.query(`UPDATE products SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
+@@ -545,6 +565,7 @@
+         }
+       }
+       if (plan.apply.oe) await syncOe(c, cur.id, parseOe(plan.apply.oe.to));
++      if (plan.apply.baw) await syncBaw(c, cur.id, plan.apply.baw.to);   // 1214 · BAW 색인(견적 매칭 · 검색)
+       // 제품 이력 — 「CTR 확인(Platform)」 · 누가 했는지는 _pf 에(ERP 사용자가 아니라 changed_by 는 비운다)
+       await c.query(
+         `INSERT INTO product_change_log (product_id, code, action, source, changes, changed_by)
+@@ -569,7 +590,7 @@
+         Object.keys(plan.chosen).length ? JSON.stringify(plan.chosen) : null, noteV, fieldsApplied.length > 0]);
+     return {
+       ok: true, id: cur.id, code: cur.code, applied: plan.apply, chosen: plan.chosen,
+-      derived: { syd: !!plan.apply.scode, app: !!plan.apply.app, oe: !!plan.apply.oe },
++      derived: { syd: !!plan.apply.scode, app: !!plan.apply.app, oe: !!plan.apply.oe, baw: !!plan.apply.baw },
+     };
+   });
+ }
+diff -ruN -x node_modules orig/refatrix-api/src/pfCatalogCreate.js w/refatrix-api/src/pfCatalogCreate.js
+--- orig/refatrix-api/src/pfCatalogCreate.js	2026-12-14 14:42:00.980576184 -0600
++++ w/refatrix-api/src/pfCatalogCreate.js	2026-12-14 14:44:25.748851109 -0600
+@@ -24,6 +24,7 @@
+ import { syncOe } from './oeCodes.js';
+ import { canonPos } from './productPositions.js';
+ import { normValue, FP_SQL } from './pfCatalog.js';
++import { splitBaw, syncBaw } from './bawCodes.js';   // 2026-12-14 · BAW 코드 칸(0385) — 카탈로그 API 는 0385 전에 열리지 않는다
+ 
+ export const CATEGORIES = {
+   ball: '볼조인트', tre: '타이로드 엔드 · 이너', ctl: '컨트롤암', stb: '스태빌라이저 링크',
+@@ -87,7 +88,7 @@
+   const name = normValue('name', str(b.name, 300));
+   if (!name) return { error: 'name_required', field: 'name', detail: '제품명을 입력하세요.' };
+   const values = { code, name };
+-  for (const f of ['scode', 'app', 'oe', 'material']) values[f] = normValue(f, str(b[f], 8000));
++  for (const f of ['scode', 'app', 'oe', 'material', 'baw']) values[f] = normValue(f, str(b[f], 8000));   // 12-14 · baw 없으면 빈 값
+   const posIn = str(b.pos, 200);
+   if (posIn.trim()) {
+     const p = canonPos(posIn);
+@@ -149,11 +150,11 @@
+       const srcLabel = sourceLabel(p.source);
+       const reason = `개발 중 — REFATRIX Platform ${srcLabel} 신규 생성`;
+       const ins = (await q(
+-        `INSERT INTO products (code, name, scode, app, oe, material, mount_pos,
++        `INSERT INTO products (code, name, scode, app, oe, material, mount_pos, baw,
+                                is_active, inactive_reason, status_changed_at, factory_status, factory_info_updated_at,
+                                created_by, updated_by)
+-         VALUES ($1,$2,$3,$4,$5,$6,$7, false, $8, now(), 'development', now(), NULL, NULL) RETURNING id`,
+-        [v.code, v.name, v.scode, v.app, v.oe, v.material, v.pos, reason])).rows[0];
++         VALUES ($1,$2,$3,$4,$5,$6,$7,$9, false, $8, now(), 'development', now(), NULL, NULL) RETURNING id`,
++        [v.code, v.name, v.scode, v.app, v.oe, v.material, v.pos, reason, v.baw || ''])).rows[0];
+       const id = Number(ins.id);
+       for (const sc of syd) await q(`INSERT INTO product_syd_codes (product_id, syd_code) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [id, sc]);
+       for (const a of apps) {
+@@ -161,6 +162,7 @@
+           [id, a.app_text, a.maker, a.model, a.year_from, a.year_to]);
+       }
+       if (oeItems.length) await syncOe(c, id, oeItems);
++      if (v.baw) await syncBaw(c, id, v.baw);   // 12-14
+ 
+       // 제품 이력 — 「신규(Platform)」 · 확인자는 _pf(ERP 사용자가 아니라 changed_by 는 비운다)
+       const changes = {};
+@@ -179,7 +181,7 @@
+         `INSERT INTO pf_catalog_review (product_id, draft, confirmed_hash, confirmed_at, confirmed_by, confirmed_by_name, confirm_count, confirmed_source, updated_at)
+          VALUES ($1, '{}'::jsonb, $2, now(), $3, $4, 1, 'platform', now())`, [id, fp, pf.key, pf.name]);
+       const applied = {};
+-      for (const f of ['name', 'scode', 'app', 'oe', 'material', 'pos']) if (v[f] != null) applied[f] = { from: null, to: v[f] };
++      for (const f of ['name', 'scode', 'app', 'oe', 'material', 'pos', 'baw']) if (v[f] != null) applied[f] = { from: null, to: v[f] };
+       const catTxt = p.category ? ` · ${CATEGORIES[p.category]}` : '';
+       const srcTxt = p.source === DEFAULT_SOURCE ? '' : ` · ${srcLabel}`;   // 샘플 검토는 v1 문구 그대로
+       const noteV = (`[신규 CTR 생성${catTxt}${srcTxt}] ` + (p.note || '')).trim().slice(0, 1000);
+@@ -202,7 +204,7 @@
+             GROUP BY s.syd_code ORDER BY s.syd_code`, [syd, id])).rows;
+         for (const o of other) warnings.push({ type: 'syd_linked_elsewhere', syd: o.syd_code, codes: o.codes });
+       }
+-      return { ok: true, id, code: v.code, category: p.category, source: p.source, source_label: srcLabel, warnings, has_oe: oeItems.length > 0, has_syd: syd.length > 0 };
++      return { ok: true, id, code: v.code, category: p.category, source: p.source, source_label: srcLabel, warnings, has_oe: oeItems.length > 0, has_syd: syd.length > 0, has_baw: splitBaw(v.baw).length > 0 };
+     });
+   } catch (e) {
+     // 잠금을 피한 경합(예: ERP 화면 직접 추가와 동시) — UNIQUE 위반은 409 로
+diff -ruN -x node_modules orig/refatrix-api/src/productDelete.js w/refatrix-api/src/productDelete.js
+--- orig/refatrix-api/src/productDelete.js	2026-12-14 14:42:00.981408200 -0600
++++ w/refatrix-api/src/productDelete.js	2026-12-14 14:45:42.044592822 -0600
+@@ -32,6 +32,7 @@
+   product_applications: '적용차종',
+   product_oe_codes: 'OE 번호',          // 0228
+   product_xref_codes: '경쟁사 교차참조',
++  product_baw_codes: 'BAW 코드',          // 0385
+   xref_snapshot_rows: '교차참조 백업 행',
+   product_status_log: '판매상태 전환 이력',
+   product_status_check_items: '판매상태 점검 항목',
+diff -ruN -x node_modules orig/refatrix-api/src/quoteBuild.js w/refatrix-api/src/quoteBuild.js
+--- orig/refatrix-api/src/quoteBuild.js	2026-12-14 14:42:00.983041898 -0600
++++ w/refatrix-api/src/quoteBuild.js	2026-12-14 14:44:41.039743822 -0600
+@@ -14,6 +14,7 @@
+ import { expandKitLines, normKitNo, stampKitNos } from './vioPromos.js';
+ import { stampLineMeta as stampOeMeta } from './oeCodes.js';
+ import { xrefMasterReady, bridgeOne, normBrand, normCode as xmNorm } from './xrefMaster.js';   // 0325 · 경쟁사 → SYD → CTR
++import { productsByBaw, bawReadyCached } from './bawCodes.js';   // 1214 · ERP 제품 BAW 칸(0385)
+ /** 0228 OE 스냅샷 + 0306 키트 번호 — 저장 경로 네 곳(화면·복제·CRM·리드포털)이 모두 이 함수를 부른다. */
+ export async function stampLineMeta(c, quoteId, lines) {
+   await stampOeMeta(c, quoteId, lines);
+@@ -139,7 +140,8 @@
+   return `(${N(a + '.ctr_code')} LIKE $${k}
+        OR ${N(a + '.input_code')} LIKE $${k}
+        OR ${a}.product_id IN (SELECT s.product_id FROM product_syd_codes s WHERE ${N('s.syd_code')} LIKE $${k}
+-                              UNION SELECT x.product_id FROM product_xref_codes x WHERE x.norm_code LIKE $${k}))`;
++                              UNION SELECT x.product_id FROM product_xref_codes x WHERE x.norm_code LIKE $${k}${bawReadyCached() ? `
++                              UNION SELECT b.product_id FROM product_baw_codes b WHERE b.baw_norm LIKE $${k}` : ''}))`;
+ }
+ 
+ 
+@@ -153,6 +155,10 @@
+ //     · 경쟁사(BAW·GROB·VAZLO·KYB·MOOG) → ③마스터(그 브랜드 칸만) → ④교차참조(그 브랜드) → ⑤CTR 정확일치
+ //       경쟁사 숫자 코드가 우연히 SYD 코드와 같을 수 있어(GROB 2509007 = SYD 2509007) SYD 단계는 건너뛴다.
+ //     ③은 「경쟁사 코드 → 마스터의 같은 행 SYD → ERP 에 등록된 SYD → CTR」. matched_by='xref', 매치마다 xref:{brand, code, syd}.
++//   1214 — ③ 앞에 ②ᵇ「ERP 제품 BAW 칸」(0385 product_baw_codes · 플랫폼 BAW 카탈로그 확정)을 둔다.
++//     · 없음/CTR/SYD 또는 BAW 를 골랐을 때만(GROB · KYB… 를 고르면 건너뛴다). 걸리면 ③ · ④ 는 보지 않는다
++//       — 사람이 확정한 연결이 마스터의 SYD 경유 추정보다 앞선다. 응답 모양은 ③ 과 같다(matched_by='xref',
++//       xref:{brand:'BAW', code, syd:null, source:'product_baw'}) — 견적 화면 · 개발요청(Other) 처리가 그대로 맞는다.
+ export async function resolveCode(code, opts = {}) {
+   const c = String(code || '').trim();
+   if (!c) return { matches: [], source: 'none' };
+@@ -192,9 +198,20 @@
+     source = !rows.length ? 'none' : (kinds.size === 1 ? [...kinds][0] : 'mixed');
+   }
+   if (!rows.length) {
++    // 2ᵇ) 1214 · ERP 제품 BAW 칸(product_baw_codes) — 그 BAW 가 붙은 CTR
++    if (!competitor || brand === 'BAW') {
++      try {
++        for (const r of await productsByBaw(c)) {
++          if (via.has(Number(r.id))) continue;
++          rows.push(r);
++          via.set(Number(r.id), 'xref');
++          xinfo.set(Number(r.id), { brand: 'BAW', code: r.baw_code, syd: null, source: 'product_baw' });
++        }
++      } catch (_) { /* 0385 미적용 · 조회 실패는 「못 찾음」과 같게 */ }
++    }
+     // 3) 0325 · 크로스레퍼런스 마스터 — 경쟁사 코드 → 같은 행 SYD → ERP SYD → CTR
+     try {
+-      if (await xrefMasterReady()) {
++      if (!rows.length && await xrefMasterReady()) {
+         const br = await bridgeOne(c, { brand: competitor ? brand : null });
+         if (br.products.size) {
+           const ids = [...br.products.keys()];
+diff -ruN -x node_modules orig/refatrix-api/src/routes/devRequestRoutes.js w/refatrix-api/src/routes/devRequestRoutes.js
+--- orig/refatrix-api/src/routes/devRequestRoutes.js	2026-12-14 14:42:00.990874984 -0600
++++ w/refatrix-api/src/routes/devRequestRoutes.js	2026-12-14 14:45:42.044131271 -0600
+@@ -12,7 +12,8 @@
+ import { devOfferInfo, devOfferState, createDevOfferSheets } from '../devOffer.js';   // 2026-10-12 · 개발완료 오퍼
+ // 0225 · 고객 PO(O.C.) — 견적 화면과 **같은 판정·같은 검색 규칙**을 쓴다.
+ import { poColumnReady, poSelectFrag } from '../quoteBuild.js';
+-import { xrefMasterReady, normBrand, COMPETITOR_BRANDS, normCode as xmNorm } from '../xrefMaster.js';   // 0325 · 브랜드 · 자동 검수 결과
++import { xrefMasterReady, normBrand, COMPETITOR_BRANDS, normCode as xmNorm } from '../xrefMaster.js';
++import { bawReady } from '../bawCodes.js';   // 1214 · 제품 BAW 칸(0385)   // 0325 · 브랜드 · 자동 검수 결과
+ 
+ function d10(d) { if (!d) return null; if (d instanceof Date) return d.toISOString().slice(0, 10); return String(d).slice(0, 10); }
+ function daysBetween(a, b) {
+@@ -134,6 +135,12 @@
+           const xrefs = (await query(`SELECT product_id, norm_code FROM product_xref_codes`)).rows;
+           for (const x of xrefs) claim(String(x.norm_code || ''), x.product_id, 3);
+         } catch (_) { /* 0130 미적용 시 무시 */ }
++        try {
++          if (await bawReady()) {
++            const baws = (await query(`SELECT product_id, baw_norm FROM product_baw_codes`)).rows;
++            for (const b of baws) claim(String(b.baw_norm || ''), b.product_id, 3);
++          }
++        } catch (_) { /* 0385 미적용 시 무시 */ }
+         // 매칭된 제품의 CTR 코드로 VIO 직결
+         const hitCodes = [];
+         for (const k of Object.keys(productHit)) {
+diff -ruN -x node_modules orig/refatrix-api/src/routes/finderRoutes.js w/refatrix-api/src/routes/finderRoutes.js
+--- orig/refatrix-api/src/routes/finderRoutes.js	2026-12-14 14:42:00.994184385 -0600
++++ w/refatrix-api/src/routes/finderRoutes.js	2026-12-14 14:45:42.042165807 -0600
+@@ -10,6 +10,7 @@
+ import { fieldVisible } from '../permissions.js';
+ import { computeQuoteLine, computeQuoteTotals, stockFlag } from '../quotes.js';
+ import { logEvent } from '../audit.js';
++import { bawReady } from '../bawCodes.js';   // 1214 · 제품 BAW 칸(0385)
+ 
+ const norm = (s) => String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+ const escLike = (s) => s.replace(/([%_\\])/g, '\\$1');
+@@ -96,6 +97,7 @@
+     const out = { q: String(req.query.q || ''), items: [], price_included: canPrice };
+     if (nq.length < 2) return out;
+     const like = '%' + escLike(nq) + '%';
++    const bawOn = await bawReady();   // 1214
+     const pids = (await query(
+       `SELECT DISTINCT pid FROM (
+          SELECT p.id AS pid FROM products p
+@@ -105,7 +107,9 @@
+          SELECT s.product_id FROM product_syd_codes s
+           WHERE regexp_replace(upper(s.syd_code), '[^A-Z0-9]', '', 'g') LIKE $1
+          UNION ALL
+-         SELECT x.product_id FROM product_xref_codes x WHERE x.norm_code LIKE $1
++         SELECT x.product_id FROM product_xref_codes x WHERE x.norm_code LIKE $1${bawOn ? `
++         UNION ALL
++         SELECT b.product_id FROM product_baw_codes b WHERE b.baw_norm LIKE $1` : ''}
+        ) t LIMIT 30`, [like])).rows.map((r) => Number(r.pid));
+     out.items = await bundle(pids, canPrice);
+     out.items.sort((a, b) => a.ctr.localeCompare(b.ctr));
+@@ -132,6 +136,7 @@
+ 
+     const norms = [...new Set(clean.map((c) => c.norm).filter(Boolean))];
+     const map = new Map();
++    const bawOn = await bawReady();   // 1214 · BAW 칸은 SYD 다음(교차참조와 같은 등급 3)
+     const rows = norms.length ? (await query(
+       `SELECT norm, pid, pri FROM (
+          SELECT regexp_replace(upper(p.code), '[^A-Z0-9]', '', 'g') AS norm, p.id AS pid, 1 AS pri
+@@ -144,7 +149,11 @@
+          UNION ALL
+          SELECT x.norm_code, x.product_id, 3
+            FROM product_xref_codes x JOIN products p ON p.id = x.product_id AND p.deleted_at IS NULL
+-          WHERE x.norm_code = ANY($1)
++          WHERE x.norm_code = ANY($1)${bawOn ? `
++         UNION ALL
++         SELECT b.baw_norm, b.product_id, 3
++           FROM product_baw_codes b JOIN products p ON p.id = b.product_id AND p.deleted_at IS NULL
++          WHERE b.baw_norm = ANY($1)` : ''}
+        ) t ORDER BY pri`, [norms])).rows : [];
+     for (const r of rows) if (!map.has(r.norm)) map.set(r.norm, Number(r.pid));
+ 
+diff -ruN -x node_modules orig/refatrix-api/src/routes/pfCatalogRoutes.js w/refatrix-api/src/routes/pfCatalogRoutes.js
+--- orig/refatrix-api/src/routes/pfCatalogRoutes.js	2026-12-14 14:42:00.999265811 -0600
++++ w/refatrix-api/src/routes/pfCatalogRoutes.js	2026-12-14 14:44:25.748309951 -0600
+@@ -28,6 +28,11 @@
+ //   2026-12-02 · vehicles 이미 있음 → OE 참고(cat+pos 교체 · 새 줄 추가) · sales_ytd · segment · origin 갱신 · 연식은 빈 칸만 → updated:{oe, fields}
+ //              · items 에 경쟁사 코드 baw · grob · vazlo · kyb · moog · yoko(' // ' 구분) + refs · ?fields= 로 칸 줄이기
+ //              · confirm 409 에 message · current · GET /api/pf-catalog/health(인증 없음)
++//   2026-12-14 · BAW 코드 칸(0385 products.baw · product_baw_codes) — [REFATRIX-BAW-COLUMN]
++//              · items · items/:id 의 baw = **ERP 제품 BAW 칸**(' // ' 구분 · 없으면 '') · q 가 BAW 로도 찾는다(하이픈 · 공백 · 대소문자 무시)
++//              · 크로스레퍼런스 마스터에서 온 BAW 는 baw_xref(종전 baw 값) · refs.BAW 는 그대로 마스터 값
++//              · confirm · items(create) 가 fields.baw / baw 를 받는다 — 보내지 않으면 기존 값 그대로
++//              · health.routes 에 'items.baw'(0385 적용 후에만) — 플랫폼은 이 값이 있을 때만 BAW 확정을 보낸다
+ //   POST   /api/pf-catalog/items/:id/oe-add {oe, note, source}   12-02b · 샘플 계획표 견적 OE 를 OE 칸 끝에 추가만(확인완료 아님)
+ //          confirm 에 mode:'oe_add' 또는 note 「샘플 계획표 · 견적 OE 추가…」 가 오면 같은 처리(플랫폼 v12 과도기)
+ //
+@@ -46,7 +51,8 @@
+ import { loadPurchases, loadStock } from '../pfInventory.js';         // 2026-11-11 · 재고연관성(구매이력 · 재고)
+ import { createItem, pfCreateReady } from '../pfCatalogCreate.js';    // 2026-11-11 · 샘플 검토 신규 CTR 생성
+ import { parseApplications, appWarnings } from '../productImport.js';   // 2026-11-27 · 확인완료 적용차종 알림
+-import { competitorCodesFor, xrefMasterReady } from '../xrefMaster.js';   // 2026-12-02 · 제품 목록 경쟁사 코드
++import { competitorCodesFor, xrefMasterReady } from '../xrefMaster.js';
++import { bawReady } from '../bawCodes.js';   // 2026-12-14 · 제품 BAW 칸(0385)   // 2026-12-02 · 제품 목록 경쟁사 코드
+ import { pfVehReady, normVehicleInput, receiveVehicle, listVehicles, oeMatches, linkLines, listVehicleOe } from '../pfVehicles.js';   // 2026-11-27 · 신규 차종 · 12-04 v3 append · 연결 상태
+ import {
+   pfCatalogReady, listItems, summary, getItem, saveDraft, discardDraft, confirmItem,
+@@ -65,7 +71,7 @@
+ const num = (v, lim) => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) <= lim ? n : null; };
+ 
+ const PF_TYP = 'pf_cat';
+-export const PF_API_VERSION = '2026-12-04';
++export const PF_API_VERSION = '2026-12-14';
+ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ const clean = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n) || null;
+ const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
+@@ -100,7 +106,8 @@
+ };
+ 
+ // 12-02 · 제품 목록 경쟁사 코드 — ERP 이름(xrefMaster) → 응답 칸 이름. VASLO 는 ERP 에서 VAZLO 로 통일돼 있다.
+-const COMP_FIELDS = [['BAW', 'baw'], ['GROB', 'grob'], ['VAZLO', 'vazlo'], ['KYB', 'kyb'], ['MOOG', 'moog'], ['YOKOMITSU', 'yoko']];
++//   12-14 · baw 는 ERP 제품 BAW 칸(rowView)이 쓴다 — 마스터의 BAW 는 baw_xref 로 옮겼다(refs.BAW 는 그대로 마스터 값).
++const COMP_FIELDS = [['BAW', 'baw_xref'], ['GROB', 'grob'], ['VAZLO', 'vazlo'], ['KYB', 'kyb'], ['MOOG', 'moog'], ['YOKOMITSU', 'yoko']];
+ async function attachCompetitors(items) {
+   if (!items || !items.length) return items;
+   let map = new Map();
+@@ -129,12 +136,15 @@
+   // 12-02 · 상태 확인(인증 없음 · 민감 정보 없음) — 플랫폼이 「ERP 대기」 이유를 보여 줄 때
+   app.get('/api/pf-catalog/health', async (req, reply) => {
+     reply.header('cache-control', 'no-store');
+-    const [cat, veh, xm] = await Promise.all([pfCatalogReady(), pfVehReady(), xrefMasterReady()]);
++    const [cat, veh, xm, baw] = await Promise.all([pfCatalogReady(), pfVehReady(), xrefMasterReady(), bawReady()]);
++    const routes = ['login', 'items', 'items.create', 'confirm', 'oe-add', 'vehicles', 'vehicles.get', 'vehicles.post', 'vehicles.oe', 'health'];
++    // 12-14 · BAW 칸(0385)이 있고 카탈로그 API 가 열려 있을 때만 — 없으면 플랫폼은 BAW 확정을 「ERP 대기」 로 쌓아 둔다
++    if (baw && cat) routes.splice(2, 0, 'items.baw');
+     return {
+       ok: true, version: PF_API_VERSION,
+       // 12-04 · 차종 OE 참조는 별도 표가 아니라 pf_vehicles.oe_ref(JSONB) 에 있다 — pf_vehicle_oe 는 같은 값
+-      migrations: { pf_catalog: cat, pf_vehicles: veh, pf_vehicle_oe: veh, xref_master: xm },
+-      routes: ['login', 'items', 'items.create', 'confirm', 'oe-add', 'vehicles', 'vehicles.get', 'vehicles.post', 'vehicles.oe', 'health'],
++      migrations: { pf_catalog: cat, pf_vehicles: veh, pf_vehicle_oe: veh, xref_master: xm, products_baw: baw },
++      routes,
+     };
+   });
+ 
+@@ -216,7 +226,7 @@
+     if (r.status === 409) return reply.code(409).send(r.body);
+     if (r.error) return reply.code(400).send(r);
+     pushProductsSoon([r.code], { app });          // CRM 에는 비활성으로 — 가격 없이 판매 중으로 나가지 않는다
+-    if (r.has_syd || r.has_oe) scheduleDevMatchSweep({});   // 개발요청 자동 매칭(개발완료 전환) 점검
++    if (r.has_syd || r.has_oe || r.has_baw) scheduleDevMatchSweep({});   // 개발요청 자동 매칭(개발완료 전환) 점검
+     const note = req.body && req.body.note ? String(req.body.note).slice(0, 300) : null;
+     await logEvent({ userId: null, action: 'create', target: 'pf_catalog_create',
+       detail: { code: r.code, by: req.pf.name, category: r.category, source: r.source, note } }).catch(() => {});
+@@ -414,7 +424,7 @@
+     // 바뀐 것이 있을 때만 — 「그대로 맞음」 확인은 ERP 값이 그대로라 보낼 것이 없다.
+     if (changed.length) {
+       pushProductsSoon([r.code], { app });
+-      if (r.applied.scode || r.applied.oe) scheduleDevMatchSweep({});
++      if (r.applied.scode || r.applied.oe || r.applied.baw) scheduleDevMatchSweep({});
+     }
+     await logEvent({ userId: null, action: 'update', target: 'pf_catalog_confirm',
+       detail: { code: r.code, by: req.pf.name, fields: changed, chosen: Object.keys(r.chosen) } }).catch(() => {});
+diff -ruN -x node_modules orig/refatrix-api/src/routes/productRoutes.js w/refatrix-api/src/routes/productRoutes.js
+--- orig/refatrix-api/src/routes/productRoutes.js	2026-12-14 14:42:01.001618398 -0600
++++ w/refatrix-api/src/routes/productRoutes.js	2026-12-14 14:45:19.250653366 -0600
+@@ -18,6 +18,7 @@
+ import { rackStockReady, rackMap } from '../rackStock.js';   // 0245 · 제품찾기 랙 × 수량
+ import { kitsFor, kitBuildable } from '../vioPromos.js';   // 0293 · 키트 구성품
+ import { pushProductsSoon } from '../productSync.js';   // 0302 · 제품 수정 → CRM 즉시 전송(3초 묶음)
++import { bawReady, formatBaw, normBaw, syncBaw } from '../bawCodes.js';   // 2026-12-14 · 제품 BAW 칸(0385) — 상세 · 수정 · 검색 · 엑셀
+ import { searchMaster, normBrand as xmBrand, normCode as xmNorm } from '../xrefMaster.js';   // 0325 · 경쟁사 코드(크로스레퍼런스 마스터)로 제품찾기
+ import { dimsReady, tableToRows, previewDims, applyDims, exportDims, previewBoxes, applyBoxes, exportBoxes, boxRowsFromSizes, boxConflicts, dimsMap } from '../productDims.js';   // 0327 · 0328 · 무게 · 포장 박스
+ import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL } from '../vehicleMap.js';
+@@ -91,6 +92,7 @@
+ }
+ 
+ export default async function productRoutes(app) {
++  bawReady().catch(() => {});   // 1214 · 기동 때 한 번 확인(견적 검색 SQL 이 동기로 상태를 본다)
+   // 제품 목록: 검색 + 페이징 (SKU ~5,000 대비, 한 번에 다 보내지 않음)
+   // 민감 필드(원가·마진 등)는 권한 없으면 응답에서 제거(데이터 최소 전송).
+   app.get('/api/products', { preHandler: [authGuard, requirePage('products')] }, async (req) => {
+@@ -157,6 +159,16 @@
+         for (const x of xr) if (!xrefHit.has(Number(x.product_id))) xrefHit.set(Number(x.product_id), { brand: xmBrand(x.brand), code: x.xref_code, syd: null, source: 'product_xref' });
+       } catch (_) { /* 0130 미적용 */ }
+     }
++    // 1214 · ERP 제품 BAW 칸(product_baw_codes) — 2자 이상 정규화 부분일치. 걸린 제품에 xref_hit {brand:'BAW', source:'product_baw'}
++    const bawOn = await bawReady();
++    const bn = normBaw(q);
++    if (q && bawOn && bn.length >= 2) {
++      try {
++        const br = (await query(
++          `SELECT product_id, baw_code FROM product_baw_codes WHERE baw_norm LIKE $1 ORDER BY (baw_norm = $2) DESC LIMIT 200`, [`%${bn}%`, bn])).rows;
++        for (const x of br) if (!xrefHit.has(Number(x.product_id))) xrefHit.set(Number(x.product_id), { brand: 'BAW', code: x.baw_code, syd: null, source: 'product_baw' });
++      } catch (e) { try { console.error('[products] baw', e.message); } catch (_) {} }
++    }
+     const xrefIds = [...xrefHit.keys()];
+     if (q) {
+       params.push(`%${q}%`);
+@@ -247,7 +259,7 @@
+     // Backorder(미입고 발주잔량)는 구매모듈 뷰 v_backorder(Σ qty−received_qty, 취소 제외)에서 LEFT JOIN.
+     const rows = (await query(
+       `SELECT p.id, p.code, p.scode, p.app, p.ean, p.name, p.list_price, p.discount, p.iva_rate,
+-              p.stock_qty, p.avg_cost, p.rack_location, p.material,
++              p.stock_qty, p.avg_cost, p.rack_location, p.material, ${bawOn ? 'p.baw' : "''::text AS baw"},
+               p.is_active, p.inactive_reason, ${oeOn ? 'p.oe' : 'NULL::text AS oe'},
+               COALESCE(bo.backorder_qty, 0) AS backorder_qty,
+               COALESCE(inc.incoming_qty, 0) AS incoming_qty,
+@@ -335,8 +347,10 @@
+   app.get('/api/products/master-export', { preHandler: [authGuard, requirePage('products')] }, async (req) => {
+     const { perm } = req.ctx;
+     const oeOn = await oeReady();
++    const bawOnX = await bawReady();   // 1214
+     const rows = (await query(
+       `SELECT p.code, p.scode, p.app, p.name, p.sat_code, p.origin, ${oeOn ? 'p.oe' : 'NULL::text AS oe'},
++              ${bawOnX ? 'p.baw' : "''::text AS baw"},
+               p.list_price, p.iva_rate, p.ean, p.location,
+               p.list_price_syd, p.price_customer_syd, p.price_customer_ctr,
+               p.material, p.rack_location, p.stock_qty,
+@@ -355,6 +369,7 @@
+         rack_location: r.rack_location, stock_qty: num(r.stock_qty) || 0,
+         backorder_qty: num(r.backorder_qty) || 0,
+         oe: r.oe || null,   // 0228 — 다운로드 → 수정 → 재업로드 라운드트립
++        baw: r.baw || '',   // 1214 · BAW 코드(정보용 — 업로드 파서는 이 열을 읽지 않는다)
+       };
+       if (canPrice) {
+         o.list_price = num(r.list_price);
+@@ -653,15 +668,17 @@
+     const id = Number(req.params.id);
+     if (!Number.isFinite(id)) return reply.code(400).send({ error: 'bad_id' });
+     const oeOn = await oeReady();
++    const bawOnM = await bawReady();   // 1214
+     const r = (await query(
+       `SELECT id, code, scode, app, name, sat_code, origin, list_price, iva_rate, ean, location,
+               list_price_syd, price_customer_syd, price_customer_ctr, material, rack_location,
+-              stock_qty, avg_cost, ${oeOn ? 'oe' : 'NULL::text AS oe'}
++              stock_qty, avg_cost, ${oeOn ? 'oe' : 'NULL::text AS oe'}, ${bawOnM ? 'baw' : "''::text AS baw"}
+          FROM products WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
+     if (!r) return reply.code(404).send({ error: 'not_found' });
+     const num = (v) => (v == null ? null : Number(v));
+     return {
+       oe: r.oe || null, oe_ready: oeOn,
++      baw: r.baw || '', baw_ready: bawOnM,   // 1214
+       id: Number(r.id), code: r.code, scode: r.scode, app: r.app, name: r.name,
+       sat_code: r.sat_code, origin: r.origin, list_price: num(r.list_price), iva_rate: num(r.iva_rate),
+       ean: r.ean, location: r.location, list_price_syd: num(r.list_price_syd),
+@@ -702,6 +719,8 @@
+     if (oeItems) values.oe = formatOe(oeItems);
+     const sydCodes = splitSyd(values.scode);
+     const apps = parseApplications(values.app);
++    // 1214 · BAW 코드 — 0385 전이면 조용히 쉰다
++    if (b.baw !== undefined && (await bawReady())) { const fb = formatBaw(b.baw); if (fb) values.baw = fb; }
+     const created = await withTx(async (c) => {
+       const cols = []; const vals = []; const ph = [];
+       for (const [k, v] of Object.entries(values)) { vals.push(v); cols.push(k); ph.push(`$${vals.length}`); }
+@@ -711,6 +730,7 @@
+       await syncSydShared(c, r.id, sydCodes);
+       await syncAppShared(c, r.id, apps);
+       if (oeItems) await syncOe(c, r.id, oeItems);
++      if (values.baw) await syncBaw(c, r.id, values.baw);   // 1214
+       if (values.list_price != null) await recordPriceChange(c, { productId: Number(r.id), oldPrice: null, newPrice: values.list_price, source: 'manual', userId });
+       const changes = {};
+       for (const [k, v] of Object.entries(values)) if (v != null) changes[k] = { from: null, to: v };
+@@ -771,11 +791,19 @@
+         nextVals[f] = nv;
+       }
+     }
++    // 1214 · BAW 코드 — 보냈을 때만 비교 · 저장(대문자 · ' // ' 정리). 0385 전이면 무시
++    let wantBaw = false;
++    if (b.baw !== undefined && (await bawReady())) {
++      const curBaw = (await query(`SELECT baw FROM products WHERE id=$1`, [id])).rows[0]?.baw ?? '';
++      const nb = formatBaw(b.baw);
++      wantBaw = true;
++      if (nb !== String(curBaw || '')) { changes.baw = { from: curBaw || null, to: nb || null }; nextVals.baw = nb; }
++    }
+     const chFields = Object.keys(nextVals);
+     const wantSyd = b.scode !== undefined;
+     const wantApp = b.app !== undefined;
+     const wantOe = oeOnP && b.oe !== undefined;
+-    if (!chFields.length && !wantSyd && !wantApp && !wantOe) return { ok: true, unchanged: true };
++    if (!chFields.length && !wantSyd && !wantApp && !wantOe && !wantBaw) return { ok: true, unchanged: true };
+ 
+     await withTx(async (c) => {
+       if (chFields.length) {
+@@ -789,6 +817,7 @@
+       if (wantSyd) await syncSydShared(c, id, splitSyd(nextVals.scode !== undefined ? nextVals.scode : cur.scode));
+       if (wantApp) await syncAppShared(c, id, parseApplications(nextVals.app !== undefined ? nextVals.app : cur.app));
+       if (wantOe) await syncOe(c, id, parseOe(nextVals.oe !== undefined ? nextVals.oe : cur.oe));
++      if (nextVals.baw !== undefined) await syncBaw(c, id, nextVals.baw);   // 1214 · 바뀐 경우만(색인 = 원문)
+       if (changes.list_price) await recordPriceChange(c, { productId: id, oldPrice: changes.list_price.from, newPrice: changes.list_price.to, source: 'manual', userId });
+       if (chFields.length) {
+         await logProductChange(c.query.bind(c), {
+@@ -799,7 +828,7 @@
+       await logEvent({ userId, action: 'update', target: 'product_manual', detail: { code: nextVals.code || cur.code, fields: chFields } });
+     }
+     // 2026-10-12 — 코드·SYD·OE 가 바뀌면 개발목록 자동 매칭(응답을 기다리게 하지 않음 · 연속 수정은 1회로 묶음)
+-    const devMatchQueued = !!(changes.code || wantSyd || wantOe);
++    const devMatchQueued = !!(changes.code || wantSyd || wantOe || changes.baw);
+     if (devMatchQueued) scheduleDevMatchSweep({ userId });
+     // 0302 · 현장 수정은 그 즉시 CRM 에도 — 코드가 바뀌었으면 옛 코드(비활성으로 알림은 5분 주기가)와 새 코드 둘 다
+     if (chFields.length) pushProductsSoon([nextVals.code || cur.code], { actorUserId: userId, app });
+diff -ruN -x node_modules orig/refatrix-api/src/routes/quoteRoutes.js w/refatrix-api/src/routes/quoteRoutes.js
+--- orig/refatrix-api/src/routes/quoteRoutes.js	2026-12-14 14:42:01.004566109 -0600
++++ w/refatrix-api/src/routes/quoteRoutes.js	2026-12-14 14:44:53.739377226 -0600
+@@ -26,6 +26,7 @@
+ import { internalHeaders } from '../internalCall.js';
+ import { dimsReady, SHIP_SELECT, SHIP_JOIN, shipFromRow, aggregateLines, estimateShipment, shipGroupsFor, shipForProducts } from '../productDims.js';   // 0327 · 견적 대략 총무게 · 사이즈
+ import { fobCostBasis } from '../priceMaster.js';   // 2026-09-24 · 견적 매출총이익 — 평균원가 없는 제품의 FOB 추정 원가   // 0224c · /api/sales 내부 호출 표식
++import { bawReady, normBaw } from '../bawCodes.js';   // 1214 · 제품 BAW 칸(0385) — 견적 제품 검색
+ 
+ function d10(d) { if (!d) return null; if (d instanceof Date) return d.toISOString().slice(0, 10); return String(d).slice(0, 10); }
+ 
+@@ -153,6 +154,12 @@
+       params.push(`%${qn}%`);
+       oeSql = ` OR EXISTS (SELECT 1 FROM product_oe_codes o WHERE o.product_id=p.id AND o.oe_norm LIKE $${params.length})`;
+     }
++    // 1214 · ERP 제품 BAW 칸(0385) — 3자 이상 정규화 부분일치(하이픈 · 공백 · 대소문자 무시)
++    const bn = normBaw(q);
++    if (bn.length >= 3 && (await bawReady())) {
++      params.push(`%${bn}%`);
++      oeSql += ` OR p.id IN (SELECT b.product_id FROM product_baw_codes b WHERE b.baw_norm LIKE $${params.length})`;
++    }
+     // 2026-10-28 sc-1028 — 「K00 으로는 K0001 이 안 보인다」 재발 수정.
+     //   코드순 12건 자르기면 'K00' 이 코드 중간에 든 CK00… 같은 제품이 앞 칸을 다 채워
+     //   정작 K 로 시작하는 코드가 밀려난다(08-25 sc-0825 와 같은 증상 — 그 수정이 덮어써져 사라졌었다).
+diff -ruN -x node_modules orig/refatrix-api/test/baw_column_1214.test.mjs w/refatrix-api/test/baw_column_1214.test.mjs
+--- orig/refatrix-api/test/baw_column_1214.test.mjs	1969-12-31 18:00:00.000000000 -0600
++++ w/refatrix-api/test/baw_column_1214.test.mjs	2026-12-14 14:48:31.494353539 -0600
+@@ -0,0 +1,214 @@
++// =====================================================================
++// baw_column_1214.test.mjs — 2026-12-14 · [REFATRIX-BAW-COLUMN] ERP 제품(CTR) BAW 코드 칸 (0385)
++//   A. 순수 — splitBaw · formatBaw · normValue('baw') · mergeDraft(baw 안 보내면 그대로)
++//   B. 실제 서버 + PostgreSQL(TEST_PG_URL) — 요청서 6번 시험 ①~⑥ + 추가 점검
++//      ① confirm baw "ZZBAW1 // ZZBAW2" → 200 · 응답 baw · 이력 1건 · 색인 2줄
++//      ② 같은 제품 baw 없이 scode 만 confirm → baw 유지
++//      ③ GET /items?q=zzbaw1(소문자) · zz-baw 1(하이픈 · 공백) → 그 제품
++//      ④ 견적 코드 해석 ZZBAW2 → 그 CTR(matched_by xref · xref.source product_baw) · BAW 브랜드 지정도 · GROB 지정이면 안 걸림
++//      ⑤ health.routes 에 items.baw · migrations.products_baw
++//      ⑥ 시험 값 지우기
++//      + rev 다르면 409 · 신규 CTR(create) baw · ERP 제품 수정(PATCH) baw · 이력 · 제품 검색 · 제품찾기 · 엑셀 · 개발요청 자동 매칭
++//      + 크로스레퍼런스 마스터 BAW 는 baw_xref 로(baw 는 제품 칸) · 지문(확인완료)은 baw 로 바뀌지 않음
++//   실행: TEST_PG_URL=postgres://... node --test --test-concurrency=1 test/baw_column_1214.test.mjs
++// =====================================================================
++import { test, after } from 'node:test';
++import assert from 'node:assert/strict';
++
++const PG = process.env.TEST_PG_URL || '';
++if (PG) process.env.DATABASE_URL = PG;
++process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-baw-1214';
++process.env.PRODUCT_PUSH_DEBOUNCE_MS = '20';
++const B = await import('../src/bawCodes.js');
++const C = await import('../src/pfCatalog.js');
++
++test('A. 순수 규칙', () => {
++  assert.deepEqual(B.splitBaw('ba582 //BA582E//  ba-582p ; BA582'), ['BA582', 'BA582E', 'BA-582P']);
++  assert.equal(B.formatBaw(' zzbaw1 // ZZBAW2 '), 'ZZBAW1 // ZZBAW2');
++  assert.equal(B.formatBaw('  '), '');
++  assert.equal(B.normBaw('ba-582 e'), 'BA582E');
++  assert.equal(C.normValue('baw', 'ba582//BA582'), 'BA582');
++  assert.equal(C.normValue('baw', ''), null);
++  assert.ok(C.eqF('baw', 'BA582 // BA582E', 'ba582//ba582e'), '구분자 · 대소문자 달라도 같은 값');
++  assert.ok(C.PF_FIELDS.includes('baw'));
++  // baw 를 보내지 않으면 수정안에 baw 가 생기지 않는다(= 확인 때 기존 값 그대로)
++  const cur = { name: 'X', scode: '1', app: null, oe: null, material: null, pos: null, baw: 'BA1' };
++  const m = C.mergeDraft(cur, {}, { scode: '2' }, { scode: '1' });
++  assert.deepEqual(Object.keys(m.draft), ['scode']);
++  assert.deepEqual(C.staleFields(cur, m.draft, { scode: '1' }), [], 'loaded 에 baw 가 없으면 baw 는 검사하지 않는다');
++});
++
++test('B. 요청서 6번 시험 + 추가 점검', { skip: !PG && 'TEST_PG_URL 없음' }, async (t) => {
++  const { query, pool } = await import('../src/db.js');
++  const TAG = 'BWZ' + String(Date.now() % 9000 + 1000).replace(/\d/g, (d) => 'ABCDEFGHIJ'[d]);
++  const MINE = `SELECT id FROM products WHERE code LIKE '${TAG}%'`;
++  async function cleanup() {
++    await query(`DELETE FROM product_dev_requests WHERE input_code LIKE 'ZZBAW%' OR input_code LIKE '${TAG}%'`).catch(() => {});
++    for (const tb of ['pf_catalog_confirms', 'pf_catalog_review', 'pf_catalog_creates', 'product_change_log', 'product_factory_log', 'product_syd_codes',
++      'product_applications', 'product_oe_codes', 'product_xref_codes', 'product_baw_codes'])
++      await query(`DELETE FROM ${tb} WHERE product_id IN (${MINE})`).catch(() => {});
++    await query(`DELETE FROM crm_customer_outbox WHERE entity='product'`).catch(() => {});
++    await query(`DELETE FROM products WHERE id IN (${MINE})`).catch(() => {});
++    await query(`DELETE FROM users WHERE login_id LIKE 'bwdir%'`).catch(() => {});
++  }
++  after(async () => { await cleanup().catch((e) => console.error('cleanup', e.message)); await pool.end().catch(() => {}); setTimeout(() => process.exit(process.exitCode || 0), 300); });
++
++  const SV = await import('../src/surveyViewer.js');
++  const keepLog = SV.platformApi.log;
++  SV.platformApi.log = async (tok) => (tok.startsWith('aaaaaaaa') ? { ok: true } : { ok: false, invalid: true });
++  t.after(() => { SV.platformApi.log = keepLog; });
++  const { buildApp } = await import('../src/server.js');
++  const app = buildApp(); await app.ready();
++  t.after(() => app.close());
++  const call = (h, method, url, payload) => app.inject({ method, url, payload, headers: h });
++  const one = async (sql, a) => (await query(sql, a)).rows[0];
++  await cleanup();
++
++  const lg = await call({}, 'POST', '/api/pf-catalog/login', { token: 'aaaaaaaa-1111-4111-8111-111111111111', name: 'CTR Kim', user_key: 'k1' });
++  assert.equal(lg.statusCode, 200, lg.body);
++  const H = { authorization: 'Bearer ' + lg.json().token };
++  const dir = await one(`INSERT INTO users (name, role, pin_hash, login_id) VALUES ('BW Dir','director','x',$1) RETURNING id`, ['bwdir' + TAG.toLowerCase()]);
++  const D = { authorization: 'Bearer ' + app.jwt.sign({ sub: Number(dir.id), role: 'director' }) };
++
++  const p = await one(`INSERT INTO products (code, name, scode, app, list_price, stock_qty) VALUES ($1,'ROTULA',$2,'KIA Rio 2018',100,5) RETURNING id, baw`, [TAG + '1', TAG + 'S1']);
++  assert.equal(p.baw, '', '기본값 빈 문자열');
++  await query(`INSERT INTO product_syd_codes (product_id, syd_code) VALUES ($1,$2)`, [p.id, TAG + 'S1']);
++  const pid = Number(p.id);
++  const item = async () => (await call(H, 'GET', `/api/pf-catalog/items/${pid}`)).json();
++
++  // ⑤ health
++  let r = await call({}, 'GET', '/api/pf-catalog/health');
++  assert.equal(r.statusCode, 200);
++  assert.ok(r.json().routes.includes('items.baw'), 'routes.items.baw');
++  assert.equal(r.json().migrations.products_baw, true);
++  assert.equal(r.json().version, '2026-12-14');
++
++  // 목록 · 상세 — baw 칸(빈 값) · 미검토
++  let it = await item();
++  assert.equal(it.baw, ''); assert.equal(it.status, 'pending');
++  const rev0 = it.rev;
++
++  // ① confirm baw
++  const loaded = { name: it.name, scode: it.scode, app: it.app, oe: it.oe, material: it.material, baw: it.baw };
++  r = await call(H, 'POST', `/api/pf-catalog/items/${pid}/confirm`, {
++    fields: { ...loaded, baw: 'ZZBAW1 // zzbaw2' }, resolve: {}, note: 'BAW 카탈로그 · 판정 적용 · BAW ZZBAW2 · CTR Kim', loaded, rev: rev0 });
++  assert.equal(r.statusCode, 200, r.body);
++  let j = r.json();
++  assert.equal(j.item.baw, 'ZZBAW1 // ZZBAW2', '응답 baw');
++  assert.deepEqual(Object.keys(j.applied), ['baw']);
++  assert.deepEqual(j.applied.baw, { from: '', to: 'ZZBAW1 // ZZBAW2' });
++  assert.notEqual(j.item.rev, rev0, 'rev 바뀜');
++  assert.equal((await one(`SELECT baw FROM products WHERE id=$1`, [pid])).baw, 'ZZBAW1 // ZZBAW2');
++  assert.deepEqual((await query(`SELECT baw_norm FROM product_baw_codes WHERE product_id=$1 ORDER BY 1`, [pid])).rows.map((x) => x.baw_norm), ['ZZBAW1', 'ZZBAW2']);
++  let hist = (await query(`SELECT source, changes FROM product_change_log WHERE product_id=$1 ORDER BY id`, [pid])).rows;
++  assert.equal(hist.length, 1, '이력 1건');
++  assert.equal(hist[0].source, 'platform');
++  assert.deepEqual(hist[0].changes.baw, { from: '', to: 'ZZBAW1 // ZZBAW2' });
++  assert.equal(hist[0].changes._pf.to, 'CTR Kim');
++  const cf = await one(`SELECT note FROM pf_catalog_confirms WHERE product_id=$1 ORDER BY id DESC LIMIT 1`, [pid]);
++  assert.match(cf.note, /BAW 카탈로그/);
++  it = await item();
++  assert.equal(it.status, 'ok');
++  assert.ok(it.history.some((h) => h.parts.some((x) => x.field === 'baw')), '상세 이력에 baw');
++
++  // 같은 rev 로 다시 → 409 + message · current
++  r = await call(H, 'POST', `/api/pf-catalog/items/${pid}/confirm`, { fields: { baw: 'ZZBAW3' }, loaded: { baw: '' }, rev: rev0 });
++  assert.equal(r.statusCode, 409, r.body);
++  assert.equal(r.json().error, 'stale_review'); assert.ok(r.json().message); assert.equal(r.json().current.baw, 'ZZBAW1 // ZZBAW2');
++  await call(H, 'DELETE', `/api/pf-catalog/items/${pid}/draft`);
++
++  // ② baw 없이 scode 만 → baw 유지
++  it = await item();
++  r = await call(H, 'POST', `/api/pf-catalog/items/${pid}/confirm`, {
++    fields: { name: it.name, scode: TAG + 'S1 // ' + TAG + 'S2', app: it.app, oe: it.oe, material: it.material },
++    loaded: { name: it.name, scode: it.scode, app: it.app, oe: it.oe, material: it.material }, rev: it.rev, note: 'SYD 카탈로그' });
++  assert.equal(r.statusCode, 200, r.body);
++  assert.deepEqual(Object.keys(r.json().applied), ['scode']);
++  assert.equal(r.json().item.baw, 'ZZBAW1 // ZZBAW2', 'baw 유지');
++  assert.equal((await query(`SELECT 1 FROM product_baw_codes WHERE product_id=$1`, [pid])).rows.length, 2, '색인 유지');
++
++  // ERP 에서 BAW 만 고쳐도 SYD 카탈로그 확인완료는 그대로(지문에 baw 없음)
++  // ③ q 검색 — 소문자 · 하이픈 · 공백
++  for (const q of ['zzbaw1', 'zz-baw 2', 'ZZBAW']) {
++    r = await call(H, 'GET', `/api/pf-catalog/items?q=${encodeURIComponent(q)}&active=all&limit=50`);
++    assert.equal(r.statusCode, 200, r.body);
++    assert.ok(r.json().items.some((x) => x.id === pid), 'q=' + q);
++  }
++  r = await call(H, 'GET', `/api/pf-catalog/items?q=zzbaw1&active=all&fields=code,baw`);
++  assert.deepEqual(Object.keys(r.json().items.find((x) => x.id === pid)).sort(), ['baw', 'code', 'id', 'rev']);
++  assert.ok('baw_xref' in (await call(H, 'GET', `/api/pf-catalog/items?q=zzbaw1&active=all`)).json().items[0], '마스터 BAW 는 baw_xref');
++
++  // ④ 견적 코드 해석
++  r = await call(D, 'GET', `/api/quotes/resolve-code?code=ZZBAW2`);
++  assert.equal(r.statusCode, 200, r.body);
++  j = r.json();
++  assert.equal(j.matches.length, 1); assert.equal(j.matches[0].ctr_code, TAG + '1');
++  assert.equal(j.matches[0].matched_by, 'xref'); assert.equal(j.source, 'xref');
++  assert.deepEqual(j.matches[0].xref, { brand: 'BAW', code: 'ZZBAW2', syd: null, source: 'product_baw' });
++  r = await call(D, 'GET', `/api/quotes/resolve-code?code=zz-baw2&brand=BAW`);
++  assert.equal(r.json().matches[0]?.ctr_code, TAG + '1', 'BAW 브랜드 지정 · 하이픈');
++  r = await call(D, 'GET', `/api/quotes/resolve-code?code=ZZBAW2&brand=GROB`);
++  assert.equal(r.json().matches.length, 0, 'GROB 를 고르면 BAW 칸은 보지 않는다');
++  // 견적 화면 제품 검색(자동완성)
++  r = await call(D, 'GET', `/api/quotes/search-code?q=zzbaw1`);
++  assert.equal(r.statusCode, 200, r.body); assert.ok((r.json().items || []).some((x) => Number(x.product_id) === pid), 'quote search ' + r.body.slice(0, 200));
++
++  // 개발요청 자동 매칭 — 예전에 ZZBAW2 로 들어온 미완료 개발요청 → 개발완료(그 CTR)
++  const DM = await import('../src/devMatchSweep.js');
++  const cust = await one(`SELECT id FROM customers LIMIT 1`);
++  let dr = null;
++  try {
++    dr = await one(`INSERT INTO product_dev_requests (input_code, status, customer_id) VALUES ('ZZBAW2','received',$1) RETURNING id`, [cust ? cust.id : null]);
++  } catch (e) { console.error('dev request insert skipped:', e.message); }
++  if (dr) {
++    await DM.sweepDevRequestMatches({ userId: Number(dir.id) });
++    const d2 = await one(`SELECT status, result_ctr_code FROM product_dev_requests WHERE id=$1`, [dr.id]);
++    assert.equal(d2.status, 'developed'); assert.equal(d2.result_ctr_code, TAG + '1');
++  }
++
++  // ERP 제품 화면 — 상세(master) · 수정(PATCH) · 이력 · 목록 검색 · 엑셀
++  r = await call(D, 'GET', `/api/products/${pid}/master`);
++  assert.equal(r.json().baw, 'ZZBAW1 // ZZBAW2'); assert.equal(r.json().baw_ready, true);
++  r = await call(D, 'PATCH', `/api/products/${pid}`, { baw: 'zzbaw1//ZZBAW3' });
++  assert.equal(r.statusCode, 200, r.body); assert.deepEqual(r.json().changed, ['baw']);
++  assert.deepEqual((await query(`SELECT baw_norm FROM product_baw_codes WHERE product_id=$1 ORDER BY 1`, [pid])).rows.map((x) => x.baw_norm), ['ZZBAW1', 'ZZBAW3']);
++  hist = (await query(`SELECT source, changes FROM product_change_log WHERE product_id=$1 ORDER BY id DESC LIMIT 1`, [pid])).rows[0];
++  assert.equal(hist.source, 'manual'); assert.deepEqual(hist.changes.baw, { from: 'ZZBAW1 // ZZBAW2', to: 'ZZBAW1 // ZZBAW3' });
++  r = await call(D, 'PATCH', `/api/products/${pid}`, { name: 'ROTULA' });
++  assert.equal((await one(`SELECT baw FROM products WHERE id=$1`, [pid])).baw, 'ZZBAW1 // ZZBAW3', 'baw 안 보내면 그대로');
++  assert.equal((await item()).status, 'ok', 'BAW 수정은 SYD 카탈로그 확인완료를 뒤집지 않는다');
++  r = await call(D, 'GET', `/api/products?q=zz-baw3&limit=20`);
++  assert.equal(r.statusCode, 200, r.body);
++  const row = r.json().items.find((x) => Number(x.id) === pid);
++  assert.ok(row, '제품 검색 BAW'); assert.equal(row.baw, 'ZZBAW1 // ZZBAW3');
++  assert.deepEqual(row.xref_hit, { brand: 'BAW', code: 'ZZBAW3', syd: null, source: 'product_baw' });
++  r = await call(D, 'GET', `/api/finder/search?q=zzbaw3`);
++  assert.ok(r.json().items.some((x) => Number(x.product_id ?? x.id) === pid || x.ctr === TAG + '1'), '제품찾기 ' + r.body.slice(0, 200));
++  r = await call(D, 'GET', `/api/products/master-export`);
++  assert.equal(r.json().items.find((x) => x.code === TAG + '1').baw, 'ZZBAW1 // ZZBAW3', '엑셀 BAW 열');
++
++  // 신규 CTR 생성(create) — baw 오면 저장, 없으면 빈 값
++  r = await call(H, 'POST', '/api/pf-catalog/items', { code: TAG + '2', name: 'TERMINAL', scode: TAG + 'S9', baw: 'zzbaw9 // ZZBAW9', category: 'tre' });
++  assert.equal(r.statusCode, 201, r.body);
++  assert.equal(r.json().item.baw, 'ZZBAW9');
++  const p2 = Number(r.json().item.id);
++  assert.equal((await query(`SELECT 1 FROM product_baw_codes WHERE product_id=$1 AND baw_norm='ZZBAW9'`, [p2])).rows.length, 1);
++  r = await call(H, 'POST', '/api/pf-catalog/items', { code: TAG + '3', name: 'BUJE', category: 'bush' });
++  assert.equal(r.statusCode, 201, r.body); assert.equal(r.json().item.baw, '');
++
++  // 같은 BAW 가 두 CTR 에 — 막지 않는다 · 견적은 후보 2개
++  r = await call(D, 'PATCH', `/api/products/${p2}`, { baw: 'ZZBAW9 // ZZBAW3' });
++  assert.equal(r.statusCode, 200, r.body);
++  r = await call(D, 'GET', `/api/quotes/resolve-code?code=ZZBAW3`);
++  assert.equal(r.json().matches.length, 2, '한 BAW → 여러 CTR 허용');
++
++  // ⑥ 시험 값 지우기 — confirm 으로 비운다(빈 값 = '')
++  it = await item();
++  r = await call(H, 'POST', `/api/pf-catalog/items/${pid}/confirm`, { fields: { baw: '' }, loaded: { baw: it.baw }, rev: it.rev, note: '시험 값 지우기' });
++  assert.equal(r.statusCode, 200, r.body);
++  assert.equal(r.json().item.baw, '');
++  assert.equal((await one(`SELECT baw FROM products WHERE id=$1`, [pid])).baw, '');
++  assert.equal((await query(`SELECT 1 FROM product_baw_codes WHERE product_id=$1`, [pid])).rows.length, 0);
++  r = await call(D, 'GET', `/api/quotes/resolve-code?code=ZZBAW1`);
++  assert.equal(r.json().matches.length, 0, '지우면 매칭도 없음');
++});
+diff -ruN -x node_modules orig/refatrix-api/test/baw_column_front.test.mjs w/refatrix-api/test/baw_column_front.test.mjs
+--- orig/refatrix-api/test/baw_column_front.test.mjs	1969-12-31 18:00:00.000000000 -0600
++++ w/refatrix-api/test/baw_column_front.test.mjs	2026-12-14 14:53:07.776564387 -0600
+@@ -0,0 +1,102 @@
++// =====================================================================
++// 2026-12-14 · 제품 BAW 칸 — 화면 (jsdom)  refatrix-products.html
++//   목록 BAW 줄 · 수정 모달 BAW 칸(불러오기 · 저장 본문 · 0385 전 잠금) · 이력 라벨 · 마스터 엑셀 BAW 열
++//   실행: node --test test/baw_column_front.test.mjs   (jsdom · xlsx 필요)
++// =====================================================================
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync, existsSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { dirname, resolve } from 'node:path';
++import { createRequire } from 'node:module';
++
++const here = dirname(fileURLToPath(import.meta.url));
++const P_HTML = resolve(here, '..', '..', 'refatrix-products.html');
++const Q_HTML = resolve(here, '..', '..', 'refatrix-quote.html');
++const require = createRequire(import.meta.url);
++let JSDOM = null, XLSX = null;
++try { ({ JSDOM } = await import('jsdom')); XLSX = require('xlsx'); } catch { /* 미설치 → skip */ }
++const SKIP = !JSDOM || !XLSX || !existsSync(P_HTML) || !existsSync(Q_HTML);
++const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
++const $ = (d, id) => d.getElementById(id);
++const FOR_NOTE = '해당 OE번호 부품의 조립품에 해당하는 OE부품입니다';
++
++function xlsxSpy() {
++  const written = [];
++  const X = Object.assign({}, XLSX, { writeFile: (wb, name) => { written.push({ wb, name }); } });
++  return { X, written };
++}
++
++async function bootProducts(routes = {}, opts = {}) {
++  const calls = []; const confirms = []; const spy = xlsxSpy();
++  const dom = new JSDOM(readFileSync(P_HTML, 'utf-8'), {
++    runScripts: 'dangerously',
++    url: 'https://example.test/refatrix-products.html#tab=' + (opts.tab || 'search'),
++    beforeParse(w) {
++      w.sessionStorage.setItem('refatrix_session', JSON.stringify({ token: 'T', api: 'https://api.test', user: { name: 'D', role: 'director' } }));
++      w.alert = () => {}; w.confirm = (m) => { confirms.push(String(m)); return opts.confirm !== false; };
++      w.XLSX = spy.X;
++      w.fetch = async (url, o = {}) => {
++        const u = String(url); const body = o.body ? JSON.parse(o.body) : null;
++        calls.push({ url: u, method: o.method || 'GET', body });
++        const json = (d, ok = true, status = 200) => ({ ok, status, json: async () => d });
++        for (const [re, fn] of Object.entries(routes)) if (new RegExp(re).test(u)) return json(typeof fn === 'function' ? fn(u, o, body) : fn);
++        return json({ items: [], total: 0 });
++      };
++    },
++  });
++  const w = dom.window;
++  // 바깥에서 SheetJS 를 덮어쓴다(CDN 스크립트는 jsdom 에서 받지 않는다)
++  Object.defineProperty(w, 'XLSX', { value: spy.X, writable: true });
++  await new Promise((r) => { if (w.document.readyState === 'complete') r(); else w.addEventListener('load', r); });
++  await tick(100);
++  return { w, d: w.document, calls, confirms, written: spy.written };
++}
++
++
++const LIST = { items: [
++  { id: 1, code: 'CQ7001', name: 'ROTULA', scode: '1505033', app: 'KIA Rio 2018', stock_qty: 5, is_active: true, baw: 'BA582 // BA582E',
++    xref_hit: { brand: 'BAW', code: 'BA582E', syd: null, source: 'product_baw' } },
++  { id: 2, code: 'CQ7002', name: 'TERMINAL', scode: null, app: null, stock_qty: 3, is_active: true, baw: '' },
++], total: 2 };
++
++test('제품 화면 — BAW 칸 (jsdom)', { skip: SKIP }, async (t) => {
++  await t.test('① 목록 — SYD 칸 아래 BAW 줄 · BAW 로 찾음 표시', async () => {
++    const c = await bootProducts({ '/api/products\\?': LIST });
++    c.d.getElementById('q').value = 'ba582e'; c.w.doSearch(); await tick(120);
++    const line = c.d.querySelector('.prow[data-code="CQ7001"] .bawl');
++    assert.ok(line, 'BAW 줄'); assert.equal(line.textContent, 'BAW BA582 · BA582E');
++    assert.match(c.d.querySelector('.prow[data-code="CQ7001"] .xrl').getAttribute('title'), /제품 BAW 칸/);
++    assert.equal(c.d.querySelector('.prow[data-code="CQ7002"] .bawl'), null, 'BAW 없으면 줄 없음');
++  });
++  await t.test('② 수정 모달 — BAW 칸 채움 · 저장 본문에 baw · 이력 라벨', async () => {
++    const master = { id: 1, code: 'CQ7001', name: 'ROTULA', scode: '1505033', app: 'X', oe: null, baw: 'BA582 // BA582E', baw_ready: true, stock_qty: 5 };
++    const c = await bootProducts({ '/api/products/\\d+/master': master,
++      '/api/products/changelog': { items: [{ id: 9, code: 'CQ7001', action: 'update', source: 'platform', created_at: '2026-12-14T10:00:00Z',
++        changes: { baw: { from: 'BA582', to: 'BA582 // BA582E' }, _pf: { from: null, to: 'CTR Kim' } }, changed_by_name: 'CTR Kim' }] },
++      '/api/products/1$': { ok: true, changed: ['baw'] }, '/api/products\\?': LIST }, { tab: 'upload' });
++    c.w.openProductEditor(1); await tick(80);
++    assert.equal($(c.d, 'pe_baw').value, 'BA582 // BA582E');
++    assert.equal($(c.d, 'pe_baw').disabled, false);
++    assert.match($(c.d, 'peHist').textContent, /Clave BAW: BA582 → BA582 \/\/ BA582E/);
++    $(c.d, 'pe_baw').value = 'BA582 // BA582P';
++    $(c.d, 'peSave').dispatchEvent(new c.w.Event('click')); await tick(80);
++    const patch = c.calls.find((x) => x.method === 'PATCH');
++    assert.equal(patch.body.baw, 'BA582 // BA582P');
++    assert.match($(c.d, 'peMsg').textContent, /Clave BAW/);
++  });
++  await t.test('③ 0385 전 — BAW 칸 잠금', async () => {
++    const master = { id: 1, code: 'CQ7001', name: 'ROTULA', scode: '1', app: 'X', baw: '', baw_ready: false, stock_qty: 5 };
++    const c = await bootProducts({ '/api/products/\\d+/master': master, '/api/products/changelog': { items: [] }, '/api/products\\?': LIST }, { tab: 'upload' });
++    c.w.openProductEditor(1); await tick(80);
++    assert.equal($(c.d, 'pe_baw').disabled, true);
++  });
++  await t.test('④ 마스터 엑셀 — BAW 열(OE 는 그대로 맨 오른쪽)', async () => {
++    const c = await bootProducts({ '/api/products/master-export': { items: [{ code: 'CQ7001', name: 'H', scode: 'S', app: 'A', oe: '54500-1', baw: 'BA582 // BA582E' }], price_included: false } });
++    await c.w.downloadMaster(); await tick(40);
++    const aoa = XLSX.utils.sheet_to_json(c.written[0].wb.Sheets['Plantilla Articulo'], { header: 1 });
++    const bi = aoa[0].indexOf('BAW');
++    assert.ok(bi > 0, 'BAW 열'); assert.equal(aoa[1][bi], 'BA582 // BA582E');
++    assert.equal(aoa[0][aoa[0].length - 1], 'OE');
++  });
++});
+diff -ruN -x node_modules orig/refatrix-api/test/pf_api_1202.test.mjs w/refatrix-api/test/pf_api_1202.test.mjs
+--- orig/refatrix-api/test/pf_api_1202.test.mjs	2026-12-14 14:42:01.048467336 -0600
++++ w/refatrix-api/test/pf_api_1202.test.mjs	2026-12-14 14:46:55.355301842 -0600
+@@ -136,7 +136,9 @@
+   let it = r.json().items[0];
+   for (const f of ['id', 'code', 'name', 'scode', 'app', 'oe', 'material', 'rev']) assert.ok(f in it, f);
+   assert.equal(it.oe, '54500-1E000');
+-  assert.equal(it.baw, 'BW1234', '마스터 · 교차참조 중복은 한 번');
++  // 2026-12-14 · 마스터 BAW 는 baw_xref 로 옮겼다 — baw 는 ERP 제품 BAW 칸(여기선 비어 있음)
++  assert.equal(it.baw_xref, 'BW1234', '마스터 · 교차참조 중복은 한 번');
++  assert.equal(it.baw, '', 'ERP 제품 BAW 칸(0385) — 비어 있음');
+   assert.equal(it.grob, 'GR-55 // GR-56'); assert.equal(it.vazlo, 'V778'); assert.equal(it.moog, 'K500'); assert.equal(it.yoko, 'YK-1'); assert.equal(it.kyb, '');
+   assert.deepEqual(it.refs, { BAW: 'BW1234', GROB: 'GR-55 // GR-56', VAZLO: 'V778', MOOG: 'K500', YOKO: 'YK-1' });
+   r = await call(H, 'GET', `/api/pf-catalog/items?q=${TAG}CB1&active=all&limit=5&offset=0&fields=code,scode,oe,baw,grob,vazlo`);
+diff -ruN -x node_modules orig/refatrix-api/test/pf_v3_1204.test.mjs w/refatrix-api/test/pf_v3_1204.test.mjs
+--- orig/refatrix-api/test/pf_v3_1204.test.mjs	2026-12-14 14:42:01.049588314 -0600
++++ w/refatrix-api/test/pf_v3_1204.test.mjs	2026-12-14 14:47:09.731947819 -0600
+@@ -86,7 +86,7 @@
+   // ⑪ health(인증 없음)
+   let r = await call({}, 'GET', '/api/pf-catalog/health');
+   assert.equal(r.statusCode, 200);
+-  assert.equal(r.json().version, '2026-12-04');
++  assert.equal(r.json().version, '2026-12-14');
+   assert.deepEqual([r.json().migrations.pf_vehicles, r.json().migrations.pf_vehicle_oe], [true, true]);
+   for (const k of ['login', 'items', 'items.create', 'confirm', 'vehicles.get', 'vehicles.post', 'vehicles.oe', 'vehicles']) assert.ok(r.json().routes.includes(k), k);
+ 
+diff -ruN -x node_modules orig/refatrix-api/test/product_dims_front.test.mjs w/refatrix-api/test/product_dims_front.test.mjs
+--- orig/refatrix-api/test/product_dims_front.test.mjs	2026-12-14 14:42:01.051150240 -0600
++++ w/refatrix-api/test/product_dims_front.test.mjs	2026-12-14 14:56:30.525288002 -0600
+@@ -255,7 +255,7 @@
+   });
+   await new Promise((r) => dom.window.addEventListener('load', r));
+   const w = dom.window;
+-  assert.match(w.document.title, /qt-1204pv/);
++  assert.match(w.document.title, /qt-1214baw/);
+   const one = w.qtShipHtml({ weight_kg: 16.3, dims: { l: 46, w: 34, h: 25 }, vol_m3: 0.039, vol_weight_kg: 7.8,
+     pack: { method: 'stack', boxes: 10, layers: 3, fill: 0.809, stacks: 1 }, wt_miss: 1, wt_miss_qty: 2, d_nobox: 0, d_nosize: 1, d_nosize_qty: 3, nosize_boxes: ['NUEVA'], unreg: 1 });
+   const t1 = new w.DOMParser().parseFromString(one, 'text/html').body.textContent;
+diff -ruN -x node_modules orig/refatrix-api/test/product_positions_ctr.test.mjs w/refatrix-api/test/product_positions_ctr.test.mjs
+--- orig/refatrix-api/test/product_positions_ctr.test.mjs	2026-12-14 14:42:01.052681226 -0600
++++ w/refatrix-api/test/product_positions_ctr.test.mjs	2026-12-14 14:56:30.526114898 -0600
+@@ -95,7 +95,7 @@
+ 
+ test('B. 제품 찾기 — 차종 도면(차종으로 제품찾기)과 제품 검색 결과가 같은 장착 위치', { skip: !JSDOM || !existsSync(P_HTML) }, async () => {
+   const c = await boot();
+-  assert.match(c.d.title, /ps-1204pv/);
++  assert.match(c.d.title, /ps-1214baw/);
+   // ① 차종으로 제품찾기(2026-11-27 · 상단 토글 · 차량 도면)
+   c.d.getElementById('fmVeh').dispatchEvent(new c.w.Event('click'));
+   const mk = c.d.getElementById('veh-maker'); mk.innerHTML = '<option value="NISSAN">NISSAN</option>'; mk.value = 'NISSAN';
+diff -ruN -x node_modules orig/refatrix-api/test/quote_avail_partial_front.test.mjs w/refatrix-api/test/quote_avail_partial_front.test.mjs
+--- orig/refatrix-api/test/quote_avail_partial_front.test.mjs	2026-12-14 14:42:01.056048146 -0600
++++ w/refatrix-api/test/quote_avail_partial_front.test.mjs	2026-12-14 14:56:30.526731391 -0600
+@@ -104,5 +104,5 @@
+   const plain = dom.window.availCell({ qty: 2, avail_stock: 30, stock_flag: 'ok', cur_stock: 30, reserved_other: 0, used_in_quote: 0 });
+   assert.doesNotMatch(plain, /타 견적/, '예약 없으면 근거 줄 없음');
+   assert.match(html, /재고 확보 부족 '\+shl\.length\+'개 SKU/, '저장 메시지');
+-  assert.match(html, /<title>[^<]*qt-1204pv<\/title>/);
++  assert.match(html, /<title>[^<]*qt-1214baw<\/title>/);
+ });
+diff -ruN -x node_modules orig/refatrix-api/test/quote_devreq_front.test.mjs w/refatrix-api/test/quote_devreq_front.test.mjs
+--- orig/refatrix-api/test/quote_devreq_front.test.mjs	2026-12-14 14:42:01.057122124 -0600
++++ w/refatrix-api/test/quote_devreq_front.test.mjs	2026-12-14 14:56:30.527093482 -0600
+@@ -57,7 +57,7 @@
+   assert.match(r.text, /Fuera de catálogo: 1 \(CQ0988L\)/, '어느 코드인지');
+   assert.match(r.text, /개발 요청/, '어디에 남았는지(메뉴 이름)');
+   assert.match(r.cls, /warn/, '눈에 띄게');
+-  assert.match(r.title, /qt-1204pv/, '빌드 토큰');   // 0234 토큰 → 2026-11-05 avl → 2026-11-11 xr(0325)
++  assert.match(r.title, /qt-1214baw/, '빌드 토큰');   // 0234 토큰 → 2026-11-05 avl → 2026-11-11 xr(0325)
+ });
+ 
+ test('미등록 코드가 없으면 안내도 없다 (구 백엔드 응답 호환)', { skip: SKIP }, async () => {
+diff -ruN -x node_modules orig/refatrix-api/test/quote_kit_filter_front.test.mjs w/refatrix-api/test/quote_kit_filter_front.test.mjs
+--- orig/refatrix-api/test/quote_kit_filter_front.test.mjs	2026-12-14 14:42:01.057557439 -0600
++++ w/refatrix-api/test/quote_kit_filter_front.test.mjs	2026-12-14 14:56:30.527384144 -0600
+@@ -61,7 +61,7 @@
+   assert.ok(w.document.querySelector('input[value=excl]').parentNode.classList.contains('on'));
+   assert.ok(!w.document.querySelector('input[value=all]').parentNode.classList.contains('on'));
+   assert.equal(w.localStorage.getItem('rfx_quote_kitmode'), 'excl');
+-  assert.match(w.document.title, /qt-1204pv/);
++  assert.match(w.document.title, /qt-1214baw/);
+ });
+ 
+ test('② 기억된 선택(only)으로 시작', async () => {
+diff -ruN -x node_modules orig/refatrix-api/test/quote_kit_lines_front.test.mjs w/refatrix-api/test/quote_kit_lines_front.test.mjs
+--- orig/refatrix-api/test/quote_kit_lines_front.test.mjs	2026-12-14 14:42:01.057716184 -0600
++++ w/refatrix-api/test/quote_kit_lines_front.test.mjs	2026-12-14 14:56:30.527678782 -0600
+@@ -49,7 +49,7 @@
+ 
+ test('① 줄 표 — KIT 머리줄 1개(번호 · 차종 · 세트 · 구성품 CTR 코드) · 구성 줄 Producto = CTR + 제품명', async () => {
+   const { w, $ } = await boot();
+-  assert.match(w.document.title, /qt-1204pv/);
++  assert.match(w.document.title, /qt-1214baw/);
+   const heads = [...$('linesWrap').querySelectorAll('tr.kithead')];
+   assert.equal(heads.length, 1);
+   const t = heads[0].textContent;
+diff -ruN -x node_modules orig/refatrix-api/test/quote_vehicle_pick_front.test.mjs w/refatrix-api/test/quote_vehicle_pick_front.test.mjs
+--- orig/refatrix-api/test/quote_vehicle_pick_front.test.mjs	2026-12-14 14:42:01.059297293 -0600
++++ w/refatrix-api/test/quote_vehicle_pick_front.test.mjs	2026-12-14 14:56:30.527912359 -0600
+@@ -80,7 +80,7 @@
+ 
+ test('① 고객을 골라야 「차종으로 찾기」가 켜진다', { skip: SKIP }, async () => {
+   const { w, d } = boot(); await tick(250);
+-  assert.match(d.title, /qt-1204pv/);
++  assert.match(d.title, /qt-1214baw/);
+   assert.equal(d.getElementById('qmVeh').disabled, true, '고객 전 비활성');
+   d.getElementById('custSel').value = '1'; w.onCustChange(); await tick(50);
+   assert.equal(d.getElementById('qmVeh').disabled, false);
+diff -ruN -x node_modules orig/refatrix-api/test/xref_cols_front.test.mjs w/refatrix-api/test/xref_cols_front.test.mjs
+--- orig/refatrix-api/test/xref_cols_front.test.mjs	2026-12-14 14:42:01.070554474 -0600
++++ w/refatrix-api/test/xref_cols_front.test.mjs	2026-12-14 14:56:30.528235040 -0600
+@@ -60,7 +60,7 @@
+     return null;
+   });
+   const w = dom.window, $ = (id) => w.document.getElementById(id);
+-  assert.match(w.document.title, /qt-1204pv/);
++  assert.match(w.document.title, /qt-1214baw/);
+   w.RefXrefCols.picker($('xrefColPick'));
+   assert.equal($('xrefColPick').querySelectorAll('input[data-xb]').length, 5, 'BAW · GROB · VAZLO · KYB · MOOG');
+   // ④ 체크 없음 → 종전 그대로
+diff -ruN -x node_modules orig/refatrix-products.html w/refatrix-products.html
+--- orig/refatrix-products.html	2026-12-14 14:42:01.071382750 -0600
++++ w/refatrix-products.html	2026-12-14 14:56:11.438702510 -0600
+@@ -8,7 +8,7 @@
+ <meta http-equiv="Pragma" content="no-cache">
+ <meta http-equiv="Expires" content="0">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-<title>Refatrix ERP · 제품 조회 · ps-1204pv</title>
++<title>Refatrix ERP · 제품 조회 · ps-1214baw</title>
+ <style>
+   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
+     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
+@@ -217,6 +217,7 @@
+   tr.prow td.code{min-width:158px}
+   tr.prow td.code .cbad{flex-wrap:nowrap}
+   .xrl{font-size:10.5px;color:#6B4FB0;margin-top:2px;white-space:nowrap}   /* 0325 · 경쟁사 코드로 찾음 */
++  .bawl{font-size:10.5px;color:#8A5A12;margin-top:2px;white-space:normal;overflow-wrap:anywhere}   /* 1214 · 제품 BAW 칸 */
+   .xrbox{border:1px solid #e3d9f0;background:#faf7fd;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:12px;color:#4d3a80}
+   .xmv td,.xmv th{font-size:11.5px;padding:5px 7px}
+   .eanl{font-size:9.5px;color:#a39d90;margin-top:2px;font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
+@@ -773,7 +774,7 @@
+             +(('list_price' in p)?'<span class="lpc" title="List price (CTR 정가 · IVA 별도)">'+(p.list_price!=null&&p.list_price!==''?'$'+Number(p.list_price).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2}):'List —')+'</span>':'')+'</div></td>'
+           // 0224 · 비활성 SKU 는 「중단 후 요청 N건」이 배지 옆에 붙는다(아래 dmdDecorate 가 채운다).
+           +'<td class="nowrap">'+stBadge(act, p.inactive_reason)+(act?'':'<span class="dmdtag" data-pid="'+p.id+'"></span>')+'</td>'
+-          +'<td class="sydc">'+(syd||'—')+(p.xref_hit?'<div class="xrl" title="경쟁사 코드로 찾음 — '+(p.xref_hit.source==='master'?'크로스레퍼런스 마스터 → SYD → CTR':'제품 교차참조')+'">⇄ '+escP(p.xref_hit.brand||'')+' '+escP(p.xref_hit.code||'')+(p.xref_hit.syd?' → '+escP(p.xref_hit.syd):'')+'</div>':'')+oeListCell(p.oe)+(p.ean?'<div class="eanl" title="바코드(EAN)">▥ '+escP(p.ean)+'</div>':'')+'</td>'
++          +'<td class="sydc">'+(syd||'—')+(p.baw?'<div class="bawl" title="BAW 코드(제품 BAW 칸 · 플랫폼 BAW 카탈로그 확정 또는 ERP 수정)">BAW '+escP(String(p.baw).replace(/\s*\/\/\s*/g,' · ').slice(0,60))+'</div>':'')+(p.xref_hit?'<div class="xrl" title="경쟁사 코드로 찾음 — '+(p.xref_hit.source==='master'?'크로스레퍼런스 마스터 → SYD → CTR':(p.xref_hit.source==='product_baw'?'제품 BAW 칸':'제품 교차참조'))+'">⇄ '+escP(p.xref_hit.brand||'')+' '+escP(p.xref_hit.code||'')+(p.xref_hit.syd?' → '+escP(p.xref_hit.syd):'')+'</div>':'')+oeListCell(p.oe)+(p.ean?'<div class="eanl" title="바코드(EAN)">▥ '+escP(p.ean)+'</div>':'')+'</td>'
+           +'<td style="font-size:11px;color:#6f6a60">'+cnBadgeHtml(p.app)+(app||'—')+'</td>'
+           +'<td class="rack nowrap"'+(p.rack_stock&&p.rack_stock.length?' title="랙별 재고(실사·적치·위치변경·출고로 자동 유지) · FM = fast moving 랙 · 위 → 아래 = 피킹 순서"':'')+'>'+(rack||'—')+'</td>'
+           +'<td class="nowrap mat-cell" data-pid="'+p.id+'" data-code="'+escP(p.code)+'" data-mat="'+escP(p.material||'')+'"'
+@@ -1304,9 +1305,9 @@
+   async function sydSearchTail(){}
+ 
+   // ===== 화면 직접 추가/수정 + 제품 변경 이력 =====
+-  const PE_LABEL=Object.assign({},{code:'Clave CTR',material:'Material',rack_location:'Rack 위치',
++  const PE_LABEL=Object.assign({},{baw:'Clave BAW',code:'Clave CTR',material:'Material',rack_location:'Rack 위치',
+     _deleted:'삭제된 제품',_removed:'함께 정리된 항목',_reason:'사유'},FIELD_LABEL);
+-  const PE_SRC={manual:'화면',import:'엑셀 업로드',material:'소재(인라인)',material_bulk:'소재(일괄)',platform:'CTR 확인(Platform)',sample_plan:'샘플 계획표 OE 추가(Platform)'};
++  const PE_SRC={manual:'화면',import:'엑셀 업로드',material:'소재(인라인)',material_bulk:'소재(일괄)',platform:'CTR 확인(Platform)',sample_plan:'샘플 계획표 OE 추가(Platform)',baw_backfill:'BAW 옮겨 담기(교차참조)'};
+   let peEsc=null, peEditId=null;
+   // 모달 세대 번호 — 모달을 열 때마다 +1. 늦게 도착한 응답이 「지금 열려 있는 다른 모달」에
+   //   값을 쏟아붓는 사고를 막는다(느린 회선에서 참조 불러오기 중 다른 제품을 여는 경우).
+@@ -1445,7 +1446,8 @@
+       +'<button type="button" class="pm-x" id="peX">✕ 닫기</button></div>'
+       +(pid?'':peRefBarHtml())
+       +'<div class="row">'+peInput('pe_code','제품코드 (Clave CTR) *')+'<div style="flex:2"><label>제품명 (Nombre del producto) *</label><input id="pe_name" type="text"></div></div>'
+-      +'<div><label>경쟁사 코드 (Clave SyD — 여러 개면 \' // \' 구분)</label><input id="pe_scode" type="text"></div>'
++      +'<div class="row"><div style="flex:1;min-width:0"><label>경쟁사 코드 (Clave SyD — 여러 개면 \' // \' 구분)</label><input id="pe_scode" type="text"></div>'
++      +'<div style="flex:1;min-width:0"><label>BAW 코드 (Clave BAW — 여러 개면 \' // \' 구분)</label><input id="pe_baw" type="text" placeholder="예: BA582 // BA582E"></div></div>'
+       +'<div><label>OE 순정번호 (여러 개면 \' // \' 구분 · <code>FOR …</code> = 조립품 OE · <code>… (SYD)</code> = SyD 칸에서 옮긴 번호)</label><textarea id="pe_oe" style="width:100%;min-height:44px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;box-sizing:border-box"></textarea><div class="hint" style="margin:2px 0 0;font-size:11px">FOR — '+OE_FOR_NOTE+'</div></div>'
+       +'<div><label>적용차종 (Aplicacion — 여러 개면 \' // \' 구분)</label><textarea id="pe_app" style="width:100%;min-height:54px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;box-sizing:border-box"></textarea></div>'
+       +'<div class="row">'+peInput('pe_sat_code','Clave SAT')+peInput('pe_origin','Origen')+peInput('pe_ean','Barcode (EAN13)')+'</div>'
+@@ -1496,6 +1498,8 @@
+       set('pe_price_customer_syd',d.price_customer_syd); set('pe_price_customer_ctr',d.price_customer_ctr);
+       set('pe_location',d.location); set('pe_rack_location',d.rack_location);
+       set('pe_oe',d.oe);   // 0228
++      set('pe_baw',d.baw);  // 1214
++      if(d.baw_ready===false){ const bw=$('pe_baw'); if(bw){ bw.disabled=true; bw.placeholder='ERP 업데이트(0385) 적용 전'; } }
+       const ms=$('pe_material');
+       if(d.material && d.material!=='aluminio'){ const op=document.createElement('option'); op.value=d.material; op.textContent=d.material; ms.appendChild(op); }
+       ms.value=d.material||'';
+@@ -1521,7 +1525,8 @@
+       list_price:val('pe_list_price'), iva_rate:val('pe_iva_rate'), list_price_syd:val('pe_list_price_syd'),
+       price_customer_syd:val('pe_price_customer_syd'), price_customer_ctr:val('pe_price_customer_ctr'),
+       material:val('pe_material'), location:val('pe_location'), rack_location:val('pe_rack_location'),
+-      oe:val('pe_oe') };   // 0228 — 서버가 정규 표기로 바꿔 저장(0228 전이면 무시)
++      oe:val('pe_oe'),     // 0228 — 서버가 정규 표기로 바꿔 저장(0228 전이면 무시)
++      baw:val('pe_baw') }; // 1214 — 서버가 대문자 · ' // ' 로 정리해 저장(0385 전이면 무시)
+   }
+ 
+   async function peSave(){
+@@ -1780,6 +1785,7 @@
+     cols.push(['IVA','iva_rate'],['Barcode (EAN13)','ean'],['Fast Movement Location','location']);
+     if(priceIncluded) cols.push(['List Price de SYD','list_price_syd'],['Precio Cliente de SYD','price_customer_syd'],['Precio Cliente de CTR','price_customer_ctr']);
+     cols.push(['Material','material'],['Rack','rack_location'],['Stock','stock_qty'],['Backorder','backorder_qty']);
++    cols.push(['BAW','baw']); // 1214 — 정보용(업로드 파서는 이 열을 읽지 않는다 · BAW 는 제품 수정 화면이나 플랫폼에서)
+     cols.push(['OE','oe']);   // 0228 — 맨 오른쪽(업로드 파서가 헤더 이름으로 읽는다 · 순서 무관)
+     const header=cols.map(c=>c[0]);
+     const rows=(items||[]).map(p=>cols.map(c=>{ const v=p[c[1]]; return v==null?'':v; }));
+diff -ruN -x node_modules orig/refatrix-quote.html w/refatrix-quote.html
+--- orig/refatrix-quote.html	2026-12-14 14:42:01.074074233 -0600
++++ w/refatrix-quote.html	2026-12-14 14:56:11.442267233 -0600
+@@ -8,7 +8,7 @@
+ <meta http-equiv="Pragma" content="no-cache">
+ <meta http-equiv="Expires" content="0">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-<title>Refatrix ERP · 견적 (수주관리) · qt-1204pv</title>
++<title>Refatrix ERP · 견적 (수주관리) · qt-1214baw</title>
+ <style>
+   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;
+     --income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;
+@@ -2137,7 +2137,7 @@
+       html+='<tr>'
+         +'<td class="l" title="'+esc(l.ctr_code||'')+'">'+(l.matched?esc(l.ctr_code||'—'):('<span title="CTR 미등록 — 입력 코드와 브랜드가 기록되고 개발요청에 남습니다">'+(l.input_brand?'<span class="brbadge">'+esc(l.input_brand)+'</span><br>':'')+esc(l.input_code||'—')+'</span>'))+'</td>'
+         +'<td class="l" title="'+esc((l.syd_codes||[]).join(' / '))+'">'+esc((l.syd_codes||[]).join(' / ')||'—')
+-          +(l.xref?'<span class="xrnote" title="크로스레퍼런스 마스터로 찾음">'+esc(l.xref.brand||'')+' '+esc(l.xref.code||'')+(l.xref.syd?' → '+esc(l.xref.syd):'')+'</span>':'')+'</td>'
++          +(l.xref?'<span class="xrnote" title="'+(l.xref.source==='product_baw'?'제품 BAW 칸으로 찾음(플랫폼 BAW 카탈로그 확정)':'크로스레퍼런스 마스터로 찾음')+'">'+esc(l.xref.brand||'')+' '+esc(l.xref.code||'')+(l.xref.syd?' → '+esc(l.xref.syd):'')+'</span>':'')+'</td>'
+         +'<td class="prod'+(clickable?'':'" style="cursor:default;text-decoration:none')+'" '+(clickable?'onclick="showHistory('+l.product_id+',\''+esc(l.ctr_code)+'\')"':'')+' title="'+esc(lineProdText(l))+'">'+(l.kit_no?'<span class="kitbadge" title="VIO 프로모션 키트에서 풀린 줄">🧰 '+esc(l.kit_no)+'</span> ':'')+esc(l.kit_no?lineProdText(l):(l.product_name||''))+(l.app_text?'<span class="ap">'+esc(l.app_text)+'</span>':'')+'</td>'
+         +'<td>'+fmtq(l.qty)+'</td>'
+         +'<td>'+(l.matched?(l.no_price?'<span class="flag not_found" title="정가 없음 · Sin precio de lista">정가 없음</span>':fmt(l.list_price)):'—')+'</td>'

@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 견적 (수주관리) · qt-1204pv</title>
+<title>Refatrix ERP · 견적 (수주관리) · qt-1214baw</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;
     --income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;
@@ -2137,7 +2137,7 @@
       html+='<tr>'
         +'<td class="l" title="'+esc(l.ctr_code||'')+'">'+(l.matched?esc(l.ctr_code||'—'):('<span title="CTR 미등록 — 입력 코드와 브랜드가 기록되고 개발요청에 남습니다">'+(l.input_brand?'<span class="brbadge">'+esc(l.input_brand)+'</span><br>':'')+esc(l.input_code||'—')+'</span>'))+'</td>'
         +'<td class="l" title="'+esc((l.syd_codes||[]).join(' / '))+'">'+esc((l.syd_codes||[]).join(' / ')||'—')
-          +(l.xref?'<span class="xrnote" title="크로스레퍼런스 마스터로 찾음">'+esc(l.xref.brand||'')+' '+esc(l.xref.code||'')+(l.xref.syd?' → '+esc(l.xref.syd):'')+'</span>':'')+'</td>'
+          +(l.xref?'<span class="xrnote" title="'+(l.xref.source==='product_baw'?'제품 BAW 칸으로 찾음(플랫폼 BAW 카탈로그 확정)':'크로스레퍼런스 마스터로 찾음')+'">'+esc(l.xref.brand||'')+' '+esc(l.xref.code||'')+(l.xref.syd?' → '+esc(l.xref.syd):'')+'</span>':'')+'</td>'
         +'<td class="prod'+(clickable?'':'" style="cursor:default;text-decoration:none')+'" '+(clickable?'onclick="showHistory('+l.product_id+',\''+esc(l.ctr_code)+'\')"':'')+' title="'+esc(lineProdText(l))+'">'+(l.kit_no?'<span class="kitbadge" title="VIO 프로모션 키트에서 풀린 줄">🧰 '+esc(l.kit_no)+'</span> ':'')+esc(l.kit_no?lineProdText(l):(l.product_name||''))+(l.app_text?'<span class="ap">'+esc(l.app_text)+'</span>':'')+'</td>'
         +'<td>'+fmtq(l.qty)+'</td>'
         +'<td>'+(l.matched?(l.no_price?'<span class="flag not_found" title="정가 없음 · Sin precio de lista">정가 없음</span>':fmt(l.list_price)):'—')+'</td>'

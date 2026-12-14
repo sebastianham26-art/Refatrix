@@ -26,6 +26,7 @@ import { normalizeClaimKey, RFC_ERROR_NOTE } from '../customerClaim.js';
 import { internalHeaders } from '../internalCall.js';
 import { dimsReady, SHIP_SELECT, SHIP_JOIN, shipFromRow, aggregateLines, estimateShipment, shipGroupsFor, shipForProducts } from '../productDims.js';   // 0327 · 견적 대략 총무게 · 사이즈
 import { fobCostBasis } from '../priceMaster.js';   // 2026-09-24 · 견적 매출총이익 — 평균원가 없는 제품의 FOB 추정 원가   // 0224c · /api/sales 내부 호출 표식
+import { bawReady, normBaw } from '../bawCodes.js';   // 1214 · 제품 BAW 칸(0385) — 견적 제품 검색
 
 function d10(d) { if (!d) return null; if (d instanceof Date) return d.toISOString().slice(0, 10); return String(d).slice(0, 10); }
 
@@ -152,6 +153,12 @@ export default async function quoteRoutes(app) {
     if (oeOn) {
       params.push(`%${qn}%`);
       oeSql = ` OR EXISTS (SELECT 1 FROM product_oe_codes o WHERE o.product_id=p.id AND o.oe_norm LIKE $${params.length})`;
+    }
+    // 1214 · ERP 제품 BAW 칸(0385) — 3자 이상 정규화 부분일치(하이픈 · 공백 · 대소문자 무시)
+    const bn = normBaw(q);
+    if (bn.length >= 3 && (await bawReady())) {
+      params.push(`%${bn}%`);
+      oeSql += ` OR p.id IN (SELECT b.product_id FROM product_baw_codes b WHERE b.baw_norm LIKE $${params.length})`;
     }
     // 2026-10-28 sc-1028 — 「K00 으로는 K0001 이 안 보인다」 재발 수정.
     //   코드순 12건 자르기면 'K00' 이 코드 중간에 든 CK00… 같은 제품이 앞 칸을 다 채워

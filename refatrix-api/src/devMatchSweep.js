@@ -31,7 +31,8 @@ import { logEvent } from './audit.js';
 import { normCode } from './devDemand.js';
 import { generateOfferSheets } from './offerSheets.js';
 import { scheduleDevReqPush } from './devReqPush.js';   // 2026-11-09 · 자동 개발완료 → 플랫폼 목록에서 해제
-import { xrefMasterReady, masterIndexFor, normBrand, COMPETITOR_BRANDS } from './xrefMaster.js';   // 0325 · 크로스레퍼런스 마스터(경쟁사 → SYD → CTR)
+import { xrefMasterReady, masterIndexFor, normBrand, COMPETITOR_BRANDS } from './xrefMaster.js';
+import { bawReady } from './bawCodes.js';   // 1214 · 제품 BAW 칸(0385) — 교차참조와 같은 등급(4)   // 0325 · 크로스레퍼런스 마스터(경쟁사 → SYD → CTR)
 
 function clip1(s, max) { s = String(s == null ? '' : s); return s.length > max ? s.slice(0, max) + '…' : s; }
 
@@ -197,6 +198,12 @@ export async function sweepDevRequestMatches({ userId = null, notify = true } = 
     const xrefs = (await query(`SELECT product_id, norm_code FROM product_xref_codes`)).rows;
     for (const x of xrefs) claim(String(x.norm_code || ''), x.product_id, 4);
   } catch (_) { /* 0130 미적용 시 무시 */ }
+  try {
+    if (await bawReady()) {
+      const baws = (await query(`SELECT product_id, baw_norm FROM product_baw_codes`)).rows;
+      for (const b of baws) claim(String(b.baw_norm || ''), b.product_id, 4);
+    }
+  } catch (_) { /* 0385 미적용 시 무시 */ }
   // 삭제된 제품(활성 제품 목록에 없음)은 후보에서 뺀다
   for (const m of index.values()) for (const pid of [...m.keys()]) if (!codeById.has(pid)) m.delete(pid);
   // 0325 · ⑤ 크로스레퍼런스 마스터(경쟁사 코드 → SYD → CTR)

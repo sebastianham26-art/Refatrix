@@ -24,6 +24,7 @@ import { parseOe } from './oeParse.js';
 import { syncOe } from './oeCodes.js';
 import { canonPos } from './productPositions.js';
 import { normValue, FP_SQL } from './pfCatalog.js';
+import { splitBaw, syncBaw } from './bawCodes.js';   // 2026-12-14 · BAW 코드 칸(0385) — 카탈로그 API 는 0385 전에 열리지 않는다
 
 export const CATEGORIES = {
   ball: '볼조인트', tre: '타이로드 엔드 · 이너', ctl: '컨트롤암', stb: '스태빌라이저 링크',
@@ -87,7 +88,7 @@ export function parseCreate(body) {
   const name = normValue('name', str(b.name, 300));
   if (!name) return { error: 'name_required', field: 'name', detail: '제품명을 입력하세요.' };
   const values = { code, name };
-  for (const f of ['scode', 'app', 'oe', 'material']) values[f] = normValue(f, str(b[f], 8000));
+  for (const f of ['scode', 'app', 'oe', 'material', 'baw']) values[f] = normValue(f, str(b[f], 8000));   // 12-14 · baw 없으면 빈 값
   const posIn = str(b.pos, 200);
   if (posIn.trim()) {
     const p = canonPos(posIn);
@@ -149,11 +150,11 @@ export async function createItem(body, { pf }) {
       const srcLabel = sourceLabel(p.source);
       const reason = `개발 중 — REFATRIX Platform ${srcLabel} 신규 생성`;
       const ins = (await q(
-        `INSERT INTO products (code, name, scode, app, oe, material, mount_pos,
+        `INSERT INTO products (code, name, scode, app, oe, material, mount_pos, baw,
                                is_active, inactive_reason, status_changed_at, factory_status, factory_info_updated_at,
                                created_by, updated_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7, false, $8, now(), 'development', now(), NULL, NULL) RETURNING id`,
-        [v.code, v.name, v.scode, v.app, v.oe, v.material, v.pos, reason])).rows[0];
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$9, false, $8, now(), 'development', now(), NULL, NULL) RETURNING id`,
+        [v.code, v.name, v.scode, v.app, v.oe, v.material, v.pos, reason, v.baw || ''])).rows[0];
       const id = Number(ins.id);
       for (const sc of syd) await q(`INSERT INTO product_syd_codes (product_id, syd_code) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [id, sc]);
       for (const a of apps) {
@@ -161,6 +162,7 @@ export async function createItem(body, { pf }) {
           [id, a.app_text, a.maker, a.model, a.year_from, a.year_to]);
       }
       if (oeItems.length) await syncOe(c, id, oeItems);
+      if (v.baw) await syncBaw(c, id, v.baw);   // 12-14
 
       // 제품 이력 — 「신규(Platform)」 · 확인자는 _pf(ERP 사용자가 아니라 changed_by 는 비운다)
       const changes = {};
@@ -179,7 +181,7 @@ export async function createItem(body, { pf }) {
         `INSERT INTO pf_catalog_review (product_id, draft, confirmed_hash, confirmed_at, confirmed_by, confirmed_by_name, confirm_count, confirmed_source, updated_at)
          VALUES ($1, '{}'::jsonb, $2, now(), $3, $4, 1, 'platform', now())`, [id, fp, pf.key, pf.name]);
       const applied = {};
-      for (const f of ['name', 'scode', 'app', 'oe', 'material', 'pos']) if (v[f] != null) applied[f] = { from: null, to: v[f] };
+      for (const f of ['name', 'scode', 'app', 'oe', 'material', 'pos', 'baw']) if (v[f] != null) applied[f] = { from: null, to: v[f] };
       const catTxt = p.category ? ` · ${CATEGORIES[p.category]}` : '';
       const srcTxt = p.source === DEFAULT_SOURCE ? '' : ` · ${srcLabel}`;   // 샘플 검토는 v1 문구 그대로
       const noteV = (`[신규 CTR 생성${catTxt}${srcTxt}] ` + (p.note || '')).trim().slice(0, 1000);
@@ -202,7 +204,7 @@ export async function createItem(body, { pf }) {
             GROUP BY s.syd_code ORDER BY s.syd_code`, [syd, id])).rows;
         for (const o of other) warnings.push({ type: 'syd_linked_elsewhere', syd: o.syd_code, codes: o.codes });
       }
-      return { ok: true, id, code: v.code, category: p.category, source: p.source, source_label: srcLabel, warnings, has_oe: oeItems.length > 0, has_syd: syd.length > 0 };
+      return { ok: true, id, code: v.code, category: p.category, source: p.source, source_label: srcLabel, warnings, has_oe: oeItems.length > 0, has_syd: syd.length > 0, has_baw: splitBaw(v.baw).length > 0 };
     });
   } catch (e) {
     // 잠금을 피한 경합(예: ERP 화면 직접 추가와 동시) — UNIQUE 위반은 409 로

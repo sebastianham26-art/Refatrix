@@ -20,12 +20,15 @@ import { normalizeMaterial, splitSyd, parseApplications } from './productImport.
 import { parseOe, formatOe } from './oeParse.js';
 import { syncOe } from './oeCodes.js';
 import { canonPos, posText } from './productPositions.js';
+import { formatBaw, splitBaw, syncBaw, normBaw } from './bawCodes.js';   // 2026-12-14 · BAW 코드 칸(0385)
 
 // CTR 이 고칠 수 있는 칸 — 제품 마스터 이름 그대로. 코드(키)·가격·재고·SAT 등은 없다.
 //   1108 · pos(장착 위치) 추가 — 저장 칸은 products.mount_pos(0323). 비어 있으면 업로드(0292) 요약을 보여 준다.
-export const PF_FIELDS = ['name', 'scode', 'app', 'oe', 'material', 'pos'];
+//   1214 · baw(BAW 코드 · ' // ' 구분) 추가 — 저장 칸 products.baw(0385) + 색인 product_baw_codes.
+//          요청에 baw 가 없으면 기존 값 그대로(보낸 칸만 다룬다). 점검 지문(FP_SQL)에는 넣지 않는다 — 아래 FP_SQL 설명.
+export const PF_FIELDS = ['name', 'scode', 'app', 'oe', 'material', 'pos', 'baw'];
 export const PF_LABELS = {
-  name: '제품명', scode: 'SYD 코드', app: '적용차종', oe: 'OE 번호', material: '소재', pos: '장착 위치',
+  name: '제품명', scode: 'SYD 코드', app: '적용차종', oe: 'OE 번호', material: '소재', pos: '장착 위치', baw: 'BAW 코드',
 };
 // 칸 이름 ≠ 제품 마스터 열 이름인 것만
 export const PF_COLUMN = { pos: 'mount_pos' };
@@ -42,9 +45,13 @@ export async function pfCatalogReady() {
                                   to_regclass('public.pf_catalog_exports') AS c, to_regclass('public.pf_catalog_bulk_batches') AS d,
                                   to_regclass('public.pf_catalog_rounds') AS e, to_regclass('public.product_positions') AS g,
                                   EXISTS (SELECT 1 FROM information_schema.columns
-                                           WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'mount_pos') AS f`);
-    // 0303(잠금 · 일괄 검토완료) · 0292(장착 위치) · 0323(mount_pos)까지 있어야 연다 — 반쪽 상태로 쓰기 시작하면 확인완료 저장이 실패한다
-    readyFlag = !!(r.rows[0] && r.rows[0].a && r.rows[0].b && r.rows[0].c && r.rows[0].d && r.rows[0].e && r.rows[0].f && r.rows[0].g);
+                                           WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'mount_pos') AS f,
+                                  to_regclass('public.product_baw_codes') AS h,
+                                  EXISTS (SELECT 1 FROM information_schema.columns
+                                           WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'baw') AS i`);
+    // 0303(잠금 · 일괄 검토완료) · 0292(장착 위치) · 0323(mount_pos) · 0385(baw)까지 있어야 연다 — 반쪽 상태로 쓰기 시작하면 확인완료 저장이 실패한다
+    const x = r.rows[0] || {};
+    readyFlag = !!(x.a && x.b && x.c && x.d && x.e && x.f && x.g && x.h && x.i);
   } catch (_) { readyFlag = false; }
   return readyFlag;
 }
@@ -68,6 +75,10 @@ export function normValue(field, v) {
     if (v == null || String(v).trim() === '') return null;
     const f = formatOe(parseOe(v));
     return f ? f : null;
+  }
+  if (field === 'baw') {   // 1214 · 대문자 · 중복 제거 · ' // ' — 'ba582//BA582' 와 'BA582' 는 같은 값
+    if (v == null) return null;
+    return formatBaw(v) || null;
   }
   if (field === 'scode' || field === 'app') {
     if (v == null) return null;
@@ -193,6 +204,7 @@ export function previewDerived(vals) {
       texto: a.app_text, marca: a.maker, modelo: a.model, desde: a.year_from, hasta: a.year_to,
     })),
     oe: parseOe(vals.oe).map((it) => ({ codigo: it.oe_code, tipo: it.rel === 'for' ? 'CONJUNTO' : 'OE' })),
+    baw: splitBaw(vals.baw),   // 1214
   };
 }
 
@@ -201,6 +213,8 @@ export function previewDerived(vals) {
 /** 카탈로그 칸 지문 — 확인 때 저장한 값과 지금 값을 비교한다. 칸 순서 = PF_FIELDS. */
 //   1108 · mount_pos 는 NULLIF — 비어 있으면 concat_ws 가 건너뛰어 0323 이전 지문과 똑같다(기존 확인완료가 재확인으로 뒤집히지 않음).
 //   업로드(0292) 위치는 지문에 넣지 않는다 — 업로드를 다시 할 때마다 전 품목이 재확인이 되지 않게.
+//   1214 · baw 도 넣지 않는다 — BAW 는 플랫폼 「BAW 카탈로그」 쪽 판정이라, ERP 에서 BAW 만 고쳐도
+//          SYD 카탈로그 점검 확인완료가 「재확인」 으로 뒤집히지 않게. (지문이 그대로라 기존 확인완료도 모두 유지)
 export const FP_SQL = (a = 'p') => `md5(concat_ws(chr(31),
   COALESCE(btrim(${a}.name),''), COALESCE(btrim(${a}.scode),''), COALESCE(btrim(${a}.app),''),
   COALESCE(btrim(${a}.oe),''), COALESCE(btrim(${a}.material),''), NULLIF(btrim(${a}.mount_pos),'')))`;
@@ -279,7 +293,7 @@ const TAGS = {
 /** 화면에 보낼 1행. 가격·재고 칸은 처음부터 SELECT 하지 않는다. */
 export function rowView(r) {
   const ps = posOf(r);
-  const cur = { name: r.name, scode: r.scode, app: r.app, oe: r.oe, material: r.material, pos: ps.pos };
+  const cur = { name: r.name, scode: r.scode, app: r.app, oe: r.oe, material: r.material, pos: ps.pos, baw: r.baw || null };
   const ds = draftState(cur, r.draft);
   return {
     id: Number(r.id),
@@ -288,6 +302,7 @@ export function rowView(r) {
     pos: ps.pos || '',                 // 1108 · 없으면 빈 문자열(플랫폼 요청)
     pos_upload: ps.pos_upload || '',   // 업로드(0292) 요약 — 마스터 확인값과 다를 수 있다
     pos_src: ps.pos_src,               // 'erp'(마스터 확인값) · 'upload'(업로드 요약) · null(없음)
+    baw: cur.baw || '',                // 1214 · ERP 제품 BAW 칸(' // ' 구분) · 없으면 빈 문자열
     activo: r.is_active !== false,
     status: r.status,
     draft: ds,
@@ -320,7 +335,7 @@ const LIST_FROM = `products p
                FROM product_applications pa GROUP BY pa.product_id) mk ON mk.product_id = p.id
   LEFT JOIN ctr_vio_rank vr ON vr.ctr_code = upper(btrim(p.code))`;
 
-const LIST_COLS = `p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, p.is_active, p.mount_pos,
+const LIST_COLS = `p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, p.is_active, p.mount_pos, p.baw,
   r.draft, r.draft_note, r.draft_by_name, r.draft_at, r.confirmed_at, r.confirmed_by_name, r.confirm_count,
   r.updated_at::text AS rev, r.confirmed_source,
   (SELECT json_agg(json_build_object('r', rd.round, 'd', rd.reviewed_on) ORDER BY rd.round)
@@ -353,7 +368,11 @@ function filterSql({ q = '', status = '', active = 'all', round = '', tag = '' }
   if (s) {
     params.push(`%${s.replace(/[\\%_]/g, (m) => '\\' + m)}%`);   // % _ 는 글자 그대로 찾는다
     const i = params.length;
-    where += ` AND (p.code ILIKE $${i} OR p.name ILIKE $${i} OR p.scode ILIKE $${i} OR p.app ILIKE $${i} OR p.oe ILIKE $${i})`;
+    // 1214 · BAW 코드 — 하이픈 · 공백 · 대소문자 무시(색인 baw_norm 부분일치). 영숫자 2자 미만이면 대지 않는다.
+    let bawCond = '';
+    const bn = normBaw(s);
+    if (bn.length >= 2) { params.push(`%${bn}%`); bawCond = ` OR p.id IN (SELECT b.product_id FROM product_baw_codes b WHERE b.baw_norm LIKE $${params.length})`; }
+    where += ` AND (p.code ILIKE $${i} OR p.name ILIKE $${i} OR p.scode ILIKE $${i} OR p.app ILIKE $${i} OR p.oe ILIKE $${i}${bawCond})`;
   }
   if (active === '1') where += ` AND p.is_active IS NOT FALSE`;
   if (active === '0') where += ` AND p.is_active IS FALSE`;
@@ -453,7 +472,7 @@ async function revChanged(c, productId, rev) {
 export async function saveDraft(id, { fields = {}, note, pf, loaded = null, rev }) {
   return withTx(async (c) => {
     const row = (await c.query(
-      `SELECT p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, ${POS_COLS}, ${FP_SQL('p')} AS fp FROM products p
+      `SELECT p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, p.baw, ${POS_COLS}, ${FP_SQL('p')} AS fp FROM products p
         ${POS_JOIN('p')}
         WHERE ${TARGET_SQL} AND p.id = $1 FOR UPDATE OF p`, [Number(id)])).rows[0];
     if (!row) return { error: 'not_found' };
@@ -497,7 +516,7 @@ export async function discardDraft(id) {
 export async function confirmItem(id, { fields = {}, resolve = {}, note, pf, loaded = null, rev }) {
   return withTx(async (c) => {
     const row = (await c.query(
-      `SELECT p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, ${POS_COLS}, ${FP_SQL('p')} AS fp FROM products p
+      `SELECT p.id, p.code, p.name, p.scode, p.app, p.oe, p.material, p.baw, ${POS_COLS}, ${FP_SQL('p')} AS fp FROM products p
         ${POS_JOIN('p')}
         WHERE ${TARGET_SQL} AND p.id = $1 FOR UPDATE OF p`, [Number(id)])).rows[0];
     if (!row) return { error: 'not_found' };
@@ -525,7 +544,8 @@ export async function confirmItem(id, { fields = {}, resolve = {}, note, pf, loa
 
     if (fieldsApplied.length) {
       const sets = []; const vals = [];
-      for (const f of fieldsApplied) { vals.push(plan.apply[f].to); sets.push(`${colOf(f)} = $${vals.length}`); }
+      // baw 칸은 NOT NULL DEFAULT '' — 비우면 '' 로 저장(이력에는 null 로 남는다)
+      for (const f of fieldsApplied) { vals.push(f === 'baw' ? (plan.apply[f].to ?? '') : plan.apply[f].to); sets.push(`${colOf(f)} = $${vals.length}`); }
       sets.push('updated_by = NULL');   // ERP 사용자가 아니다 — 확인자는 제품 이력(_pf)에 남는다
       vals.push(cur.id);
       await c.query(`UPDATE products SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
@@ -545,6 +565,7 @@ export async function confirmItem(id, { fields = {}, resolve = {}, note, pf, loa
         }
       }
       if (plan.apply.oe) await syncOe(c, cur.id, parseOe(plan.apply.oe.to));
+      if (plan.apply.baw) await syncBaw(c, cur.id, plan.apply.baw.to);   // 1214 · BAW 색인(견적 매칭 · 검색)
       // 제품 이력 — 「CTR 확인(Platform)」 · 누가 했는지는 _pf 에(ERP 사용자가 아니라 changed_by 는 비운다)
       await c.query(
         `INSERT INTO product_change_log (product_id, code, action, source, changes, changed_by)
@@ -569,7 +590,7 @@ export async function confirmItem(id, { fields = {}, resolve = {}, note, pf, loa
         Object.keys(plan.chosen).length ? JSON.stringify(plan.chosen) : null, noteV, fieldsApplied.length > 0]);
     return {
       ok: true, id: cur.id, code: cur.code, applied: plan.apply, chosen: plan.chosen,
-      derived: { syd: !!plan.apply.scode, app: !!plan.apply.app, oe: !!plan.apply.oe },
+      derived: { syd: !!plan.apply.scode, app: !!plan.apply.app, oe: !!plan.apply.oe, baw: !!plan.apply.baw },
     };
   });
 }

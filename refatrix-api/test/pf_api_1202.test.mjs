@@ -136,7 +136,9 @@ test('B. 프로토콜 8번 시험 ①~⑥ + health', { skip: !PG && 'TEST_PG_URL
   let it = r.json().items[0];
   for (const f of ['id', 'code', 'name', 'scode', 'app', 'oe', 'material', 'rev']) assert.ok(f in it, f);
   assert.equal(it.oe, '54500-1E000');
-  assert.equal(it.baw, 'BW1234', '마스터 · 교차참조 중복은 한 번');
+  // 2026-12-14 · 마스터 BAW 는 baw_xref 로 옮겼다 — baw 는 ERP 제품 BAW 칸(여기선 비어 있음)
+  assert.equal(it.baw_xref, 'BW1234', '마스터 · 교차참조 중복은 한 번');
+  assert.equal(it.baw, '', 'ERP 제품 BAW 칸(0385) — 비어 있음');
   assert.equal(it.grob, 'GR-55 // GR-56'); assert.equal(it.vazlo, 'V778'); assert.equal(it.moog, 'K500'); assert.equal(it.yoko, 'YK-1'); assert.equal(it.kyb, '');
   assert.deepEqual(it.refs, { BAW: 'BW1234', GROB: 'GR-55 // GR-56', VAZLO: 'V778', MOOG: 'K500', YOKO: 'YK-1' });
   r = await call(H, 'GET', `/api/pf-catalog/items?q=${TAG}CB1&active=all&limit=5&offset=0&fields=code,scode,oe,baw,grob,vazlo`);

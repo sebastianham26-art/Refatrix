@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 제품 조회 · ps-1204pv</title>
+<title>Refatrix ERP · 제품 조회 · ps-1214baw</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -217,6 +217,7 @@
   tr.prow td.code{min-width:158px}
   tr.prow td.code .cbad{flex-wrap:nowrap}
   .xrl{font-size:10.5px;color:#6B4FB0;margin-top:2px;white-space:nowrap}   /* 0325 · 경쟁사 코드로 찾음 */
+  .bawl{font-size:10.5px;color:#8A5A12;margin-top:2px;white-space:normal;overflow-wrap:anywhere}   /* 1214 · 제품 BAW 칸 */
   .xrbox{border:1px solid #e3d9f0;background:#faf7fd;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:12px;color:#4d3a80}
   .xmv td,.xmv th{font-size:11.5px;padding:5px 7px}
   .eanl{font-size:9.5px;color:#a39d90;margin-top:2px;font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
@@ -773,7 +774,7 @@
             +(('list_price' in p)?'<span class="lpc" title="List price (CTR 정가 · IVA 별도)">'+(p.list_price!=null&&p.list_price!==''?'$'+Number(p.list_price).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2}):'List —')+'</span>':'')+'</div></td>'
           // 0224 · 비활성 SKU 는 「중단 후 요청 N건」이 배지 옆에 붙는다(아래 dmdDecorate 가 채운다).
           +'<td class="nowrap">'+stBadge(act, p.inactive_reason)+(act?'':'<span class="dmdtag" data-pid="'+p.id+'"></span>')+'</td>'
-          +'<td class="sydc">'+(syd||'—')+(p.xref_hit?'<div class="xrl" title="경쟁사 코드로 찾음 — '+(p.xref_hit.source==='master'?'크로스레퍼런스 마스터 → SYD → CTR':'제품 교차참조')+'">⇄ '+escP(p.xref_hit.brand||'')+' '+escP(p.xref_hit.code||'')+(p.xref_hit.syd?' → '+escP(p.xref_hit.syd):'')+'</div>':'')+oeListCell(p.oe)+(p.ean?'<div class="eanl" title="바코드(EAN)">▥ '+escP(p.ean)+'</div>':'')+'</td>'
+          +'<td class="sydc">'+(syd||'—')+(p.baw?'<div class="bawl" title="BAW 코드(제품 BAW 칸 · 플랫폼 BAW 카탈로그 확정 또는 ERP 수정)">BAW '+escP(String(p.baw).replace(/\s*\/\/\s*/g,' · ').slice(0,60))+'</div>':'')+(p.xref_hit?'<div class="xrl" title="경쟁사 코드로 찾음 — '+(p.xref_hit.source==='master'?'크로스레퍼런스 마스터 → SYD → CTR':(p.xref_hit.source==='product_baw'?'제품 BAW 칸':'제품 교차참조'))+'">⇄ '+escP(p.xref_hit.brand||'')+' '+escP(p.xref_hit.code||'')+(p.xref_hit.syd?' → '+escP(p.xref_hit.syd):'')+'</div>':'')+oeListCell(p.oe)+(p.ean?'<div class="eanl" title="바코드(EAN)">▥ '+escP(p.ean)+'</div>':'')+'</td>'
           +'<td style="font-size:11px;color:#6f6a60">'+cnBadgeHtml(p.app)+(app||'—')+'</td>'
           +'<td class="rack nowrap"'+(p.rack_stock&&p.rack_stock.length?' title="랙별 재고(실사·적치·위치변경·출고로 자동 유지) · FM = fast moving 랙 · 위 → 아래 = 피킹 순서"':'')+'>'+(rack||'—')+'</td>'
           +'<td class="nowrap mat-cell" data-pid="'+p.id+'" data-code="'+escP(p.code)+'" data-mat="'+escP(p.material||'')+'"'
@@ -1304,9 +1305,9 @@
   async function sydSearchTail(){}
 
   // ===== 화면 직접 추가/수정 + 제품 변경 이력 =====
-  const PE_LABEL=Object.assign({},{code:'Clave CTR',material:'Material',rack_location:'Rack 위치',
+  const PE_LABEL=Object.assign({},{baw:'Clave BAW',code:'Clave CTR',material:'Material',rack_location:'Rack 위치',
     _deleted:'삭제된 제품',_removed:'함께 정리된 항목',_reason:'사유'},FIELD_LABEL);
-  const PE_SRC={manual:'화면',import:'엑셀 업로드',material:'소재(인라인)',material_bulk:'소재(일괄)',platform:'CTR 확인(Platform)',sample_plan:'샘플 계획표 OE 추가(Platform)'};
+  const PE_SRC={manual:'화면',import:'엑셀 업로드',material:'소재(인라인)',material_bulk:'소재(일괄)',platform:'CTR 확인(Platform)',sample_plan:'샘플 계획표 OE 추가(Platform)',baw_backfill:'BAW 옮겨 담기(교차참조)'};
   let peEsc=null, peEditId=null;
   // 모달 세대 번호 — 모달을 열 때마다 +1. 늦게 도착한 응답이 「지금 열려 있는 다른 모달」에
   //   값을 쏟아붓는 사고를 막는다(느린 회선에서 참조 불러오기 중 다른 제품을 여는 경우).
@@ -1445,7 +1446,8 @@
       +'<button type="button" class="pm-x" id="peX">✕ 닫기</button></div>'
       +(pid?'':peRefBarHtml())
       +'<div class="row">'+peInput('pe_code','제품코드 (Clave CTR) *')+'<div style="flex:2"><label>제품명 (Nombre del producto) *</label><input id="pe_name" type="text"></div></div>'
-      +'<div><label>경쟁사 코드 (Clave SyD — 여러 개면 \' // \' 구분)</label><input id="pe_scode" type="text"></div>'
+      +'<div class="row"><div style="flex:1;min-width:0"><label>경쟁사 코드 (Clave SyD — 여러 개면 \' // \' 구분)</label><input id="pe_scode" type="text"></div>'
+      +'<div style="flex:1;min-width:0"><label>BAW 코드 (Clave BAW — 여러 개면 \' // \' 구분)</label><input id="pe_baw" type="text" placeholder="예: BA582 // BA582E"></div></div>'
       +'<div><label>OE 순정번호 (여러 개면 \' // \' 구분 · <code>FOR …</code> = 조립품 OE · <code>… (SYD)</code> = SyD 칸에서 옮긴 번호)</label><textarea id="pe_oe" style="width:100%;min-height:44px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;box-sizing:border-box"></textarea><div class="hint" style="margin:2px 0 0;font-size:11px">FOR — '+OE_FOR_NOTE+'</div></div>'
       +'<div><label>적용차종 (Aplicacion — 여러 개면 \' // \' 구분)</label><textarea id="pe_app" style="width:100%;min-height:54px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;box-sizing:border-box"></textarea></div>'
       +'<div class="row">'+peInput('pe_sat_code','Clave SAT')+peInput('pe_origin','Origen')+peInput('pe_ean','Barcode (EAN13)')+'</div>'
@@ -1496,6 +1498,8 @@
       set('pe_price_customer_syd',d.price_customer_syd); set('pe_price_customer_ctr',d.price_customer_ctr);
       set('pe_location',d.location); set('pe_rack_location',d.rack_location);
       set('pe_oe',d.oe);   // 0228
+      set('pe_baw',d.baw);  // 1214
+      if(d.baw_ready===false){ const bw=$('pe_baw'); if(bw){ bw.disabled=true; bw.placeholder='ERP 업데이트(0385) 적용 전'; } }
       const ms=$('pe_material');
       if(d.material && d.material!=='aluminio'){ const op=document.createElement('option'); op.value=d.material; op.textContent=d.material; ms.appendChild(op); }
       ms.value=d.material||'';
@@ -1521,7 +1525,8 @@
       list_price:val('pe_list_price'), iva_rate:val('pe_iva_rate'), list_price_syd:val('pe_list_price_syd'),
       price_customer_syd:val('pe_price_customer_syd'), price_customer_ctr:val('pe_price_customer_ctr'),
       material:val('pe_material'), location:val('pe_location'), rack_location:val('pe_rack_location'),
-      oe:val('pe_oe') };   // 0228 — 서버가 정규 표기로 바꿔 저장(0228 전이면 무시)
+      oe:val('pe_oe'),     // 0228 — 서버가 정규 표기로 바꿔 저장(0228 전이면 무시)
+      baw:val('pe_baw') }; // 1214 — 서버가 대문자 · ' // ' 로 정리해 저장(0385 전이면 무시)
   }
 
   async function peSave(){
@@ -1780,6 +1785,7 @@
     cols.push(['IVA','iva_rate'],['Barcode (EAN13)','ean'],['Fast Movement Location','location']);
     if(priceIncluded) cols.push(['List Price de SYD','list_price_syd'],['Precio Cliente de SYD','price_customer_syd'],['Precio Cliente de CTR','price_customer_ctr']);
     cols.push(['Material','material'],['Rack','rack_location'],['Stock','stock_qty'],['Backorder','backorder_qty']);
+    cols.push(['BAW','baw']); // 1214 — 정보용(업로드 파서는 이 열을 읽지 않는다 · BAW 는 제품 수정 화면이나 플랫폼에서)
     cols.push(['OE','oe']);   // 0228 — 맨 오른쪽(업로드 파서가 헤더 이름으로 읽는다 · 순서 무관)
     const header=cols.map(c=>c[0]);
     const rows=(items||[]).map(p=>cols.map(c=>{ const v=p[c[1]]; return v==null?'':v; }));

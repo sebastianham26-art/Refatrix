@@ -12,7 +12,8 @@ import { scheduleDevReqPush, syncDevReq, devReqPushState, startDevReqPushWorker,
 import { devOfferInfo, devOfferState, createDevOfferSheets } from '../devOffer.js';   // 2026-10-12 · 개발완료 오퍼
 // 0225 · 고객 PO(O.C.) — 견적 화면과 **같은 판정·같은 검색 규칙**을 쓴다.
 import { poColumnReady, poSelectFrag } from '../quoteBuild.js';
-import { xrefMasterReady, normBrand, COMPETITOR_BRANDS, normCode as xmNorm } from '../xrefMaster.js';   // 0325 · 브랜드 · 자동 검수 결과
+import { xrefMasterReady, normBrand, COMPETITOR_BRANDS, normCode as xmNorm } from '../xrefMaster.js';
+import { bawReady } from '../bawCodes.js';   // 1214 · 제품 BAW 칸(0385)   // 0325 · 브랜드 · 자동 검수 결과
 
 function d10(d) { if (!d) return null; if (d instanceof Date) return d.toISOString().slice(0, 10); return String(d).slice(0, 10); }
 function daysBetween(a, b) {
@@ -134,6 +135,12 @@ export default async function devRequestRoutes(app) {
           const xrefs = (await query(`SELECT product_id, norm_code FROM product_xref_codes`)).rows;
           for (const x of xrefs) claim(String(x.norm_code || ''), x.product_id, 3);
         } catch (_) { /* 0130 미적용 시 무시 */ }
+        try {
+          if (await bawReady()) {
+            const baws = (await query(`SELECT product_id, baw_norm FROM product_baw_codes`)).rows;
+            for (const b of baws) claim(String(b.baw_norm || ''), b.product_id, 3);
+          }
+        } catch (_) { /* 0385 미적용 시 무시 */ }
         // 매칭된 제품의 CTR 코드로 VIO 직결
         const hitCodes = [];
         for (const k of Object.keys(productHit)) {
