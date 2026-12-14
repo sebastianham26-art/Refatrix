@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>목업 · 샘플 판정 결과 (ERP)</title>
+<style>
+:root{--paper:#F5F5F5;--card:#FFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;--steel:#52708A;--steel-d:#33495C;--green:#3E7D5A;--red:#C0533B;--blue:#2F6FB0;--purple:#7A4FB5;--yellow:#B7860B;--radius:14px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'IBM Plex Sans KR',system-ui,-apple-system,'Malgun Gothic',sans-serif;padding:16px;line-height:1.45;font-size:14px}
+.wrap{max-width:1200px;margin:0 auto}
+.mock{background:#FFF7E6;border:1px dashed #B8893B;border-radius:12px;padding:10px 14px;font-size:13px;color:#6b4e17;margin-bottom:12px}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.steps button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-weight:800;font-size:14px;cursor:pointer;color:var(--steel-d)}
+.steps button.on{background:var(--steel-d);color:#fff;border-color:var(--steel-d)}
+.hide{display:none}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;font-weight:600;margin-bottom:12px}
+.crumb{font-size:12px;color:var(--muted);font-weight:700;margin-bottom:4px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
+.kpi.on{outline:2px solid var(--steel-d)}
+.kpi .n{font-size:24px;font-weight:800}
+.kpi .l{font-size:12.5px;font-weight:800}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:12px}
+.inp{font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;font-weight:600;font-family:inherit}
+.btn{background:var(--steel);color:#fff;border:none;border-radius:9px;padding:8px 13px;font-weight:800;cursor:pointer;font-size:13.5px}
+.btn.alt{background:#eef1f4;color:var(--steel-d);border:1px solid #d3e2ec}
+.btn.xl{background:#1E7145}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{padding:9px 9px;border-bottom:1px solid #eee;text-align:left;vertical-align:top;font-size:13px}
+th{background:#f1f3f5;font-size:12px;color:var(--steel-d);font-weight:800;white-space:nowrap}
+tr.row{cursor:pointer}
+tr.row:hover td{background:#fafcfe}
+tr.sel td{background:#eef4fa}
+.b{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;white-space:nowrap;color:#fff}
+.b.match{background:var(--green)}.b.alt{background:var(--blue)}.b.new{background:var(--purple)}.b.nomatch{background:var(--red)}.b.hold{background:var(--yellow)}
+.b.sm{font-size:11px;padding:1px 8px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-weight:700}
+.ctr{color:var(--blue);font-weight:800;text-decoration:underline;cursor:pointer}
+.small{font-size:12px;color:var(--muted)}
+.spec{font-size:12px;line-height:1.5}
+.spec b{color:var(--steel-d)}
+.eff{font-size:12px;font-weight:700}
+.eff.ok{color:var(--green)}.eff.no{color:var(--muted)}
+.drawer{background:#fff;border:2px solid var(--steel-d);border-radius:12px;padding:12px 14px;margin:10px 0}
+.drawer h3{margin:0 0 8px;font-size:15px}
+.tl{border-left:3px solid #d3e2ec;padding-left:12px;margin-left:6px}
+.tl .it{margin-bottom:10px}
+.tl .it .t{font-size:12px;color:var(--muted);font-weight:700}
+/* 제품 상세 */
+.modal{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;max-width:760px;box-shadow:0 8px 28px rgba(0,0,0,.08)}
+.mh{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #eee;padding-bottom:8px;margin-bottom:10px}
+.mh .code{font-size:22px;font-weight:800}
+.st{display:inline-block;background:#f3ecfb;color:var(--purple);border:1px solid #dccbf0;border-radius:999px;padding:2px 10px;font-weight:800;font-size:12px}
+.grid{display:grid;grid-template-columns:140px 1fr;gap:5px 12px;font-size:13px}
+.grid .k{color:var(--muted);font-weight:700}
+.sect{margin-top:14px;border-top:1px solid #eee;padding-top:10px}
+.sect h4{margin:0 0 8px;font-size:14px;color:var(--steel-d)}
+.origin{background:#f3ecfb;border:1px solid #dccbf0;color:#4e2d80;border-radius:10px;padding:8px 11px;font-weight:800;font-size:13px;margin-bottom:8px}
+.faded{opacity:.45}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="mock"><b>목업</b> · 실제 동작 없음 · 숫자와 코드는 예시입니다. 백엔드(API · 0385)는 이미 만들어 시험까지 끝났습니다. 이 화면 3개만 승인받고 만듭니다.</div>
+  <div class="steps">
+    <button class="on" data-v="list">① 샘플 판정 결과 (새 메뉴)</button>
+    <button data-v="prod">② 제품 상세 「샘플 판정」</button>
+    <button data-v="dev">③ 개발요청 목록 배지</button>
+  </div>
+
+  <!-- ① 목록 -->
+  <div id="v-list">
+    <div class="crumb">제품·마케팅 › 샘플 판정 결과</div>
+    <h1>샘플 판정 결과</h1>
+    <div class="sub">REFATRIX Platform 📦 샘플 진행에서 CTR 개발자가 판정한 결과입니다. 판정은 플랫폼에서만 바뀌고, ERP는 보기 전용입니다.</div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="l"><span class="b match sm">✓ 매칭 확정</span></div><div class="n">18</div></div>
+      <div class="kpi"><div class="l"><span class="b alt sm">⇄ 대체 매칭</span></div><div class="n">6</div></div>
+      <div class="kpi on"><div class="l"><span class="b new sm">✚ 신규 코드</span></div><div class="n">4</div></div>
+      <div class="kpi"><div class="l"><span class="b nomatch sm">✗ 매칭 없음</span></div><div class="n">7</div></div>
+      <div class="kpi"><div class="l"><span class="b hold sm">⏸ 보류</span></div><div class="n">3</div></div>
+    </div>
+
+    <div class="bar">
+      <select class="inp"><option>판정 전체</option><option>✓ 매칭 확정</option><option>⇄ 대체 매칭</option><option selected>✚ 신규 코드</option><option>✗ 매칭 없음</option><option>⏸ 보류</option></select>
+      <input class="inp" type="date" value="2026-12-01"> ~ <input class="inp" type="date" value="2026-12-14">
+      <select class="inp"><option>판정자 전체</option><option>CTR Kim</option><option>CTR Park</option></select>
+      <input class="inp" style="flex:1 1 220px" placeholder="SYD · OE · CTR 검색">
+      <button class="btn xl">⤓ 엑셀</button>
+    </div>
+
+    <table>
+      <thead><tr><th>판정일</th><th>샘플</th><th>차종 · 품목</th><th>판정</th><th>CTR 코드</th><th>신규 사양</th><th>사유 · 메모</th><th>판정자</th><th>ERP 반영</th></tr></thead>
+      <tbody>
+        <tr class="row sel" data-h="1">
+          <td>12/14 02:12<div class="small">이력 1</div></td>
+          <td><span class="mono">SYD 1505033</span></td>
+          <td class="small">P1 · KIA Rio 2018-2023 · CONTROL ARM Front Lower LH</td>
+          <td><span class="b new">✚ 신규 코드</span></td>
+          <td><span class="ctr">CQ7001</span></td>
+          <td class="spec"><b>CONTROL ARM FRONT LOWER LH</b><br>CONTROL ARM · Delantera Inferior Izquierda<br>OE 54500-1E000 // 54500-1G000<br>Steel // Rubber · KIA Rio 2018-2023<br>SYD 1505033 // 1505034</td>
+          <td>치수 다름 — 신규 금형 필요</td>
+          <td>CTR Kim</td>
+          <td class="eff ok">✅ ERP 신규 제품 생성 완료</td>
+        </tr>
+        <tr><td colspan="9" style="padding:0 10px">
+          <div class="drawer">
+            <h3>SYD 1505033 · 판정 이력 (최근 순)</h3>
+            <div class="tl">
+              <div class="it"><div class="t">지금 · 12/14 02:12 · CTR Kim</div><span class="b new sm">✚ 신규 코드</span> <span class="ctr">CQ7001</span> · 치수 다름 — 신규 금형 필요 · <span class="eff ok">ERP 신규 제품 생성 완료</span></div>
+              <div class="it"><div class="t">12/13 17:40에 바뀜 · CTR Kim</div><span class="b hold sm">⏸ 보류</span> · 치수 확인 중</div>
+            </div>
+          </div>
+        </td></tr>
+        <tr class="row">
+          <td>12/13 10:05</td><td><span class="mono">OE 54500BCAA0</span></td>
+          <td class="small">P2 · Nissan Versa 2012-2019 · BALL JOINT Lower</td>
+          <td><span class="b match">✓ 매칭 확정</span></td><td><span class="ctr">CB0811</span></td><td class="small">—</td>
+          <td class="small">—</td><td>CTR Park</td><td class="eff ok">✅ SYD 연결 · OE 추가</td>
+        </tr>
+        <tr class="row">
+          <td>12/12 15:30</td><td><span class="mono">SYD 2003114</span></td>
+          <td class="small">P1 · Chevrolet Aveo 2008-2017 · TIE ROD END</td>
+          <td><span class="b alt">⇄ 대체 매칭</span></td><td><span class="ctr">CT0420</span></td><td class="small">—</td>
+          <td>나사산 길이 2mm 차이 — 장착 가능</td><td>CTR Kim</td><td class="eff ok">✅ SYD 연결</td>
+        </tr>
+        <tr class="row">
+          <td>12/12 09:02</td><td><span class="mono">OE 48820-0D010</span></td>
+          <td class="small">P3 · Toyota Yaris 2006-2013 · STAB LINK</td>
+          <td><span class="b nomatch">✗ 매칭 없음</span></td><td class="small">—</td><td class="small">—</td>
+          <td>수요 적음 — 개발 안 함</td><td>CTR Park</td><td class="eff no">—</td>
+        </tr>
+        <tr class="row">
+          <td>12/11 18:44</td><td><span class="mono">SYD 1006200</span></td>
+          <td class="small">P2 · VW Jetta A4 · BUSHING</td>
+          <td><span class="b hold">⏸ 보류</span></td><td class="small">—</td><td class="small">—</td>
+          <td>재질 분석 의뢰</td><td>CTR Kim</td><td class="eff no">—</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="small" style="margin-top:8px">줄을 누르면 아래에 그 샘플의 판정 이력이 펼쳐집니다 · CTR 코드를 누르면 제품 상세가 열립니다 · 엑셀은 지금 필터 결과 그대로(판정 배지는 글자로)</div>
+  </div>
+
+  <!-- ② 제품 상세 -->
+  <div id="v-prod" class="hide">
+    <div class="crumb">제품·마케팅 › 제품 › CQ7001 상세 (기존 상세 창 아래에 칸 추가)</div>
+    <div class="modal">
+      <div class="mh"><span class="code">CQ7001</span><span class="st">개발 중 (샘플 신규) · 판매 비활성</span></div>
+      <div class="grid faded">
+        <div class="k">제품명</div><div>CONTROL ARM FRONT LOWER LH</div>
+        <div class="k">SYD</div><div>1505033 // 1505034</div>
+        <div class="k">OE</div><div>54500-1E000 // 54500-1G000 // 54500-1H000</div>
+        <div class="k">장착위치</div><div>Delantera Inferior Izquierda</div>
+        <div class="k">정가 · 재고</div><div>— (비어 있음)</div>
+      </div>
+      <div class="sect">
+        <h4>🧪 샘플 판정</h4>
+        <div class="origin">✚ 샘플 SYD 1505033에서 신규 생성 · CTR Kim · 2026-12-14</div>
+        <table>
+          <thead><tr><th>판정일</th><th>샘플</th><th>판정</th><th>사유 · 메모</th><th>판정자</th></tr></thead>
+          <tbody>
+            <tr><td>12/14</td><td class="mono">SYD 1505033</td><td><span class="b new sm">✚ 신규 코드</span></td><td>치수 다름 — 신규 금형 필요</td><td>CTR Kim</td></tr>
+            <tr><td>12/14</td><td class="mono">SYD 1505034</td><td><span class="b match sm">✓ 매칭 확정</span></td><td>—</td><td>CTR Kim</td></tr>
+          </tbody>
+        </table>
+        <div class="small" style="margin-top:6px">이 CTR 코드로 판정된 샘플만 나옵니다. 판정이 없으면 칸은 「샘플 판정 없음」 한 줄.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ 개발요청 배지 -->
+  <div id="v-dev" class="hide">
+    <div class="crumb">영업 / 제품·마케팅 › 개발 요청 (기존 목록 — 코드 칸 옆에 배지만 추가)</div>
+    <table>
+      <thead><tr><th>요청일</th><th>고객</th><th>입력 코드</th><th>검토 SYD</th><th>수량</th><th>상태</th></tr></thead>
+      <tbody>
+        <tr><td>12/02</td><td>Refaccionaria El Norte</td><td class="mono">BAW 2201</td><td class="mono">1505033 <span class="b new sm">✚ 신규 CQ7001</span></td><td>20</td><td>공장 요청</td></tr>
+        <tr><td>12/04</td><td>Autopartes Mérida</td><td class="mono">48820-0D010 <span class="b nomatch sm">✗ 매칭 없음</span></td><td class="small">—</td><td>6</td><td>검토</td></tr>
+        <tr><td>12/05</td><td>Taller Garza</td><td class="mono">GROB 7781</td><td class="mono">2003114 <span class="b alt sm">⇄ 대체 CT0420</span></td><td>10</td><td>검토</td></tr>
+        <tr><td>12/08</td><td>Refaccionaria Sol</td><td class="mono">KYB 334</td><td class="mono">1006200 <span class="b hold sm">⏸ 보류</span></td><td>4</td><td>접수</td></tr>
+        <tr><td>12/09</td><td>—</td><td class="mono">MOOG K500</td><td class="small">—</td><td>2</td><td>접수</td></tr>
+      </tbody>
+    </table>
+    <div class="small" style="margin-top:8px">입력 코드 · 검토 SYD가 판정된 샘플 코드(SYD 또는 OE, 하이픈 무시)와 같으면 최신 판정 배지를 붙입니다 · 배지를 누르면 샘플 판정 결과 화면에서 그 샘플이 열립니다</div>
+  </div>
+</div>
+<script>
+(function(){
+  var v=['list','prod','dev'];
+  document.querySelectorAll('.steps button').forEach(function(b){ b.addEventListener('click',function(){
+    v.forEach(function(x){ document.getElementById('v-'+x).classList.toggle('hide',x!==b.dataset.v); });
+    document.querySelectorAll('.steps button').forEach(function(y){ y.classList.toggle('on',y===b); });
+  }); });
+})();
+</script>
+</body>
+</html>
