@@ -33,8 +33,8 @@ test('CONTPAQi 49주 #008 과 같은 수령증', () => {
   assert.equal(inv.recipient.employeeData.satPayrollStateId, 'NLE');
 });
 
-// CONTPAQi 49주 #007(메리다) XML: ClaveEntFed YUC · SBC 1115.29 / SDI 1062.87 · Infonavit 009 · Ajuste +0.10 → 5,271.40
-test('CONTPAQi 49주 #007 — 메리다 근무 YUC', () => {
+// CONTPAQi 49주 #007 XML: ClaveEntFed YUC(CONTPAQi 값) · SBC 1115.29 / SDI 1062.87 · Infonavit 009 · Ajuste +0.10 → 5,271.40
+test('CONTPAQi 49주 #007 — 근무 주 직원별 지정', () => {
   const l7 = { ...line, employee_id: 7, staff_no: '007', hire_date: '2026-11-18', sat_state: 'YUC', daily_rate: 1062.87, net: 5271.40, other_earn_memo: 'Gratificación',
     nomina: { sd: 1062.87, sbc: 1115.29, cot_days: 7,
       perc: { sueldo: 6377.22, septimo: 1062.87, horas_extra: 0, prima_vac: 0, otras: 1036.26, apoyos: 0, apoyos_det: [], total: 8476.35 },

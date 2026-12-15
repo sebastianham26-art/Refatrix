@@ -229,7 +229,7 @@ export function buildNomina({ line, run, set, parts, folio, date }) {
         baseSalaryForContributions: parts.sbc,
         // CONTPAQi 와 같게: SalarioBaseCotApor = SBC · SalarioDiarioIntegrado = 일급 SD
         integratedDailySalary: parts.sd > 0 ? parts.sd : parts.sbc,
-        satPayrollStateId: line.sat_state || set.state || 'NLE',   // 직원 근무 주(예: 메리다 YUC) · 비면 설정값
+        satPayrollStateId: line.sat_state || set.state || 'NLE',   // 직원 근무 주(c_Estado) · 비면 설정값
       },
     },
     complement: {
