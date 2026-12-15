@@ -11,6 +11,7 @@ import { createApprovalDraft, Stop as ApprovalStop } from './approvalRoutes.js';
 import { syncApprovalDoc } from '../approvalFinance.js';
 import { resolveCurrentDoc } from '../commissionApproval.js';
 import { hrLinkForDoc } from '../hrApprovalLink.js';
+import { runCfdiState, stampRun, retryNomina, nominaFile, runPdfAll, loadNomSettings, saveNomSettings, ensureEmployer, nextAutoSlot } from '../cfdiNomina.js';   // 0386 주급 CFDI
 import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdFromNetWeek, salaryMatrix, simCost, infonavitCredit, apoyosFor } from '../nomina.js';
 import {
   forcedPresentApplies, weekHoursOf, scheduleSpanHours,
@@ -162,7 +163,9 @@ const EMP_COLS = `e.id, e.user_id, e.emp_no, e.staff_no, e.name, e.rfc, e.curp, 
   to_char(e.leave_date,'YYYY-MM-DD') AS leave_date, e.dept, e.position, e.attendance_exempt,
   to_char(e.vac_base_date,'YYYY-MM-DD') AS vac_base_date, e.vac_base_days, e.note, e.updated_at,
   (to_jsonb(e)->>'sbc_override') AS sbc_override, (to_jsonb(e)->>'infonavit_seguro') AS infonavit_seguro, (to_jsonb(e)->>'infonavit_credito') AS infonavit_credito,
-  (to_jsonb(e)->>'ajuste_saldo_ini') AS ajuste_saldo_ini, (to_jsonb(e)->>'payroll_exclude') AS payroll_exclude`;   // 0363(없으면 NULL)
+  (to_jsonb(e)->>'ajuste_saldo_ini') AS ajuste_saldo_ini, (to_jsonb(e)->>'payroll_exclude') AS payroll_exclude,
+  (to_jsonb(e)->>'fiscal_name') AS fiscal_name, (to_jsonb(e)->>'cp_fiscal') AS cp_fiscal, (to_jsonb(e)->>'sat_workday') AS sat_workday,
+  (to_jsonb(e)->>'sat_regime') AS sat_regime, (to_jsonb(e)->>'sat_bank') AS sat_bank, (to_jsonb(e)->>'bank_account') AS bank_account`;   // 0363 · 0386(없으면 NULL)
 function normEmp(r) {
   if (!r) return null;
   return {
@@ -174,6 +177,9 @@ function normEmp(r) {
     sbc_override: r.sbc_override == null || !(n(r.sbc_override) > 0) ? null : n(r.sbc_override),
     infonavit_seguro: n(r.infonavit_seguro), infonavit_credito: n(r.infonavit_credito), ajuste_saldo_ini: n(r.ajuste_saldo_ini),
     payroll_exclude: r.payroll_exclude === 'true',
+    // 0386 주급 CFDI(Recibo de nómina)용
+    fiscal_name: r.fiscal_name || null, cp_fiscal: r.cp_fiscal || null, sat_workday: r.sat_workday || '01', sat_regime: r.sat_regime || '02',
+    sat_bank: r.sat_bank || null, bank_account: r.bank_account || null,
   };
 }
 async function loadEmployees(q, { ids = null } = {}) {
@@ -606,6 +612,21 @@ async function saveEmpNomina(q, id, f) {
   await q(`UPDATE hr_employees SET sbc_override=$2, infonavit_seguro=$3, infonavit_credito=$4, ajuste_saldo_ini=$5 WHERE id=$1`, [id, f.sbc_override, f.infonavit_seguro, f.infonavit_credito, f.ajuste_saldo_ini]);
   if ((await q(`SELECT to_jsonb(e) ? 'payroll_exclude' AS ok FROM hr_employees e WHERE id=$1`, [id])).rows[0]?.ok) await q(`UPDATE hr_employees SET payroll_exclude=$2 WHERE id=$1`, [id, f.payroll_exclude === true]);
 }
+// 0386 · 주급 CFDI 직원 정보 — 화면이 보낸 칸만 저장(다른 화면에서 저장해도 지워지지 않게)
+async function saveEmpCfdi(q, id, b) {
+  if (!b || !['fiscal_name', 'cp_fiscal', 'sat_workday', 'sat_regime', 'sat_bank', 'bank_account'].some((k) => k in b)) return;
+  if (!(await q(`SELECT to_jsonb(e) ? 'cp_fiscal' AS ok FROM hr_employees e WHERE id=$1`, [id])).rows[0]?.ok) return;   // 0386 전
+  const t = (v, m) => { const x = String(v == null ? '' : v).trim().replace(/\s+/g, ' '); return x ? x.slice(0, m) : null; };
+  const set = {};
+  if ('fiscal_name' in b) set.fiscal_name = t(b.fiscal_name, 254) ? t(b.fiscal_name, 254).toUpperCase() : null;
+  if ('cp_fiscal' in b) { set.cp_fiscal = t(b.cp_fiscal, 5); if (set.cp_fiscal && !/^\d{5}$/.test(set.cp_fiscal)) stop(400, 'bad_cp', { note: 'CP fiscal 은 숫자 5자리' }); }
+  if ('sat_workday' in b) set.sat_workday = /^(0[1-8]|99)$/.test(String(b.sat_workday || '')) ? String(b.sat_workday) : '01';
+  if ('sat_regime' in b) set.sat_regime = /^(0[2-9]|1[0-3]|99)$/.test(String(b.sat_regime || '')) ? String(b.sat_regime) : '02';
+  if ('sat_bank' in b) { set.sat_bank = t(b.sat_bank, 3); if (set.sat_bank && !/^\d{3}$/.test(set.sat_bank)) stop(400, 'bad_bank', { note: 'Banco(c_Banco)는 숫자 3자리' }); }
+  if ('bank_account' in b) { set.bank_account = t(b.bank_account, 18) ? String(b.bank_account).replace(/\D/g, '') : null; if (set.bank_account && ![10, 11, 16, 18].includes(set.bank_account.length)) stop(400, 'bad_account', { note: '계좌는 10·11·16·18자리(CLABE 18)' }); }
+  const ks = Object.keys(set);
+  await q(`UPDATE hr_employees SET ${ks.map((k, i) => `${k}=$${i + 2}`).join(', ')} WHERE id=$1`, [id, ...ks.map((k) => set[k])]);
+}
 function normLine(r) {
   let detail = [];
   try { detail = r.detail ? JSON.parse(r.detail) : []; } catch { detail = []; }
@@ -783,6 +804,7 @@ export default async function hrRoutes(app) {
         [f.user_id, f.emp_no, f.name, f.rfc, f.curp, f.nss, f.hire_date, f.leave_date, f.dept, f.position, f.attendance_exempt,
           f.vac_base_date, f.vac_base_days, f.note, uidOf(req), f.staff_no])).rows[0].id);
       await saveEmpNomina(q, id, f);
+      await saveEmpCfdi(q, id, req.body || {});
       // 첫 급여를 같이 받으면 바로 등록
       const s = req.body && req.body.salary;
       if (s && n(s.amount) > 0) {
@@ -810,6 +832,7 @@ export default async function hrRoutes(app) {
         [id, f.user_id, f.emp_no, f.name, f.rfc, f.curp, f.nss, f.hire_date, f.leave_date, f.dept, f.position, f.attendance_exempt,
           f.vac_base_date, f.vac_base_days, f.note, uidOf(req), f.staff_no]);
       await saveEmpNomina(q, id, f);
+      await saveEmpCfdi(q, id, req.body || {});
       const changed = Object.keys(f).filter((k) => String(before[k] ?? '') !== String(f[k] ?? ''));
       await hrLog({ userId: uidOf(req), kind: 'hr_employee_update', target: `hr_employee:${id}`, detail: { changed } });
       return { ok: true };
@@ -1152,6 +1175,51 @@ export default async function hrRoutes(app) {
     return { ok: true };
   }));
   // 0363 nómina 자동 계산 설정 — params 는 바꾼 값만 저장(빈 값 = 2026 기본값)
+  // ── 0386 주급 CFDI(Recibo de nómina) — 확정 + 지급승인 완료 주를 FiscalAPI 로 발행(SAT 전송) ──
+  const sendFile = (reply, f) => {
+    if (!f || f.error) return reply.code(f && f.error === 'not_found' ? 404 : 409).send(f || { error: 'no_file' });
+    const s = String(f.data); const i = s.indexOf('base64,'); const buf = Buffer.isBuffer(f.data) ? f.data : Buffer.from(i >= 0 ? s.slice(i + 7) : s, 'base64');
+    return reply.header('Content-Type', f.mime_type || 'application/octet-stream')
+      .header('Content-Disposition', `attachment; filename="${String(f.file_name || 'file').replace(/[^\w.\-]+/g, '_')}"`).send(buf);
+  };
+  app.get('/api/hr/payroll/runs/:id/cfdi', hg, async (req, reply) => run(reply, async () => {
+    const st = await runCfdiState(Number(req.params.id));
+    if (st.error) stop(404, st.error);
+    return st;
+  }));
+  // 지금 발행(수동) — 금요일 자동 발행을 기다리지 않고. body: { line_ids?: [] }
+  app.post('/api/hr/payroll/runs/:id/cfdi/stamp', hg, async (req, reply) => run(reply, async () => {
+    const b = req.body || {};
+    const ids = Array.isArray(b.line_ids) && b.line_ids.length ? b.line_ids.map(Number).filter((x) => x > 0) : null;
+    const r = await stampRun(Number(req.params.id), { userId: uidOf(req) }, { lineIds: ids });
+    if (r.error) stop(409, r.error, { note: r.note });
+    await hrLog({ userId: uidOf(req), kind: 'hr_cfdi_stamp', target: `hr_payroll_run:${req.params.id}`, detail: { stamped: r.stamped, failed: r.failed } });
+    return r;
+  }));
+  app.post('/api/hr/cfdi/:docId/retry', hg, async (req, reply) => run(reply, async () => {
+    const r = await retryNomina(Number(req.params.docId), { userId: uidOf(req) });
+    if (r.error && r.error !== 'stamp_failed' && r.error !== 'unknown_result') stop(409, r.error, { note: r.note, errors: r.errors });
+    return r;
+  }));
+  app.get('/api/hr/cfdi/:docId/file/:kind', hg, async (req, reply) => {
+    const kind = req.params.kind === 'xml' ? 'xml' : 'pdf';
+    return sendFile(reply, await nominaFile(Number(req.params.docId), kind));
+  });
+  app.get('/api/hr/payroll/runs/:id/cfdi/pdf', hg, async (req, reply) => {
+    const r = await runPdfAll(Number(req.params.id));
+    return sendFile(reply, r.ok ? { file_name: r.file_name, mime_type: 'application/pdf', data: r.data } : r);
+  });
+  app.get('/api/hr/settings/cfdi', hg, async () => { const s = await loadNomSettings(); return { settings: s, next_auto: nextAutoSlot(s) }; });
+  app.put('/api/hr/settings/cfdi', hg, async (req, reply) => run(reply, async () => {
+    const r = await saveNomSettings(req.body || {}, uidOf(req));
+    if (r.error) stop(400, r.error, { note: r.note });
+    return { ...r, next_auto: nextAutoSlot(r.settings) };
+  }));
+  app.post('/api/hr/settings/cfdi/employer', hg, async (req, reply) => run(reply, async () => {
+    const r = await ensureEmployer();
+    if (!r.ok) stop(409, 'employer_failed', { note: r.note, details: r.details });
+    return r;
+  }));
   // 0369 영업 지원금 — 항목(이름·월 금액·ISR 과세·SBC 포함) + 대상 직원
   app.put('/api/hr/settings/allowances', hg, async (req, reply) => run(reply, async () => {
     const b = req.body || {};

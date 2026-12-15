@@ -100,7 +100,8 @@ import vioPromoRoutes from './routes/vioPromoRoutes.js';   // 0293 · VIO 프로
 import promoImgRoutes from './routes/promoImgRoutes.js';       // 2026-10-19 · VIO 제품찾기·프로모션 — 홍보 이미지용 사진 중계(캔버스 CORS)
 import salesTrendRoutes from './routes/salesTrendRoutes.js';     // 2026-10-16 · 구매 › 판매 이력·주기(디렉터·소시오)
 import cfdiRoutes from './routes/cfdiRoutes.js';               // 0371 · 2026-12-08 재무 › CFDI 발행(SAT) — FiscalAPI
-import { startCfdiWorker } from './cfdiService.js';             // 0371 · SAT 취소 상태 갱신 · 발행 결과 모름 재확인(15분)
+import { startCfdiWorker } from './cfdiService.js';
+import { startNominaWorker } from './cfdiNomina.js';             // 0386 · 2026-12-15 주급 CFDI 자동 발행(매주 금요일 설정 시각 · 몬테레이)             // 0371 · SAT 취소 상태 갱신 · 발행 결과 모름 재확인(15분)
 import satReceivedRoutes from './routes/satReceivedRoutes.js'; // 0373 · 2026-12-09 받은 CFDI(구매 인보이스) — SAT Descarga Masiva
 import { startSatWorker } from './satDownload.js';               // 0373 · 받은 CFDI 자동 수집(20분 간격)
 import uiI18nRoutes from './routes/uiI18nRoutes.js';       // 0361 · 2026-12-01 관리 › 화면 번역(한국어→스페인어 사전)
@@ -243,7 +244,8 @@ export function buildApp() {
   startQuoteNotifyWorker(app);      // 0256 · 신규 견적 WhatsApp 알림 — 놓친 건 줍기(60초)
   startLeadNotifyWorker(app);       // 0268 · 웹 가입 신청 WhatsApp 알림 — 놓친 건 줍기(60초)
   startTreasuryWorker(app);         // 0240 · 일일 자금 스냅샷 누적 + WhatsApp 일일/월간 발송(5분 체크)
-  startCfdiWorker(app);             // 0371 · SAT 취소 상태 갱신(3시간 간격) · 발행 결과 모름 재확인
+  startCfdiWorker(app);
+  startNominaWorker(app);           // 0386 · 주급 CFDI: 확정+지급승인 완료 주를 설정 요일·시각에 발행 · 결과 모름 재확인(5분)             // 0371 · SAT 취소 상태 갱신(3시간 간격) · 발행 결과 모름 재확인
   startSatWorker();                 // 0373 · 받은 CFDI 매일 자동 수집(e.firma 등록 후)
 
   // 감사 로그 조회(디렉터 전용). 열람만 가능, 수정·삭제 API 없음(무결성).

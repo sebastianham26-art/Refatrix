@@ -167,7 +167,8 @@ export function calcNomina(inp) {
 
   return {
     sd: Math.round(sd * 10000) / 10000, sbc, factor: factor == null ? null : Math.round(factor * 1e6) / 1e6, uma, cot_days: cot, period_days: days,
-    perc: { sueldo, septimo, horas_extra: ot, prima_vac: prima, otras, apoyos: apoyo_total, apoyos_det: apoyos, total: total_perc, exento, gravado },
+    perc: { sueldo, septimo, horas_extra: ot, prima_vac: prima, otras, apoyos: apoyo_total, apoyos_det: apoyos, total: total_perc, exento, gravado,
+      horas_extra_ex: round2(otEx), prima_vac_ex: round2(primaEx) },   // 0386 CFDI Nómina: 항목별 Exento
     ded: {
       imss_inv: inv, imss_ces: ces, imss_enf: enf, imss_auto, imss,
       isr_antes, subsidio_causado: subsidio, subsidio_aplicado: round2(subs_aplicado), isr_auto, isr,

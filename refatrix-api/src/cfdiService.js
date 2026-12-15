@@ -748,7 +748,8 @@ export async function pendingRep() {
 export async function listDocs({ ym, kind, status, q: kw } = {}) {
   const where = [], args = [];
   if (ym && /^\d{4}-\d{2}$/.test(ym)) { args.push(ym); where.push(`to_char(d.created_at AT TIME ZONE 'America/Mexico_City','YYYY-MM')=$${args.length}`); }
-  if (kind && ['I', 'E', 'P'].includes(kind)) { args.push(kind); where.push(`d.kind=$${args.length}`); }
+  if (kind && ['I', 'E', 'P', 'N'].includes(kind)) { args.push(kind); where.push(`d.kind=$${args.length}`); }
+  else where.push(`d.kind<>'N'`);   // 0386 · 주급 CFDI 는 인사 › 급여 화면에서
   if (status) { args.push(status); where.push(`d.status=$${args.length}`); }
   if (kw) { args.push('%' + String(kw).trim() + '%'); where.push(`(d.uuid ILIKE $${args.length} OR (d.serie||'-'||d.folio) ILIKE $${args.length} OR c.name ILIKE $${args.length} OR c.code ILIKE $${args.length}
       OR ('#'||d.payment_id) ILIKE $${args.length}
@@ -916,7 +917,7 @@ export async function kpis() {
             SUM(CASE WHEN status='cancel_requested' THEN 1 ELSE 0 END)::int AS cancel_requested,
             SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END)::int AS pending,
             SUM(CASE WHEN status='error' AND created_at > now() - interval '7 days' THEN 1 ELSE 0 END)::int AS errors_7d
-       FROM cfdi_documents`)).rows[0];
+       FROM cfdi_documents WHERE kind<>'N'`)).rows[0];
   return r;
 }
 
@@ -927,7 +928,7 @@ export function startCfdiWorker(app) {
     try {
       const cr = (await query(`SELECT id FROM cfdi_documents WHERE status='cancel_requested' AND (sat_checked_at IS NULL OR sat_checked_at < now() - interval '3 hours') ORDER BY id LIMIT 30`)).rows;
       for (const x of cr) await refreshStatus(x.id).catch(() => {});
-      const pend = (await query(`SELECT * FROM cfdi_documents WHERE status='pending' AND created_at < now() - interval '3 minutes' AND created_at > now() - interval '3 days' ORDER BY id LIMIT 10`)).rows;
+      const pend = (await query(`SELECT * FROM cfdi_documents WHERE status='pending' AND kind<>'N' AND created_at < now() - interval '3 minutes' AND created_at > now() - interval '3 days' ORDER BY id LIMIT 10`)).rows;
       const envNow = faConfig().env;
       // 시험(test) 때 남은 pending 을 운영(live) 키로 다시 보내지 않는다(반대도) — 그 환경 문서만 재확인
       for (const d of pend) { if (d.env !== envNow) continue; await sendAndFinalize(d, { userId: d.created_by }).catch(() => {}); }
