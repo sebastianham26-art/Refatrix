@@ -13,7 +13,7 @@ const line = {
     ded: { imss: 171.50, isr: 895.49, subsidio_causado: 0, infonavit_seguro: 15, infonavit_credito: 757.57, otras: 0, ajuste_neto: -0.12 } },
 };
 const run = { status: 'confirmed', period_start: '2026-12-03', period_end: '2026-12-09', pay_date: '2026-12-11' };
-const set = { issuer_id: 'iss', employer_reg: 'D511423310', zip: '66655', serie: 'N', state: 'NLE', job_risk: '2' };
+const set = { issuer_id: 'iss', employer_reg: 'D511423310', zip: '66603', serie: 'N', state: 'NLE', job_risk: '2' };
 
 test('CONTPAQi 49주 #008 과 같은 수령증', () => {
   const p = N.nominaParts(line);

@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261215b</title>
+<title>Refatrix ERP · RH · build hr20261215c</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -303,7 +303,7 @@
       </div>
       <div class="card" id="nomCfdiCard">
         <h2>주급 CFDI (Recibo de nómina · SAT)</h2>
-        <div class="hint" style="margin-bottom:8px">급여를 <b>확정</b>하고 <b>지급승인 전자결재가 완료</b>되면, 아래 요일·시각(몬테레이)에 직원별 수령증 CFDI 를 FiscalAPI 로 발행합니다. 발행(타임브라도)이 곧 SAT 전송이고, XML·PDF 는 자동 저장되어 급여 화면에서 내려받습니다. 「ERP 발행 시작 주」 이전 주는 CONTPAQi 발행분이라 발행하지 않습니다(이중 발행 방지).</div>
+        <div class="hint" style="margin-bottom:8px">급여를 <b>확정</b>하고 <b>지급승인 전자결재에서 디렉터가 결재</b>하면(대표이사 사전승인 등 남은 단계는 기다리지 않음), 아래 요일·시각(몬테레이)에 직원별 수령증 CFDI 를 FiscalAPI 로 발행합니다. 발행(타임브라도)이 곧 SAT 전송이고, XML·PDF 는 자동 저장되어 급여 화면에서 내려받습니다. 「ERP 발행 시작 주」 이전 주는 CONTPAQi 발행분이라 발행하지 않습니다(이중 발행 방지).</div>
         <div class="grid g4" id="nomCfdiForm"><div class="muted">불러오는 중…</div></div>
         <div class="row" style="margin-top:10px"><span id="nomCfdiMsg" style="font-size:13px;font-weight:600"></span><span class="sp"></span><button type="button" class="btn ghost sm" id="nomEmp">FiscalAPI 고용주(Registro patronal) 등록</button><button type="button" class="btn" id="nomSave">저장</button></div>
       </div>
@@ -1439,7 +1439,7 @@
     let d;try{d=await api('GET','/api/hr/payroll/runs/'+runId+'/cfdi');}catch(e){box.innerHTML='<h2 style="margin:0 0 6px">CFDI 수령증</h2><div style="color:var(--bad)">'+esc(errText(e))+'</div>';return;}
     const done=d.rows.filter(x=>x.doc&&x.doc.status==='stamped').length,todo=d.rows.filter(x=>!(x.doc&&x.doc.status==='stamped'));
     let h='<h2 style="margin:0 0 6px">CFDI 수령증 (Recibo de nómina · SAT) <span class="muted" style="font-weight:400;font-size:13px">발행 '+done+' / '+d.rows.length+'명</span>'+(d.env==='test'?' <span class="pill" style="background:#fde2c8">FiscalAPI 시험(test) — SAT 에 안 감</span>':'')+'</h2>';
-    h+='<div class="hint" style="margin-bottom:8px">'+(d.eligible?'✔ 발행 대상입니다 (급여 확정 + 지급승인 결재 완료).'+(d.settings.auto&&d.next_auto?' 자동 발행: <b>'+esc(d.next_auto.date)+' '+esc(d.next_auto.time)+'</b> (몬테레이)':' 자동 발행이 꺼져 있어 「지금 발행」을 눌러야 합니다.'):'⏸ 아직 발행하지 않습니다 — '+esc(d.why_not||''))+(d.ready?'':' · <b style="color:var(--bad)">FiscalAPI 키가 없습니다</b>')+'</div>';
+    h+='<div class="hint" style="margin-bottom:8px">'+(d.eligible?'✔ 발행 대상입니다 (급여 확정 + 디렉터 결재 완료).'+(d.settings.auto&&d.next_auto?' 자동 발행: <b>'+esc(d.next_auto.date)+' '+esc(d.next_auto.time)+'</b> (몬테레이)':' 자동 발행이 꺼져 있어 「지금 발행」을 눌러야 합니다.'):'⏸ 아직 발행하지 않습니다 — '+esc(d.why_not||''))+(d.ready?'':' · <b style="color:var(--bad)">FiscalAPI 키가 없습니다</b>')+'</div>';
     h+='<div class="tblwrap"><table><thead><tr><th>직원</th><th class="n">급여 실수령</th><th class="n">CFDI 실수령</th><th>상태</th><th>점검</th><th></th></tr></thead><tbody>'+
       d.rows.map(x=>{const doc=x.doc,st=doc?CFDI_ST[doc.status]||[doc.status,'#555']:['미발행','#777'];
         return '<tr><td>'+(x.staff_no?'<b>'+esc(x.staff_no)+'</b> ':'')+esc(x.name)+'<div class="muted" style="font-size:11px">'+esc(x.rfc||'RFC 없음')+'</div></td><td class="n">'+M(x.net)+'</td><td class="n">'+(x.cfdi_net==null?'—':M(x.cfdi_net))+'</td>'+

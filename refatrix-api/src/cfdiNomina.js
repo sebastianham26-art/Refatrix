@@ -3,7 +3,7 @@
 //
 //   CONTPAQi Nóminas 대신 ERP 가 FiscalAPI 로 CFDI 4.0 + Complemento Nómina 1.2 를 타임브라도(= SAT 전송)한다.
 //   절차(디렉터 2026-12-15):
-//     급여 확정 → 지급승인 전자결재 완료 → 매주 금요일(설정) 정해진 시각(몬테레이)에 자동 발행
+//     급여 확정 → 지급승인 전자결재 디렉터 결재 → 매주 금요일(설정) 정해진 시각(몬테레이)에 자동 발행
 //     → XML·PDF(CONTPAQi 「Comprobante Fiscal Digital por Internet」 양식) 자동 저장 → 인사 › 급여에서 내려받기.
 //
 //   금액은 확정된 급여 줄(hr_payroll_lines.nomina = calcNomina 결과)을 그대로 쓴다 — 새로 계산하지 않는다.
@@ -80,8 +80,16 @@ async function runPhase(q, run) {
   if (!run || !run.document_id) return 'none';
   const cur = await resolveCurrentDoc(q, Number(run.document_id));
   const doc = (await q(`SELECT id, status, exec_status, deleted_at FROM approval_documents WHERE id=$1`, [cur])).rows[0] || null;
-  return docPhase(doc);
+  const ph = docPhase(doc);
+  // Sebastian 결정(2026-12-15): 디렉터 결재만 끝나면 발행 — 그 뒤 대표이사 사전승인·다른 단계가 남아 있어도 됨
+  if (ph === 'progress') {
+    const dir = (await q(`SELECT 1 FROM approval_lines WHERE document_id=$1 AND step_type='director' AND status='done' LIMIT 1`, [cur])).rows[0];
+    if (dir) return 'director_ok';
+  }
+  return ph;
 }
+// 발행해도 되는 결재 상태: 디렉터 결재 완료(director_ok) · 결재 완료(approved) · 집행 완료(paid)
+export const NOM_OK_PHASES = ['director_ok', 'approved', 'paid'];
 async function loadRun(q, runId) {
   return (await q(`SELECT id, status, document_id, to_char(period_start,'YYYY-MM-DD') AS period_start, to_char(period_end,'YYYY-MM-DD') AS period_end,
                           to_char(pay_date,'YYYY-MM-DD') AS pay_date, deleted_at FROM hr_payroll_runs WHERE id=$1`, [runId])).rows[0] || null;
@@ -264,9 +272,9 @@ export async function runCfdiState(runId) {
     return { line_id: Number(l.id), employee_id: Number(l.employee_id), staff_no: l.staff_no, name: l.name, rfc: l.rfc, net: r2(l.net),
       cfdi_net: parts.error ? null : parts.totals.net, doc: live || last, checks: ck };
   });
-  const eligible = run.status === 'confirmed' && ['approved', 'paid'].includes(phase) && (!set.from || run.period_start >= set.from);
+  const eligible = run.status === 'confirmed' && NOM_OK_PHASES.includes(phase) && (!set.from || run.period_start >= set.from);
   return { run, phase, env, ready: faReady(), settings: set, eligible,
-    why_not: run.status !== 'confirmed' ? '급여가 확정되지 않았습니다' : !['approved', 'paid'].includes(phase) ? '지급승인 전자결재가 완료되지 않았습니다'
+    why_not: run.status !== 'confirmed' ? '급여가 확정되지 않았습니다' : !NOM_OK_PHASES.includes(phase) ? '지급승인 전자결재에서 디렉터가 아직 결재하지 않았습니다'
       : set.from && run.period_start < set.from ? `ERP 발행 시작 주(${set.from}) 이전 — CONTPAQi 발행분` : null,
     rows, next_auto: nextAutoSlot(set) };
 }
@@ -287,7 +295,7 @@ export async function stampLine(lineId, user, { auto = false } = {}) {
     const run = await loadRun(q, l0.run_id);
     if (!run || run.deleted_at) return { error: 'not_found' };
     const phase = await runPhase(q, run);
-    if (run.status !== 'confirmed' || !['approved', 'paid'].includes(phase)) return { error: 'not_ready', note: '급여 확정 + 지급승인 전자결재 완료 후에 발행합니다' };
+    if (run.status !== 'confirmed' || !NOM_OK_PHASES.includes(phase)) return { error: 'not_ready', note: '급여 확정 + 지급승인 전자결재 디렉터 결재 후에 발행합니다' };
     const set = await loadNomSettings(q);
     const line = (await loadLines(q, run.id)).find((x) => Number(x.id) === Number(lineId));
     if (!line) return { error: 'not_found' };
