@@ -91,7 +91,7 @@ async function loadLines(q, runId) {
     `SELECT l.*, e.name, e.staff_no, e.rfc, e.curp, e.nss, e.dept, e.position, to_char(e.hire_date,'YYYY-MM-DD') AS hire_date,
             (to_jsonb(e)->>'fiscal_name') AS fiscal_name, (to_jsonb(e)->>'cp_fiscal') AS cp_fiscal,
             COALESCE(to_jsonb(e)->>'sat_workday','01') AS sat_workday, COALESCE(to_jsonb(e)->>'sat_regime','02') AS sat_regime,
-            (to_jsonb(e)->>'sat_bank') AS sat_bank, (to_jsonb(e)->>'bank_account') AS bank_account,
+            (to_jsonb(e)->>'sat_bank') AS sat_bank, (to_jsonb(e)->>'bank_account') AS bank_account, (to_jsonb(e)->>'sat_state') AS sat_state,
             (SELECT c.contract_type FROM hr_contracts c WHERE c.employee_id=e.id AND c.start_date <= r.period_end
                AND (c.end_date IS NULL OR c.end_date >= r.period_start) ORDER BY c.start_date DESC, c.id DESC LIMIT 1) AS contract_type
        FROM hr_payroll_lines l JOIN hr_employees e ON e.id=l.employee_id JOIN hr_payroll_runs r ON r.id=l.run_id
@@ -148,7 +148,7 @@ export function nominaParts(line) {
   ded('001', '052', 'I.M.S.S.', D.imss);
   ded('002', '045', 'I.S.R. mes', D.isr);
   ded('004', '014', 'Seguro de vivienda', D.infonavit_seguro);
-  ded('010', '016', 'Préstamo infonavit CF', D.infonavit_credito);
+  ded('009', '016', 'Préstamo infonavit CF', D.infonavit_credito);   // CONTPAQi 와 같게 009(Préstamos del Infonavit)
   ded('004', '097', String(line.other_ded_memo || 'Otras deducciones').slice(0, 100), D.otras);
   if (aj > 0) ded('004', '099', 'Ajuste al neto', aj);
   const tPerc = r2(earnings.reduce((s, e) => s + e.taxedAmount + e.exemptAmount, 0));
@@ -158,7 +158,7 @@ export function nominaParts(line) {
   // 지급 일수(NumDiasPagados): Sueldo+Séptimo ÷ 일급 — 결근은 하루 + Séptimo 1/6 씩 줄어듦
   const sd = n(nm.sd || line.daily_rate);
   const daysPaid = sd > 0 ? Math.round(((n(P.sueldo) + n(P.septimo)) / sd) * 1000) / 1000 : n(nm.cot_days);
-  return { nm, earnings, other, deductions, totals: { perc: tPerc, other: tOther, ded: tDed, net }, daysPaid: Math.max(0.001, Math.min(31, daysPaid)), sbc: r2(nm.sbc || line.sbc) };
+  return { nm, earnings, other, deductions, totals: { perc: tPerc, other: tOther, ded: tDed, net }, daysPaid: Math.max(0.001, Math.min(31, daysPaid)), sbc: r2(nm.sbc || line.sbc), sd: r2(sd) };
 }
 
 // 근속(Antigüedad) — SAT 형식 P{주}W (입사일 ~ 기간 마지막 날, 다 채운 주)
@@ -227,8 +227,9 @@ export function buildNomina({ line, run, set, parts, folio, date }) {
         ...(line.sat_bank ? { satBankId: line.sat_bank } : {}),
         ...(line.bank_account ? { bankAccount: String(line.bank_account).replace(/\D/g, '') } : {}),
         baseSalaryForContributions: parts.sbc,
-        integratedDailySalary: parts.sbc,
-        satPayrollStateId: set.state || 'NLE',
+        // CONTPAQi 와 같게: SalarioBaseCotApor = SBC · SalarioDiarioIntegrado = 일급 SD
+        integratedDailySalary: parts.sd > 0 ? parts.sd : parts.sbc,
+        satPayrollStateId: line.sat_state || set.state || 'NLE',   // 직원 근무 주(예: 메리다 YUC) · 비면 설정값
       },
     },
     complement: {

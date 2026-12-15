@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261215a</title>
+<title>Refatrix ERP · RH · build hr20261215b</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -672,6 +672,7 @@
       '<div><label>Constancia 이름 (Nombre)</label><input id="f_fname" maxlength="254" value="'+v('fiscal_name')+'" placeholder="비면 직원 이름(대문자)" style="text-transform:uppercase"></div>'+
       '<div><label>CP fiscal (Domicilio fiscal)</label><input id="f_cpf" maxlength="5" inputmode="numeric" value="'+v('cp_fiscal')+'" placeholder="예: 84269"></div>'+
       '<div><label>Jornada (c_TipoJornada)</label><select id="f_jor">'+[['01','01 Diurna'],['02','02 Nocturna'],['03','03 Mixta'],['04','04 Por hora'],['05','05 Reducida'],['06','06 Continuada'],['07','07 Partida'],['08','08 Por turnos'],['99','99 Otra']].map(([k,l])=>'<option value="'+k+'"'+((e&&e.sat_workday||'01')===k?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
+      '<div><label>근무 주 (ClaveEntFed)</label><select id="f_est"><option value="">설정 기본값(NLE)</option>'+['AGU','BCN','BCS','CAM','CHP','CHH','COA','COL','DIF','DUR','GUA','GRO','HID','JAL','MEX','MIC','MOR','NAY','NLE','OAX','PUE','QUE','ROO','SLP','SIN','SON','TAB','TAM','TLA','VER','YUC','ZAC'].map(k=>'<option value="'+k+'"'+((e&&e.sat_state)===k?' selected':'')+'>'+k+(k==='NLE'?' Nuevo León':k==='YUC'?' Yucatán (메리다)':'')+'</option>').join('')+'</select></div>'+
       '<div><label>Banco (c_Banco, 선택)</label><input id="f_bank" maxlength="3" inputmode="numeric" value="'+v('sat_bank')+'" placeholder="예: 012 BBVA"></div>'+
       '<div><label>ERP 계정 연결</label><select id="f_user"><option value="">— 없음 —</option>'+users.map(u=>'<option value="'+u.id+'"'+(e&&e.user_id===u.id?' selected':'')+'>'+esc(u.name)+(u.login_id?' ('+esc(u.login_id)+')':'')+'</option>').join('')+'</select></div>'+
       '<div><label>지문기 번호 (직원번호와 같으면 같은 값)</label><input id="f_empno" value="'+v('emp_no')+'"></div>'+
@@ -692,7 +693,7 @@
     if(e)$('f_del').addEventListener('click',async()=>{if(!await askOk(e.name+' 직원을 삭제할까요? (잘못 만든 경우만 — 급여 이력이 있으면 퇴사일을 쓰세요)'))return;try{await api('DELETE','/api/hr/employees/'+e.id);closeModal();S.empSel=null;$('empDet').classList.add('hidden');await loadEmps();say(true,'삭제했습니다.');}catch(x){$('f_msg').className='msg err';$('f_msg').textContent=errText(x);}});
     if(!e)bindSalPrev({basis:'f_sb',kind:'f_sk',amt:'f_sa',lab:'f_saL',out:'f_sp',date:'f_sf'},()=>({hire_date:$('f_hire')?$('f_hire').value:null}));
     $('f_save').addEventListener('click',async()=>{
-      const body={staff_no:$('f_staffno').value,name:$('f_name').value,hire_date:$('f_hire').value,leave_date:$('f_leave').value||null,dept:$('f_dept').value,position:$('f_pos').value,rfc:$('f_rfc').value,curp:$('f_curp').value,nss:$('f_nss').value,fiscal_name:$('f_fname').value,cp_fiscal:$('f_cpf').value,sat_workday:$('f_jor').value,sat_bank:$('f_bank').value,
+      const body={staff_no:$('f_staffno').value,name:$('f_name').value,hire_date:$('f_hire').value,leave_date:$('f_leave').value||null,dept:$('f_dept').value,position:$('f_pos').value,rfc:$('f_rfc').value,curp:$('f_curp').value,nss:$('f_nss').value,fiscal_name:$('f_fname').value,cp_fiscal:$('f_cpf').value,sat_workday:$('f_jor').value,sat_bank:$('f_bank').value,sat_state:$('f_est').value,
         user_id:$('f_user').value?Number($('f_user').value):null,emp_no:$('f_empno').value,vac_base_date:$('f_vbd').value||null,vac_base_days:Number($('f_vbn').value||0),attendance_exempt:$('f_exempt').checked,payroll_exclude:$('f_pex').checked,note:$('f_note').value,
         sbc_override:String($('f_sbc').value).replace(/[,\s$]/g,'')||null,infonavit_seguro:String($('f_ifs').value).replace(/[,\s$]/g,'')||0,infonavit_credito:String($('f_ifc').value).replace(/[,\s$]/g,'')||0,ajuste_saldo_ini:String($('f_ajs').value).replace(/[,\s$]/g,'')||0};
       if(!e&&$('f_sa').value)body.salary={basis:$('f_sb').value,amount_kind:$('f_sk').value,amount:Number(String($('f_sa').value).replace(/[,\s$]/g,'')),effective_from:$('f_sf').value||null};

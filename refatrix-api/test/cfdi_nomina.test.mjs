@@ -21,7 +21,7 @@ test('CONTPAQi 49주 #008 과 같은 수령증', () => {
   assert.equal(p.totals.perc, 6228.04);
   assert.equal(p.daysPaid, 7);
   assert.deepEqual(p.earnings.map((e) => [e.earningTypeCode, e.code, e.taxedAmount]), [['001', '001', 5338.32], ['001', '003', 889.72]]);
-  assert.deepEqual(p.deductions.map((d) => [d.deductionTypeCode, d.code, d.amount]), [['001', '052', 171.5], ['002', '045', 895.49], ['004', '014', 15], ['010', '016', 757.57]]);
+  assert.deepEqual(p.deductions.map((d) => [d.deductionTypeCode, d.code, d.amount]), [['001', '052', 171.5], ['002', '045', 895.49], ['004', '014', 15], ['009', '016', 757.57]]);
   assert.deepEqual(p.other.map((o) => [o.otherPaymentTypeCode, o.amount]), [['002', 0], ['999', 0.12]]);
   const ck = N.nominaChecks({ line, run, set, parts: p, env: 'live' });
   assert.deepEqual(ck.errors, []);
@@ -29,6 +29,22 @@ test('CONTPAQi 49주 #008 과 같은 수령증', () => {
   assert.equal(inv.typeCode, 'N'); assert.equal(inv.number, '7'); assert.equal(inv.recipient.tin, 'CARD930603533');
   assert.equal(inv.recipient.employeeData.seniority, 'P1W'); assert.equal(inv.recipient.employeeData.satPaymentPeriodicityId, '02');
   assert.equal(inv.complement.payroll.paymentDate, '2026-12-11'); assert.equal(inv.recipient.employeeData.baseSalaryForContributions, 933.6);
+  assert.equal(inv.recipient.employeeData.integratedDailySalary, 889.72);   // CONTPAQi: SDI 칸 = 일급
+  assert.equal(inv.recipient.employeeData.satPayrollStateId, 'NLE');
+});
+
+// CONTPAQi 49주 #007(메리다) XML: ClaveEntFed YUC · SBC 1115.29 / SDI 1062.87 · Infonavit 009 · Ajuste +0.10 → 5,271.40
+test('CONTPAQi 49주 #007 — 메리다 근무 YUC', () => {
+  const l7 = { ...line, employee_id: 7, staff_no: '007', hire_date: '2026-11-18', sat_state: 'YUC', daily_rate: 1062.87, net: 5271.40, other_earn_memo: 'Gratificación',
+    nomina: { sd: 1062.87, sbc: 1115.29, cot_days: 7,
+      perc: { sueldo: 6377.22, septimo: 1062.87, horas_extra: 0, prima_vac: 0, otras: 1036.26, apoyos: 0, apoyos_det: [], total: 8476.35 },
+      ded: { imss: 206.79, isr: 1382.94, subsidio_causado: 0, infonavit_seguro: 0, infonavit_credito: 1615.32, otras: 0, ajuste_neto: -0.10 } } };
+  const p = N.nominaParts(l7);
+  assert.equal(p.totals.perc, 8476.35); assert.equal(p.totals.other, 0.1); assert.equal(p.totals.ded, 3205.05); assert.equal(p.totals.net, 5271.40);
+  assert.equal(p.daysPaid, 7);
+  const ed = N.buildNomina({ line: l7, run, set, parts: p, folio: 8, date: '2026-12-11T10:00:00' }).recipient.employeeData;
+  assert.equal(ed.satPayrollStateId, 'YUC'); assert.equal(ed.seniority, 'P3W');
+  assert.equal(ed.baseSalaryForContributions, 1115.29); assert.equal(ed.integratedDailySalary, 1062.87);
 });
 
 test('음수 금지 · 0 원 생략 · 점검', () => {

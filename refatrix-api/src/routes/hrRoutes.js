@@ -165,7 +165,7 @@ const EMP_COLS = `e.id, e.user_id, e.emp_no, e.staff_no, e.name, e.rfc, e.curp, 
   (to_jsonb(e)->>'sbc_override') AS sbc_override, (to_jsonb(e)->>'infonavit_seguro') AS infonavit_seguro, (to_jsonb(e)->>'infonavit_credito') AS infonavit_credito,
   (to_jsonb(e)->>'ajuste_saldo_ini') AS ajuste_saldo_ini, (to_jsonb(e)->>'payroll_exclude') AS payroll_exclude,
   (to_jsonb(e)->>'fiscal_name') AS fiscal_name, (to_jsonb(e)->>'cp_fiscal') AS cp_fiscal, (to_jsonb(e)->>'sat_workday') AS sat_workday,
-  (to_jsonb(e)->>'sat_regime') AS sat_regime, (to_jsonb(e)->>'sat_bank') AS sat_bank, (to_jsonb(e)->>'bank_account') AS bank_account`;   // 0363 · 0386(없으면 NULL)
+  (to_jsonb(e)->>'sat_regime') AS sat_regime, (to_jsonb(e)->>'sat_bank') AS sat_bank, (to_jsonb(e)->>'bank_account') AS bank_account, (to_jsonb(e)->>'sat_state') AS sat_state`;   // 0363 · 0386 · 0387(없으면 NULL)
 function normEmp(r) {
   if (!r) return null;
   return {
@@ -179,7 +179,7 @@ function normEmp(r) {
     payroll_exclude: r.payroll_exclude === 'true',
     // 0386 주급 CFDI(Recibo de nómina)용
     fiscal_name: r.fiscal_name || null, cp_fiscal: r.cp_fiscal || null, sat_workday: r.sat_workday || '01', sat_regime: r.sat_regime || '02',
-    sat_bank: r.sat_bank || null, bank_account: r.bank_account || null,
+    sat_bank: r.sat_bank || null, bank_account: r.bank_account || null, sat_state: r.sat_state || null,
   };
 }
 async function loadEmployees(q, { ids = null } = {}) {
@@ -612,9 +612,10 @@ async function saveEmpNomina(q, id, f) {
   await q(`UPDATE hr_employees SET sbc_override=$2, infonavit_seguro=$3, infonavit_credito=$4, ajuste_saldo_ini=$5 WHERE id=$1`, [id, f.sbc_override, f.infonavit_seguro, f.infonavit_credito, f.ajuste_saldo_ini]);
   if ((await q(`SELECT to_jsonb(e) ? 'payroll_exclude' AS ok FROM hr_employees e WHERE id=$1`, [id])).rows[0]?.ok) await q(`UPDATE hr_employees SET payroll_exclude=$2 WHERE id=$1`, [id, f.payroll_exclude === true]);
 }
+const SAT_STATES = ['AGU','BCN','BCS','CAM','CHP','CHH','COA','COL','DIF','DUR','GUA','GRO','HID','JAL','MEX','MIC','MOR','NAY','NLE','OAX','PUE','QUE','ROO','SLP','SIN','SON','TAB','TAM','TLA','VER','YUC','ZAC'];
 // 0386 · 주급 CFDI 직원 정보 — 화면이 보낸 칸만 저장(다른 화면에서 저장해도 지워지지 않게)
 async function saveEmpCfdi(q, id, b) {
-  if (!b || !['fiscal_name', 'cp_fiscal', 'sat_workday', 'sat_regime', 'sat_bank', 'bank_account'].some((k) => k in b)) return;
+  if (!b || !['fiscal_name', 'cp_fiscal', 'sat_workday', 'sat_regime', 'sat_bank', 'bank_account', 'sat_state'].some((k) => k in b)) return;
   if (!(await q(`SELECT to_jsonb(e) ? 'cp_fiscal' AS ok FROM hr_employees e WHERE id=$1`, [id])).rows[0]?.ok) return;   // 0386 전
   const t = (v, m) => { const x = String(v == null ? '' : v).trim().replace(/\s+/g, ' '); return x ? x.slice(0, m) : null; };
   const set = {};
@@ -624,7 +625,14 @@ async function saveEmpCfdi(q, id, b) {
   if ('sat_regime' in b) set.sat_regime = /^(0[2-9]|1[0-3]|99)$/.test(String(b.sat_regime || '')) ? String(b.sat_regime) : '02';
   if ('sat_bank' in b) { set.sat_bank = t(b.sat_bank, 3); if (set.sat_bank && !/^\d{3}$/.test(set.sat_bank)) stop(400, 'bad_bank', { note: 'Banco(c_Banco)는 숫자 3자리' }); }
   if ('bank_account' in b) { set.bank_account = t(b.bank_account, 18) ? String(b.bank_account).replace(/\D/g, '') : null; if (set.bank_account && ![10, 11, 16, 18].includes(set.bank_account.length)) stop(400, 'bad_account', { note: '계좌는 10·11·16·18자리(CLABE 18)' }); }
+  // 0387 · 근무 주(c_Estado) — 비우면 설정 기본값
+  if ('sat_state' in b) {
+    const st = t(b.sat_state, 3); set.sat_state = st ? st.toUpperCase() : null;
+    if (set.sat_state && !SAT_STATES.includes(set.sat_state)) stop(400, 'bad_state', { note: '근무 주는 c_Estado 코드(예: NLE, YUC)' });
+    if (!(await q(`SELECT to_jsonb(e) ? 'sat_state' AS ok FROM hr_employees e WHERE id=$1`, [id])).rows[0]?.ok) delete set.sat_state;   // 0387 전
+  }
   const ks = Object.keys(set);
+  if (!ks.length) return;
   await q(`UPDATE hr_employees SET ${ks.map((k, i) => `${k}=$${i + 2}`).join(', ')} WHERE id=$1`, [id, ...ks.map((k) => set[k])]);
 }
 function normLine(r) {
