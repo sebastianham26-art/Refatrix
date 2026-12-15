@@ -246,9 +246,28 @@
     opts = opts || {};
     var M = await meta(); if (!M) return;
     var m = modal('<h3>입금 #' + esc(paymentId) + ' → REP (Complemento de pago) ' + envBadge(M.env) + '</h3><div class="rcf-body">불러오는 중…</div>');
-    var form = null;
+    var form = null, bank = null;
+    // 은행 정보(2026-12-15): 고객이 보낸 계좌(CLABE·카드) · 은행 RFC · 운영번호 — 받은 계좌는 설정의 입금 계좌 정보
+    function readBank() {
+      var g = function (k) { var el = m.q('[data-b="' + k + '"]'); return el ? el.value.trim() : undefined; };
+      if (!m.q('[data-b="src_account"]')) return bank;
+      return { src_account: g('src_account'), src_bank_rfc: g('src_bank_rfc'), operation_no: g('operation_no') };
+    }
+    function bankHtml(pv) {
+      var b = pv.bank || {};
+      if (!pv.bank_allowed) return '<div class="rcf-note" style="margin:6px 0">결제수단 ' + esc(pv.form) + ' 은(는) SAT 규칙상 은행 정보를 넣지 않습니다.</div>';
+      var banks = M.catalogs.banks || {};
+      var opts = '<option value="">— 은행 —</option>' + Object.keys(banks).map(function (k) { var r = banks[k][1]; return '<option value="' + r + '"' + (r === b.src_bank_rfc ? ' selected' : '') + '>' + esc(banks[k][0] + ' · ' + r) + '</option>'; }).join('')
+        + (b.src_bank_rfc && !Object.keys(banks).some(function (k) { return banks[k][1] === b.src_bank_rfc; }) ? '<option value="' + esc(b.src_bank_rfc) + '" selected>' + esc(b.src_bank_rfc) + '</option>' : '');
+      return '<div style="margin:8px 0;padding:8px 10px;border:1px solid #ddd;border-radius:6px"><b style="font-size:12.5px">은행 정보 (Banco ordenante → beneficiario)</b>'
+        + '<div class="rcf-g"><label class="rcf-f">고객이 보낸 계좌 (CLABE 18자리 · 카드 16자리)<input data-b="src_account" inputmode="numeric" value="' + esc(b.src_account || '') + '" placeholder="예: 072580010367785690">'
+        + (b.from_last ? '<span class="rcf-note">이 고객이 지난번 쓴 계좌</span>' : '') + '</label>'
+        + '<label class="rcf-f">보낸 은행 RFC (CLABE 로 자동)<select data-b="src_bank_rfc">' + opts + '</select></label>'
+        + '<label class="rcf-f">운영번호 (Número de operación · 선택)<input data-b="operation_no" value="' + esc(b.operation_no || '') + '"></label></div>'
+        + '<div class="rcf-note">받은 계좌: ' + (b.dst_account ? esc((b.dst_bank_name || '') + ' ' + (b.dst_bank_rfc || '') + ' · ' + b.dst_account) : '<b style="color:#b00020">미설정</b> — CFDI 발행 › 설정 › 입금 계좌에서 은행 RFC·계좌번호 입력') + '</div></div>';
+    }
     async function load() {
-      var pv = await api('POST', '/api/cfdi/rep/' + paymentId + '/preview', { form: form });
+      var pv = await api('POST', '/api/cfdi/rep/' + paymentId + '/preview', { form: form, bank: bank || undefined });
       if (pv.error) { m.q('.rcf-body').innerHTML = resultHtml(pv) + '<div class="rcf-row"><button class="rcf-btn gh" data-x="close">닫기</button></div>'; m.q('[data-x="close"]').addEventListener('click', m.close); return; }
       form = pv.form;
       var rows = (pv.plan.docs || []).map(function (d) {
@@ -259,14 +278,25 @@
       m.q('.rcf-body').innerHTML = '<div class="rcf-kv"><span>입금일 (FechaPago)</span><b>' + esc(pv.pay_date) + ' · ' + esc(pv.account || '') + '</b><span>마감</span><b>' + esc(pv.deadline || '') + ' (입금 다음 달 5일)</b><span>Monto</span><b>' + fmt(pv.plan.amount) + ' MXN</b></div>'
         + '<table class="rcf-t"><thead><tr><th>인보이스</th><th class="n">Parcialidad</th><th class="n">이전 잔액</th><th class="n">이번 입금</th><th class="n">남은 잔액</th></tr></thead><tbody>' + rows + '</tbody></table>'
         + '<div class="rcf-g"><label class="rcf-f">FormaDePagoP<select data-k="form">' + optList(M.catalogs.payment_forms, pv.form, ['99', '15', '17']) + '</select></label></div>'
+        + bankHtml(pv)
         + checksHtml(pv.checks) + fiscalBox(pv, M) + '<div class="rcf-out"></div>'
         + '<div class="rcf-row"><button class="rcf-btn" data-x="go"' + (pv.blocking || !M.can_issue ? ' disabled' : '') + '>REP 발행 (타임브라도)</button><button class="rcf-btn gh" data-x="close">닫기</button></div>';
-      m.q('[data-k="form"]').addEventListener('change', function (e) { form = e.target.value; load(); });
+      m.q('[data-k="form"]').addEventListener('change', function (e) { bank = readBank(); form = e.target.value; load(); });
+      // CLABE 를 넣으면 은행 RFC 자동 선택 → 다시 점검
+      var sa = m.q('[data-b="src_account"]');
+      if (sa) {
+        sa.addEventListener('input', function () {
+          var d = sa.value.replace(/\D/g, ''), bk = (M.catalogs.banks || {})[d.slice(0, 3)];
+          if (d.length === 18 && bk) m.q('[data-b="src_bank_rfc"]').value = bk[1];
+        });
+        ['src_account', 'src_bank_rfc', 'operation_no'].forEach(function (k) { m.q('[data-b="' + k + '"]').addEventListener('change', function () { bank = readBank(); load(); }); });
+      }
       bindFiscal(m, pv, M, function () { load(); });
       m.q('[data-x="close"]').addEventListener('click', m.close);
       m.q('[data-x="go"]').addEventListener('click', async function (e) {
         var b = e.target; b.disabled = true; b.textContent = '발행 중…';
-        var r = await api('POST', '/api/cfdi/rep/' + paymentId + '/stamp', { form: form });
+        bank = readBank();
+        var r = await api('POST', '/api/cfdi/rep/' + paymentId + '/stamp', { form: form, bank: bank || undefined });
         m.q('.rcf-out').innerHTML = resultHtml(r);
         if (r.ok) { b.style.display = 'none'; if (opts.onDone) opts.onDone(r); } else { b.disabled = false; b.textContent = 'REP 발행 (타임브라도)'; }
       });

@@ -32,7 +32,15 @@ export const CATEGORIES = {
 };
 export const DEFAULT_SOURCE = 'refatrix-sample-review';
 // 출처 → ERP 기록에 남는 이름. 모르는 출처도 받는다(이름은 「플랫폼」).
-export const SOURCES = { 'refatrix-sample-review': '샘플 검토', 'refatrix-rowreview': 'SYD 카탈로그 행 검토' };
+export const SOURCES = { 'refatrix-sample-review': '샘플 검토', 'refatrix-rowreview': 'SYD 카탈로그 행 검토', 'refatrix-sample-track': '샘플 진행' };
+// 2026-12-14 · 샘플 진행(📦 샘플 판정 「신규 코드」 → [✓ 입력 완료 · ERP 전송]) — 요청서 [REFATRIX-SAMPLE-RESULT] 1번
+//   · code · name · category 필수(없으면 422) · 장착위치를 읽을 수 없어도 막지 않고 경고(원문은 생성 기록에)
+//   · 어느 샘플에서 나왔는지(sample) · 입력한 사람(by)을 생성 기록에 남긴다(0389 칸)
+//   · ERP 상태 이름 = 「개발 중 (샘플 신규)」 — 판매 비활성 + 공장상태 개발(다른 출처와 같은 규칙)
+export const SAMPLE_TRACK = 'refatrix-sample-track';
+export const DEV_STATUS = { [SAMPLE_TRACK]: '개발 중 (샘플 신규)' };
+export const devStatusOf = (src) => DEV_STATUS[src] || '개발 중';
+export const REQUIRED_422 = new Set(['code_required', 'name_required', 'category_required']);
 export const sourceLabel = (s) => SOURCES[s] || '플랫폼';
 
 // 품목 별칭 — 행 검토는 품명으로 품목을 추정해 보낸다(코드가 아니라 이름일 수 있음). 공백 · 하이픈 · 밑줄 · 대소문자 무시.
@@ -73,6 +81,13 @@ export async function pfCreateReady() {
 export function setPfCreateReady(v) { ready = !!v; probeAt = Date.now(); }
 
 const str = (v, n) => (v == null ? '' : String(v)).slice(0, n);
+// 0389 의 pf_catalog_creates.sample 칸이 있는지(트랜잭션 안에서 확인 · 있으면 기억)
+let sampleCols = false;
+async function createSampleColsReady(q) {
+  if (sampleCols) return true;
+  const r = (await q(`SELECT 1 FROM information_schema.columns WHERE table_name='pf_catalog_creates' AND column_name='sample'`)).rows[0];
+  sampleCols = !!r; return sampleCols;
+}
 
 /**
  * 요청 본문 검사 · 정규화(순수 — DB 를 모른다).
@@ -89,26 +104,38 @@ export function parseCreate(body) {
   if (!name) return { error: 'name_required', field: 'name', detail: '제품명을 입력하세요.' };
   const values = { code, name };
   for (const f of ['scode', 'app', 'oe', 'material', 'baw']) values[f] = normValue(f, str(b[f], 8000));   // 12-14 · baw 없으면 빈 값
+  const source0 = String(b.source == null ? '' : b.source).trim().toLowerCase();
+  const strict = source0 === SAMPLE_TRACK;
   const posIn = str(b.pos, 200);
+  const warnings = [];
+  let posRaw = null;
   if (posIn.trim()) {
     const p = canonPos(posIn);
-    if (p === undefined) return { error: 'bad_pos', field: 'pos', detail: `장착위치를 읽을 수 없습니다: ${posIn.trim()}` };
-    values.pos = p;
+    if (p === undefined) {
+      if (!strict) return { error: 'bad_pos', field: 'pos', detail: `장착위치를 읽을 수 없습니다: ${posIn.trim()}` };
+      // 샘플 진행은 막지 않는다 — 위치는 비워 두고 원문을 생성 기록에 남긴다(ERP 제품 화면에서 고친다)
+      warnings.push({ type: 'pos_unknown', value: posIn.trim(), detail: `장착위치를 읽을 수 없어 비워 두었습니다: ${posIn.trim()}` });
+      posRaw = posIn.trim();
+      values.pos = null;
+    } else values.pos = p;
   } else values.pos = null;
   // 품목 — 모르는 값이어도 제품은 만든다(자동 재전송이 400 으로 멈추지 않게). 받은 원문은 warnings · 생성 기록에 남긴다.
   const catIn = String(b.category == null ? '' : b.category).trim().slice(0, 60);
+  if (strict && !catIn) return { error: 'category_required', field: 'category', detail: '카테고리를 입력하세요.' };
   const cat = canonCategory(catIn);
-  const warnings = [];
   if (cat === undefined) warnings.push({ type: 'category_unknown', value: catIn, detail: `품목을 알 수 없어 비워 두었습니다: ${catIn}` });
   const source = String(b.source == null ? '' : b.source).trim().toLowerCase().slice(0, 60) || DEFAULT_SOURCE;
   const note = String(b.note == null ? '' : b.note).replace(/\r\n?/g, '\n').trim().slice(0, 1000) || null;
-  return { values, category: cat || null, category_in: catIn || null, source, note, warnings };
+  const sm = b.sample && typeof b.sample === 'object' && !Array.isArray(b.sample) ? b.sample : null;
+  const sample = sm ? { kind: str(sm.kind, 10), code: str(sm.code, 120), label: str(sm.label, 120) } : null;
+  const by = String(b.by == null ? '' : b.by).trim().slice(0, 80) || null;
+  return { values, category: cat || null, category_in: catIn || null, pos_raw: posRaw, source, note, warnings, sample, by };
 }
 
 /** 그 코드를 쓰는 제품(삭제 포함 · 대소문자 무시). */
 async function findCode(exec, code) {
   return (await exec(
-    `SELECT p.id, p.code, p.deleted_at,
+    `SELECT p.id, p.code, p.name, p.is_active, p.deleted_at,
             (SELECT max(cr.created_at) FROM pf_catalog_creates cr WHERE cr.product_id = p.id) AS created_via,
             (SELECT cr.source FROM pf_catalog_creates cr WHERE cr.product_id = p.id ORDER BY cr.created_at DESC LIMIT 1) AS created_source,
             ARRAY(SELECT s.syd_code FROM product_syd_codes s WHERE s.product_id = p.id ORDER BY s.syd_code) AS syd_codes
@@ -124,6 +151,8 @@ function existsBody(row) {
       // from_sample_review 는 v1 이름(플랫폼 생성이면 출처와 관계없이 true) — v2 부터 from_platform · source 를 같이 준다
       from_sample_review: !!row.created_via, from_platform: !!row.created_via, source: row.created_source || null,
       created_at: row.created_via || null, syd_codes: (row.syd_codes || []).map(String) },
+    // 2026-12-14 · 요청서 [REFATRIX-SAMPLE-RESULT] 409 { error, item } — 위 existing 과 같은 제품
+    item: { id: Number(row.id), code: row.code, name: row.name || null, deleted: !!row.deleted_at, active: row.is_active !== false },
   };
 }
 
@@ -148,7 +177,7 @@ export async function createItem(body, { pf }) {
       if (dup) return { status: 409, body: existsBody(dup) };
 
       const srcLabel = sourceLabel(p.source);
-      const reason = `개발 중 — REFATRIX Platform ${srcLabel} 신규 생성`;
+      const reason = p.source === SAMPLE_TRACK ? `개발 중 (샘플 신규) — REFATRIX Platform ${srcLabel} 신규 생성` : `개발 중 — REFATRIX Platform ${srcLabel} 신규 생성`;
       const ins = (await q(
         `INSERT INTO products (code, name, scode, app, oe, material, mount_pos, baw,
                                is_active, inactive_reason, status_changed_at, factory_status, factory_info_updated_at,
@@ -169,7 +198,7 @@ export async function createItem(body, { pf }) {
       for (const [k, x] of Object.entries(v)) if (x != null) changes[k] = { from: null, to: x };
       changes.is_active = { from: null, to: false };
       changes.factory_status = { from: null, to: 'development' };
-      changes._pf = { from: null, to: pf.name };
+      changes._pf = { from: null, to: p.by && p.by !== pf.name ? `${pf.name} (${p.by})` : pf.name };
       await q(`INSERT INTO product_change_log (product_id, code, action, source, changes, changed_by)
                VALUES ($1,$2,'create','platform',$3::jsonb,NULL)`, [id, v.code, JSON.stringify(changes)]);
       await q(`INSERT INTO product_factory_log (batch_id, product_id, code, field, old_value, new_value, source, changed_by)
@@ -189,10 +218,18 @@ export async function createItem(body, { pf }) {
         `INSERT INTO pf_catalog_confirms (product_id, code, pf_user, pf_user_name, applied, conflicts, note, crm_queued, source)
          VALUES ($1,$2,$3,$4,$5::jsonb,NULL,$6,true,'platform')`,
         [id, v.code, pf.key, pf.name, JSON.stringify(applied), noteV]);
-      await q(
+      const payload = { ...v };
+      if (p.category_in && !p.category) payload.category_in = p.category_in;
+      if (p.pos_raw) payload.pos_in = p.pos_raw;
+      const crId = Number((await q(
         `INSERT INTO pf_catalog_creates (product_id, code, category, source, pf_user, pf_user_name, payload, note)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`,
-        [id, v.code, p.category, p.source, pf.key, pf.name, JSON.stringify(p.category_in && !p.category ? { ...v, category_in: p.category_in } : v), p.note]);
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8) RETURNING id`,
+        [id, v.code, p.category, p.source, pf.key, pf.name, JSON.stringify(payload), p.note])).rows[0].id);
+      // 0389 칸(어느 샘플 · 입력한 사람) — 0389 전이면 건너뛴다(생성은 그대로)
+      if ((p.sample || p.by) && await createSampleColsReady(q)) {
+        await q(`UPDATE pf_catalog_creates SET sample=$2::jsonb, created_by_name=$3 WHERE id=$1`,
+          [crId, p.sample ? JSON.stringify(p.sample) : null, p.by]);
+      }
 
       // 참고 경고(막지 않음) — 이 SYD 가 이미 다른 CTR 에 연결돼 있으면 알려 준다
       const warnings = [...p.warnings];
@@ -204,7 +241,7 @@ export async function createItem(body, { pf }) {
             GROUP BY s.syd_code ORDER BY s.syd_code`, [syd, id])).rows;
         for (const o of other) warnings.push({ type: 'syd_linked_elsewhere', syd: o.syd_code, codes: o.codes });
       }
-      return { ok: true, id, code: v.code, category: p.category, source: p.source, source_label: srcLabel, warnings, has_oe: oeItems.length > 0, has_syd: syd.length > 0, has_baw: splitBaw(v.baw).length > 0 };
+      return { ok: true, id, code: v.code, category: p.category, source: p.source, source_label: srcLabel, dev_status: devStatusOf(p.source), warnings, has_oe: oeItems.length > 0, has_syd: syd.length > 0, has_baw: splitBaw(v.baw).length > 0 };
     });
   } catch (e) {
     // 잠금을 피한 경합(예: ERP 화면 직접 추가와 동시) — UNIQUE 위반은 409 로

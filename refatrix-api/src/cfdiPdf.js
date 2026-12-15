@@ -69,8 +69,10 @@ export function parseCfdiXml(xmlIn) {
     const a = attrs(m[1]);
     pagos.push({
       fecha: a.FechaPago || '', forma: a.FormaDePagoP || '', moneda: a.MonedaP || '', monto: Number(a.Monto || 0), numOperacion: a.NumOperacion || '',
+      tipoCambio: a.TipoCambioP || '', rfcOrd: a.RfcEmisorCtaOrd || '', ctaOrd: a.CtaOrdenante || '', bancoExt: a.NomBancoOrdExt || '',
+      rfcBen: a.RfcEmisorCtaBen || '', ctaBen: a.CtaBeneficiario || '', tipoCadPago: a.TipoCadPago || '', cadPago: a.CadPago || '', selloPago: a.SelloPago || '',
       docs: all(m[2], 'pago20:DoctoRelacionado').map((d) => ({
-        uuid: d.IdDocumento || '', serie: d.Serie || '', folio: d.Folio || '', parcialidad: d.NumParcialidad || '',
+        uuid: d.IdDocumento || '', serie: d.Serie || '', folio: d.Folio || '', parcialidad: d.NumParcialidad || '', moneda: d.MonedaDR || '', equivalencia: d.EquivalenciaDR || '',
         saldoAnt: Number(d.ImpSaldoAnt || 0), pagado: Number(d.ImpPagado || 0), insoluto: Number(d.ImpSaldoInsoluto || 0),
       })),
     });
@@ -180,6 +182,12 @@ export function totalConLetra(total, moneda = 'MXN') {
 
 export const money = (v) => '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const money6 = (v) => { const n = Number(v || 0); const s = n.toFixed(6).replace(/0{1,4}$/, ''); const [a, b] = s.split('.'); return '$' + Number(a).toLocaleString('en-US') + '.' + (b || '00').padEnd(2, '0'); };
+const NAVY = '#1b2a78';
+// 은행 RFC → 이름 (REP PDF 표시용)
+const BANK_NAMES = { BNM840515VB1: 'Banamex', BBA830831LJ2: 'BBVA', BSM970519DU8: 'Santander', HMI950125KG8: 'HSBC', BII931004P61: 'Inbursa',
+  SIN9412025I4: 'Scotiabank', BRM940216EQ6: 'Banregio', BMN930209927: 'Banorte', BAI0205236Y8: 'Banco Azteca' };
+const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+function fechaCorta(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? `${m[3]}/${MES[Number(m[2]) - 1]}/${m[1]}` : String(iso || ''); }
 const TIPO = { I: 'I - Ingreso', E: 'E - Egreso', P: 'P - Pago', T: 'T - Traslado', N: 'N - Nómina' };
 const METODO = { PUE: 'PUE - Pago en una sola exhibición', PPD: 'PPD - Pago en parcialidades o diferido' };
 const REL = { '01': 'Nota de crédito de los documentos relacionados', '02': 'Nota de débito de los documentos relacionados', '03': 'Devolución de mercancía sobre facturas o traslados previos', '04': 'Sustitución de los CFDI previos', '07': 'CFDI por aplicación de anticipo' };
@@ -243,8 +251,11 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
 
   // 2) Emisor | Serie-Folio · OC · 결제 정보
   let y = Math.max(my, 30 + 52) + 8;
+  const isP = cfdi.tipo === 'P';
+  // 2026-12-15 · REP 는 Contpaqi 「Recibo electrónico de pago」 양식: 제목 띠 · Emisor(Beneficiario) / Receptor(Ordenante del Pago)
+  if (isP) { doc.rect(L, y, W, 20).fill(NAVY); text('RECIBO ELECTRÓNICO DE PAGO', L, y + 5, { bold: true, size: 12, width: W, align: 'center', color: '#fff' }); y += 28; }
   const em = cfdi.emisor;
-  text('Emisor', L, y, { bold: true, size: 10 }); let ly = doc.y + 1;
+  text(isP ? 'Emisor (Beneficiario)' : 'Emisor', L, y, { bold: true, size: 10 }); let ly = doc.y + 1;
   text(settings.issuer_display_name || em.Nombre || 'REFATRIX', L, ly, { bold: true, width: 270 }); ly = doc.y + 0.5;
   ly = kv('RFC:', em.Rfc, L, ly, 270);
   ly = kv('Régimen Fiscal:', withName(TAX_REGIMES, em.RegimenFiscal), L, ly, 270);
@@ -284,7 +295,7 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   // 3) Receptor (왼쪽) | 영업사원 · 문의 QR (오른쪽 상자)
   y = Math.max(ly, ry) + 10;
   const rc = cfdi.receptor;
-  text('Receptor', L, y, { bold: true, size: 10 }); let ry2 = doc.y + 1;
+  text(isP ? 'Receptor (Ordenante del Pago)' : 'Receptor', L, y, { bold: true, size: 10 }); let ry2 = doc.y + 1;
   ry2 = kv('Cliente:', `${rc.Nombre || ''}${erp.customerCode ? '  (' + erp.customerCode + ')' : ''}`, L, ry2, 330);
   ry2 = kv('RFC:', rc.Rfc, L, ry2, 330);
   ry2 = kv('Domicilio Fiscal:', rc.DomicilioFiscalReceptor, L, ry2, 330);
@@ -312,11 +323,14 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
 
   // 4) 취소 사유 · 관련 Folio
   const cancel = erp.cancel || null;
-  kv('Motivo de cancelación:', cancel && cancel.reason ? withName(CANCEL_REASONS, cancel.reason) : '', L + 80, y, 400, 8.5);
-  kv('Folio relacionado:', cancel && cancel.replacementUuid ? cancel.replacementUuid : '', L + 80, doc.y, 400, 8.5);
-  doc.y += 6;
+  if (!isP || (cancel && cancel.reason)) {
+    kv('Motivo de cancelación:', cancel && cancel.reason ? withName(CANCEL_REASONS, cancel.reason) : '', L + 80, y, 400, 8.5);
+    kv('Folio relacionado:', cancel && cancel.replacementUuid ? cancel.replacementUuid : '', L + 80, doc.y, 400, 8.5);
+    doc.y += 6;
+  } else doc.y = y;
 
-  // 5) 품목 표
+  // 5) 품목 표 (REP 는 「Pago」 고정 개념 1줄뿐이라 Contpaqi 처럼 생략)
+  if (!isP) {
   const cols = [
     { k: 'cant', t: 'Cantidad', w: 36, a: 'center' }, { k: 'ctr', t: 'CTR', w: 60, a: 'center' }, { k: 'alt', t: 'Código Alterno', w: 60, a: 'center' },
     { k: 'sat', t: 'Clave SAT', w: 74, a: 'center' }, { k: 'desc', t: 'Descripción', w: 92, a: 'center' }, { k: 'vu', t: 'Valor unitario', w: 52, a: 'right' },
@@ -373,8 +387,10 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   const units = [...new Set(cfdi.conceptos.map((c) => c.unidad).filter(Boolean))];
   const qtyTotal = cfdi.conceptos.reduce((s, c) => s + c.cantidad, 0);
   kv('Cantidad Total:', `${fmtQty(qtyTotal)}${units.length === 1 ? '   ·   Unidad: ' + units[0] + (UNITS[units[0]] ? ' ' + UNITS[units[0]] : '') : ''}`, L, doc.y, W, 9);
+  }
 
-  // 6) 관련 CFDI
+  // 6) 관련 CFDI (REP 는 있을 때만)
+  if (!isP || cfdi.relacionados.length) {
   doc.y += 6; ensure(40);
   text('CFDI RELACIONADOS', L, doc.y, { bold: true, size: 9, width: W, align: 'center' });
   const relY = doc.y + 2;
@@ -382,33 +398,62 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
   doc.y = relY + 11;
   if (!cfdi.relacionados.length) text('—', L, doc.y, { size: 8.5 });
   for (const rb of cfdi.relacionados) { const yy = doc.y; text(withName(REL, rb.tipo), L, yy, { size: 8, width: 180 }); text(rb.uuids.join('\n'), L + 190, yy, { size: 8, width: W - 190 }); doc.y = Math.max(doc.y, yy + 10); }
+  }
 
-  // 7) 결제 보완(REP)
-  if (cfdi.tipo === 'P' && cfdi.pagos.length) {
-    doc.y += 8; ensure(70);
-    text('COMPLEMENTO DE RECEPCIÓN DE PAGOS 2.0', L, doc.y, { bold: true, size: 9, width: W, align: 'center' }); doc.y += 3;
+  // 7) 결제 보완(REP) — Contpaqi 「Recibo electrónico de pago」 와 같은 구성
+  if (isP && cfdi.pagos.length) {
+    const bandT = (t) => { ensure(40); const y0 = doc.y + 6; doc.rect(L, y0, W, 13).fill(NAVY); text(t, L, y0 + 2.5, { bold: true, size: 8.6, width: W, align: 'center', color: '#fff' }); doc.y = y0 + 16; };
+    const C1 = L, C2 = L + 150, C3 = L + 276, C4 = L + 426;
+    const pair = (k1, v1, k2, v2) => {
+      const y0 = doc.y;
+      text(k1, C1, y0, { size: 8, width: 148, color: NAVY }); text(v1, C2, y0, { size: 8, width: 124 }); const h1 = doc.y;
+      let h2 = y0;
+      if (k2 != null) { text(k2, C3, y0, { size: 8, width: 148, color: NAVY }); text(v2, C4, y0, { size: 8, width: R - C4 }); h2 = doc.y; }
+      doc.y = Math.max(h1, h2, y0 + 11) + 1;
+    };
+    const bankName = (rfc) => (BANK_NAMES[rfc] ? ` (${BANK_NAMES[rfc]})` : '');
     for (const p of cfdi.pagos) {
-      ensure(50);
-      kv('Fecha de pago:', `${p.fecha}   ·   Forma: ${withName(PAYMENT_FORMS, p.forma)}   ·   Moneda: ${p.moneda}   ·   Monto: ${money(p.monto)}${p.numOperacion ? '   ·   Operación: ' + p.numOperacion : ''}`, L, doc.y, W, 8.3);
-      const pc = [{ t: 'Documento relacionado (UUID)', w: 190 }, { t: 'Serie-Folio', w: 60 }, { t: 'Parcialidad', w: 50 }, { t: 'Saldo anterior', w: 80 }, { t: 'Importe pagado', w: 80 }, { t: 'Saldo insoluto', w: 80 }];
-      let yy = doc.y + 3, x = L;
-      doc.rect(L, yy, W, 14).fillAndStroke('#eeeeee', '#888');
-      for (const c of pc) { text(c.t, x + 2, yy + 4, { bold: true, size: 7.2, width: c.w - 4, align: 'center' }); x += c.w; }
-      yy += 14;
+      bandT('DETALLE DEL PAGO: BANCO ORDENANTE - BENEFICIARIO');
+      pair('RFC Emisor Cuenta Ordenante:', p.rfcOrd ? p.rfcOrd + bankName(p.rfcOrd) : '—', 'RFC Emisor Cuenta Beneficiario:', p.rfcBen ? p.rfcBen + bankName(p.rfcBen) : '—');
+      pair('Cuenta Ordenante:', p.ctaOrd || '—', 'Cuenta Beneficiario:', p.ctaBen || '—');
+      if (p.bancoExt) pair('Nombre del Banco Extranjero:', p.bancoExt, null, null);
+      bandT('INFORMACIÓN DEL PAGO');
+      pair('Fecha de Pago:', fechaCorta(p.fecha), 'Tipo de Cambio:', p.tipoCambio || '1');
+      pair('Forma de Pago:', withName(PAYMENT_FORMS, p.forma), 'Monto:', money(p.monto));
+      pair('Moneda:', p.moneda === 'MXN' ? 'MXN - Peso Mexicano' : p.moneda, 'Número de Operación:', p.numOperacion || '—');
+      if (p.tipoCadPago || p.cadPago || p.selloPago) {
+        bandT('DATOS DEL SPEI');
+        pair('Tipo Cadena Pago:', p.tipoCadPago || '—', null, null);
+        if (p.cadPago) { text('Cadena Original del Comprobante de Pago:', L, doc.y, { size: 8, color: NAVY }); text(p.cadPago, L, doc.y + 1, { mono: true, size: 6.4, width: W }); doc.y += 2; }
+        if (p.selloPago) { text('Sello del Pago:', L, doc.y, { size: 8, color: NAVY }); text(p.selloPago, L, doc.y + 1, { mono: true, size: 6.4, width: W }); doc.y += 2; }
+      }
+      // 지불 문서 표
+      ensure(46); const y0 = doc.y + 6; doc.rect(L, y0, W, 13).fill('#7a7a7a'); text('DOCUMENTOS PAGADOS', L, y0 + 2.5, { bold: true, size: 8.6, width: W, align: 'center', color: '#fff' });
+      const pc = [{ t: 'UUID', w: 160, a: 'left' }, { t: 'Serie', w: 34, a: 'center' }, { t: 'Folio', w: 40, a: 'center' }, { t: 'Moneda', w: 36, a: 'center' }, { t: 'Tipo de cambio', w: 40, a: 'center' },
+        { t: 'Parc.', w: 38, a: 'center' }, { t: 'Saldo anterior', w: 64, a: 'right' }, { t: 'Pagado', w: 64, a: 'right' }, { t: 'Saldo insoluto', w: 64, a: 'right' }];
+      let yy = y0 + 15, x = L;
+      for (const c of pc) { text(c.t, x + 2, yy, { bold: true, size: 7, width: c.w - 4, align: c.a === 'left' ? 'center' : c.a }); x += c.w; }
+      yy += 18; doc.lineWidth(0.5).strokeColor('#888').moveTo(L, yy - 3).lineTo(R, yy - 3).stroke();
       for (const d of p.docs) {
         if (yy + 13 > BOTTOM) { doc.addPage(); yy = 34; }
-        const vals = [d.uuid, `${d.serie ? d.serie + '-' : ''}${d.folio}`, d.parcialidad, money(d.saldoAnt), money(d.pagado), money(d.insoluto)];
-        x = L; for (let i = 0; i < pc.length; i++) { text(vals[i], x + 2, yy + 3, { size: 7.3, width: pc[i].w - 4, align: i >= 3 ? 'right' : 'center' }); x += pc[i].w; }
-        doc.lineWidth(0.4).strokeColor('#bbb').moveTo(L, yy + 13).lineTo(R, yy + 13).stroke();
-        yy += 13;
+        const vals = [d.uuid, d.serie || '', d.folio || '', d.moneda || p.moneda || 'MXN', d.equivalencia || '1', d.parcialidad, money(d.saldoAnt), money(d.pagado), money(d.insoluto)];
+        x = L; for (let i = 0; i < pc.length; i++) { text(vals[i], x + 2, yy, { size: 7.3, width: pc[i].w - 4, align: pc[i].a }); x += pc[i].w; }
+        yy += 12;
       }
+      doc.lineWidth(0.4).strokeColor('#bbb').moveTo(L, yy).lineTo(R, yy).stroke();
       doc.y = yy + 4;
+    }
+    // 이 결제로 신고되는 IVA (Totales)
+    const t = cfdi.pagoTotales || {};
+    if (t.TotalTrasladosBaseIVA16 || t.TotalTrasladosImpuestoIVA16) {
+      kv('Impuestos del pago:', `Base IVA 16% ${money(t.TotalTrasladosBaseIVA16)}   ·   IVA 16% ${money(t.TotalTrasladosImpuestoIVA16)}${t.TotalRetencionesISR ? '   ·   Ret. ISR ' + money(t.TotalRetencionesISR) : ''}`, L, doc.y + 2, W, 8);
     }
   }
 
   // 8) 합계 · 글자 금액 · SAT QR · 은행
-  doc.y += 10; ensure(175);
+  doc.y += isP ? 6 : 10; ensure(isP ? 140 : 175);
   const ty = doc.y;
+  const QR = isP ? 84 : 100;
   const showMoney = cfdi.tipo !== 'P';
   text('Total con letra:', L, ty, { bold: true, size: 9 });
   text(showMoney ? totalConLetra(cfdi.total, cfdi.moneda) : totalConLetra(cfdi.pagos.reduce((s, p) => s + p.monto, 0), cfdi.pagos[0] ? cfdi.pagos[0].moneda : 'MXN'), L, doc.y + 1, { size: 8.5, width: 230 });
@@ -417,10 +462,10 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
     doc.save().lineWidth(0.8).dash(3, { space: 3 }).strokeColor('#999').rect(L, qy, 100, 100).stroke().undash().restore();
     text('El código QR de verificación SAT se genera al timbrar', L + 8, qy + 34, { size: 7.5, color: '#777', width: 84, align: 'center' });
   } else {
-    await drawQr(doc, satQrUrl(cfdi), L, qy, 100);
-    text('Verificación SAT', L, qy + 102, { size: 6.8, color: '#555', width: 100, align: 'center' });
+    await drawQr(doc, satQrUrl(cfdi), L, qy, QR);
+    text('Verificación SAT', L, qy + QR + 2, { size: 6.8, color: '#555', width: QR, align: 'center' });
   }
-  const leftBottom = qy + 112;
+  const leftBottom = qy + QR + 12;
 
   const tx = 372, tw = R - tx;
   let yy = ty;
@@ -447,7 +492,7 @@ export async function buildCfdiPdf({ cfdi, erp = {}, settings = {} }) {
     text(`Referencia de pago: ${ref}`, tx + 8, doc.y + 2, { size: 8.5, width: tw - 16 });
     rightBottom = yy + bh;
   }
-  doc.y = Math.max(leftBottom, rightBottom) + 12;
+  doc.y = Math.max(leftBottom, rightBottom) + (isP ? 6 : 12);
 
   // 9) 서명 · 원본 문자열
   ensure(30);

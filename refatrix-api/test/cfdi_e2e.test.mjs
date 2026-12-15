@@ -225,11 +225,23 @@ assert.equal(pr[0].inv.length, 1); assert.equal(Number(pr[0].inv[0].invoice_id),
 let rp = await S.previewRep(Number(pay1.id), {});
 assert.equal(rp.blocking, false, JSON.stringify(rp.errors)); assert.equal(rp.form, '03');
 assert.equal(rp.plan.docs[0].partiality, 1); assert.equal(rp.plan.docs[0].prev_balance, 3496.24); assert.equal(rp.plan.docs[0].remaining, 2496.24);
-const rep1 = await S.stampRep(Number(pay1.id), {}, user);
+// 2026-12-15 · 은행 정보: 받은 계좌는 입금 계좌 설정(CLABE → RFC 자동) · 보낸 계좌는 입력(CLABE → 은행 RFC 자동) · 틀린 자릿수는 빼고 경고
+await query(`UPDATE accounts SET bank_clabe='012580001195119384', bank_rfc=NULL WHERE id=$1`, [acc.id]);
+rp = await S.previewRep(Number(pay1.id), { bank: { src_account: '12345' } });
+assert.equal(rp.bank.dst_bank_rfc, 'BBA830831LJ2'); assert.equal(rp.bank_allowed, true);
+assert.ok(rp.checks.some((c) => c.key === 'bank' && c.level === 'warn' && /12345/.test(c.msg)), '자릿수 틀린 보낸 계좌 → 경고');
+rp = await S.previewRep(Number(pay1.id), { form: '01', bank: { src_account: '072580010367785690' } });
+assert.equal(rp.bank_allowed, false, '현금(01)은 은행 정보 없음');
+const rep1 = await S.stampRep(Number(pay1.id), { bank: { src_account: '072580010367785690', operation_no: 'SPEI123' } }, user);
 assert.equal(rep1.ok, true, JSON.stringify(rep1));
 const repBody = calls.filter((c) => c.path === 'api/v4/invoices' && c.body.typeCode === 'P').pop().body;
 assert.equal(repBody.currencyCode, 'XXX'); assert.equal(repBody.recipient.cfdiUseCode, 'CP01');
 const _pl = (await S.listDocs({ kind: 'P' }))[0]; assert.equal(_pl.pay_docs.length, 1); assert.equal(_pl.rep_amount, 1000); assert.equal(_pl.pay_docs[0].amount, 1000); assert.equal((await S.listDocs({ kind: 'P', q: d1.serie + '-' + d1.folio })).length, 1); assert.ok(_pl.pay_date, 'REP 발행 완료 목록: 입금일·갚은 인보이스');
+{ const pb = repBody.complement.payment;
+  assert.equal(pb.sourceBankAccount, '072580010367785690'); assert.equal(pb.sourceBankTin, 'BMN930209927'); assert.equal(pb.operationNumber, 'SPEI123');
+  assert.equal(pb.targetBankAccount, '012580001195119384'); assert.equal(pb.targetBankTin, 'BBA830831LJ2');
+  const sp = await one(`SELECT src_account, src_bank_rfc, operation_no FROM sales_payments WHERE id=$1`, [pay1.id]);
+  assert.equal(sp.src_account, '072580010367785690', '보낸 계좌는 입금에 저장(다음 기본값)'); }
 assert.equal(repBody.payments, undefined, '최상위 payments 는 보내지 않음(FiscalAPI v4 폐기)'); assert.equal(repBody.complement.payment.paymentFormCode, '03'); assert.equal(repBody.complement.payment.amount, 1000);
 assert.equal(repBody.complement.payment.paidInvoices[0].uuid, d1.uuid); assert.equal(repBody.complement.payment.paidInvoices[0].number, '1');
 assert.equal((await S.pendingRep()).length, 0);

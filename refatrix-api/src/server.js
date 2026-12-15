@@ -68,6 +68,7 @@ import crmSyncRoutes from './routes/crmSyncRoutes.js';
 import integrationRoutes from './routes/integrationRoutes.js';
 import productSyncRoutes from './routes/productSyncRoutes.js';
 import pfCatalogRoutes from './routes/pfCatalogRoutes.js';   // 0302 · REFATRIX Platform 제품 카탈로그 점검
+import sampleResultRoutes from './routes/sampleResultRoutes.js';   // 0389 · 샘플 판정 결과(ERP 화면 읽기)
 import crmInboundRoutes from './routes/crmInboundRoutes.js';
 import catalogApiRoutes from './routes/catalogApiRoutes.js';
 import crmLeadRoutes from './routes/crmLeadRoutes.js';
@@ -104,6 +105,8 @@ import { startCfdiWorker } from './cfdiService.js';
 import { startNominaWorker } from './cfdiNomina.js';             // 0386 · 2026-12-15 주급 CFDI 자동 발행(매주 금요일 설정 시각 · 몬테레이)             // 0371 · SAT 취소 상태 갱신 · 발행 결과 모름 재확인(15분)
 import satReceivedRoutes from './routes/satReceivedRoutes.js'; // 0373 · 2026-12-09 받은 CFDI(구매 인보이스) — SAT Descarga Masiva
 import { startSatWorker } from './satDownload.js';               // 0373 · 받은 CFDI 자동 수집(20분 간격)
+import sampleTrackRoutes from './routes/sampleTrackRoutes.js';   // 0383 · 창고 📦 샘플 진행 → REFATRIX Platform  (12-15 복구: 137a6dc 「재무보고」 옛 사본에 덮여 빠졌던 줄)
+import { startSampleTrackWorker } from './sampleTrack.js';          // 0383 · 샘플 기록 재시도 큐(3분)
 import uiI18nRoutes from './routes/uiI18nRoutes.js';       // 0361 · 2026-12-01 관리 › 화면 번역(한국어→스페인어 사전)
 import { startMetaAssignWorker } from './metaAssign.js';
 import { startReplyWorker } from './metaReply.js';   // 0331 · 답장 필요 표시(1분)   // 0329 · 광고 문의 영업사원 배분(5분)
@@ -198,6 +201,7 @@ export function buildApp() {
   app.register(integrationRoutes);
   app.register(productSyncRoutes);
   app.register(pfCatalogRoutes);    // 0302 · /api/pf-catalog/* — CTR 확인완료 → ERP 즉시 반영
+  app.register(sampleResultRoutes); // 0389 · /api/sample-results/* — 샘플 판정 결과 목록 · 제품 상세 · 개발요청 배지
   app.register(crmInboundRoutes);   // CRM → ERP 수신(웹카달록 신규고객)
   app.register(catalogApiRoutes);   // 고객 → ERP 조회(카탈로그 풀 API · 0221)
   app.register(crmLeadRoutes);      // CRM → ERP 수신(웹 가입 신청 알림) + 팝업·이력
@@ -226,6 +230,7 @@ export function buildApp() {
   app.register(salesTrendRoutes);   // 2026-10-16 · 구매 › 판매 이력·주기 — 월별 판매 흐름·수요유형·예측·구매 제안
   app.register(cfdiRoutes);         // 0371 · /api/cfdi/* — 판매 I · 취소 · NC Egreso · REP · 고객 세무정보 · 설정
   app.register(satReceivedRoutes);  // 0373 · /api/sat-received/* — 받은 CFDI 목록 · e.firma · 수집 요청
+  app.register(sampleTrackRoutes);  // 0383 · /api/warehouse/samples/* — 창고 샘플 입고 · 포장 · 발송 → 플랫폼 (12-15 복구)
 
   // DB 에 저장된 외부 서비스 키를 process.env 에 심는다(없으면 기존 환경변수 그대로).
   startSecretRefresh(app);
@@ -247,6 +252,7 @@ export function buildApp() {
   startCfdiWorker(app);
   startNominaWorker(app);           // 0386 · 주급 CFDI: 확정+지급승인 완료 주를 설정 요일·시각에 발행 · 결과 모름 재확인(5분)             // 0371 · SAT 취소 상태 갱신(3시간 간격) · 발행 결과 모름 재확인
   startSatWorker();                 // 0373 · 받은 CFDI 매일 자동 수집(e.firma 등록 후)
+  startSampleTrackWorker(app);      // 0383 · 샘플 기록 전송 재시도(3분 · 키 없으면 쉼) (12-15 복구)
 
   // 감사 로그 조회(디렉터 전용). 열람만 가능, 수정·삭제 API 없음(무결성).
   app.get('/api/audit', { preHandler: [authGuard, requireDirector] }, async (req) => {

@@ -390,7 +390,53 @@ export function planRep({ allocations, invoiceCfdis, prior, egresos, skip = new 
   return { docs, excluded, amount: r2(docs.reduce((s, d) => s + d.amount, 0)) };
 }
 
-export function repChecks({ plan, customer, settings, env, form, payDate }) {
+// ── REP 은행 정보 (2026-12-15) ─────────────────────────────────────────
+// CLABE 앞 3자리 → 은행 (이름 · RFC) — RFC 는 SAT 「RfcEmisorCta…」 에 쓰는 은행 RFC
+export const BANKS = {
+  '002': ['Banamex', 'BNM840515VB1'], '012': ['BBVA México', 'BBA830831LJ2'], '014': ['Santander', 'BSM970519DU8'],
+  '021': ['HSBC', 'HMI950125KG8'], '036': ['Inbursa', 'BII931004P61'], '044': ['Scotiabank', 'SIN9412025I4'],
+  '058': ['Banregio', 'BRM940216EQ6'], '072': ['Banorte', 'BMN930209927'], '127': ['Banco Azteca', 'BAI0205236Y8'],
+};
+export function bankFromAccount(acc) {
+  const d = String(acc || '').replace(/\D/g, '');
+  if (d.length !== 18) return null;
+  const b = BANKS[d.slice(0, 3)];
+  return b ? { code: d.slice(0, 3), name: b[0], rfc: b[1] } : { code: d.slice(0, 3), name: null, rfc: null };
+}
+// SAT Pagos 2.0: 은행 정보가 허용되는 결제수단 · 계좌 자릿수 (c_FormaPago 패턴)
+const ORD_LEN = { '02': [11, 18], '03': [10, 16, 18], '04': [16], '05': [10, 11, 15, 16, 18], '06': [10], '28': [16], '29': [15, 16] };
+const BEN_LEN = { '02': [10, 11, 15, 16, 18], '03': [10, 18], '04': [10, 11, 15, 16, 18], '05': [10, 11, 15, 16, 18], '28': [10, 11, 15, 16, 18], '29': [10, 11, 15, 16, 18] };
+const RFC_RE = /^[A-ZÑ&]{3}[0-9]{6}[A-Z0-9]{3}$/;
+export const BANK_FORMS = Object.keys(ORD_LEN);
+// 보낼 은행 필드만 고른다 — 규칙에 안 맞는 값은 빼고(발행 실패 대신) 경고로 알린다
+export function repBankFields(form, bank = {}) {
+  const out = {}, warns = [];
+  if (!ORD_LEN[form]) return { fields: out, warns, allowed: false };
+  const digits = (v) => String(v || '').replace(/[\s-]/g, '');
+  const sa = digits(bank.src_account), sr = String(bank.src_bank_rfc || '').trim().toUpperCase();
+  if (sa) {
+    if (/^\d+$/.test(sa) && ORD_LEN[form].includes(sa.length)) out.sourceBankAccount = sa;
+    else warns.push(`보낸 계좌 ${sa} — 결제수단 ${form} 은 숫자 ${ORD_LEN[form].join('·')}자리여야 해서 빼고 보냅니다`);
+  }
+  if (sr) {
+    if (RFC_RE.test(sr) || sr === 'XEXX010101000') out.sourceBankTin = sr;
+    else warns.push(`보낸 은행 RFC ${sr} 형식이 맞지 않아 빼고 보냅니다`);
+  }
+  if (out.sourceBankTin === 'XEXX010101000' && bank.foreign_bank) out.foreignBankName = String(bank.foreign_bank).slice(0, 300);
+  if (BEN_LEN[form]) {
+    const ta = digits(bank.dst_account), tr = String(bank.dst_bank_rfc || '').trim().toUpperCase();
+    if (ta) {
+      if (/^\d+$/.test(ta) && BEN_LEN[form].includes(ta.length)) out.targetBankAccount = ta;
+      else warns.push(`받은 계좌 ${ta} — 결제수단 ${form} 은 숫자 ${BEN_LEN[form].join('·')}자리여야 해서 빼고 보냅니다`);
+    }
+    if (tr) { if (RFC_RE.test(tr)) out.targetBankTin = tr; else warns.push(`받은 은행 RFC ${tr} 형식이 맞지 않아 빼고 보냅니다`); }
+  }
+  const op = String(bank.operation_no || '').trim();
+  if (op) out.operationNumber = op.slice(0, 100);
+  return { fields: out, warns, allowed: true };
+}
+
+export function repChecks({ plan, customer, settings, env, form, payDate, bank }) {
   const checks = [...settingsChecks(settings, env)];
   checks.push(...recipientChecks(customer, settings, 'CP01'));
   checks.push({ key: 'docs', ok: plan.docs.length > 0, level: 'error', msg: plan.docs.length ? `REP 에 넣을 인보이스 ${plan.docs.length}건 · 합계 ${plan.amount.toFixed(2)}` : 'REP 에 넣을 PPD 인보이스가 없습니다' });
@@ -399,10 +445,22 @@ export function repChecks({ plan, customer, settings, env, form, payDate }) {
   if (!form || form === '99') checks.push({ key: 'form', ok: false, level: 'error', msg: 'REP 결제수단(FormaDePagoP)을 골라야 합니다 (99 불가)' });
   const dl = repDeadline(payDate);
   if (dl) checks.push({ key: 'deadline', ok: true, level: 'info', msg: `마감 ${dl} (입금 다음 달 5일)` });
+  // 은행 정보(선택 항목) — 넣을 수 있는 결제수단인데 비어 있으면 안내, 형식이 틀리면 경고
+  if (bank) {
+    const bf = repBankFields(form, bank);
+    for (const w of bf.warns) checks.push({ key: 'bank', ok: true, level: 'warn', msg: w });
+    if (bf.allowed) {
+      const f = bf.fields;
+      checks.push({ key: 'bank', ok: true, level: f.sourceBankAccount && f.targetBankAccount ? 'error' : 'info',
+        msg: `은행 정보: 보낸 ${f.sourceBankTin || '—'} ${f.sourceBankAccount || '—'} → 받은 ${f.targetBankTin || '—'} ${f.targetBankAccount || '—'}${f.operationNumber ? ' · 운영번호 ' + f.operationNumber : ''}${!f.sourceBankAccount || !f.targetBankAccount ? ' (빈 칸은 빼고 발행 · SAT 선택 항목)' : ''}` });
+    } else if (bank.src_account || bank.operation_no) {
+      checks.push({ key: 'bank', ok: true, level: 'info', msg: `결제수단 ${form} 은 은행 정보를 넣지 않습니다 (SAT 규칙)` });
+    }
+  }
   return summarize(checks);
 }
 
-export function buildPago({ plan, customer, settings, folio, form, payDate, date }) {
+export function buildPago({ plan, customer, settings, folio, form, payDate, date, bank }) {
   const { recipient } = recipientFor(customer, settings, { use: 'CP01' });
   recipient.cfdiUseCode = 'CP01';
   const inv = {
@@ -425,6 +483,7 @@ export function buildPago({ plan, customer, settings, folio, form, payDate, date
       currencyCode: 'MXN',
       exchangeRate: 1,
       amount: plan.amount,
+      ...repBankFields(form, bank || {}).fields,
       // 2026-12-11 · Contpaqi 인보이스는 Serie 가 없을 수 있다 — 빈 값("")은 SAT 규칙 위반이라 아예 빼고 보낸다(Serie·Folio 는 선택 항목)
       paidInvoices: plan.docs.map((d) => ({
         uuid: d.uuid,

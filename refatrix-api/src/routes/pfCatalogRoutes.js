@@ -49,7 +49,8 @@ import { pushProductsSoon } from '../productSync.js';
 import { loadDevReqItems } from '../devReqPush.js';   // 2026-11-09 · 0순위 보조 조회
 import { loadPerf, parseMonths, parseCodes } from '../pfPerf.js';   // 2026-11-10 · 제품별 실적 수량
 import { loadPurchases, loadStock } from '../pfInventory.js';         // 2026-11-11 · 재고연관성(구매이력 · 재고)
-import { createItem, pfCreateReady } from '../pfCatalogCreate.js';    // 2026-11-11 · 샘플 검토 신규 CTR 생성
+import { createItem, pfCreateReady, REQUIRED_422, SAMPLE_TRACK } from '../pfCatalogCreate.js';    // 2026-11-11 · 샘플 검토 신규 CTR 생성 · 12-14 샘플 진행
+import { parseSampleResult, receiveSampleResult, sampleResultsReady, getById as getSampleResult } from '../pfSampleResults.js';   // 2026-12-15 · 샘플 판정 결과(0389)
 import { parseApplications, appWarnings } from '../productImport.js';   // 2026-11-27 · 확인완료 적용차종 알림
 import { competitorCodesFor, xrefMasterReady } from '../xrefMaster.js';
 import { bawReady } from '../bawCodes.js';   // 2026-12-14 · 제품 BAW 칸(0385)   // 2026-12-02 · 제품 목록 경쟁사 코드
@@ -71,7 +72,7 @@ function publicIp(req) {
 const num = (v, lim) => { const n = Number(v); return Number.isFinite(n) && Math.abs(n) <= lim ? n : null; };
 
 const PF_TYP = 'pf_cat';
-export const PF_API_VERSION = '2026-12-14';
+export const PF_API_VERSION = '2026-12-15';   // 12-15 · sample-results · items.create 샘플 진행 (12-14 BAW 칸 포함)
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clean = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n) || null;
 const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
@@ -136,14 +137,15 @@ export default async function pfCatalogRoutes(app) {
   // 12-02 · 상태 확인(인증 없음 · 민감 정보 없음) — 플랫폼이 「ERP 대기」 이유를 보여 줄 때
   app.get('/api/pf-catalog/health', async (req, reply) => {
     reply.header('cache-control', 'no-store');
-    const [cat, veh, xm, baw] = await Promise.all([pfCatalogReady(), pfVehReady(), xrefMasterReady(), bawReady()]);
-    const routes = ['login', 'items', 'items.create', 'confirm', 'oe-add', 'vehicles', 'vehicles.get', 'vehicles.post', 'vehicles.oe', 'health'];
+    const [cat, veh, xm, baw, cr, sr] = await Promise.all([pfCatalogReady(), pfVehReady(), xrefMasterReady(), bawReady(), pfCreateReady(), sampleResultsReady()]);
+    const routes = ['login', 'items', 'items.create', 'confirm', 'oe-add', 'vehicles', 'vehicles.get', 'vehicles.post', 'vehicles.oe', 'sample-results', 'health'];
     // 12-14 · BAW 칸(0385)이 있고 카탈로그 API 가 열려 있을 때만 — 없으면 플랫폼은 BAW 확정을 「ERP 대기」 로 쌓아 둔다
     if (baw && cat) routes.splice(2, 0, 'items.baw');
     return {
       ok: true, version: PF_API_VERSION,
       // 12-04 · 차종 OE 참조는 별도 표가 아니라 pf_vehicles.oe_ref(JSONB) 에 있다 — pf_vehicle_oe 는 같은 값
-      migrations: { pf_catalog: cat, pf_vehicles: veh, pf_vehicle_oe: veh, xref_master: xm, products_baw: baw },
+      // 12-15 · items.create(0326) · sample-results(0389) 준비 여부 — false 면 그 API 는 501(플랫폼 「ERP 대기」)
+      migrations: { pf_catalog: cat, pf_vehicles: veh, pf_vehicle_oe: veh, xref_master: xm, products_baw: baw, pf_catalog_create: cr, sample_results: sr },
       routes,
     };
   });
@@ -224,6 +226,9 @@ export default async function pfCatalogRoutes(app) {
     if (!(await pfCreateReady())) return reply.code(501).send({ error: 'migration_required', detail: 'ERP 마이그레이션 0326 적용 전입니다.' });
     const r = await createItem(req.body, { pf: req.pf });
     if (r.status === 409) return reply.code(409).send(r.body);
+    // 12-14 · 샘플 진행은 필수 칸 누락을 요청서대로 422 { error:"code · name · category 필수" } — 다른 출처는 기존 400 그대로
+    const srcIn = String((req.body && req.body.source) || '').trim().toLowerCase();
+    if (r.error && srcIn === SAMPLE_TRACK && REQUIRED_422.has(r.error)) return reply.code(422).send({ ...r, code: r.error, error: 'code · name · category 필수' });
     if (r.error) return reply.code(400).send(r);
     pushProductsSoon([r.code], { app });          // CRM 에는 비활성으로 — 가격 없이 판매 중으로 나가지 않는다
     if (r.has_syd || r.has_oe || r.has_baw) scheduleDevMatchSweep({});   // 개발요청 자동 매칭(개발완료 전환) 점검
@@ -231,7 +236,24 @@ export default async function pfCatalogRoutes(app) {
     await logEvent({ userId: null, action: 'create', target: 'pf_catalog_create',
       detail: { code: r.code, by: req.pf.name, category: r.category, source: r.source, note } }).catch(() => {});
     pfLog(req, `${r.source_label} 신규 CTR 생성 · ${r.code} (ERP 제품 · 개발 중)`);
-    return reply.code(201).send({ ok: true, item: await getItem(r.id), warnings: r.warnings });
+    const created = await getItem(r.id);
+    // 12-14 · ERP 상태 이름(요청서 [REFATRIX-SAMPLE-RESULT] 1번) — item.status 는 카탈로그 점검 상태(ok)라 그대로 두고 별도 칸으로
+    return reply.code(201).send({ ok: true, status: r.dev_status, item: { ...created, erp_status: r.dev_status, active: false }, warnings: r.warnings });
+  });
+
+  // 12-14 · 샘플 판정 결과(📦 샘플 진행 · CTR 개발자 판정 5종) — 규칙은 src/pfSampleResults.js 머리말. 권한 = pf-catalog 로그인 사용자 전부.
+  //   0389 전에는 501 → 플랫폼은 「ERP 대기」로 보관했다가 다시 보낸다. 처음 201 · 같은 ref 200(바뀌면 이전 값 이력).
+  app.post('/api/pf-catalog/sample-results', G, async (req, reply) => {
+    if (!(await sampleResultsReady())) return reply.code(501).send({ error: 'migration_required', detail: 'ERP 마이그레이션 0389 적용 전입니다.' });
+    const p = parseSampleResult(req.body);
+    if (p.error) return reply.code(422).send({ error: p.error, code: p.code });
+    const r = await receiveSampleResult(p.values, { receivedBy: req.pf.name });
+    if (r.changed) {
+      const v = p.values;
+      await logEvent({ userId: null, action: r.status === 201 ? 'create' : 'update', target: 'pf_sample_result:' + v.ref,
+        detail: { result: v.result, ctr: v.ctr || null, by: v.judged_by, received_by: req.pf.name } }).catch(() => {});
+    }
+    return reply.code(r.status).send({ ok: true, changed: r.changed, item: await getSampleResult(r.id) });
   });
 
   // 플랫폼 신규 차종(📈 시장 데이터 → 🚗 신규 차종 → ERP) — 규칙은 src/pfVehicles.js 머리말. 권한 = pf-catalog 로그인 사용자 전부.

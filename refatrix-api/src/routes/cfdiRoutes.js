@@ -14,6 +14,7 @@ import { fa, faConfig, faReady, stampBalance } from '../fiscalapi.js';
 import { SONNET_NOW } from '../aiModelGuard.js';
 import {
   PAYMENT_FORMS, CANCEL_REASONS, TAX_REGIMES, CFDI_USES, normRfc, isZip, isSatCode, cleanName, hasCompanySuffix, planSatCodes, planSatPaste,
+  BANKS, BANK_FORMS,
 } from '../cfdi.js';
 import {
   canIssue, ISSUER_ROLES, loadSettings, previewIngreso, stampIngreso, retryDoc, cancelDoc, refreshStatus, sendEmail, getFile,
@@ -67,7 +68,7 @@ export default async function cfdiRoutes(app) {
         serie_i: s.serie_i, serie_e: s.serie_e, serie_p: s.serie_p, auto_email: s.auto_email, go_live: s.go_live || null,
         mail_from: s.mail_from || null } : null,
       mail_ready: mailReady(), smtp_user: smtpConfig().user || null,
-      catalogs: { payment_forms: PAYMENT_FORMS, cancel_reasons: CANCEL_REASONS, tax_regimes: TAX_REGIMES, cfdi_uses: CFDI_USES },
+      catalogs: { payment_forms: PAYMENT_FORMS, cancel_reasons: CANCEL_REASONS, tax_regimes: TAX_REGIMES, cfdi_uses: CFDI_USES, banks: BANKS, bank_forms: BANK_FORMS },
     };
   });
 
@@ -137,7 +138,7 @@ export default async function cfdiRoutes(app) {
   // ── 설정(디렉터) ──────────────────────────────────────────────────
   app.get('/api/cfdi/settings', { preHandler: [authGuard, VIEW] }, async () => {
     const s = await loadSettings();
-    const accounts = (await query(`SELECT id, name, type, currency, cfdi_payment_form FROM accounts WHERE deleted_at IS NULL AND currency='MXN' ORDER BY name`)).rows;
+    const accounts = (await query(`SELECT id, name, type, currency, cfdi_payment_form, bank_rfc, bank_clabe FROM accounts WHERE deleted_at IS NULL AND currency='MXN' ORDER BY name`)).rows;
     const missing = (await query(
       `SELECT p.id, p.code, p.name, COUNT(DISTINCT l.invoice_id)::int AS invoices
          FROM products p JOIN sales_invoice_lines l ON l.product_id=p.id JOIN sales_invoices s ON s.id=l.invoice_id
@@ -208,7 +209,19 @@ export default async function cfdiRoutes(app) {
     return r.ok ? { ok: true, note: `${to} 로 시험 메일을 보냈습니다` } : reply.code(409).send({ error: 'mail_failed', note: r.note });
   });
   app.put('/api/cfdi/accounts/:id/payment-form', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
-    const f = String((req.body && req.body.form) || '').trim();
+    const b = req.body || {};
+    // 2026-12-15 · 은행 RFC · 계좌번호(CLABE) — REP RfcEmisorCtaBen · CtaBeneficiario (보낸 값만 바꿈)
+    if (b.bank_rfc !== undefined || b.bank_clabe !== undefined) {
+      const rfc = String(b.bank_rfc || '').trim().toUpperCase(), acc = String(b.bank_clabe || '').replace(/[\s-]/g, '');
+      if (rfc && !/^[A-ZÑ&]{3}[0-9]{6}[A-Z0-9]{3}$/.test(rfc)) return reply.code(400).send({ error: 'bad_rfc', note: '은행 RFC 는 12자리(예: BBA830831LJ2)' });
+      if (acc && !/^(\d{10}|\d{11}|\d{15}|\d{16}|\d{18})$/.test(acc)) return reply.code(400).send({ error: 'bad_account', note: '계좌번호는 숫자 10·11·15·16·18자리(CLABE 18자리)' });
+      const sets = [], args = [Number(req.params.id)];
+      if (b.bank_rfc !== undefined) { args.push(rfc || null); sets.push(`bank_rfc=$${args.length}`); }
+      if (b.bank_clabe !== undefined) { args.push(acc || null); sets.push(`bank_clabe=$${args.length}`); }
+      await query(`UPDATE accounts SET ${sets.join(', ')} WHERE id=$1`, args);
+      if (b.form === undefined) return { ok: true };
+    }
+    const f = String(b.form || '').trim();
     if (f && (!PAYMENT_FORMS[f] || f === '99')) return reply.code(400).send({ error: 'bad_form' });
     await query(`UPDATE accounts SET cfdi_payment_form=$1 WHERE id=$2`, [f || null, Number(req.params.id)]);
     return { ok: true };

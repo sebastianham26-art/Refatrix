@@ -18,6 +18,7 @@ import {
   r2, ingresoChecks, buildIngreso, egresoChecks, buildEgreso, planRep, repChecks, buildPago,
   parseStamp, explainError, interpretSatStatus, cdmxStamp, repDeadline, daysBetween, ymdOf,
   normRfc, isZip, recipientChecks, summarize, PAYMENT_FORMS,
+  bankFromAccount, BANK_FORMS,
 } from './cfdi.js';
 
 export const ISSUER_ROLES = ['director', 'sales_support', 'treasury', 'hr_admin'];
@@ -575,7 +576,7 @@ async function extRepSummary(q, uuid) {
 }
 
 async function repContext(q, paymentId) {
-  const pay = (await q(`SELECT p.*, to_char(p.pay_date,'YYYY-MM-DD') AS pay_ymd, a.name AS account_name, a.cfdi_payment_form
+  const pay = (await q(`SELECT p.*, to_char(p.pay_date,'YYYY-MM-DD') AS pay_ymd, a.name AS account_name, a.cfdi_payment_form, a.bank_rfc AS acc_bank_rfc, a.bank_clabe AS acc_bank_clabe
                           FROM sales_payments p LEFT JOIN accounts a ON a.id=p.account_id WHERE p.id=$1`, [paymentId])).rows[0];
   if (!pay) return null;
   const customer = (await q(`SELECT id, code, name, rfc, fiscal_name, tax_regime, fiscal_zip, cfdi_use, cfdi_email, (constancia_fiscal IS NOT NULL AND btrim(constancia_fiscal) <> '') AS has_csf FROM customers WHERE id=$1`, [pay.customer_id])).rows[0];
@@ -624,15 +625,39 @@ async function repContext(q, paymentId) {
   const plan = planRep({ allocations: mapped, invoiceCfdis, prior, egresos, skip });
   return { pay, customer, plan };
 }
+// REP 은행 정보: 입력값(opts.bank) > 이 입금에 저장된 값 > 이 고객이 지난번 쓴 계좌 · 받은 쪽은 입금 계좌 설정(은행 RFC·CLABE)
+async function repBank(q, ctx, inBank) {
+  const p = ctx.pay, b = inBank || {};
+  const has = (k) => Object.prototype.hasOwnProperty.call(b, k);
+  let src_account = has('src_account') ? b.src_account : p.src_account;
+  let src_bank_rfc = has('src_bank_rfc') ? b.src_bank_rfc : p.src_bank_rfc;
+  const operation_no = has('operation_no') ? b.operation_no : p.operation_no;
+  let from_last = false;
+  if (!has('src_account') && !p.src_account) {
+    const last = (await q(`SELECT src_account, src_bank_rfc FROM sales_payments WHERE customer_id=$1 AND id<>$2 AND src_account IS NOT NULL AND btrim(src_account)<>'' ORDER BY pay_date DESC, id DESC LIMIT 1`, [p.customer_id, p.id])).rows[0];
+    if (last) { src_account = last.src_account; src_bank_rfc = src_bank_rfc || last.src_bank_rfc; from_last = true; }
+  }
+  if (src_account && !src_bank_rfc) { const g = bankFromAccount(src_account); if (g && g.rfc) src_bank_rfc = g.rfc; }
+  const dst_account = p.acc_bank_clabe || null;
+  let dst_bank_rfc = p.acc_bank_rfc || null;
+  if (dst_account && !dst_bank_rfc) { const g = bankFromAccount(dst_account); if (g && g.rfc) dst_bank_rfc = g.rfc; }
+  const clean = (v) => (v == null || String(v).trim() === '' ? null : String(v).trim());
+  return { src_account: clean(src_account), src_bank_rfc: clean(src_bank_rfc) && clean(src_bank_rfc).toUpperCase(), operation_no: clean(operation_no),
+    dst_account: clean(dst_account), dst_bank_rfc: clean(dst_bank_rfc), from_last,
+    src_bank_name: (bankFromAccount(src_account) || {}).name || null, dst_bank_name: (bankFromAccount(dst_account) || {}).name || null };
+}
+
 export async function previewRep(paymentId, opts = {}) {
   const ctx = await repContext(query, paymentId);
   if (!ctx) return { error: 'not_found' };
   const settings = await loadSettings();
   const env = faConfig().env;
   const form = opts.form || ctx.pay.cfdi_payment_form || '03';
-  const r = repChecks({ plan: ctx.plan, customer: ctx.customer, settings, env, form, payDate: ctx.pay.pay_ymd });
+  const bank = await repBank(query, ctx, opts.bank);
+  const r = repChecks({ plan: ctx.plan, customer: ctx.customer, settings, env, form, payDate: ctx.pay.pay_ymd, bank });
   if (!faReady()) { r.checks.unshift({ key: 'keys', ok: false, level: 'error', msg: 'FiscalAPI 키가 없습니다' }); r.blocking = true; }
-  return { ...r, form, env, plan: ctx.plan, pay_date: ctx.pay.pay_ymd, deadline: repDeadline(ctx.pay.pay_ymd), account: ctx.pay.account_name, email: ctx.customer.cfdi_email || null, customer: ctx.customer, serie: settings.serie_p, next_folio: Number(settings.next_folio_p) };
+  return { ...r, form, env, plan: ctx.plan, pay_date: ctx.pay.pay_ymd, deadline: repDeadline(ctx.pay.pay_ymd), account: ctx.pay.account_name, email: ctx.customer.cfdi_email || null, customer: ctx.customer, serie: settings.serie_p, next_folio: Number(settings.next_folio_p),
+    bank, bank_allowed: BANK_FORMS.includes(form) };
 }
 export async function stampRep(paymentId, opts, user) {
   if (!faReady()) return { error: 'not_configured' };
@@ -644,10 +669,13 @@ export async function stampRep(paymentId, opts, user) {
     if (!ctx) return { error: 'not_found' };
     const settings = await loadSettings(q);
     const form = opts.form || ctx.pay.cfdi_payment_form || '03';
-    const r = repChecks({ plan: ctx.plan, customer: ctx.customer, settings, env, form, payDate: ctx.pay.pay_ymd });
+    const bank = await repBank(q, ctx, opts.bank);
+    const r = repChecks({ plan: ctx.plan, customer: ctx.customer, settings, env, form, payDate: ctx.pay.pay_ymd, bank });
     if (r.blocking) return { error: 'checks_failed', checks: r.checks, errors: r.errors };
+    // 입력한 고객 계좌·운영번호는 입금에 저장(다음 REP·같은 고객 다음 입금의 기본값)
+    await q(`UPDATE sales_payments SET src_account=$2, src_bank_rfc=$3, operation_no=$4 WHERE id=$1`, [paymentId, bank.src_account, bank.src_bank_rfc, bank.operation_no]);
     const folio = await nextFolio(c, 'P');
-    const payload = buildPago({ plan: ctx.plan, customer: ctx.customer, settings, folio, form, payDate: ctx.pay.pay_ymd, date: cdmxStamp() });
+    const payload = buildPago({ plan: ctx.plan, customer: ctx.customer, settings, folio, form, payDate: ctx.pay.pay_ymd, date: cdmxStamp(), bank });
     const doc = (await q(
       `INSERT INTO cfdi_documents (kind, payment_id, customer_id, env, status, idem_key, serie, folio, total_mxn, payment_form, cfdi_use,
                                    recipient_rfc, recipient_name, request_json, email_to, created_by)

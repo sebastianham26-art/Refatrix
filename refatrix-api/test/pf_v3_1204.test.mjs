@@ -86,7 +86,7 @@ test('B. 실제 서버 + PostgreSQL — 프로토콜 v3 11번', { skip: !PG && '
   // ⑪ health(인증 없음)
   let r = await call({}, 'GET', '/api/pf-catalog/health');
   assert.equal(r.statusCode, 200);
-  assert.equal(r.json().version, '2026-12-14');
+  assert.equal(r.json().version, '2026-12-15');   // 12-15 sample-results
   assert.deepEqual([r.json().migrations.pf_vehicles, r.json().migrations.pf_vehicle_oe], [true, true]);
   for (const k of ['login', 'items', 'items.create', 'confirm', 'vehicles.get', 'vehicles.post', 'vehicles.oe', 'vehicles']) assert.ok(r.json().routes.includes(k), k);
 

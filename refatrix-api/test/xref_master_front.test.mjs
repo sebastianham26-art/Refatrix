@@ -104,7 +104,7 @@ test('② 개발요청 — 브랜드 · 매칭결과 열 · 자동 검수 팝업
     return json({ items: [] });
   });
   const w = dom.window, $ = (id) => w.document.getElementById(id);
-  assert.match(w.document.title, /20261111xr/);
+  assert.match(w.document.title, /20261214sr/);   // 1214 샘플 판정 배지
   await w.loadDemand(); await tick();
   const th = [...$('dmWrap').querySelectorAll('thead th')].map((x) => x.textContent.replace(/[▲▼]/g, '').trim());
   assert.ok(th.includes('브랜드') && th.includes('매칭결과'), th.join('|'));

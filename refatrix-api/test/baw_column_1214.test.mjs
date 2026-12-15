@@ -81,7 +81,7 @@ test('B. 요청서 6번 시험 + 추가 점검', { skip: !PG && 'TEST_PG_URL 없
   assert.equal(r.statusCode, 200);
   assert.ok(r.json().routes.includes('items.baw'), 'routes.items.baw');
   assert.equal(r.json().migrations.products_baw, true);
-  assert.equal(r.json().version, '2026-12-14');
+  assert.equal(r.json().version, '2026-12-15');   // 12-15 sample-results(BAW 칸 그대로)
 
   // 목록 · 상세 — baw 칸(빈 값) · 미검토
   let it = await item();

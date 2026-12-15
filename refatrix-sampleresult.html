@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<!-- __sessbridge --><script>(function(){try{var k="refatrix_session";if(!sessionStorage.getItem(k)){var v=localStorage.getItem(k);if(v)sessionStorage.setItem(k,v);}var _s=sessionStorage.setItem.bind(sessionStorage);sessionStorage.setItem=function(key,val){_s(key,val);if(key===k){try{localStorage.setItem(k,val);}catch(e){}}};}catch(e){}})();</script>
+<!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refatrix ERP · 샘플 판정 결과 · build 20261214sr</title>
+<style>
+  :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;--brand:#0058A3;
+    --green:#3E7D5A;--red:#C0533B;--blue:#2F6FB0;--purple:#7A4FB5;--yellow:#B7860B;--radius:12px;}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--paper);color:var(--ink);font-family:'IBM Plex Sans KR',system-ui,-apple-system,'Malgun Gothic',sans-serif;padding:24px;font-size:13px;line-height:1.45}
+  .wrap{max-width:1280px;margin:0 auto}
+  .topbar{display:flex;align-items:center;gap:12px;background:var(--brand);color:#fff;padding:14px 18px;border-radius:var(--radius);flex-wrap:wrap}
+  .topbar h1{margin:0;font-size:18px}.topbar .sub{font-size:12px;color:#cfe0d8}
+  .portalBtn{color:#cfe0d8;font-size:12px;text-decoration:none;border:1px solid #004F93;padding:5px 10px;border-radius:7px;margin-left:auto}
+  .who{font-size:13px;text-align:right;margin-left:14px}
+  .note{color:var(--muted);font-size:12.5px;font-weight:600;margin:12px 2px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;text-align:left;font-family:inherit}
+  .kpi.on{outline:2px solid var(--ink)}
+  .kpi .n{font-size:24px;font-weight:800;margin-top:2px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:12px}
+  .inp{font-size:13px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:600;font-family:inherit;min-width:0}
+  .btn{background:var(--brand);color:#fff;border:none;border-radius:8px;padding:8px 13px;font-weight:800;cursor:pointer;font-size:13px;font-family:inherit;white-space:nowrap}
+  .btn.alt{background:#fff;color:var(--brand);border:1px solid var(--brand)}
+  .btn.xl{background:#1E7145}
+  .tblwrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+  table{width:100%;border-collapse:collapse;min-width:1050px}
+  th,td{padding:9px 9px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
+  th{background:#f1f3f5;font-size:12px;color:#33495C;font-weight:800;white-space:nowrap;position:sticky;top:0}
+  tr.row{cursor:pointer}
+  tr.row:hover td{background:#fafcfe}
+  tr.row.sel td{background:#eef4fa}
+  .b{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;white-space:nowrap;color:#fff}
+  .b.match{background:var(--green)}.b.alt{background:var(--blue)}.b.new{background:var(--purple)}.b.nomatch{background:var(--red)}.b.hold{background:var(--yellow)}
+  .b.sm{font-size:11px;padding:1px 8px}
+  .mono{font-family:ui-monospace,Consolas,monospace;font-weight:700;white-space:nowrap}
+  .ctr{color:var(--blue);font-weight:800;text-decoration:underline}
+  .small{font-size:12px;color:var(--muted)}
+  .spec{font-size:12px;line-height:1.5;min-width:220px}
+  .spec b{color:#33495C}
+  .eff{font-size:12px;font-weight:700}
+  .eff.ok{color:var(--green)}.eff.bad{color:var(--red)}.eff.no{color:var(--muted)}
+  .drawer{background:#fff;border:2px solid #33495C;border-radius:12px;padding:12px 14px;margin:8px 0}
+  .drawer h3{margin:0 0 8px;font-size:14px}
+  .tl{border-left:3px solid #d3e2ec;padding-left:12px;margin-left:6px}
+  .tl .it{margin-bottom:10px}
+  .tl .it .t{font-size:12px;color:var(--muted);font-weight:700}
+  .empty{background:#fff;border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--muted);font-size:15px;font-weight:600}
+  .err{background:#fdece9;border:1px solid #e9b8ad;color:#8a3a29;border-radius:10px;padding:10px 12px;font-weight:700;margin-bottom:12px}
+  .rows div{white-space:normal}
+  @media(max-width:700px){body{padding:12px}.bar .inp{flex:1 1 130px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar"><div><h1>샘플 판정 결과</h1><div class="sub">REFATRIX Platform 📦 샘플 진행 · CTR 개발자 판정</div></div><a href="refatrix-portal.html" class="portalBtn">← 포털</a><div class="who" id="who"></div></div>
+  <div class="note">판정은 플랫폼에서만 바뀌고 ERP는 보기 전용입니다. 줄을 누르면 그 샘플의 판정 이력이 펼쳐지고, CTR 코드를 누르면 제품 화면이 열립니다.</div>
+  <div class="err" id="errBox" style="display:none"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="bar">
+    <select class="inp" id="fResult"></select>
+    <input class="inp" type="date" id="fFrom"> <span class="small">~</span> <input class="inp" type="date" id="fTo">
+    <select class="inp" id="fBy"><option value="">판정자 전체</option></select>
+    <input class="inp" id="fQ" style="flex:1 1 220px" autocomplete="off" placeholder="SYD · OE · CTR 검색 (Enter)">
+    <button class="btn alt" type="button" id="bReset">초기화</button>
+    <button class="btn xl" type="button" id="bXls">⤓ 엑셀</button>
+  </div>
+  <div id="list"><div class="empty">불러오는 중…</div></div>
+  <div class="small" id="cnt" style="margin-top:8px"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+  console.log('[sampleresult] build 20261214sr — 0389 샘플 판정 결과');
+  var $=function(id){ return document.getElementById(id); };
+  var esc=function(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var session=null;
+  try{ var raw=sessionStorage.getItem('refatrix_session'); if(raw) session=JSON.parse(raw); }catch(e){}
+  try{ var hp=new URLSearchParams(location.hash.slice(1)); var ht=hp.get('token');
+    if(ht){ session={token:ht, api:hp.get('api')||'', user:JSON.parse(hp.get('user')||'{}')}; try{ sessionStorage.setItem('refatrix_session',JSON.stringify(session)); }catch(e){} } }catch(e){}
+  if(!session||!session.token){ return; }
+  var API=(session.api||'https://refatrix-production.up.railway.app').replace(/\/+$/,'');
+  var AUTH={'Authorization':'Bearer '+session.token};
+  if(session.user) $('who').innerHTML='<b>'+esc(session.user.name||'')+'</b><br>'+esc(session.user.role||'');
+
+  var RES=[
+    {k:'match',  ico:'✓', lbl:'매칭 확정'},
+    {k:'alt',    ico:'⇄', lbl:'대체 매칭'},
+    {k:'new',    ico:'✚', lbl:'신규 코드'},
+    {k:'nomatch',ico:'✗', lbl:'매칭 없음'},
+    {k:'hold',   ico:'⏸', lbl:'보류'}];
+  var RMAP={}; RES.forEach(function(r){ RMAP[r.k]=r; });
+  function badge(r,sm){ var x=RMAP[r]||{ico:'',lbl:r}; return '<span class="b '+esc(r)+(sm?' sm':'')+'">'+esc(x.ico+' '+x.lbl)+'</span>'; }
+  var ST={ items:[], counts:{}, judges:[], open:null, hist:{} };
+
+  // 판정일 = 플랫폼 판정 시각(UTC) → 멕시코 시각 표시
+  function fmtAt(iso){
+    if(!iso) return '—';
+    var d=new Date(iso); if(isNaN(d)) return '—';
+    try{ return d.toLocaleString('ko-KR',{timeZone:'America/Mexico_City',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}); }catch(e){ return String(iso).slice(0,16).replace('T',' '); }
+  }
+  function ymdMx(iso){
+    if(!iso) return '';
+    try{ var p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(iso)); return p; }catch(e){ return String(iso).slice(0,10); }
+  }
+  function sampleTxt(s){ s=s||{}; return (s.kind==='oe'?'OE ':'SYD ')+(s.label||s.code||''); }
+  function specHtml(sp){
+    if(!sp) return '<span class="small">—</span>';
+    var parts=[];
+    if(sp.name) parts.push('<b>'+esc(sp.name)+'</b>');
+    var l2=[sp.cat,sp.pos].filter(Boolean).join(' · '); if(l2) parts.push(esc(l2));
+    if(sp.oe) parts.push('OE '+esc(sp.oe));
+    var l4=[sp.material,sp.app].filter(Boolean).join(' · '); if(l4) parts.push(esc(l4));
+    if(sp.syd) parts.push('SYD '+esc(sp.syd));
+    return parts.length?parts.join('<br>'):'<span class="small">—</span>';
+  }
+  function effHtml(e){
+    if(!e||(!e.msg&&!e.st)) return '<span class="eff no">—</span>';
+    var st=String(e.st||'').toLowerCase();
+    var bad=/fail|error|err|실패/.test(st), wait=/wait|pend|대기/.test(st);
+    return '<span class="eff '+(bad?'bad':(wait?'no':'ok'))+'">'+(bad?'❌ ':(wait?'⏳ ':'✅ '))+esc(e.msg||e.st)+'</span>';
+  }
+  function ctrHtml(it){
+    if(!it.ctr) return '<span class="small">—</span>';
+    return '<a class="ctr" href="refatrix-products.html#tab=find&q='+encodeURIComponent(it.ctr)+'" data-stop="1" title="제품 화면에서 이 CTR 보기">'+esc(it.ctr)+'</a>'
+      +(it.product_id?'':' <span class="small" title="ERP에 이 코드의 제품이 아직 없습니다">(ERP 없음)</span>');
+  }
+
+  // ---------- 필터 ----------
+  function initFilters(){
+    $('fResult').innerHTML='<option value="">판정 전체</option>'+RES.map(function(r){ return '<option value="'+r.k+'">'+esc(r.ico+' '+r.lbl)+'</option>'; }).join('');
+    // 주소 #id=… → 그 샘플 열기 · #q=… 검색 · #result=…
+    try{ var p=new URLSearchParams(location.hash.slice(1));
+      if(p.get('q')) $('fQ').value=p.get('q');
+      if(p.get('result')&&RMAP[p.get('result')]) $('fResult').value=p.get('result');
+      if(p.get('id')) ST.open=Number(p.get('id'))||null; }catch(e){}
+    $('fResult').addEventListener('change',load);
+    $('fFrom').addEventListener('change',load);
+    $('fTo').addEventListener('change',load);
+    $('fBy').addEventListener('change',load);
+    $('fQ').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); load(); } });
+    $('bReset').addEventListener('click',function(){ $('fResult').value=''; $('fFrom').value=''; $('fTo').value=''; $('fBy').value=''; $('fQ').value=''; ST.open=null; load(); });
+    $('bXls').addEventListener('click',exportXls);
+    $('kpis').addEventListener('click',function(e){ var b=e.target.closest('[data-r]'); if(!b) return; var r=b.getAttribute('data-r'); $('fResult').value=($('fResult').value===r?'':r); load(); });
+    $('list').addEventListener('click',function(e){
+      if(e.target.closest('[data-stop]')) return;
+      var tr=e.target.closest('tr.row'); if(!tr) return;
+      var id=Number(tr.getAttribute('data-id'));
+      ST.open=(ST.open===id?null:id); render();
+      if(ST.open) loadHist(ST.open);
+    });
+  }
+  function qs(){
+    var p=[];
+    var r=$('fResult').value; if(r) p.push('result='+encodeURIComponent(r));
+    if($('fFrom').value) p.push('from='+$('fFrom').value);
+    if($('fTo').value) p.push('to='+$('fTo').value);
+    if($('fBy').value) p.push('by='+encodeURIComponent($('fBy').value));
+    var q=$('fQ').value.trim(); if(q) p.push('q='+encodeURIComponent(q));
+    return p.length?('?'+p.join('&')):'';
+  }
+  function load(){
+    $('errBox').style.display='none';
+    return fetch(API+'/api/sample-results'+qs(),{headers:AUTH}).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(b){ return {ok:r.ok,status:r.status,b:b}; }); }).then(function(o){
+      if(!o.ok){
+        var m=o.status===503?'0389 마이그레이션이 필요합니다 — Railway 콘솔에서 npm run migrate.':(o.status===403?'이 화면을 볼 권한이 없습니다.':('불러오지 못했습니다 ('+o.status+')'));
+        $('errBox').textContent=m; $('errBox').style.display='block'; ST.items=[]; render(); return;
+      }
+      ST.items=o.b.items||[]; ST.counts=o.b.counts||{}; ST.judges=o.b.judges||[];
+      var cur=$('fBy').value;
+      $('fBy').innerHTML='<option value="">판정자 전체</option>'+ST.judges.map(function(j){ return '<option'+(j===cur?' selected':'')+'>'+esc(j)+'</option>'; }).join('');
+      render();
+      if(ST.open) loadHist(ST.open);
+    }).catch(function(){ $('errBox').textContent='서버에 연결할 수 없습니다.'; $('errBox').style.display='block'; });
+  }
+  function loadHist(id){
+    return fetch(API+'/api/sample-results/'+id+'/history',{headers:AUTH}).then(function(r){ return r.ok?r.json():null; }).then(function(d){
+      if(d){ ST.hist[id]=d; if(ST.open===id) render(); }
+    }).catch(function(){});
+  }
+
+  // ---------- 그리기 ----------
+  function render(){
+    var sel=$('fResult').value;
+    $('kpis').innerHTML=RES.map(function(r){
+      return '<button type="button" class="kpi'+(sel===r.k?' on':'')+'" data-r="'+r.k+'">'+badge(r.k,true)+'<div class="n">'+(Number(ST.counts[r.k]||0))+'</div></button>';
+    }).join('');
+    if(!ST.items.length){ $('list').innerHTML='<div class="empty">판정 결과가 없습니다</div>'; $('cnt').textContent=''; return; }
+    var h='<div class="tblwrap"><table><thead><tr><th>판정일</th><th>샘플</th><th>차종 · 품목</th><th>판정</th><th>CTR 코드</th><th>신규 사양</th><th>사유 · 메모</th><th>판정자</th><th>ERP 반영</th></tr></thead><tbody>';
+    ST.items.forEach(function(it){
+      var open=ST.open===it.id;
+      var rows=(it.sample&&it.sample.rows)||[];
+      h+='<tr class="row'+(open?' sel':'')+'" data-id="'+it.id+'">'
+        +'<td class="mono" style="font-weight:600">'+esc(fmtAt(it.at||it.created_at))+(it.history?'<div class="small">이력 '+it.history+'</div>':'')+'</td>'
+        +'<td><span class="mono">'+esc(sampleTxt(it.sample))+'</span></td>'
+        +'<td class="small rows">'+(rows.length?rows.map(function(x){ return '<div>'+esc(x)+'</div>'; }).join(''):'—')+'</td>'
+        +'<td>'+badge(it.result)+'</td>'
+        +'<td>'+ctrHtml(it)+'</td>'
+        +'<td class="spec">'+(it.result==='new'?specHtml(it.spec):'<span class="small">—</span>')+'</td>'
+        +'<td>'+(it.note?esc(it.note):'<span class="small">—</span>')+'</td>'
+        +'<td>'+esc(it.by||'—')+'</td>'
+        +'<td>'+effHtml(it.effect)+'</td></tr>';
+      if(open) h+='<tr><td colspan="9" style="padding:0 10px;background:#fff">'+histHtml(it)+'</td></tr>';
+    });
+    h+='</tbody></table></div>';
+    $('list').innerHTML=h;
+    $('cnt').textContent=ST.items.length+'건'+(ST.items.length>=500?' (최근 500건까지 — 기간 · 검색으로 좁혀 보세요)':'');
+  }
+  function histHtml(it){
+    var d=ST.hist[it.id];
+    var h='<div class="drawer"><h3>'+esc(sampleTxt(it.sample))+' · 판정 이력 (최근 순)</h3>';
+    if(!d) return h+'<div class="small">불러오는 중…</div></div>';
+    var line=function(x,when){
+      return '<div class="it"><div class="t">'+when+(x.by?' · '+esc(x.by):'')+'</div>'+badge(x.result,true)
+        +(x.ctr?' <b>'+esc(x.ctr)+'</b>':'')+(x.note?' · '+esc(x.note):'')+(x.effect&&x.effect.msg?' · '+effHtml(x.effect):'')+'</div>';
+    };
+    h+='<div class="tl">'+line(d.current,'지금 · '+esc(fmtAt(d.current.at||d.current.updated_at)));
+    (d.history||[]).forEach(function(x){ h+=line(x,esc(fmtAt(x.replaced_at))+'에 바뀜 (판정 '+esc(fmtAt(x.at))+')'); });
+    if(!(d.history||[]).length) h+='<div class="small">바뀐 적 없음</div>';
+    return h+'</div></div>';
+  }
+
+  // ---------- 엑셀 ----------
+  function exportXls(){
+    var head=['판정일','샘플 종류','샘플','차종 · 품목','판정','CTR 코드','신규 제품명','카테고리','OE','장착위치','재질','적용차종','SYD','사유 · 메모','판정자','ERP 반영','이력 수','ref'];
+    var rows=ST.items.map(function(it){
+      var sp=it.result==='new'&&it.spec?it.spec:{};
+      var x=RMAP[it.result]||{ico:'',lbl:it.result};
+      return [ymdMx(it.at||it.created_at), it.sample&&it.sample.kind==='oe'?'OE':'SYD', (it.sample&&(it.sample.label||it.sample.code))||'',
+        ((it.sample&&it.sample.rows)||[]).join('\n'), x.ico+' '+x.lbl, it.ctr||'', sp.name||'', sp.cat||'', sp.oe||'', sp.pos||'', sp.material||'', sp.app||'', sp.syd||'',
+        it.note||'', it.by||'', (it.effect&&(it.effect.msg||it.effect.st))||'', it.history||0, it.ref];
+    });
+    var name='샘플판정결과_'+new Date().toISOString().slice(0,10)+'.xlsx';
+    if(window.XLSX){
+      var ws=XLSX.utils.aoa_to_sheet([head].concat(rows));
+      ws['!cols']=[{wch:11},{wch:6},{wch:14},{wch:40},{wch:12},{wch:10},{wch:28},{wch:14},{wch:28},{wch:22},{wch:16},{wch:30},{wch:18},{wch:30},{wch:12},{wch:24},{wch:7},{wch:18}];
+      var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'샘플판정');
+      XLSX.writeFile(wb,name);
+      return;
+    }
+    // XLSX 차단 시 CSV
+    var csv=[head].concat(rows).map(function(r){ return r.map(function(v){ v=String(v==null?'':v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(','); }).join('\r\n');
+    var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'})); a.download=name.replace(/\.xlsx$/,'.csv'); document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  window.__SR__={ST:ST, load:load, render:render, exportXls:exportXls};
+  initFilters(); load();
+})();
+</script>
+<script src="refatrix-nav.js?v=20261215a"></script>
+</body>
+</html>

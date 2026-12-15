@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 제품개발요청 · build 20261111xr</title>
+<title>Refatrix ERP · 제품개발요청 · build 20261214sr</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;
     --income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;--brand:#0058A3;--gold:#B8893B;--purple:#6B4FB0;--radius:12px;}
@@ -26,6 +26,9 @@
   .btn{padding:8px 14px;border:none;border-radius:8px;background:var(--brand);color:#fff;font-size:13px;font-weight:700;cursor:pointer}
   .btn.ghost{background:#fff;color:var(--brand);border:1px solid var(--brand)}
   .btn.sm{padding:5px 10px;font-size:12px}
+  /* 2026-12-14 · 샘플 판정 배지(0385) */
+  .smpb{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;white-space:nowrap;color:#fff;margin-left:6px;text-decoration:none;vertical-align:1px}
+  .smpb.match{background:#3E7D5A}.smpb.alt{background:#2F6FB0}.smpb.new{background:#7A4FB5}.smpb.nomatch{background:#C0533B}.smpb.hold{background:#B7860B}
   .btn:disabled{opacity:.5;cursor:default}
   .msg{margin-top:10px;font-size:13px;border-radius:8px;padding:9px 12px;display:none}
   .msg.err{display:block;background:var(--expense-bg);color:var(--expense)}.msg.ok{display:block;background:var(--income-bg);color:var(--income)}
@@ -148,7 +151,7 @@
 </div>
 
 <script>
-  console.log('[devrequest] build 20261111xr (브랜드 · 매칭결과 · 자동 검수 팝업)');
+  console.log('[devrequest] build 20261214sr (샘플 판정 배지 · 브랜드 · 매칭결과 · 자동 검수 팝업)');
   let session={token:null,user:null,api:''};
   let custList=[], cur=null;
   const $=(id)=>document.getElementById(id);
@@ -183,7 +186,7 @@
       $('who').innerHTML='<b>'+esc(d.user?.name||login_id)+'</b><br>'+esc(d.user?.role||'-');
       $('loginCard').classList.add('hidden');$('app').classList.remove('hidden');
       try{ const p=new URLSearchParams(location.hash.slice(1)); if(p.get('view')==='developed'){ $('fStatus').value='developed'; } }catch(e){}
-      loadCustomers(); renderMonths(); loadKpi(); load(); loadDemand();
+      loadCustomers(); renderMonths(); loadKpi(); load(); loadDemand(); loadSmpBadges();   // 1214 · 샘플 판정 배지
       devMatchPopup(600);   // 0325 · 자동 검수 결과(새로 매칭된 코드) 팝업
     }catch(e){m.className='msg err';m.textContent='서버에 연결할 수 없습니다.';}
     finally{$('go').disabled=false;$('go').textContent='로그인';}
@@ -463,6 +466,25 @@
     return '<a href="refatrix-products.html#tab=find&q='+encodeURIComponent(code)+'" title="제품목록(카탈로그)에서 이 자재 보기" style="font-weight:800;color:var(--brand);text-decoration:underline">'+esc(code)+' ↗</a>'
       +(r.result_match_via?' <span class="vib '+esc(r.result_match_via)+'">'+esc(VIA_LBL[r.result_match_via]||r.result_match_via)+'</span>':'');
   }
+  // ── 2026-12-14 · 샘플 판정 배지 — 입력 코드 · 검토 SYD 가 플랫폼 판정 샘플 코드(SYD · OE, 기호 무시)와 같으면 최신 판정 ──
+  let smpIdx={};
+  const SMP_R={match:['✓','매칭 확정'],alt:['⇄','대체'],new:['✚','신규'],nomatch:['✗','매칭 없음'],hold:['⏸','보류']};
+  const smpNorm=(v)=>String(v==null?'':v).toUpperCase().replace(/[^A-Z0-9]/g,'');
+  async function loadSmpBadges(){
+    try{ const r=await fetch(session.api+'/api/sample-results/badges',{headers:auth()}); if(!r.ok) return;
+      const d=await r.json(); smpIdx=(d&&d.items)||{}; if(Object.keys(smpIdx).length&&listItems&&listItems.length) render(listItems); }catch(e){}
+  }
+  function smpBadgeFor(code){
+    const toks=String(code||'').split(/[,;\/|\n\r]+/).map(smpNorm).filter(t=>t.length>=4);
+    for(const t of toks){ const b=smpIdx[t]; if(b) return b; }
+    return null;
+  }
+  function smpBadgeHtml(code){
+    const b=smpBadgeFor(code); if(!b) return '';
+    const x=SMP_R[b.result]||['',b.result];
+    const txt=x[0]+' '+x[1]+((b.result==='new'||b.result==='match'||b.result==='alt')&&b.ctr?' '+b.ctr:'');
+    return '<a class="smpb '+esc(b.result)+'" href="refatrix-sampleresult.html#id='+encodeURIComponent(b.id)+'" title="REFATRIX Platform 샘플 판정 — '+esc((b.kind==='oe'?'OE ':'SYD ')+(b.label||''))+'">'+esc(txt)+'</a>';
+  }
   function render(items){
     if(!items.length){ $('listWrap').innerHTML='<div class="hint" style="margin-top:10px">개발요청이 없습니다.</div>'; return; }
     const list=lsSorted(items);
@@ -477,7 +499,8 @@
       const veh=[v.maker,v.model,v.year].filter(Boolean).join(' / ');
       const dev=r.status==='developed';
       html+='<tr>'
-        +'<td>'+(r.input_brand?'<span class="brb">'+esc(r.input_brand)+'</span>':'')+'<b>'+esc(r.input_code||'')+'</b></td>'
+        +'<td>'+(r.input_brand?'<span class="brb">'+esc(r.input_brand)+'</span>':'')+'<b>'+esc(r.input_code||'')+'</b>'+smpBadgeHtml(r.input_code)
+          +(r.review_syd_code&&smpNorm(r.review_syd_code)!==smpNorm(r.input_code)?(smpBadgeFor(r.review_syd_code)&&!smpBadgeFor(r.input_code)?'<div class="hint" style="font-size:11px">SYD '+esc(r.review_syd_code)+smpBadgeHtml(r.review_syd_code)+'</div>':''):'')+'</td>'
         +'<td>'+esc(r.customer_name||'-')+'</td>'
         +'<td class="r">'+(r.requested_qty==null?'-':r.requested_qty)+'</td>'
         +'<td><span class="st '+r.status+'">'+(stLbl[r.status]||r.status)+'</span></td>'
@@ -621,6 +644,6 @@
   (function(){ const ps=portalSession(); if(ps&&ps.token){ $('api').value=ps.api||$('api').value; $('lid').value='-';$('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
 <script src="refatrix-devmatch.js?v=20261111xr"></script>
-<script src="refatrix-nav.js?v=20261210a"></script>
+<script src="refatrix-nav.js?v=20261215a"></script>
 </body>
 </html>
