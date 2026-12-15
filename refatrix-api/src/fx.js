@@ -327,3 +327,22 @@ export async function banxicoRateOn(dateStr, { fetchImpl = fetch, now = Date.now
   }
   return r ? { rate: Number(r.rate), date: r.d, source: r.source } : null;
 }
+
+// ===== 거래일 환율 + 출처 (2026-12-11 mvt — 거래 등록 화면 MXN 자동 표시) =====
+// getRateForDate 와 같은 값을 출처·기준일과 함께 돌려준다. { rate, date, source, official }
+export async function getUsdMxnRateOn(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) {
+    const t = await getUsdMxnRate();
+    return { rate: t.rate, date: t.asOf, source: t.source, official: !!t.official };
+  }
+  if (banxicoEnabled()) {
+    const b = await banxicoRateOn(dateStr);
+    if (b) return { rate: b.rate, date: b.date, source: b.source, official: true };
+  }
+  const r = (await query(
+    `SELECT to_char(rate_date,'YYYY-MM-DD') AS d, rate, source FROM fx_rates
+      WHERE base='USD' AND quote='MXN' AND rate_date <= $1 ORDER BY rate_date DESC LIMIT 1`, [dateStr])).rows[0];
+  if (r) return { rate: Number(r.rate), date: r.d, source: r.source, official: isBanxicoSource(r.source) };
+  const t = await getUsdMxnRate();
+  return { rate: t.rate, date: t.asOf, source: t.source, official: !!t.official };
+}

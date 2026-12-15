@@ -221,7 +221,8 @@ export default async function dashboardRoutes(app) {
       const r = (await query(
         `SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_mxn ELSE 0 END),0) AS inflow,
                 COALESCE(SUM(CASE WHEN direction='out' THEN amount_mxn ELSE 0 END),0) AS outflow
-           FROM transactions WHERE status='actual' AND to_char(txn_date,'YYYY-MM')=$1`, [ym])).rows[0];
+           FROM transactions WHERE status='actual' AND to_char(txn_date,'YYYY-MM')=$1
+             AND (category_code IS NULL OR category_code <> '9010')`, [ym])).rows[0];   // 0383 계좌간 이체·환전 제외
       out.cashflow = seeFin
         ? { ym, inflow: r2(r.inflow), outflow: r2(r.outflow), net: r2(r.inflow - r.outflow), locked: false }
         : { ym, locked: true };

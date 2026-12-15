@@ -10,6 +10,8 @@ import { allocateOldestFirst, validateAllocations } from '../settlement.js';
 import { nextReceiptNo } from '../receiptNo.js';   // 영수증 번호 다음번호 제안(순수 함수)
 import { attachBalanceAfter } from '../txnBalance.js';   // 거래목록 「거래 후 잔고」(2026-09-30)
 import { validateTxnFileDataUrl, cleanFileName, txnVisibleTo, canAttachTxnFile, canDeleteTxnFile, TXN_FILE_MAX_PER_TXN } from '../txnFiles.js';   // 거래 영수증 파일(0230)
+import { moveReady } from './txnMoveRoutes.js';   // 0383 거래 구분
+import { RESERVED_CATS, sanitizeGeneralMeta } from '../txnMove.js';
 import { syncApprovalByTxn, syncApprovalDoc, approvalCloseLock, approvalPlanLock, approvalLinksForTxns, approvalOptions, lockPaymentForLink, approvalFinReady, APPROVAL_MEMO_PREFIX } from '../approvalFinance.js';   // 0258 전자결재 연동
 
 // ===== 거래 영수증 파일 테이블(0230) 준비 여부 — 반쪽 배포 안전장치 =====
@@ -486,6 +488,11 @@ export default async function financeRoutes(app) {
       const custSet = new Set(invRows.map((i) => i.customer_id));
       customerId = custSet.size === 1 ? [...custSet][0] : null;
     }
+    // 0383: 이체(9010)·SAT 세금(2050)은 전용 버튼으로만 — 일반 등록에서 막는다
+    if (b.category_code && RESERVED_CATS.has(String(b.category_code))) return reply.code(400).send({ error: 'use_move_form' });
+    // 0383: 급여(주차)·IMSS(분리)·은행수수료(IVA) 추가 정보
+    const mv = sanitizeGeneralMeta(b.category_code ? String(b.category_code) : '', b.move_meta, amount);
+    if (mv.error) return reply.code(400).send({ error: mv.error, sum: mv.sum });
     // 승인 규칙: 지출 + 담당자 → 미승인(approved=false). 그 외 → 승인.
     const approved = !(direction === 'out' && !isDirector);
     // 0258 전자결재 문서(회차)를 증빙으로 골라 실제 자금집행 등록 — 그 회차의 예정 행을 실적으로 바꾼다(없으면 새로 만들어 연결).
@@ -538,6 +545,7 @@ export default async function financeRoutes(app) {
         }
       }
       if (apDocId != null) await syncApprovalDoc(cq, apDocId, req.ctx.perm.userId);   // 회차 집행완료 · 사후승인 요청
+      if (mv.meta && await moveReady(cq)) await client.query(`UPDATE transactions SET move_meta=$1 WHERE id=$2`, [JSON.stringify(mv.meta), ins.rows[0].id]);
       return ins;
     });
     if (r.error) return reply.code(409).send({ error: r.error });
@@ -603,6 +611,7 @@ export default async function financeRoutes(app) {
       if (accountId == null && !isDirector) { errors.push({ line, error: 'account_required' }); continue; }
       const categoryCode = (b.category_code == null || b.category_code === '') ? null : String(b.category_code);
       if (categoryCode != null && !catCodes.has(categoryCode)) { errors.push({ line, error: 'category_not_found' }); continue; }
+      if (categoryCode != null && RESERVED_CATS.has(categoryCode)) { errors.push({ line, error: 'use_move_form' }); continue; }   // 0383
       let fx = 1;
       if (currency === 'USD') {
         if (Number(b.fx_rate) > 0) fx = Number(b.fx_rate);
@@ -682,6 +691,8 @@ export default async function financeRoutes(app) {
     args.push(limit + 1); const pLimit = args.length;
     args.push(offset); const pOffset = args.length;
     const filesOk = await txnFilesReady();   // 0230 전이면 file_count=0
+    const mvOk = await moveReady();          // 0383 전이면 move_type='general'
+    if (mvOk && q.move_type && ['general', 'transfer', 'sat', 'loan'].includes(q.move_type)) { args.push(q.move_type); cond.push(`t.move_type=$${args.length}`); }
     const rows = (await query(
       `SELECT t.id, t.account_id, a.name AS account_name, t.txn_date, t.direction, t.amount, t.currency, t.fx_rate,
               t.amount_mxn, t.category_code, cat.name AS category_name, t.status, t.kind, t.approved, t.change_status, t.memo, t.receipt_no, t.sales_invoice_id,
@@ -691,7 +702,11 @@ export default async function financeRoutes(app) {
               t.customer_id, fc.name AS freight_customer_name,
               (SELECT COUNT(*) FROM transaction_freight_allocations fa WHERE fa.transaction_id=t.id) AS freight_alloc_n,
               (SELECT COUNT(*) FROM txn_change_requests cr WHERE cr.txn_id=t.id AND cr.req_type='edit' AND cr.status='approved') AS edit_count,
-              ${filesOk ? '(SELECT COUNT(*) FROM transaction_files tf WHERE tf.transaction_id=t.id)' : '0'} AS file_count
+              ${filesOk ? '(SELECT COUNT(*) FROM transaction_files tf WHERE tf.transaction_id=t.id)' : '0'} AS file_count,
+              ${mvOk ? `t.move_type, t.move_group_id, t.move_meta,
+              (SELECT string_agg(a2.name, ', ' ORDER BY t2.id) FROM transactions t2 JOIN accounts a2 ON a2.id=t2.account_id
+                WHERE t.move_type='transfer' AND t2.move_group_id=t.move_group_id AND t2.id<>t.id AND t2.deleted_at IS NULL) AS move_other_account`
+                : `'general' AS move_type, NULL AS move_group_id, NULL AS move_meta, NULL AS move_other_account`}
          FROM transactions t
          LEFT JOIN accounts a ON a.id=t.account_id
          LEFT JOIN categories cat ON cat.code=t.category_code
@@ -712,6 +727,7 @@ export default async function financeRoutes(app) {
       edit_count: Number(t.edit_count), change_count: Number(t.change_count || 0),
       freight_alloc_n: Number(t.freight_alloc_n || 0),
       file_count: Number(t.file_count || 0),
+      move_group_id: t.move_group_id == null ? null : Number(t.move_group_id),
       // 출처 — 예정 내역(pending-plans)과 같은 기준. 마케팅은 메모 접두사가 규약(0125).
       source: t.sales_invoice_id ? 'sales'
         : (t.recurring_rule_id ? 'recurring'
@@ -997,6 +1013,19 @@ export default async function financeRoutes(app) {
   });
 
   // 승인 대기(디렉터) — 담당자가 올린 미승인 지출
+  // 0383: 같은 묶음(이체 출금·입금 / SAT 세목)의 다른 거래 id 목록. 마이그레이션 전이면 [].
+  async function groupMates(id, q = query) {
+    if (!(await moveReady(q))) return [];
+    const rows = (await q(
+      `SELECT t2.id FROM transactions t1 JOIN transactions t2 ON t2.move_group_id=t1.move_group_id AND t2.id<>t1.id AND t2.deleted_at IS NULL
+        WHERE t1.id=$1 AND t1.move_group_id IS NOT NULL`, [id])).rows;
+    return rows.map((r) => Number(r.id));
+  }
+  async function isMoveLocked(t) {
+    // 구분 거래(이체·SAT·차입)는 직접 수정·수정요청 불가 — 삭제 후 전용 버튼으로 다시 등록
+    return !!(t && ((t.move_type && t.move_type !== 'general') || t.move_group_id));
+  }
+
   app.get('/api/transactions/pending-approval', { preHandler: [authGuard, requireDirector] }, async () => {
     const rows = (await query(
       `SELECT t.id, t.txn_date, t.direction, t.amount, t.currency, t.amount_mxn, t.category_code, cat.name AS category_name,
@@ -1014,7 +1043,10 @@ export default async function financeRoutes(app) {
     const id = Number(req.params.id);
     const r = await query(`UPDATE transactions SET approved=true, updated_by=$1 WHERE id=$2 AND approved=false AND deleted_at IS NULL RETURNING id`, [req.ctx.perm.userId, id]);
     if (!r.rows[0]) return reply.code(409).send({ error: 'not_pending' });
-    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `transaction:${id}`, detail: { approved: true } });
+    // 0383: 이체·SAT 묶음은 함께 승인(한쪽만 잔액에 반영되는 일 방지)
+    const grp = await groupMates(id);
+    if (grp.length) await query(`UPDATE transactions SET approved=true, updated_by=$1 WHERE id = ANY($2::bigint[]) AND approved=false AND deleted_at IS NULL`, [req.ctx.perm.userId, grp]);
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `transaction:${id}`, detail: { approved: true, group_with: grp.length ? grp : undefined } });
     return { ok: true };
   });
 
@@ -1022,9 +1054,11 @@ export default async function financeRoutes(app) {
     const id = Number(req.params.id);
     const lockNo = await approvalCloseLock(query, id);
     if (lockNo) return reply.code(409).send({ error: 'approval_closed', doc_no: lockNo });
+    const grpR = await groupMates(id);
     const r = await query(`UPDATE transactions SET deleted_at=now(), updated_by=$1 WHERE id=$2 AND approved=false AND deleted_at IS NULL RETURNING id`, [req.ctx.perm.userId, id]);
     if (!r.rows[0]) return reply.code(409).send({ error: 'not_pending' });
-    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `transaction:${id}`, detail: { rejected: true } });
+    if (grpR.length) await query(`UPDATE transactions SET deleted_at=now(), updated_by=$1 WHERE id = ANY($2::bigint[]) AND deleted_at IS NULL`, [req.ctx.perm.userId, grpR]);
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `transaction:${id}`, detail: { rejected: true, group_with: grpR.length ? grpR : undefined } });
     await afterTxnChange(id, req.ctx.perm.userId);   // 0258 전자결재 회차 미집행으로
     return { ok: true };
   });
@@ -1048,6 +1082,7 @@ export default async function financeRoutes(app) {
     if (!t) return reply.code(404).send({ error: 'not_found' });
     if (t.is_private && req.ctx.perm.role !== 'director') return reply.code(404).send({ error: 'not_found' });
     if (t.kind !== 'general' || t.sales_invoice_id) return reply.code(409).send({ error: 'sales_linked_readonly' });
+    if (await isMoveLocked(t)) return reply.code(409).send({ error: 'move_reenter', note: '이체·환전·SAT·차입 거래는 수정할 수 없습니다 — 삭제 후 다시 등록하세요.' });
     if (t.approved) return reply.code(409).send({ error: 'already_approved_use_request' });
     const isDir = req.ctx.perm.role === 'director';
     // 미승인 거래의 직접 수정은 등록 본인 또는 디렉터만(승인된 건은 수정요청 경로 사용).
@@ -1092,10 +1127,11 @@ export default async function financeRoutes(app) {
   // 승인된 일반 거래: 수정 요청 (원본 유지)
   app.post('/api/transactions/:id/edit-request', { preHandler: [authGuard, requirePage('transactions')] }, async (req, reply) => {
     const id = Number(req.params.id);
-    const t = (await query(`SELECT id, kind, sales_invoice_id, approved, change_status, is_private FROM transactions WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
+    const t = (await query(`SELECT * FROM transactions WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!t) return reply.code(404).send({ error: 'not_found' });
     if (t.is_private && req.ctx.perm.role !== 'director') return reply.code(404).send({ error: 'not_found' });
     if (t.kind !== 'general' || t.sales_invoice_id) return reply.code(409).send({ error: 'sales_linked_readonly' });
+    if (await isMoveLocked(t)) return reply.code(409).send({ error: 'move_reenter', note: '이체·환전·SAT·차입 거래는 수정할 수 없습니다 — 삭제 후 다시 등록하세요.' });
     if (!t.approved) return reply.code(409).send({ error: 'not_approved_edit_directly' });
     if (t.change_status) return reply.code(409).send({ error: 'change_in_progress' });
     const payload = req.body?.payload || {};
@@ -1201,6 +1237,8 @@ export default async function financeRoutes(app) {
         const lockNo = await approvalCloseLock(c.query.bind(c), t.id);
         if (lockNo) return { error: 'approval_closed', doc_no: lockNo };
         await c.query(`UPDATE transactions SET deleted_at=now(), change_status=NULL, updated_by=$1 WHERE id=$2`, [userId, t.id]);
+        const mates = await groupMates(Number(t.id), c.query.bind(c));   // 0383 묶음 함께 삭제
+        if (mates.length) await c.query(`UPDATE transactions SET deleted_at=now(), change_status=NULL, updated_by=$1 WHERE id = ANY($2::bigint[]) AND deleted_at IS NULL`, [userId, mates]);
       } else {
         const p = typeof cr.payload === 'string' ? JSON.parse(cr.payload) : (cr.payload || {});
         const direction = p.direction === 'in' ? 'in' : (p.direction === 'out' ? 'out' : t.direction);
@@ -2497,10 +2535,12 @@ export default async function financeRoutes(app) {
     if (await approvalLinkedPlan(id) && (await query(`SELECT status FROM transactions WHERE id=$1`, [id])).rows[0].status === 'plan') {
       return reply.code(409).send({ error: 'approval_linked', note: '전자결재 예정은 전자결재에서 회차 중단·문서 삭제로 정리합니다' });
     }
+    const matesD = await groupMates(id);   // 0383 이체·SAT 묶음 함께 삭제
     await query(`UPDATE transactions SET deleted_at=now(), updated_by=$1 WHERE id=$2`, [req.ctx.perm.userId, id]);
+    if (matesD.length) await query(`UPDATE transactions SET deleted_at=now(), updated_by=$1 WHERE id = ANY($2::bigint[]) AND deleted_at IS NULL`, [req.ctx.perm.userId, matesD]);
     await afterTxnChange(id, req.ctx.perm.userId);   // 0258
     await logEvent({ userId: req.ctx.perm.userId, action: 'delete', target: `transaction:${id}`,
-      detail: { direction: t.direction, amount: Number(t.amount), currency: t.currency, memo: t.memo } });
+      detail: { direction: t.direction, amount: Number(t.amount), currency: t.currency, memo: t.memo, group_with: matesD.length ? matesD : undefined } });
     return { ok: true };
   });
 

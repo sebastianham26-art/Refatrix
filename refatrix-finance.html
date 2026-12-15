@@ -8,14 +8,26 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 재무 · build fin-1211fxbmx</title>
+<title>Refatrix ERP · 재무 · build fin-1211mvt</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
   *{box-sizing:border-box}
   body{margin:0;min-height:100vh;background:var(--paper);color:var(--ink);
-    font-family:'IBM Plex Sans KR',system-ui,-apple-system,'Malgun Gothic',sans-serif;padding:24px}
-  .wrap{max-width:1000px;margin:0 auto}
+    font-family:'IBM Plex Sans KR',system-ui,-apple-system,'Malgun Gothic',sans-serif;padding:16px clamp(10px,1.6vw,24px) 40px}
+  .wrap{max-width:none;width:100%;margin:0}   /* 2026-12-11 mvt: 인보이스(CFDI) 화면처럼 창 폭 전체 — 창을 줄이면 자동 재배치 */
+  /* 0383 거래 구분 */
+  .mvseg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+  .mvseg .segb{border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-weight:700}
+  .mvseg .segb.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .mvx{margin-top:8px;padding:10px 12px;border-left:3px solid var(--brand);background:#F8FAFC;border-radius:0 8px 8px 0}
+  .mvx .t{font-size:12px;font-weight:800;color:var(--brand)}
+  .mvwarn{margin-top:8px;padding:8px 12px;border-radius:8px;background:#FFF1D6;color:#8A5A00;font-size:12.5px;font-weight:600}
+  .fxinfo{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-top:6px;padding:7px 12px;border-radius:8px;background:#EEF5FB;border:1px solid #C9DDF0;font-size:12.5px}
+  .fxinfo b{color:var(--brand)}
+  .satrow{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(110px,1fr) 96px auto;gap:8px;align-items:center;margin-bottom:6px}
+  .mvbadge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;margin-left:4px}
+  .mv-transfer{background:#EEEAFB;color:#5B4BB7}.mv-sat{background:#FFF1D6;color:#8A5A00}.mv-loan{background:#F3E8F7;color:#7A3B8F}
   .topbar{display:flex;align-items:center;gap:12px;background:var(--brand);color:#fff;padding:14px 18px;border-radius:12px}
   .topbar h1{margin:0;font-size:18px}.topbar .sub{font-size:12px;color:#cfe0d8}
   .who{margin-left:auto;font-size:13px;text-align:right}
@@ -191,6 +203,13 @@
     <div class="card hidden" id="newCard">
       <h2>거래 등록 (계획에 없던 새 거래)</h2>
       <div class="hint" style="margin-top:0">예정에 이미 있는 건(고정비·매출 수금 등)은 아래 <b>예정 내역</b>에서 “실적 처리”하세요. 계획에 없던 새 거래만 여기에 입력합니다.</div>
+      <div class="mvseg" id="mvSeg">
+        <button type="button" class="segb on" data-mv="gen">일반 수입·지출</button>
+        <button type="button" class="segb" data-mv="xfer" title="내 계좌끼리 돈 옮기기 · 통화가 다르면 환전">🔁 계좌간 이체·환전</button>
+        <button type="button" class="segb" data-mv="sat" title="SAT 세금 납부 — 세목별로 나눠 입력(IVA·원천징수·ISR 예정은 손익 제외)">🧾 SAT 납부</button>
+        <button type="button" class="segb" data-mv="loan" title="대표·관계사 차입/상환, 대여/회수, 자본 출자 — 손익 제외">🤝 차입·대여·자본</button>
+      </div>
+      <div id="mv-gen">
       <div class="row">
         <div><label>구분</label><select id="t-dir"><option value="out">지출</option><option value="in">수입</option></select></div>
         <div><label>상태</label><select id="t-status"><option value="actual">실제(완료)</option><option value="plan">예정</option></select></div>
@@ -201,8 +220,10 @@
         <div style="flex:2"><label>계정과목</label><select id="t-cat"></select></div>
         <div><label>통화</label><select id="t-cur"><option>MXN</option><option>USD</option></select></div>
         <div><label>금액</label><input id="t-amt" type="number" step="0.01" placeholder="0.00"></div>
-        <div><label>환율(USD일 때)</label><input id="t-fx" type="number" step="0.0001" placeholder="오늘 환율"></div>
+        <div><label>환율(USD일 때)</label><input id="t-fx" type="number" step="0.0001" placeholder="ERP 환율 자동"></div>
       </div>
+      <div class="fxinfo hidden" id="t-fxinfo"></div>
+      <div id="t-mvx"></div>
       <div class="row"><div style="flex:3"><label>메모</label><input id="t-memo" type="text"></div>
         <div style="flex:2"><label>영수증 번호</label><input id="t-receipt" type="text" placeholder="예: A-12345 / Factura 번호"></div></div>
       <!-- 영수증 번호 제안 근거 (fin-0831a) — 직전 번호 +1 을 위 칸에 미리 채우고 그 근거를 여기 보여준다 -->
@@ -280,7 +301,79 @@
       <div id="t-preview" class="hint"></div>
       <button class="btn gold" id="t-save" style="margin-top:12px">거래 등록</button>
       <div class="msg" id="newMsg"></div>
-      <div class="hint" id="t-approval-hint">지출을 담당자가 등록하면 디렉터 승인 후 잔액에 반영됩니다. 디렉터가 등록하면 바로 반영됩니다. USD 거래는 ‘예정’이면 오늘 환율로 예상 MXN을, ‘실제’면 입력 환율로 확정 MXN을 기록합니다.</div>
+      <div class="hint" id="t-approval-hint">지출을 담당자가 등록하면 디렉터 승인 후 잔액에 반영됩니다. 디렉터가 등록하면 바로 반영됩니다. USD 거래는 환율 칸을 비워 두면 ‘실제’는 <b>거래일 ERP 환율</b>, ‘예정’은 오늘 환율로 MXN을 기록합니다(입력하면 그 환율).</div>
+      </div><!-- /mv-gen -->
+
+      <!-- 0383 계좌간 이체·환전 -->
+      <div id="mv-xfer" class="hidden">
+        <div class="row">
+          <div style="flex:2"><label>보내는 계좌</label><select id="x-from"></select></div>
+          <div style="flex:2"><label>받는 계좌</label><select id="x-to"></select></div>
+          <div><label>일자</label><input id="x-date" type="date"></div>
+        </div>
+        <div class="row">
+          <div><label id="x-amt-l">보낸 금액</label><input id="x-amt" type="number" step="0.01" placeholder="0.00"></div>
+          <div id="x-amt2-w" class="hidden"><label id="x-amt2-l">받은 금액</label><input id="x-amt2" type="number" step="0.01" placeholder="은행이 실제 넣어준 금액"></div>
+          <div style="flex:2"><label>메모 (비우면 자동)</label><input id="x-memo" type="text"></div>
+        </div>
+        <div class="fxinfo hidden" id="x-info"></div>
+        <div class="hint">저장하면 <b>출금 1건 + 입금 1건</b>이 한 묶음으로 생깁니다(계정과목 9010 · 손익·월 리포트 분석 제외 · 계좌 잔고만 변동). 한쪽을 지우거나 승인하면 두 건이 함께 처리됩니다. 통화가 다르면 <b>환전</b>으로 기록하고, 두 건의 MXN은 은행이 실제로 넣어준/뺀 MXN으로 같게 기록합니다(회계사무소 기장과 동일).</div>
+        <button class="btn gold" id="x-save" style="margin-top:10px">이체 등록</button>
+        <div class="msg" id="x-msg"></div>
+      </div>
+
+      <!-- 0383 SAT 납부 -->
+      <div id="mv-sat" class="hidden">
+        <div class="row">
+          <div style="flex:2"><label>계좌 (MXN)</label><select id="s-acc"></select></div>
+          <div><label>납부일</label><input id="s-date" type="date"></div>
+          <div><label>대상 월</label><input id="s-period" type="month"></div>
+          <div><label>은행 출금액</label><input id="s-total" type="number" step="0.01" placeholder="0.00"></div>
+        </div>
+        <label>세목별 금액 <span class="hint" style="margin:0;font-weight:400">— 빈 줄은 무시</span></label>
+        <div id="s-lines"></div>
+        <button type="button" class="btn ghost sm" id="s-add">+ 세목 추가</button>
+        <div class="hint" id="s-check" style="margin-top:8px"></div>
+        <div class="row"><div style="flex:3"><label>메모</label><input id="s-memo" type="text"></div><div style="flex:2"><label>영수증 번호 (Línea de captura)</label><input id="s-receipt" type="text"></div></div>
+        <div class="hint">IVA 납부·원천징수(급여·Honorarios·임대)·ISR 예정납부는 <b>손익에서 제외</b>됩니다(회사 비용이 아닌 세금). 가산세·지연이자(Recargos)만 손익(7030 영업외비용)에 들어갑니다. 세목마다 한 줄씩 묶음으로 저장됩니다.</div>
+        <button class="btn gold" id="s-save" style="margin-top:10px">SAT 납부 등록</button>
+        <div class="msg" id="s-msg"></div>
+      </div>
+
+      <!-- 0383 차입·대여·자본 -->
+      <div id="mv-loan" class="hidden">
+        <div class="row">
+          <div><label>종류</label><select id="l-kind">
+            <option value="borrow">차입 (받음)</option><option value="repay">차입 상환 (갚음)</option>
+            <option value="lend">대여 (빌려줌)</option><option value="collect">대여 회수 (돌려받음)</option>
+            <option value="capital">자본 출자</option></select></div>
+          <div style="flex:2"><label>상대방</label><input id="l-cp" type="text" list="l-cp-list" placeholder="예: Kukhan Jang · Recimty Tech">
+            <datalist id="l-cp-list"><option value="Kukhan Jang"><option value="Recimty Tech S de RL de CV"><option value="Mexcor Trade and Services"></datalist></div>
+          <div style="flex:2"><label>계좌</label><select id="l-acc"></select></div>
+          <div><label>일자</label><input id="l-date" type="date"></div>
+          <div><label id="l-amt-l">금액</label><input id="l-amt" type="number" step="0.01" placeholder="0.00"></div>
+        </div>
+        <div class="fxinfo hidden" id="l-info"></div>
+        <div class="row"><div style="flex:3"><label>메모</label><input id="l-memo" type="text"></div></div>
+        <div class="hint">손익과 무관한 돈입니다(차입금 2010 · 대여금 1310 · 자본금 3010). 상대방별로 받은 돈·갚은 돈을 따로 볼 수 있게 상대방을 꼭 적으세요.</div>
+        <button class="btn gold" id="l-save" style="margin-top:10px">등록</button>
+        <div class="msg" id="l-msg"></div>
+      </div>
+
+      <!-- 0383 기존 거래 재분류 — 이체 후보 (디렉터) -->
+      <div id="mvReclass" class="hidden" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px">
+        <h2 style="margin:0 0 2px">🔁 기존 거래 재분류 — 이체 후보 <span style="font-size:12px;font-weight:600;color:var(--muted)">(디렉터)</span></h2>
+        <div class="hint" style="margin-top:0">이미 수입·지출로 등록된 거래 중 <b>같은 날(±1일)·같은 금액</b>으로 한 계좌에서 나가고 다른 계좌로 들어온 쌍입니다. 「이체로 묶기」를 눌러야만 바뀝니다(원래 계정과목은 기록돼 「되돌리기」 가능). 통화가 다른 환전은 아래에 거래 번호(#)를 직접 넣어 묶으세요.</div>
+        <div class="row" style="align-items:flex-end">
+          <div><label>시작일</label><input id="rc-from" type="date"></div>
+          <div><button class="btn ghost" id="rc-load">후보 찾기</button></div>
+          <div><label>출금 거래 #</label><input id="rc-out" type="number" placeholder="예: 1234"></div>
+          <div><label>입금 거래 #</label><input id="rc-in" type="number" placeholder="예: 1235"></div>
+          <div><button class="btn ghost" id="rc-link">직접 묶기</button></div>
+        </div>
+        <div id="rc-body" style="margin-top:8px"></div>
+        <div class="msg" id="rc-msg"></div>
+      </div>
 
       <div style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px">
         <h2 style="margin:0 0 2px">📄 엑셀 일괄 등록 <span style="font-size:12px;font-weight:600;color:var(--muted)">(과거자료 마이그레이션용)</span></h2>
@@ -820,6 +913,7 @@
   // (수동 등록 시 sales_payments와 안 맞는 유령 선수금이 생기는 것 방지).
   function catManualOk(g,dir){
     if(g==='부채')return false;
+    if(g==='이체'||g==='세금납부')return false;   // 0383: 계좌간 이체·SAT 세금은 전용 버튼으로만
     const inG=(g==='수익'||g==='비손익');
     return dir==='in'?inG:!inG;
   }
@@ -1154,6 +1248,7 @@
         }).join('')}</tbody></table>${accountsTotalSummaryHtml(accounts)}`; }
       // 거래 등록 계좌 드롭다운
       $('t-acc').innerHTML='<option value="">(미지정)</option>'+accounts.filter(a=>!a.disabled).map(a=>`<option value="${a.id}">${a.name} (${a.currency})</option>`).join('');
+      mvFillAccounts();   // 0383 이체·SAT·차입 계좌 목록
       // 거래목록 계좌 필터 드롭다운
       const facc=$('f-acc');const cur=facc.value;
       facc.innerHTML='<option value="">전체 계좌</option><option value="none">(계좌 미지정) — 마케팅 지출계획·매출 수금예정</option>'
@@ -1333,7 +1428,7 @@
     const cur=$('t-cur').value, amt=Number($('t-amt').value)||0, status=$('t-status').value;
     const p=$('t-preview');
     if(cur==='MXN'||!amt){p.textContent=cur==='USD'&&!amt?'':'';if(cur==='MXN'){p.textContent='';}else p.textContent='';return;}
-    const fx=Number($('t-fx').value)||fxRate||0;
+    const fx=Number($('t-fx').value)||(status==='actual'&&txFx?txFx.rate:0)||fxRate||0;
     const mxn=amt*fx;
     if(status==='plan'){
       p.innerHTML=`USD ${fmt(amt)} → <b>예상 MXN ${fmt(mxn)}</b> <span style="color:var(--muted)">(예상환율 ${fx.toFixed(4)} 반영${fxAsOf?', '+fxAsOf.slice(5).replace('-','/')+' 기준':''})</span>`;
@@ -1390,7 +1485,13 @@
   const AP_ERR={approval_needs_actual_out:'전자결재 증빙은 지출·실제 거래에만 붙일 수 있습니다.',approval_payment_already_linked:'이 전자결재 회차는 이미 다른 거래로 집행 등록되었습니다.',
     approval_not_approved:'결재가 끝나지 않았거나 삭제된 문서입니다.',approval_payment_skipped:'중단된 회차입니다.',approval_payment_not_found:'전자결재 회차를 찾을 수 없습니다.',
     txn_already_linked:'이 거래에는 이미 전자결재 증빙이 연결되어 있습니다.',approval_closed:'사후승인까지 끝난 전자결재 문서와 연결된 거래라 바꿀 수 없습니다.',
-    approval_linked:'전자결재 예정입니다 — 금액·날짜는 전자결재에서 정하고, 정리는 전자결재에서 회차 중단·문서 삭제로 합니다.',migration_required:'서버 마이그레이션(0258) 후에 쓸 수 있습니다.'};
+    approval_linked:'전자결재 예정입니다 — 금액·날짜는 전자결재에서 정하고, 정리는 전자결재에서 회차 중단·문서 삭제로 합니다.',migration_required:'서버 마이그레이션 후에 쓸 수 있습니다(Railway 콘솔 npm run migrate).',
+    use_move_form:'계좌간 이체(9010)·SAT 세금(2050)은 위쪽 전용 버튼으로 등록하세요.',move_reenter:'이체·환전·SAT·차입 거래는 수정할 수 없습니다 — 삭제 후 다시 등록하세요.',
+    split_mismatch:'IMSS·RCV·INFONAVIT 합계가 금액과 다릅니다.',bad_iva:'IVA는 0 이상, 금액보다 작아야 합니다.',bad_week:'급여 주차는 1~53입니다.',bad_period:'대상 월 형식이 맞지 않습니다.',
+    total_mismatch:'세목 합계가 은행 출금액과 다릅니다.',sat_mxn_only:'SAT 납부는 MXN 계좌에서만 등록합니다.',same_account:'보내는 계좌와 받는 계좌가 같습니다.',amount_to_required:'통화가 달라 받은 금액(은행이 실제 넣어준 금액)이 필요합니다.',
+    counterparty_required:'상대방을 입력하세요.',lines_required:'세목 금액을 한 줄 이상 입력하세요.',bad_amount:'금액을 확인하세요.',bad_date:'날짜를 확인하세요.',account_not_operable:'이 계좌의 운영 권한이 없습니다.',
+    need_out_and_in:'출금 거래와 입금 거래를 하나씩 넣으세요.',not_linkable:'묶을 수 없는 거래입니다(예정·매출 연결·이미 묶음 등).',amount_mismatch:'같은 통화인데 금액이 다릅니다.',not_linked_group:'등록 때 이체로 만든 거래는 되돌릴 수 없습니다 — 삭제 후 다시 등록하세요.',
+    change_in_progress:'변경요청이 진행 중인 거래입니다.',director_only:'디렉터만 할 수 있습니다.'};
   function fmtBytes(n){n=Number(n)||0;if(n<1024)return n+' B';if(n<1024*1024)return Math.round(n/1024)+' KB';return (n/1024/1024).toFixed(1)+' MB';}
   function txnFileKind(f){
     const t=String(f.type||'').toLowerCase(),n=String(f.name||'').toLowerCase();
@@ -1856,12 +1957,15 @@
     if($('t-status').value==='actual'&&!$('t-acc').value){m.className='msg err';m.textContent='실제(완료) 거래는 계좌를 반드시 선택하세요. (잔액 반영을 위해)';return;}
     const cur=$('t-cur').value;
     const body={account_id:$('t-acc').value?Number($('t-acc').value):null,txn_date:$('t-date').value,direction:$('t-dir').value,
-      amount:amt,currency:cur,fx_rate:cur==='USD'?(Number($('t-fx').value)||fxRate):1,
+      amount:amt,currency:cur,fx_rate:cur==='USD'?(Number($('t-fx').value)||null):1,   // 비우면 서버가 거래일 ERP 환율(예정은 오늘)
       category_code:$('t-cat').value||null,status:$('t-status').value,memo:$('t-memo').value.trim()||null,
       receipt_no:$('t-receipt').value.trim()||null,
       cash_due:($('t-dir').value==='out' && $('t-cashdue').checked),
       customer_id:($('t-cat').value===FREIGHT_OUT_CODE && $('t-cust').value)?Number($('t-cust').value):null,
       freight_invoice_ids:($('t-cat').value===FREIGHT_OUT_CODE && txInvSel.size)?[...txInvSel.keys()]:null};
+    const mvMeta=mvCollectMeta();                         // 0383 급여 주차 · IMSS 분리 · 수수료 IVA
+    if(mvMeta&&mvMeta.error){m.className='msg err';m.textContent=mvMeta.error;return;}
+    if(mvMeta)body.move_meta=mvMeta;
     if(txnApSel){
       if($('t-dir').value!=='out'||$('t-status').value!=='actual'){m.className='msg err';m.textContent='전자결재 증빙은 「지출 · 실제(완료)」 거래에만 붙일 수 있습니다.';return;}
       body.approval_payment_id=txnApSel.payment_id;
@@ -1888,11 +1992,259 @@
         paintTxnNewFiles();
       }
       $('t-amt').value='';$('t-memo').value='';$('t-receipt').value='';$('t-fx').value='';$('t-cashdue').checked=false;
-      $('t-cust').value='';resetTxInv();previewTxn();
+      $('t-cust').value='';resetTxInv();renderMvExtra();previewTxn();
       rcptAuto=null;loadRcptSuggest();      // 방금 등록한 번호 기준으로 다음 번호를 다시 채운다 (fin-0831a)
       await loadAccounts();
     }catch(e){m.className='msg err';m.textContent='서버 연결 실패';}
     finally{$('t-save').disabled=false;$('t-save').textContent='거래 등록';}
+  }
+
+  // ===================================================================
+  // 0383 거래 구분 (2026-12-11 mvt) — 이체·환전 / SAT 납부 / 차입·대여·자본 + 계정과목별 추가칸 + 거래일 ERP 환율
+  // ===================================================================
+  let mvMode='gen';
+  let txFx=null;                 // 일반 등록: 거래일 ERP 환율 {rate,date,source,official}
+  const mvFxCache={};
+  const mvEsc=(x)=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const mvNum=(v)=>{const n=Number(String(v==null?'':v).replace(/,/g,''));return isFinite(n)?n:0;};
+  const mvSrc=(f)=>f?((/^banxico/i.test(f.source||'')?'Banxico 공식(DOF)':'시장 환율('+(f.source||'외부')+')')+' · '+(f.date||'')):'';
+  async function mvRate(date){
+    if(!date)return null;
+    if(mvFxCache[date])return mvFxCache[date];
+    try{const d=await fetch(session.api+'/api/fx/rate?date='+encodeURIComponent(date),{headers:auth()}).then(r=>r.json());
+      if(d&&Number(d.rate)>0){mvFxCache[date]={rate:Number(d.rate),date:d.date,source:d.source,official:!!d.official};return mvFxCache[date];}}catch(e){}
+    return null;
+  }
+  async function mvPost(url,body){
+    try{const r=await fetch(session.api+url,{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify(body)});
+      const d=await r.json().catch(()=>({}));return {ok:r.ok&&!d.error,d,status:r.status};}
+    catch(e){return {ok:false,d:{error:'network'},status:0};}
+  }
+  const mvErr=(d,st)=>AP_ERR[d&&d.error]||(d&&(d.note||d.error))||('오류 '+st);
+  const accById=(id)=>accounts.find(a=>Number(a.id)===Number(id));
+
+  function mvShow(mode){
+    mvMode=mode;
+    [...document.querySelectorAll('#mvSeg .segb')].forEach(b=>b.classList.toggle('on',b.dataset.mv===mode));
+    ['gen','xfer','sat','loan'].forEach(k=>$('mv-'+k).classList.toggle('hidden',k!==mode));
+    const d=$('t-date').value||mxHoy();
+    if(mode==='xfer'&&!$('x-date').value){$('x-date').value=d;xferUpdate();}
+    if(mode==='sat'){if(!$('s-date').value)$('s-date').value=d;if(!$('s-period').value){const p=new Date(d+'T00:00:00');p.setMonth(p.getMonth()-1);$('s-period').value=p.toISOString().slice(0,7);}if(!$('s-lines').children.length)satInitLines();satCheck();}
+    if(mode==='loan'&&!$('l-date').value){$('l-date').value=d;loanUpdate();}
+  }
+  function mvFillAccounts(){
+    const act=accounts.filter(a=>!a.disabled);
+    const opt=(list)=>list.map(a=>`<option value="${a.id}">${mvEsc(a.name)} (${a.currency})</option>`).join('');
+    const keep=(id,html)=>{const el=$(id);if(!el)return;const v=el.value;el.innerHTML=html;if(v&&[...el.options].some(o=>o.value===v))el.value=v;};
+    keep('x-from',opt(act)); keep('x-to',opt(act));
+    if($('x-to')&&$('x-from')&&$('x-to').value===$('x-from').value&&$('x-to').options.length>1)$('x-to').selectedIndex=1;
+    keep('s-acc',opt(act.filter(a=>a.currency==='MXN')));
+    keep('l-acc',opt(act));
+    $('mvReclass').classList.toggle('hidden',!isDirector());
+  }
+
+  // ---- 일반: 계좌 통화 자동 · 거래일 ERP 환율 자동 표시 ----
+  async function txFxRefresh(){
+    const cur=$('t-cur').value, box=$('t-fxinfo');
+    if(cur!=='USD'){txFx=null;box.classList.add('hidden');previewTxn();return;}
+    const date=$('t-status').value==='actual'?$('t-date').value:mxHoy();
+    txFx=await mvRate(date);
+    if(!txFx){box.classList.add('hidden');previewTxn();return;}
+    $('t-fx').placeholder=txFx.rate.toFixed(4);
+    const amt=mvNum($('t-amt').value), own=Number($('t-fx').value)>0;
+    box.innerHTML=`<span>${$('t-status').value==='actual'?'거래일':'오늘'} ERP 환율 <b>${txFx.rate.toFixed(4)}</b></span><span style="color:var(--muted)">${mvSrc(txFx)}</span>`
+      +(amt?`<span>MXN 환산 <b>${fmt(amt*(own?Number($('t-fx').value):txFx.rate))}</b>${own?' <span style="color:var(--muted)">(직접 입력 환율)</span>':''}</span>`:'')
+      +'<span style="color:var(--muted)">환율 칸을 비워 두면 이 값으로 기록 · 은행 환율이 다르면 직접 입력</span>';
+    box.classList.remove('hidden');previewTxn();
+  }
+  function txAccChanged(){const a=accById($('t-acc').value);if(a&&a.currency&&$('t-cur').value!==a.currency){$('t-cur').value=a.currency;updateTxInvSummary&&updateTxInvSummary();}txFxRefresh();}
+
+  // ---- 일반: 계정과목별 추가 칸 ----
+  function renderMvExtra(){
+    const cat=$('t-cat').value, box=$('t-mvx');
+    const per=()=>{const d=$('t-date').value||mxHoy();const p=new Date(d+'T00:00:00');p.setMonth(p.getMonth()-1);return p.toISOString().slice(0,7);};
+    if(cat==='6010'){
+      box.innerHTML=`<div class="mvx"><div class="t">급여 — 추가 정보 (회계사무소: PAGO NÓMINA/SEMANA nn)</div><div class="row" style="margin:0">
+        <div><label>급여 주차 (SEMANA)</label><input id="mx-week" type="number" min="1" max="53" placeholder="예: 50"></div>
+        <div style="flex:3;align-self:end" class="hint">주급 지급이면 주차를 넣으세요. 회계사무소 송부 자료에 「SEMANA 주차」로 나갑니다.</div></div></div>`;
+    }else if(cat==='6011'){
+      box.innerHTML=`<div class="mvx"><div class="t">IMSS·INFONAVIT — 금액 나누기 (선택 · 넣으면 합계 = 금액)</div><div class="row" style="margin:0">
+        <div><label>대상 월</label><input id="mx-period" type="month" value="${per()}"></div>
+        <div><label>IMSS</label><input id="mx-imss" type="number" step="0.01"></div>
+        <div><label>RCV (퇴직연금)</label><input id="mx-rcv" type="number" step="0.01"></div>
+        <div><label>INFONAVIT</label><input id="mx-inf" type="number" step="0.01"></div></div>
+        <div class="hint" id="mx-split" style="margin:4px 0 0"></div></div>`;
+      ['mx-imss','mx-rcv','mx-inf'].forEach(id=>$(id).addEventListener('input',mvSplitHint));
+    }else if(cat==='6031'){
+      box.innerHTML=`<div class="mvx"><div class="t">은행수수료 — 추가 정보</div><div class="row" style="margin:0">
+        <div><label>대상 월</label><input id="mx-period" type="month" value="${per()}"></div>
+        <div><label>그중 IVA</label><input id="mx-iva" type="number" step="0.01" placeholder="은행 CFDI에 IVA가 있으면"></div>
+        <div style="flex:2;align-self:end" class="hint">은행 명세서 기준 <b>월·은행별 합계</b>로 한 건 등록을 권장합니다. IVA분은 손익에서 빠지고 IVA 공제로 넘어갑니다.</div></div></div>`;
+    }else if(cat==='6040'){
+      box.innerHTML=`<div class="mvwarn">SAT에 내는 세금(IVA·ISR·원천징수)이면 위쪽 <b>🧾 SAT 납부</b> 버튼을 쓰세요 — 세목별로 나눠야 손익에서 빠집니다. 차량세·재산세 같은 다른 세금만 여기서 6040으로 등록합니다.</div>`;
+    }else box.innerHTML='';
+  }
+  function mvSplitHint(){
+    const s=mvNum($('mx-imss').value)+mvNum($('mx-rcv').value)+mvNum($('mx-inf').value), a=mvNum($('t-amt').value);
+    $('mx-split').innerHTML=`합계 <b>${fmt(s)}</b> `+(Math.abs(s-a)<0.005?'<span style="color:var(--income);font-weight:700">= 금액 ✓</span>':`<span style="color:var(--expense);font-weight:700">≠ 금액 ${fmt(a)}</span>`);
+  }
+  function mvCollectMeta(){
+    const cat=$('t-cat').value;
+    if(cat==='6010'&&$('mx-week')&&$('mx-week').value){const w=Number($('mx-week').value);if(!(Number.isInteger(w)&&w>=1&&w<=53))return {error:AP_ERR.bad_week};return {week:w};}
+    if(cat==='6011'&&$('mx-period')){
+      const m={period:$('mx-period').value||null};
+      const v=['mx-imss','mx-rcv','mx-inf'].map(id=>$(id).value);
+      if(v.some(x=>x!=='')){m.imss=mvNum(v[0]);m.rcv=mvNum(v[1]);m.infonavit=mvNum(v[2]);
+        if(Math.abs(m.imss+m.rcv+m.infonavit-mvNum($('t-amt').value))>0.01)return {error:AP_ERR.split_mismatch};}
+      return m;
+    }
+    if(cat==='6031'&&$('mx-period')){const m={period:$('mx-period').value||null};if($('mx-iva').value!=='')m.iva=mvNum($('mx-iva').value);return m;}
+    return null;
+  }
+
+  // ---- 계좌간 이체·환전 ----
+  async function xferUpdate(){
+    const f=accById($('x-from').value), t=accById($('x-to').value), info=$('x-info');
+    if(!f||!t){info.classList.add('hidden');return;}
+    $('x-amt-l').textContent=`보낸 금액 (${f.currency})`;
+    const fx=f.currency!==t.currency;
+    $('x-amt2-w').classList.toggle('hidden',!fx);
+    $('x-amt2-l').textContent=`받은 금액 (${t.currency}) — 은행 실제`;
+    $('x-save').textContent=fx?'환전 등록':'이체 등록';
+    if(Number(f.id)===Number(t.id)){info.innerHTML='<span style="color:var(--expense);font-weight:700">보내는 계좌와 받는 계좌가 같습니다.</span>';info.classList.remove('hidden');return;}
+    if(!fx&&f.currency==='MXN'){info.classList.add('hidden');return;}
+    const r=await mvRate($('x-date').value);
+    if(!r){info.classList.add('hidden');return;}
+    const a=mvNum($('x-amt').value), a2=mvNum($('x-amt2').value);
+    let h=`<span>ERP 환율 <b>${r.rate.toFixed(4)}</b></span><span style="color:var(--muted)">${mvSrc(r)}</span>`;
+    if(fx&&a>0){
+      const usdIsFrom=f.currency==='USD';
+      const exp=usdIsFrom?a*r.rate:a/r.rate;
+      h+=`<span>예상 받을 금액 <b>${fmt(exp)} ${t.currency}</b></span>`;
+      if(!$('x-amt2').value)$('x-amt2').placeholder=fmt(exp);
+      if(a2>0){
+        const bank=usdIsFrom?a2/a:a/a2, usd=usdIsFrom?a:a2;
+        const diff=usdIsFrom?(a2-usd*r.rate):(usd*r.rate-a);
+        h+=`<span>은행 적용 환율 <b>${bank.toFixed(4)}</b></span><span>ERP 환율 대비 <b style="color:${diff>=0?'var(--income)':'var(--expense)'}">${diff>=0?'+':'−'}${fmt(Math.abs(diff))} MXN</b> <span style="color:var(--muted)">(참고 · 월말 환차손익에서 정리)</span></span>`;
+      }
+    }else if(!fx&&a>0){h+=`<span>MXN 환산 <b>${fmt(a*r.rate)}</b></span>`;}
+    info.innerHTML=h;info.classList.remove('hidden');
+  }
+  async function xferSave(){
+    const m=$('x-msg');m.className='msg';m.textContent='';
+    const f=accById($('x-from').value), t=accById($('x-to').value);
+    if(!f||!t){m.className='msg err';m.textContent='계좌를 고르세요.';return;}
+    const body={from_account_id:Number(f.id),to_account_id:Number(t.id),txn_date:$('x-date').value,amount_from:mvNum($('x-amt').value),
+      amount_to:f.currency!==t.currency?mvNum($('x-amt2').value):null,memo:$('x-memo').value.trim()||null};
+    $('x-save').disabled=true;
+    const r=await mvPost('/api/transactions/transfer',body);
+    $('x-save').disabled=false;
+    if(!r.ok){m.className='msg err';m.textContent='등록 실패: '+mvErr(r.d,r.status);return;}
+    m.className='msg ok';
+    m.textContent=`${r.d.fx?'환전':'이체'} 등록 완료 — 거래 #${r.d.ids.join(' · #')} (묶음 ${r.d.group_id})`+(r.d.approved?' · 잔액 반영됨':' · 디렉터 승인 후 잔액 반영')
+      +(r.d.fx?` · 은행 환율 ${Number(r.d.bank_rate).toFixed(4)}`:'');
+    $('x-amt').value='';$('x-amt2').value='';$('x-memo').value='';xferUpdate();await loadAccounts();
+  }
+
+  // ---- SAT 납부 ----
+  const SAT_TYPES=[['iva','IVA 납부 (IVA por pagar)',false],['isr_ret_sal','ISR 원천징수 — 급여',false],['ret_hon','IVA·ISR 원천징수 — Honorarios·Arrendamiento',false],
+    ['isr_prov','ISR 예정납부 (Pago provisional)',false],['other','기타 SAT 세금',false],['recargos','가산세·지연이자 (Recargos y actualizaciones)',true]];
+  function satRowHtml(type){
+    return `<div class="satrow"><select class="s-type">${SAT_TYPES.map(([k,l])=>`<option value="${k}"${k===type?' selected':''}>${l}</option>`).join('')}</select>
+      <input class="s-amt" type="number" step="0.01" placeholder="0.00"><span class="s-tag mvbadge"></span><button type="button" class="btn ghost sm s-del" title="이 줄 빼기">✕</button></div>`;
+  }
+  function satInitLines(){$('s-lines').innerHTML=['iva','isr_ret_sal','ret_hon','isr_prov','recargos'].map(satRowHtml).join('');satCheck();}
+  function satLines(){return [...$('s-lines').querySelectorAll('.satrow')].map(r=>({tax_type:r.querySelector('.s-type').value,amount:mvNum(r.querySelector('.s-amt').value)})).filter(l=>l.amount>0);}
+  function satCheck(){
+    [...$('s-lines').querySelectorAll('.satrow')].forEach(r=>{const pl=(SAT_TYPES.find(x=>x[0]===r.querySelector('.s-type').value)||[])[2];
+      const tg=r.querySelector('.s-tag');tg.textContent=pl?'손익 (7030)':'손익 제외';tg.className='s-tag mvbadge '+(pl?'mv-sat':'mv-transfer');});
+    const ls=satLines(), sum=ls.reduce((a,l)=>a+l.amount,0), tot=$('s-total').value;
+    const pl=ls.filter(l=>(SAT_TYPES.find(x=>x[0]===l.tax_type)||[])[2]).reduce((a,l)=>a+l.amount,0);
+    $('s-check').innerHTML=`세목 합계 <b>${fmt(sum)}</b> (손익 ${fmt(pl)} · 손익 제외 ${fmt(sum-pl)}) `
+      +(tot===''?'<span style="color:var(--muted)">— 은행 출금액을 넣으면 맞는지 확인합니다</span>'
+        :(Math.abs(sum-mvNum(tot))<0.005?'<span style="color:var(--income);font-weight:700">= 은행 출금액 ✓</span>':`<span style="color:var(--expense);font-weight:700">≠ 은행 출금액 ${fmt(mvNum(tot))}</span>`));
+  }
+  async function satSave(){
+    const m=$('s-msg');m.className='msg';m.textContent='';
+    const lines=satLines();
+    if(!lines.length){m.className='msg err';m.textContent=AP_ERR.lines_required;return;}
+    const body={account_id:Number($('s-acc').value),txn_date:$('s-date').value,period:$('s-period').value||null,lines,
+      total:$('s-total').value===''?null:mvNum($('s-total').value),memo:$('s-memo').value.trim()||null,receipt_no:$('s-receipt').value.trim()||null};
+    $('s-save').disabled=true;
+    const r=await mvPost('/api/transactions/sat',body);
+    $('s-save').disabled=false;
+    if(!r.ok){m.className='msg err';m.textContent='등록 실패: '+mvErr(r.d,r.status);return;}
+    m.className='msg ok';
+    m.textContent=`SAT 납부 등록 완료 — ${r.d.ids.length}줄 · 합계 ${fmt(r.d.total)} (손익 ${fmt(r.d.pl_amount)} · 손익 제외 ${fmt(r.d.non_pl_amount)})`+(r.d.approved?'':' · 디렉터 승인 후 잔액 반영');
+    satInitLines();$('s-total').value='';$('s-memo').value='';$('s-receipt').value='';satCheck();await loadAccounts();
+  }
+
+  // ---- 차입·대여·자본 ----
+  async function loanUpdate(){
+    const a=accById($('l-acc').value), info=$('l-info');
+    $('l-amt-l').textContent='금액'+(a?` (${a.currency})`:'');
+    if(!a||a.currency!=='USD'){info.classList.add('hidden');return;}
+    const r=await mvRate($('l-date').value); if(!r){info.classList.add('hidden');return;}
+    const v=mvNum($('l-amt').value);
+    info.innerHTML=`<span>ERP 환율 <b>${r.rate.toFixed(4)}</b></span><span style="color:var(--muted)">${mvSrc(r)}</span>`+(v?`<span>MXN 환산 <b>${fmt(v*r.rate)}</b></span>`:'');
+    info.classList.remove('hidden');
+  }
+  async function loanSave(){
+    const m=$('l-msg');m.className='msg';m.textContent='';
+    const body={loan_kind:$('l-kind').value,counterparty:$('l-cp').value.trim(),account_id:Number($('l-acc').value),txn_date:$('l-date').value,
+      amount:mvNum($('l-amt').value),memo:$('l-memo').value.trim()||null};
+    $('l-save').disabled=true;
+    const r=await mvPost('/api/transactions/loan',body);
+    $('l-save').disabled=false;
+    if(!r.ok){m.className='msg err';m.textContent='등록 실패: '+mvErr(r.d,r.status);return;}
+    m.className='msg ok';m.textContent=`등록 완료 — 거래 #${r.d.id} · ${r.d.category_code} · MXN ${fmt(r.d.amount_mxn)}`+(r.d.approved?'':' · 디렉터 승인 후 잔액 반영');
+    $('l-amt').value='';$('l-memo').value='';loanUpdate();await loadAccounts();
+  }
+
+  // ---- 재분류: 이체 후보 ----
+  async function rcLoad(){
+    const b=$('rc-body'), m=$('rc-msg');m.className='msg';m.textContent='';
+    if(!$('rc-from').value){const d=new Date(Date.now()-120*86400000);$('rc-from').value=d.toISOString().slice(0,10);}
+    b.innerHTML='<div class="hint">찾는 중…</div>';
+    try{
+      const r=await fetch(session.api+'/api/transactions/transfer-candidates?from='+$('rc-from').value,{headers:auth()});
+      const d=await r.json();
+      if(!r.ok||d.error){b.innerHTML='';m.className='msg err';m.textContent=mvErr(d,r.status);return;}
+      if(!d.items.length){b.innerHTML='<div class="hint">후보가 없습니다 — 같은 날·같은 금액으로 나가고 들어온 쌍이 없습니다.</div>';return;}
+      const cell=(t)=>`#${t.id} · ${t.txn_date} · ${mvEsc(t.account_name)}<div class="hint" style="margin:0">${mvEsc(t.category_code?t.category_code+' '+(t.category_name||''):'(계정과목 없음)')}${t.memo?' · '+mvEsc(String(t.memo).slice(0,40)):''}</div>`;
+      b.innerHTML=`<table><thead><tr><th>출금</th><th>입금</th><th class="num">금액</th><th></th></tr></thead><tbody>${d.items.map(p=>`<tr>
+        <td>${cell(p.out)}</td><td>${cell(p.in)}</td><td class="num">${fmt(p.out.amount)} ${p.out.currency}</td>
+        <td style="white-space:nowrap"><button class="btn sm rc-link" data-o="${p.out.id}" data-i="${p.in.id}">이체로 묶기</button> <button class="btn ghost sm rc-dis" data-o="${p.out.id}" data-i="${p.in.id}">아님</button></td></tr>`).join('')}</tbody></table>`;
+      [...b.querySelectorAll('.rc-link')].forEach(x=>x.addEventListener('click',()=>rcLink(Number(x.dataset.o),Number(x.dataset.i))));
+      [...b.querySelectorAll('.rc-dis')].forEach(x=>x.addEventListener('click',async()=>{const r=await mvPost('/api/transactions/transfer-dismiss',{out_id:Number(x.dataset.o),in_id:Number(x.dataset.i)});if(r.ok)x.closest('tr').remove();else{m.className='msg err';m.textContent=mvErr(r.d,r.status);}}));
+    }catch(e){b.innerHTML='';m.className='msg err';m.textContent='서버 연결 실패';}
+  }
+  async function rcLink(o,i){
+    const m=$('rc-msg');m.className='msg';m.textContent='';
+    if(!(o>0&&i>0)){m.className='msg err';m.textContent=AP_ERR.need_out_and_in;return;}
+    const r=await mvPost('/api/transactions/link-transfer',{out_id:o,in_id:i});
+    if(!r.ok){m.className='msg err';m.textContent='묶기 실패: '+mvErr(r.d,r.status);return;}
+    m.className='msg ok';m.textContent=`#${o} · #${i} → ${r.d.fx?'환전':'이체'}로 묶었습니다 (묶음 ${r.d.group_id}). 거래 목록에서 되돌릴 수 있습니다.`;
+    rcLoad();
+  }
+  async function mvUnlink(g){
+    if(!confirm('이 이체 묶음을 원래 수입·지출로 되돌릴까요?'))return;
+    const r=await mvPost('/api/transactions/unlink-transfer',{group_id:g});
+    if(!r.ok){alert('되돌리기 실패: '+mvErr(r.d,r.status));return;}
+    loadTxns();
+  }
+  // 거래 목록 「구분」 배지
+  function mvBadge(t){
+    const mt=t.move_type||'general', mm=t.move_meta||{};
+    if(mt==='transfer'){const lbl=mm.fx?'💱 환전':'🔁 이체';
+      return `<span class="mvbadge mv-transfer" title="묶음 ${t.move_group_id||''}${t.move_other_account?' · '+(t.direction==='out'?'→ ':'← ')+mvEsc(t.move_other_account):''} · 손익 제외">${lbl}${t.move_other_account?' '+(t.direction==='out'?'→':'←')+' '+mvEsc(t.move_other_account):''}</span>`
+        +(mm.linked&&isDirector()?` <a href="#" class="mv-unlink" data-g="${Number(t.move_group_id)}" style="font-size:11px;color:var(--muted)">되돌리기</a>`:'');}
+    if(mt==='sat'){const tt=(SAT_TYPES.find(x=>x[0]===mm.tax_type)||[])[1]||'';return `<span class="mvbadge mv-sat" title="${mvEsc(tt)}${mm.period?' · '+mm.period:''} · 묶음 ${t.move_group_id||''}">🧾 SAT${mm.period?' '+mm.period:''}</span>`;}
+    if(mt==='loan'){const k={borrow:'차입',repay:'상환',lend:'대여',collect:'회수',capital:'출자'}[mm.loan_kind]||'차입';return `<span class="mvbadge mv-loan" title="${mvEsc(mm.counterparty||'')} · 손익 제외">🤝 ${k}</span>`;}
+    if(mm.week)return `<span class="mvbadge" style="background:#E7F3EE;color:var(--income)">SEMANA ${mm.week}</span>`;
+    if(mm.period&&t.category_code==='6011')return `<span class="mvbadge" style="background:#E7F3EE;color:var(--income)">IMSS ${mm.period}</span>`;
+    if(mm.period&&t.category_code==='6031')return `<span class="mvbadge" style="background:#E6F0F8;color:var(--brand)">수수료 ${mm.period}${mm.iva?' · IVA '+fmt(mm.iva):''}</span>`;
+    return '';
   }
 
   // ===== 엑셀 일괄 등록 (과거자료 마이그레이션) =====
@@ -2024,6 +2376,7 @@
         if(fxS&&!(fx>0))e.push('환율 숫자');
         if(dir&&cat){const g=(cats.find(c=>c.code===cat)||{}).group_name;
           if(g==='부채')e.push('선수금(2030)은 수금/정산 화면에서 자동 처리 — 직접 입력 불가');
+          else if(g==='이체'||g==='세금납부')e.push('계좌간 이체·SAT 세금은 거래 등록의 전용 버튼으로 입력');
           else{const inOk=(g==='수익'||g==='비손익');
           if(dir==='in'&&!inOk)e.push('수입인데 지출성 계정과목');
           if(dir==='out'&&inOk)e.push('지출인데 수입성 계정과목(수익·차입금·자본금)');}}
@@ -2288,7 +2641,7 @@
               ? `<input type="checkbox" class="txn-sel" data-id="${t.id}" style="width:auto"${txnSel.has(Number(t.id))?' checked':''}>`
               : '<span class="hint" style="margin:0">·</span>'}</td>`:''}
             <td>${String(t.txn_date).slice(0,10)}</td>
-            <td>${t.direction==='in'?'<span class="badge" style="background:#e7f3ee;color:var(--income)">수입</span>':'<span class="badge" style="background:#fde0db;color:var(--expense)">지출</span>'}</td>
+            <td>${t.direction==='in'?'<span class="badge" style="background:#e7f3ee;color:var(--income)">수입</span>':'<span class="badge" style="background:#fde0db;color:var(--expense)">지출</span>'}${mvBadge(t)}</td>
             <td>${t.account_name||'<span class="hint" style="margin:0" title="계좌 미지정 — 회사 공통 계획">—</span>'}</td>
             <td>${txnSrcBadge(t)}</td>
             <td>${t.category_code?t.category_code+' · '+(t.category_name||''):'—'}</td>
@@ -5756,6 +6109,29 @@
   $('t-amt').addEventListener('input',updateTxInvSummary);
   $('t-cur').addEventListener('change',updateTxInvSummary);
   $('t-invq').addEventListener('input',()=>{ txInvQ=$('t-invq').value.trim(); renderTxInvList(); });
+
+  // 0383 거래 구분
+  $('mvSeg').addEventListener('click',(e)=>{const b=e.target.closest('.segb');if(b)mvShow(b.dataset.mv);});
+  $('t-acc').addEventListener('change',txAccChanged);
+  ['t-cur','t-date','t-status'].forEach(id=>$(id).addEventListener('change',txFxRefresh));
+  ['t-amt','t-fx'].forEach(id=>$(id).addEventListener('input',()=>{if($('t-cur').value==='USD')txFxRefresh();if($('mx-split'))mvSplitHint();}));
+  $('t-cat').addEventListener('change',renderMvExtra);
+  $('t-dir').addEventListener('change',renderMvExtra);
+  ['x-from','x-to','x-date'].forEach(id=>$(id).addEventListener('change',xferUpdate));
+  ['x-amt','x-amt2'].forEach(id=>$(id).addEventListener('input',xferUpdate));
+  $('x-save').addEventListener('click',xferSave);
+  $('s-add').addEventListener('click',()=>{$('s-lines').insertAdjacentHTML('beforeend',satRowHtml('other'));satCheck();});
+  $('s-lines').addEventListener('input',satCheck);
+  $('s-lines').addEventListener('change',satCheck);
+  $('s-lines').addEventListener('click',(e)=>{const x=e.target.closest('.s-del');if(x){x.closest('.satrow').remove();satCheck();}});
+  $('s-total').addEventListener('input',satCheck);
+  $('s-save').addEventListener('click',satSave);
+  ['l-acc','l-date'].forEach(id=>$(id).addEventListener('change',loanUpdate));
+  $('l-amt').addEventListener('input',loanUpdate);
+  $('l-save').addEventListener('click',loanSave);
+  $('rc-load').addEventListener('click',rcLoad);
+  $('txnBody').addEventListener('click',(e)=>{const x=e.target.closest('.mv-unlink');if(x){e.preventDefault();e.stopPropagation();mvUnlink(Number(x.dataset.g));}},true);
+  $('rc-link').addEventListener('click',()=>rcLink(Number($('rc-out').value),Number($('rc-in').value)));
 
   // 포털 자동 로그인
   (function(){ const ps=portalSession(); if(ps&&ps.token){ if(ps.api)$('api').value=ps.api; $('lid').value='-'; $('pin').value='-'; setTimeout(()=>login(),30); } })();
