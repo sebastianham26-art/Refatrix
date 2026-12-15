@@ -8,7 +8,7 @@ import { JSDOM } from 'jsdom';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIN = readFileSync(join(HERE, '..', '..', 'refatrix-finance.html'), 'utf8');
-assert.match(FIN, /<title>[^<]*fin-1211mvt<\/title>/);
+assert.match(FIN, /<title>[^<]*fin-1215sat<\/title>/);
 assert.match(FIN, /\.wrap\{max-width:none;width:100%/, 'full width');
 const blk = FIN.slice(FIN.indexOf('0383 거래 구분 (2026-12-11 mvt)'), FIN.indexOf('// ===== 엑셀 일괄 등록'));
 assert.doesNotMatch(blk, /\son(click|change|input)=/i, 'no inline handlers in new code');
@@ -41,6 +41,10 @@ async function boot(role) {
         else if (u.includes('/api/fx/rate')) { const d = new URL(u, 'http://x').searchParams.get('date'); body = { rate: d === '2026-12-10' ? 17.9 : 18.2, date: d, source: 'banxico SF60653 (DOF)', official: true }; }
         else if (u.includes('/api/categories')) body = { items: CATS };
         else if (u.includes('/api/accounts')) body = { items: ACCS, accounts: ACCS };
+        else if (u.includes('/api/transactions/pending-plans')) { const today = new Date().toISOString().slice(0, 10);
+          body = { items: [{ id: 77, status: 'plan', direction: 'out', currency: 'MXN', amount: 10000, plan_amount: 10000, txn_date: today, plan_date: today, account_id: 1, account_name: 'BBVA MXN',
+            category_code: '6040', category_name: '세금과공과', memo: '[전자결재] ISR·IVA 11월', kind: 'general', approval: { doc_id: 5, doc_no: 'AP-2026-0123', title: 'SAT 11월분', seq: 1, pay_n: 1 } }] }; }
+        else if (/\/api\/transactions\/77\/confirm-sat/.test(u)) body = { ok: true, ids: [77, 78], group_id: 50, approved: true, total: 10000, pl_amount: 149.53, non_pl_amount: 9850.47, plan_amount: 10000, diff: 0 };
         else if (u.includes('/api/transactions/transfer-candidates')) body = { from: '2026-08-01', items: [{ out: { id: 21, txn_date: '2026-11-03', account_name: 'Shinhan MXN', amount: 80000, currency: 'MXN', category_code: '6130', category_name: '기타경비' }, in: { id: 22, txn_date: '2026-11-03', account_name: 'BBVA MXN', amount: 80000, currency: 'MXN', category_code: null }, gap_days: 0 }] };
         else if (u.includes('/api/transactions/transfer')) body = { ok: true, ids: [31, 32], group_id: 40, approved: true, fx: true, bank_rate: 17.9889, erp_rate: 18.2, diff_mxn: -1371.0 };
         else if (u.includes('/api/transactions/sat')) body = { ok: true, ids: [1, 2], group_id: 41, approved: true, total: 105.5, pl_amount: 5.5, non_pl_amount: 100 };
@@ -123,16 +127,23 @@ async function boot(role) {
   // SAT: 계좌 목록 MXN만 · 합계 점검 · 빈 줄 무시
   w.document.querySelector('#mvSeg [data-mv="sat"]').click();
   assert.deepEqual([...$('s-acc').options].map((o) => o.value), ['1', '2']);
-  const rows = [...w.document.querySelectorAll('#s-lines .satrow')];
-  assert.equal(rows.length, 5);
-  rows[0].querySelector('.s-amt').value = '100'; rows[4].querySelector('.s-amt').value = '5.5';
+  // 기본 = 합계 한 줄. 출금액 넣고 가산세 추가 → 첫 줄 자동 = 출금액 − 가산세
+  let rows = [...w.document.querySelectorAll('#s-lines .satrow')];
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].querySelector('.s-type').value, 'total');
   $('s-total').value = '105.5'; fire('s-total', 'input');
+  assert.equal(rows[0].querySelector('.s-amt').value, '105.50');
+  $('s-add-rec').click();
+  rows = [...w.document.querySelectorAll('#s-lines .satrow')];
+  assert.equal(rows[1].querySelector('.s-type').value, 'recargos');
+  rows[1].querySelector('.s-amt').value = '5.5'; rows[1].querySelector('.s-amt').dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.equal(rows[0].querySelector('.s-amt').value, '100.00');
   assert.match($('s-check').textContent, /= 은행 출금액 ✓/);
   assert.match($('s-check').textContent, /손익 5\.50/);
   $('s-save').click();
   await wait(() => /SAT 납부 등록 완료/.test($('s-msg').textContent));
   const sp = posts.find((p) => p.url === '/api/transactions/sat').body;
-  assert.deepEqual(sp.lines, [{ tax_type: 'iva', amount: 100 }, { tax_type: 'recargos', amount: 5.5 }]);
+  assert.deepEqual(sp.lines, [{ tax_type: 'total', amount: 100 }, { tax_type: 'recargos', amount: 5.5 }]);
   assert.equal(sp.total, 105.5);
 
   // 차입
@@ -142,6 +153,32 @@ async function boot(role) {
   $('l-save').click();
   await wait(() => /등록 완료/.test($('l-msg').textContent));
   assert.deepEqual(posts.find((p) => p.url === '/api/transactions/loan').body.counterparty, 'Kukhan Jang');
+
+  // 예정 내역 → 🧾 SAT 납부로 처리 (전자결재 예정)
+  let alertMsg = '';
+  w.alert = (x) => { alertMsg = String(x); };
+  await wait(() => w.document.querySelector('#ppBody .pp-do'));
+  w.document.querySelector('#ppBody .pp-do').click();
+  await wait(() => w.document.querySelector('.pp-form:not(.hidden) .satp-open'));
+  const ppf = w.document.querySelector('.pp-form:not(.hidden)');
+  const so = ppf.querySelector('.satp-open');
+  assert.ok(so.classList.contains('gold'), 'likely SAT highlighted');
+  so.click();
+  let sl = [...ppf.querySelectorAll('.satp-lines .satrow')];
+  assert.deepEqual([sl.length, sl[0].querySelector('.s-type').value, sl[0].querySelector('.s-amt').value], [1, 'total', '10000.00']);
+  ppf.querySelector('.satp-rec').click();
+  sl = [...ppf.querySelectorAll('.satp-lines .satrow')];
+  sl[1].querySelector('.s-amt').value = '149.53'; sl[1].querySelector('.s-amt').dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.equal(sl[0].querySelector('.s-amt').value, '9850.47');
+  assert.match(ppf.querySelector('.satp-check').textContent, /= 실제 금액 ✓/);
+  ppf.querySelector('.satp-go').click();
+  await wait(() => posts.some((p) => /confirm-sat/.test(p.url)) && alertMsg);
+  const cs = posts.find((p) => /confirm-sat/.test(p.url));
+  assert.equal(cs.url, '/api/transactions/77/confirm-sat');
+  assert.deepEqual(cs.body.lines, [{ tax_type: 'total', amount: 9850.47 }, { tax_type: 'recargos', amount: 149.53 }]);
+  assert.equal(cs.body.account_id, 1);
+  assert.match(alertMsg, /SAT 납부로 실적 처리/); assert.match(alertMsg, /AP-2026-0123/);
+  assert.ok(!posts.some((p) => /\/77\/confirm-pay/.test(p.url)), 'no confirm-pay');
 
   // 재분류(디렉터): 보임 · 후보 · 묶기
   assert.equal($('mvReclass').classList.contains('hidden'), false);

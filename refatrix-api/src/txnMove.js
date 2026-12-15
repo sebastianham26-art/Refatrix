@@ -14,6 +14,7 @@ export const RECARGOS_CAT = '7030';
 export const RESERVED_CATS = new Set([TRANSFER_CAT, SAT_CAT]);
 
 export const SAT_TAX_TYPES = {
+  total:       { label: 'SAT 세금 (합계)',                                   cat: SAT_CAT,      pl: false },   // 기본 — 세목은 회계사무소 신고서 기준
   iva:         { label: 'IVA 납부 (IVA por pagar)',                         cat: SAT_CAT,      pl: false },
   isr_ret_sal: { label: 'ISR 원천징수 — 급여',                               cat: SAT_CAT,      pl: false },
   ret_hon:     { label: 'IVA·ISR 원천징수 — Honorarios·Arrendamiento',      cat: SAT_CAT,      pl: false },

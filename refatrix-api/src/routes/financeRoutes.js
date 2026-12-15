@@ -11,7 +11,7 @@ import { nextReceiptNo } from '../receiptNo.js';   // 영수증 번호 다음번
 import { attachBalanceAfter } from '../txnBalance.js';   // 거래목록 「거래 후 잔고」(2026-09-30)
 import { validateTxnFileDataUrl, cleanFileName, txnVisibleTo, canAttachTxnFile, canDeleteTxnFile, TXN_FILE_MAX_PER_TXN } from '../txnFiles.js';   // 거래 영수증 파일(0230)
 import { moveReady } from './txnMoveRoutes.js';   // 0383 거래 구분
-import { RESERVED_CATS, sanitizeGeneralMeta } from '../txnMove.js';
+import { RESERVED_CATS, sanitizeGeneralMeta, planSat } from '../txnMove.js';
 import { syncApprovalByTxn, syncApprovalDoc, approvalCloseLock, approvalPlanLock, approvalLinksForTxns, approvalOptions, lockPaymentForLink, approvalFinReady, APPROVAL_MEMO_PREFIX } from '../approvalFinance.js';   // 0258 전자결재 연동
 
 // ===== 거래 영수증 파일 테이블(0230) 준비 여부 — 반쪽 배포 안전장치 =====
@@ -2536,9 +2536,14 @@ export default async function financeRoutes(app) {
       return reply.code(409).send({ error: 'approval_linked', note: '전자결재 예정은 전자결재에서 회차 중단·문서 삭제로 정리합니다' });
     }
     const matesD = await groupMates(id);   // 0383 이체·SAT 묶음 함께 삭제
+    for (const mid of matesD) {            // 묶음 안에 마감된 전자결재 회차가 있으면 막는다
+      const ln = await approvalCloseLock(query, mid);
+      if (ln) return reply.code(409).send({ error: 'approval_closed', doc_no: ln });
+    }
     await query(`UPDATE transactions SET deleted_at=now(), updated_by=$1 WHERE id=$2`, [req.ctx.perm.userId, id]);
     if (matesD.length) await query(`UPDATE transactions SET deleted_at=now(), updated_by=$1 WHERE id = ANY($2::bigint[]) AND deleted_at IS NULL`, [req.ctx.perm.userId, matesD]);
     await afterTxnChange(id, req.ctx.perm.userId);   // 0258
+    for (const mid of matesD) await afterTxnChange(mid, req.ctx.perm.userId);
     await logEvent({ userId: req.ctx.perm.userId, action: 'delete', target: `transaction:${id}`,
       detail: { direction: t.direction, amount: Number(t.amount), currency: t.currency, memo: t.memo, group_with: matesD.length ? matesD : undefined } });
     return { ok: true };
@@ -2682,6 +2687,76 @@ export default async function financeRoutes(app) {
     return { ok: true, amount_mxn: amountMxn, changed, change_count: newChangeCount, approved,
       plan_amount: planAmt, diff: r2(newAmount - planAmt), remainder: 'close',
       saved: rem > 0.001 ? rem : 0, over: newAmount - planAmt > 0.001 ? r2(newAmount - planAmt) : 0 };
+  });
+
+  // ===== 0383b: 예정(전자결재·고정비 등) → SAT 납부로 실적 처리 =====
+  // 예정 행 자체가 첫 세목 행이 되고(전자결재 회차 연결 유지), 나머지 세목은 같은 묶음으로 추가된다.
+  //   body { account_id?, pay_date?, period?('YYYY-MM'), lines:[{tax_type, amount}], receipt_no?, memo? }
+  //   기본 한 줄 {tax_type:'total'} = 「SAT 세금 (합계)」 손익 제외. 가산세(recargos)만 손익(7030).
+  //   계획 대비: 첫 행 plan_amount = 원래 계획 − 나머지 세목 합 → 묶음 합계로 계획 대비가 맞는다.
+  app.post('/api/transactions/:id/confirm-sat', { preHandler: [authGuard, requirePage('transactions')] }, async (req, reply) => {
+    if (!(await moveReady())) return reply.code(503).send({ error: 'migration_required' });
+    const id = Number(req.params.id);
+    const t = (await query(`SELECT * FROM transactions WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
+    if (!t) return reply.code(404).send({ error: 'not_found' });
+    if (t.is_private && req.ctx.perm.role !== 'director') return reply.code(404).send({ error: 'not_found' });
+    if (t.status !== 'plan') return reply.code(409).send({ error: 'not_plan' });
+    if (t.sales_invoice_id) return reply.code(409).send({ error: 'sales_linked' });
+    if (t.direction !== 'out') return reply.code(400).send({ error: 'sat_out_only' });
+    if (t.currency !== 'MXN') return reply.code(400).send({ error: 'sat_mxn_only' });
+    const apLock = await approvalPlanLock(query, id);
+    if (apLock) return reply.code(409).send({ error: 'approval_not_approved', doc_no: apLock.doc_no, note: '결재가 끝난 뒤 실적 처리할 수 있습니다' });
+    const b = req.body || {};
+    const accountId = Number(b.account_id || t.account_id);
+    if (!accountId) return reply.code(400).send({ error: 'account_required' });
+    const acc = (await query(`SELECT id, currency FROM accounts WHERE id=$1 AND deleted_at IS NULL`, [accountId])).rows[0];
+    if (!acc) return reply.code(400).send({ error: 'account_not_found' });
+    if (acc.currency !== 'MXN') return reply.code(400).send({ error: 'sat_mxn_only' });
+    if (!canOperateAccount(req.ctx.perm, accountId) || (t.account_id != null && !canOperateAccount(req.ctx.perm, t.account_id))) {
+      return reply.code(403).send({ error: 'account_not_operable' });
+    }
+    const payDate = b.pay_date || toYMD(t.txn_date);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(payDate))) return reply.code(400).send({ error: 'bad_date' });
+    const period = b.period ? String(b.period) : null;
+    if (period && !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return reply.code(400).send({ error: 'bad_period' });
+    const p = planSat(b.lines, null);
+    if (p.error) return reply.code(400).send(p);
+    const planAmt = t.plan_amount != null ? Number(t.plan_amount) : Number(t.amount);
+    const planDate = toYMD(t.plan_date) || toYMD(t.txn_date);
+    const changed = Math.abs(p.sum - planAmt) > 0.001 || String(payDate) !== planDate;
+    const isDir = req.ctx.perm.role === 'director';
+    const approved = isDir;
+    const uid = req.ctx.perm.userId;
+    const receiptNo = (b.receipt_no != null && String(b.receipt_no).trim() !== '') ? String(b.receipt_no).trim().slice(0, 60) : null;
+    const memoNote = b.memo ? String(b.memo).trim().slice(0, 200) : '';
+    const planMemo = changed && memoNote ? ((t.plan_memo ? t.plan_memo + ' | ' : '') + `${new Date().toISOString().slice(0, 10)}: ${memoNote}`) : t.plan_memo;
+    const rest = r2(p.sum - p.rows[0].amount);
+    const ids = [id];
+    const g = await withTx(async (c) => {
+      const grp = Number((await c.query(`SELECT nextval('txn_move_group_seq') AS g`)).rows[0].g);
+      const r0 = p.rows[0];
+      await c.query(
+        `UPDATE transactions SET status='actual', account_id=$1, txn_date=$2, amount=$3, fx_rate=1, amount_mxn=$3, approved=$4,
+           change_count=$5, plan_memo=$6, plan_amount=$7, receipt_no=$8, category_code=$9, move_type='sat', move_group_id=$10,
+           move_meta=$11, report_excluded=$12, updated_by=$13 WHERE id=$14`,
+        [accountId, payDate, r0.amount, approved, Number(t.change_count || 0) + (changed ? 1 : 0), planMemo, r2(planAmt - rest), receiptNo,
+         r0.cat, grp, JSON.stringify({ tax_type: r0.tax_type, period, total: p.sum, from_plan: true }), !r0.pl, uid, id]);
+      for (const row of p.rows.slice(1)) {
+        const rr = await c.query(
+          `INSERT INTO transactions (account_id, txn_date, direction, amount, currency, fx_rate, amount_mxn, category_code, status, kind, approved,
+             owner_id, created_by, memo, receipt_no, plan_amount, plan_date, is_private, move_type, move_group_id, move_meta, report_excluded)
+           VALUES ($1,$2,'out',$3,'MXN',1,$3,$4,'actual','general',$5,$6,$6,$7,$8,$3,$9,$10,'sat',$11,$12,$13) RETURNING id`,
+          [accountId, payDate, row.amount, row.cat, approved, uid, `SAT ${row.label}${period ? ' ' + period : ''}${t.memo ? ' · ' + String(t.memo).slice(0, 120) : ''}`,
+           receiptNo, planDate, t.is_private === true, grp, JSON.stringify({ tax_type: row.tax_type, period, total: p.sum, from_plan: true }), !row.pl]);
+        ids.push(Number(rr.rows[0].id));
+      }
+      return grp;
+    });
+    await logEvent({ userId: uid, action: 'update', target: `transaction:${ids.join(',')}`, detail: { confirm_sat: true, group: g, total: p.sum, plan: planAmt, approved } });
+    await afterTxnChange(id, uid);   // 전자결재 회차 집행완료
+    const plAmt = r2(p.rows.filter((r) => r.pl).reduce((s2, r) => s2 + r.amount, 0));
+    return { ok: true, ids, group_id: g, approved, total: p.sum, pl_amount: plAmt, non_pl_amount: r2(p.sum - plAmt),
+      plan_amount: planAmt, diff: r2(p.sum - planAmt), changed };
   });
 
   // 계획 대비 실적(고정비) 차이 리포트: 확정된 고정비 실적을 기간별로 계획 대비 비교

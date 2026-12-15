@@ -68,15 +68,37 @@ async function loadDoc(q, docId, lock) {
             (SELECT u.role FROM users u WHERE u.id = d.drafter_id) AS drafter_role
        FROM approval_documents d WHERE d.id=$1${lock ? ' FOR UPDATE' : ''}`, [docId])).rows[0] || null;
 }
+// 0383b: SAT 납부로 실적 처리된 회차는 세목 묶음(예정 행 + 가산세 등) 합계가 그 회차의 실적이다.
+let _mvCols = null;
+async function moveCols(q) {
+  if (_mvCols === true) return true;
+  try {
+    const r = await q(`SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='transactions' AND column_name='move_group_id') AS ok`);
+    _mvCols = !!(r.rows[0] && r.rows[0].ok) || null;
+  } catch (_) { _mvCols = null; }
+  return _mvCols === true;
+}
+async function satGroupTotals(q, rows) {
+  const ids = rows.filter((r) => r.t_id != null && !r.t_deleted).map((r) => Number(r.t_id));
+  if (!ids.length || !(await moveCols(q))) return rows;
+  const g = (await q(
+    `SELECT t1.id, SUM(t2.amount) AS amt, SUM(t2.amount_mxn) AS mxn
+       FROM transactions t1 JOIN transactions t2 ON t2.move_group_id=t1.move_group_id AND t2.deleted_at IS NULL
+      WHERE t1.id = ANY($1::bigint[]) AND t1.move_type='sat' AND t1.move_group_id IS NOT NULL
+      GROUP BY t1.id`, [ids])).rows;
+  const m = new Map(g.map((x) => [Number(x.id), x]));
+  for (const r of rows) { const x = m.get(Number(r.t_id)); if (x) { r.t_amount = x.amt; r.t_mxn = x.mxn; } }
+  return rows;
+}
 async function loadPays(q, docId) {
-  return (await q(
+  return satGroupTotals(q, (await q(
     `SELECT p.id, p.seq, to_char(p.due_date,'YYYY-MM-DD') AS due_date, p.planned_amount, p.planned_mxn, p.status, p.exec_source,
             p.txn_id, p.actual_amount, p.actual_mxn, to_char(p.exec_date,'YYYY-MM-DD') AS exec_date,
             t.id AS t_id, t.status AS t_status, (t.deleted_at IS NOT NULL) AS t_deleted, t.amount AS t_amount, t.currency AS t_currency,
             t.fx_rate AS t_fx, t.amount_mxn AS t_mxn, to_char(t.txn_date,'YYYY-MM-DD') AS t_date, t.category_code AS t_cat, t.memo AS t_memo,
             COALESCE(t.updated_by, t.created_by) AS t_by
        FROM approval_payments p LEFT JOIN transactions t ON t.id = p.txn_id
-      WHERE p.document_id=$1 ORDER BY p.seq`, [docId])).rows;
+      WHERE p.document_id=$1 ORDER BY p.seq`, [docId])).rows);
 }
 const alive = (p) => p.t_id != null && !p.t_deleted;
 const isActual = (p) => alive(p) && p.t_status === 'actual';

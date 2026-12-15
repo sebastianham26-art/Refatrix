@@ -167,3 +167,68 @@ test('M1 API — 이체·환전·SAT·차입·일반 추가정보·묶음 승인
   assert.ok(bb, 'account listed');
   await app.close();
 });
+
+test('M2 예정 → SAT 납부로 처리 (일반 예정 · 전자결재 예정 · 세목 합계로 집행완료)', { skip: !PG }, async () => {
+  const { buildApp } = await import('../src/server.js');
+  const { pool } = await import('../src/db.js');
+  const app = buildApp(); await app.ready();
+  const q = (sql, a) => pool.query(sql, a);
+  const U = {};
+  for (const [login, role] of [['sebastian', 'director'], ['christopher', 'treasury'], ['jang', 'socio'], ['maria', 'sales_support'], ['oscar', 'sales']]) {
+    let r = (await q(`SELECT id, role FROM users WHERE login_id=$1`, [login])).rows[0];
+    if (!r) r = (await q(`INSERT INTO users (name, role, pin_hash, login_id) VALUES ($1,$2,'x',$1) RETURNING id, role`, [login, role])).rows[0];
+    U[login] = { id: Number(r.id), tok: app.jwt.sign({ sub: Number(r.id), role: r.role }) };
+  }
+  const api = async (who, method, url, payload) => { const r = await app.inject({ method, url, payload, headers: { authorization: 'Bearer ' + U[who].tok } }); let b; try { b = r.json(); } catch { b = r.body; } return { st: r.statusCode, b }; };
+  const ok = async (...a) => { const r = await api(...a); assert.ok(r.st < 300, `${a[1]} ${a[2]} ${r.st} ${JSON.stringify(r.b)}`); return r.b; };
+  const acc = Number((await q(`INSERT INTO accounts (name, type, currency) VALUES ('M2 BBVA','bank','MXN') RETURNING id`)).rows[0].id);
+  const usd = Number((await q(`INSERT INTO accounts (name, type, currency) VALUES ('M2 USD','bank','USD') RETURNING id`)).rows[0].id);
+  await q(`INSERT INTO user_account_access (user_id, account_id, can_operate, can_detail) VALUES ($1,$2,true,true) ON CONFLICT DO NOTHING`, [U.christopher.id, acc]);
+  await q(`INSERT INTO user_page_access (user_id, page_key, device_req, access) VALUES ($1,'transactions','anywhere','edit') ON CONFLICT DO NOTHING`, [U.christopher.id]);
+  const rows = async (ids) => (await q(`SELECT * FROM transactions WHERE id = ANY($1::bigint[]) ORDER BY id`, [ids])).rows;
+
+  // ① 일반 예정(6040 10,000) → 합계 9,850.47 + 가산세 149.53
+  const pl = await ok('sebastian', 'POST', '/api/transactions', { account_id: acc, txn_date: '2026-12-17', direction: 'out', amount: 10000, category_code: '6040', status: 'plan', memo: 'SAT 11월' });
+  assert.equal((await api('sebastian', 'POST', `/api/transactions/${pl.id}/confirm-sat`, { account_id: usd, lines: [{ tax_type: 'total', amount: 10000 }] })).b.error, 'sat_mxn_only');
+  const c1 = await ok('sebastian', 'POST', `/api/transactions/${pl.id}/confirm-sat`, { pay_date: '2026-12-17', period: '2026-11',
+    lines: [{ tax_type: 'total', amount: 9850.47 }, { tax_type: 'recargos', amount: 149.53 }] });
+  assert.deepEqual([c1.ids[0], c1.ids.length, c1.total, c1.pl_amount, c1.diff, c1.approved], [Number(pl.id), 2, 10000, 149.53, 0, true]);
+  let r = await rows(c1.ids);
+  assert.deepEqual(r.map((x) => [x.status, x.move_type, x.category_code, Number(x.amount), Number(x.plan_amount), x.report_excluded, x.move_meta.tax_type]),
+    [['actual', 'sat', '2050', 9850.47, 9850.47, true, 'total'], ['actual', 'sat', '7030', 149.53, 149.53, false, 'recargos']]);
+  assert.equal(Number(r[0].move_group_id), Number(r[1].move_group_id));
+  assert.equal((await api('sebastian', 'POST', `/api/transactions/${pl.id}/confirm-sat`, { lines: [{ tax_type: 'total', amount: 1 }] })).b.error, 'not_plan');
+  // 계획보다 많이 낸 경우: 계획 대비 +
+  const pl2 = await ok('sebastian', 'POST', '/api/transactions', { account_id: acc, txn_date: '2026-12-17', direction: 'out', amount: 5000, category_code: '6040', status: 'plan' });
+  const c2 = await ok('christopher', 'POST', `/api/transactions/${pl2.id}/confirm-sat`, { lines: [{ tax_type: 'total', amount: 5000 }, { tax_type: 'recargos', amount: 80 }] });
+  assert.deepEqual([c2.diff, c2.approved], [80, false]);
+  r = await rows(c2.ids);
+  assert.deepEqual(r.map((x) => [Number(x.plan_amount), x.approved]), [[4920, false], [80, false]]);   // 묶음 계획 합 = 5,000
+  await ok('sebastian', 'POST', `/api/transactions/${c2.ids[1]}/approve`);
+  assert.deepEqual((await rows(c2.ids)).map((x) => x.approved), [true, true]);
+
+  // ② 전자결재 예정 → SAT 납부로 처리 → 회차 집행완료(실적 = 세목 합계) → 묶음 삭제 시 되돌림
+  await q(`UPDATE approval_settings SET ceo_pre_threshold=100000, threshold_basis='total', ceo_user_id=$1, director_user_id=$2, finance_user_id=$3 WHERE id=1`,
+    [U.jang.id, U.sebastian.id, U.christopher.id]);
+  const boot = await ok('maria', 'GET', '/api/approvals/bootstrap');
+  const cat = boot.categories.find((c) => c.fin_category_code) || boot.categories[0];
+  await q(`DELETE FROM approval_category_steps WHERE category_id=$1`, [cat.id]);
+  await ok('sebastian', 'POST', `/api/approvals/categories/${cat.id}/steps`, { step_type: 'approve', user_id: U.maria.id });
+  const d1 = (await ok('oscar', 'POST', '/api/approvals', { category_id: cat.id, title: 'SAT 11월분 납부', vendor: 'SAT', payment_type: 'once', iva_applied: false, orig_sub: 12000, pay_due: '2026-12-17' })).id;
+  await ok('oscar', 'POST', `/api/approvals/${d1}/submit`);
+  await ok('maria', 'POST', `/api/approvals/${d1}/act`, { action: 'approve' });
+  await ok('sebastian', 'POST', `/api/approvals/${d1}/act`, { action: 'approve' });
+  const pay = async () => (await q(`SELECT p.status, p.actual_mxn::float AS mxn, p.txn_id FROM approval_payments p WHERE p.document_id=$1`, [d1])).rows[0];
+  const p0 = await pay();
+  assert.ok(p0.txn_id && p0.status === 'planned', JSON.stringify(p0));
+  await ok('sebastian', 'PATCH', `/api/transactions/${p0.txn_id}/plan`, { account_id: acc });
+  const c3 = await ok('sebastian', 'POST', `/api/transactions/${p0.txn_id}/confirm-sat`, { period: '2026-11', lines: [{ tax_type: 'total', amount: 11800 }, { tax_type: 'recargos', amount: 200 }] });
+  let p1 = await pay();
+  assert.deepEqual([p1.status, p1.mxn], ['done', 12000], '회차 실적 = 묶음 합계');
+  // 가산세 줄을 지우면 묶음 전체가 지워지고 회차는 미집행으로
+  await ok('sebastian', 'DELETE', `/api/transactions/${c3.ids[1]}`);
+  assert.ok((await rows(c3.ids)).every((x) => x.deleted_at));
+  p1 = await pay();
+  assert.equal(p1.status, 'planned');
+  await app.close();
+});

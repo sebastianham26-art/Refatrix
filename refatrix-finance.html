@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 재무 · build fin-1211mvt</title>
+<title>Refatrix ERP · 재무 · build fin-1215sat</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -330,12 +330,13 @@
           <div><label>대상 월</label><input id="s-period" type="month"></div>
           <div><label>은행 출금액</label><input id="s-total" type="number" step="0.01" placeholder="0.00"></div>
         </div>
-        <label>세목별 금액 <span class="hint" style="margin:0;font-weight:400">— 빈 줄은 무시</span></label>
+        <label>납부 금액 <span class="hint" style="margin:0;font-weight:400">— 보통은 합계 한 줄이면 됩니다(세목은 회계사무소 신고서 기준). 가산세가 있었을 때만 떼어 내세요.</span></label>
         <div id="s-lines"></div>
-        <button type="button" class="btn ghost sm" id="s-add">+ 세목 추가</button>
+        <button type="button" class="btn ghost sm" id="s-add-rec">+ 가산세(Recargos)</button>
+        <button type="button" class="btn ghost sm" id="s-add">+ 세목 나누기 (선택)</button>
         <div class="hint" id="s-check" style="margin-top:8px"></div>
         <div class="row"><div style="flex:3"><label>메모</label><input id="s-memo" type="text"></div><div style="flex:2"><label>영수증 번호 (Línea de captura)</label><input id="s-receipt" type="text"></div></div>
-        <div class="hint">IVA 납부·원천징수(급여·Honorarios·임대)·ISR 예정납부는 <b>손익에서 제외</b>됩니다(회사 비용이 아닌 세금). 가산세·지연이자(Recargos)만 손익(7030 영업외비용)에 들어갑니다. 세목마다 한 줄씩 묶음으로 저장됩니다.</div>
+        <div class="hint">SAT 세금(IVA·ISR·원천징수·ISR 예정납부)은 <b>손익에서 제외</b>됩니다(회사 비용이 아닌 세금). 가산세·지연이자(Recargos)만 손익(7030 영업외비용)에 들어갑니다. 전자결재로 예정이 잡힌 납부는 여기 말고 <b>예정 내역 › 🧾 SAT 납부로 처리</b>를 쓰세요(이중 등록 방지).</div>
         <button class="btn gold" id="s-save" style="margin-top:10px">SAT 납부 등록</button>
         <div class="msg" id="s-msg"></div>
       </div>
@@ -1491,7 +1492,7 @@
     total_mismatch:'세목 합계가 은행 출금액과 다릅니다.',sat_mxn_only:'SAT 납부는 MXN 계좌에서만 등록합니다.',same_account:'보내는 계좌와 받는 계좌가 같습니다.',amount_to_required:'통화가 달라 받은 금액(은행이 실제 넣어준 금액)이 필요합니다.',
     counterparty_required:'상대방을 입력하세요.',lines_required:'세목 금액을 한 줄 이상 입력하세요.',bad_amount:'금액을 확인하세요.',bad_date:'날짜를 확인하세요.',account_not_operable:'이 계좌의 운영 권한이 없습니다.',
     need_out_and_in:'출금 거래와 입금 거래를 하나씩 넣으세요.',not_linkable:'묶을 수 없는 거래입니다(예정·매출 연결·이미 묶음 등).',amount_mismatch:'같은 통화인데 금액이 다릅니다.',not_linked_group:'등록 때 이체로 만든 거래는 되돌릴 수 없습니다 — 삭제 후 다시 등록하세요.',
-    change_in_progress:'변경요청이 진행 중인 거래입니다.',director_only:'디렉터만 할 수 있습니다.'};
+    change_in_progress:'변경요청이 진행 중인 거래입니다.',director_only:'디렉터만 할 수 있습니다.',sat_out_only:'지출 예정만 SAT 납부로 처리할 수 있습니다.',not_plan:'이미 실적으로 처리된 거래입니다.'};
   function fmtBytes(n){n=Number(n)||0;if(n<1024)return n+' B';if(n<1024*1024)return Math.round(n/1024)+' KB';return (n/1024/1024).toFixed(1)+' MB';}
   function txnFileKind(f){
     const t=String(f.type||'').toLowerCase(),n=String(f.name||'').toLowerCase();
@@ -2147,13 +2148,13 @@
   }
 
   // ---- SAT 납부 ----
-  const SAT_TYPES=[['iva','IVA 납부 (IVA por pagar)',false],['isr_ret_sal','ISR 원천징수 — 급여',false],['ret_hon','IVA·ISR 원천징수 — Honorarios·Arrendamiento',false],
+  const SAT_TYPES=[['total','SAT 세금 (합계)',false],['iva','IVA 납부 (IVA por pagar)',false],['isr_ret_sal','ISR 원천징수 — 급여',false],['ret_hon','IVA·ISR 원천징수 — Honorarios·Arrendamiento',false],
     ['isr_prov','ISR 예정납부 (Pago provisional)',false],['other','기타 SAT 세금',false],['recargos','가산세·지연이자 (Recargos y actualizaciones)',true]];
   function satRowHtml(type){
     return `<div class="satrow"><select class="s-type">${SAT_TYPES.map(([k,l])=>`<option value="${k}"${k===type?' selected':''}>${l}</option>`).join('')}</select>
       <input class="s-amt" type="number" step="0.01" placeholder="0.00"><span class="s-tag mvbadge"></span><button type="button" class="btn ghost sm s-del" title="이 줄 빼기">✕</button></div>`;
   }
-  function satInitLines(){$('s-lines').innerHTML=['iva','isr_ret_sal','ret_hon','isr_prov','recargos'].map(satRowHtml).join('');satCheck();}
+  function satInitLines(){$('s-lines').innerHTML=satRowHtml('total');satCheck();}
   function satLines(){return [...$('s-lines').querySelectorAll('.satrow')].map(r=>({tax_type:r.querySelector('.s-type').value,amount:mvNum(r.querySelector('.s-amt').value)})).filter(l=>l.amount>0);}
   function satCheck(){
     [...$('s-lines').querySelectorAll('.satrow')].forEach(r=>{const pl=(SAT_TYPES.find(x=>x[0]===r.querySelector('.s-type').value)||[])[2];
@@ -2245,6 +2246,89 @@
     if(mm.period&&t.category_code==='6011')return `<span class="mvbadge" style="background:#E7F3EE;color:var(--income)">IMSS ${mm.period}</span>`;
     if(mm.period&&t.category_code==='6031')return `<span class="mvbadge" style="background:#E6F0F8;color:var(--brand)">수수료 ${mm.period}${mm.iva?' · IVA '+fmt(mm.iva):''}</span>`;
     return '';
+  }
+
+  // ---- 0383b 예정(전자결재·고정비) → SAT 납부로 실적 처리 ----
+  function satPlanLikely(t){
+    const txt=[t.memo,t.category_name,t.approval&&t.approval.title].filter(Boolean).join(' ');
+    return t.category_code==='6040'||t.category_code==='2050'||/\bSAT\b|ISR|IVA|impuesto|tributari|세금|세무|원천/i.test(txt);
+  }
+  function satPlanEligible(t){return t&&t.status==='plan'&&t.direction==='out'&&t.currency==='MXN'&&!t.sales_invoice_id;}
+  function satPlanHtml(t){
+    if(!satPlanEligible(t))return '';
+    const hot=satPlanLikely(t);
+    return `<div class="satp" style="margin-top:8px">
+      <button type="button" class="btn sm satp-open ${hot?'gold':'ghost'}">🧾 SAT 납부로 처리</button>
+      <span class="hint" style="margin:0 0 0 6px">${hot?'SAT 세금 납부로 보입니다 — 이 버튼으로 처리하면 손익에서 빠집니다.':'SAT 세금 납부면 이 버튼으로 처리하세요(손익 제외).'}</span>
+      <div class="satp-box hidden" style="margin-top:8px;border:1px dashed #8A5A00;border-radius:8px;padding:10px;background:#FFFBF2">
+        <div class="row" style="margin:0"><div><label>대상 월</label><input class="satp-period" type="month"></div>
+          <div style="flex:3;align-self:end" class="hint">계좌·지급일·영수증 번호는 위 칸 값을 씁니다. 합계 = 위 「실제 금액」이어야 합니다.</div></div>
+        <div class="satp-lines" style="margin-top:6px"></div>
+        <button type="button" class="btn ghost sm satp-rec">+ 가산세(Recargos)</button>
+        <button type="button" class="btn ghost sm satp-split">+ 세목 나누기 (선택)</button>
+        <div class="hint satp-check" style="margin-top:6px"></div>
+        <button type="button" class="btn sm satp-go" style="margin-top:6px">SAT 납부로 확정</button>
+        <div class="msg satp-msg"></div>
+      </div></div>`;
+  }
+  // root: 확인 폼 · prefix: 'pp' | 'cf' · onDone(d)
+  function mountSatPlan(root,t,prefix,onDone){
+    const wrap=root.querySelector('.satp'); if(!wrap)return;
+    const box=wrap.querySelector('.satp-box'), lines=wrap.querySelector('.satp-lines');
+    const amtEl=root.querySelector('.'+prefix+'-amt');
+    const actual=()=>mvNum(amtEl?amtEl.value:t.amount);
+    const rows=()=>[...lines.querySelectorAll('.satrow')].map(r=>({tax_type:r.querySelector('.s-type').value,amount:mvNum(r.querySelector('.s-amt').value)})).filter(l=>l.amount>0);
+    // 첫 줄(합계/첫 세목) = 실제 금액 − 나머지 줄 → 가산세만 넣으면 자동으로 나뉜다
+    const rebalance=(changed)=>{
+      const rs=[...lines.querySelectorAll('.satrow')]; if(!rs.length)return;
+      const first=rs[0].querySelector('.s-amt');
+      if(changed===first)return;
+      const others=rs.slice(1).reduce((a,r)=>a+mvNum(r.querySelector('.s-amt').value),0);
+      first.value=Math.max(0,Math.round((actual()-others)*100)/100).toFixed(2);
+    };
+    const check=()=>{
+      [...lines.querySelectorAll('.satrow')].forEach(r=>{const pl=(SAT_TYPES.find(x=>x[0]===r.querySelector('.s-type').value)||[])[2];
+        const tg=r.querySelector('.s-tag');tg.textContent=pl?'손익 (7030)':'손익 제외';tg.className='s-tag mvbadge '+(pl?'mv-sat':'mv-transfer');});
+      const ls=rows(), sum=ls.reduce((a,l)=>a+l.amount,0), a=actual();
+      const pl=ls.filter(l=>(SAT_TYPES.find(x=>x[0]===l.tax_type)||[])[2]).reduce((x,l)=>x+l.amount,0);
+      wrap.querySelector('.satp-check').innerHTML=`합계 <b>${fmt(sum)}</b> (손익 ${fmt(pl)} · 손익 제외 ${fmt(sum-pl)}) `
+        +(Math.abs(sum-a)<0.005?'<span style="color:var(--income);font-weight:700">= 실제 금액 ✓</span>':`<span style="color:var(--expense);font-weight:700">≠ 실제 금액 ${fmt(a)}</span>`);
+    };
+    wrap.querySelector('.satp-open').addEventListener('click',()=>{
+      const open=box.classList.toggle('hidden')===false;
+      if(open&&!lines.children.length){
+        lines.innerHTML=satRowHtml('total'); lines.querySelector('.s-amt').value=actual().toFixed(2);
+        const d=(root.querySelector('.'+prefix+'-date')||{}).value||mxHoy(); const pd=new Date(d+'T00:00:00');pd.setMonth(pd.getMonth()-1);
+        wrap.querySelector('.satp-period').value=pd.toISOString().slice(0,7);
+      }
+      check();
+    });
+    wrap.querySelector('.satp-rec').addEventListener('click',()=>{lines.insertAdjacentHTML('beforeend',satRowHtml('recargos'));check();});
+    wrap.querySelector('.satp-split').addEventListener('click',()=>{lines.insertAdjacentHTML('beforeend',satRowHtml('iva'));check();});
+    lines.addEventListener('input',(e)=>{rebalance(e.target);check();});
+    lines.addEventListener('change',check);
+    lines.addEventListener('click',(e)=>{const x=e.target.closest('.s-del');if(x&&lines.children.length>1){x.closest('.satrow').remove();rebalance(null);check();}});
+    if(amtEl)amtEl.addEventListener('input',()=>{if(lines.children.length){rebalance(null);check();}});
+    wrap.querySelector('.satp-go').addEventListener('click',async()=>{
+      const m=wrap.querySelector('.satp-msg');m.className='msg satp-msg';m.textContent='';
+      const ls=rows(), sum=ls.reduce((a,l)=>a+l.amount,0);
+      if(!ls.length){m.className='msg satp-msg err';m.textContent=AP_ERR.lines_required;return;}
+      if(Math.abs(sum-actual())>0.005){m.className='msg satp-msg err';m.textContent='합계가 실제 금액과 다릅니다.';return;}
+      const accEl=root.querySelector('.'+prefix+'-acc'), rc=root.querySelector('.'+prefix+'-receipt'), mm=root.querySelector('.'+prefix+'-memo');
+      const body={account_id:accEl&&accEl.value?Number(accEl.value):null,pay_date:(root.querySelector('.'+prefix+'-date')||{}).value||null,
+        period:wrap.querySelector('.satp-period').value||null,lines:ls,receipt_no:rc&&rc.value.trim()?rc.value.trim():null,memo:mm&&mm.value.trim()?mm.value.trim():null};
+      const btn=wrap.querySelector('.satp-go');btn.disabled=true;
+      const r=await mvPost('/api/transactions/'+t.id+'/confirm-sat',body);
+      btn.disabled=false;
+      if(!r.ok){m.className='msg satp-msg err';m.textContent='실패: '+(r.d.error==='approval_not_approved'?'결재가 끝난 뒤 처리할 수 있습니다 ('+(r.d.doc_no||'')+')':mvErr(r.d,r.status));return;}
+      onDone&&onDone(r.d);
+    });
+  }
+  function satPlanDoneMsg(d,t){
+    return `SAT 납부로 실적 처리했습니다 — ${d.ids.length}줄 · 합계 ${fmt(d.total)} (손익 ${fmt(d.pl_amount)} · 손익 제외 ${fmt(d.non_pl_amount)})`
+      +(Math.abs(d.diff)>0.001?`\n계획 ${fmt(d.plan_amount)} 대비 ${d.diff>0?'+':''}${fmt(d.diff)}`:'')
+      +(d.approved?'':'\n디렉터 승인 후 잔액에 반영됩니다.')
+      +(t&&t.approval?'\n\n📄 전자결재 '+(t.approval.doc_no||'')+' 회차가 집행완료로 처리되었습니다.':'');
   }
 
   // ===== 엑셀 일괄 등록 (과거자료 마이그레이션) =====
@@ -2958,6 +3042,7 @@
             <label style="display:block;margin-top:2px;font-weight:400;cursor:pointer"><input type="radio" name="cfrem-${t.id}" class="cf-rem" value="keep" style="width:auto"> <b>남겨두기</b> — 잔액을 새 <b>예정</b>으로 분리해 유지합니다(나중에 추가 집행, 절감 아님)</label>
           </div>
           <div class="cf-overbox hidden" style="margin-top:8px;font-size:12.5px;color:var(--expense);font-weight:600"></div>
+          ${satPlanHtml(t)}
           <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn cf-go">${t.direction==='in'?'입금':'지급'} 확인 (실제 반영)</button>
             <button class="btn ghost cf-planedit">계획 수정</button>
@@ -2980,6 +3065,7 @@
         </div>`;
       box.querySelector('.cf-cancel').onclick=()=>{box.closest('.txn-det').classList.add('hidden');};
       box.querySelector('.cf-go').onclick=()=>confirmPay(t.id,box);
+      mountSatPlan(box,t,'cf',(d)=>{alert(satPlanDoneMsg(d,t));loadTxns();loadAccounts();});   // 0383b
       const cfPlanAmt=t.plan_amount!=null?Number(t.plan_amount):Number(t.amount);
       const cfAmtEl=box.querySelector('.cf-amt');
       if(cfAmtEl){const upd=()=>updateRemainderUi(box,'cf',Number(cfAmtEl.value)||0,cfPlanAmt,t.currency);cfAmtEl.addEventListener('input',upd);upd();}
@@ -5462,11 +5548,17 @@
         <label style="display:block;margin-top:2px;font-weight:400;cursor:pointer"><input type="radio" name="pprem-${t.id}" class="pp-rem" value="keep" style="width:auto"> <b>남겨두기</b> — 잔액을 새 <b>예정</b>으로 분리해 유지합니다(나중에 추가 집행, 절감 아님)</label>
       </div>
       <div class="pp-overbox hidden" style="margin-top:8px;font-size:12.5px;color:var(--expense);font-weight:600"></div>
+      ${satPlanHtml(t)}
       <div style="margin-top:8px;display:flex;gap:8px"><button class="btn sm pp-go">실적 반영</button><button class="btn ghost sm pp-cancel">닫기</button></div>
       <div class="msg pp-msg"></div></div>`;
     tr.classList.remove('hidden');
     tr.querySelector('.pp-cancel').onclick=()=>togglePpForm(id);
     tr.querySelector('.pp-go').onclick=()=>doPpConfirm(id,tr);
+    mountSatPlan(tr,t,'pp',async(d)=>{   // 0383b
+      let fileNote='';
+      if(tr._files&&tr._files.length){const up=await uploadTxnFiles(id,tr._files.slice());fileNote='\n\n'+up.text;}
+      alert(satPlanDoneMsg(d,t)+fileNote);loadPendingPlans();loadAccounts();
+    });
     // 영수증 파일(fin-0924rf) — 고른 파일은 실적 반영 성공 직후 이 거래에 올린다
     tr._files=[];
     const ppFile=tr.querySelector('.pp-file'),ppList=tr.querySelector('.pp-filelist');
@@ -6120,11 +6212,20 @@
   ['x-from','x-to','x-date'].forEach(id=>$(id).addEventListener('change',xferUpdate));
   ['x-amt','x-amt2'].forEach(id=>$(id).addEventListener('input',xferUpdate));
   $('x-save').addEventListener('click',xferSave);
-  $('s-add').addEventListener('click',()=>{$('s-lines').insertAdjacentHTML('beforeend',satRowHtml('other'));satCheck();});
-  $('s-lines').addEventListener('input',satCheck);
+  $('s-add').addEventListener('click',()=>{$('s-lines').insertAdjacentHTML('beforeend',satRowHtml('iva'));satCheck();});
+  $('s-add-rec').addEventListener('click',()=>{$('s-lines').insertAdjacentHTML('beforeend',satRowHtml('recargos'));satCheck();});
+  // 은행 출금액이 있으면 첫 줄(합계) = 출금액 − 나머지 줄 → 가산세만 넣으면 자동으로 나뉜다
+  function satRebalance(changed){
+    if($('s-total').value==='')return;
+    const rs=[...$('s-lines').querySelectorAll('.satrow')]; if(!rs.length)return;
+    const first=rs[0].querySelector('.s-amt'); if(changed===first)return;
+    const others=rs.slice(1).reduce((a,r)=>a+mvNum(r.querySelector('.s-amt').value),0);
+    first.value=Math.max(0,Math.round((mvNum($('s-total').value)-others)*100)/100).toFixed(2);
+  }
+  $('s-lines').addEventListener('input',(e)=>{satRebalance(e.target);satCheck();});
   $('s-lines').addEventListener('change',satCheck);
   $('s-lines').addEventListener('click',(e)=>{const x=e.target.closest('.s-del');if(x){x.closest('.satrow').remove();satCheck();}});
-  $('s-total').addEventListener('input',satCheck);
+  $('s-total').addEventListener('input',()=>{satRebalance(null);satCheck();});
   $('s-save').addEventListener('click',satSave);
   ['l-acc','l-date'].forEach(id=>$(id).addEventListener('change',loanUpdate));
   $('l-amt').addEventListener('input',loanUpdate);
