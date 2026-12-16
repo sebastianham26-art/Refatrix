@@ -247,7 +247,7 @@ async function sendAndFinalize(doc, user, { settings, erpTotal } = {}) {
         WHERE id=$8 AND status='pending' RETURNING *`,
       [p.fiscalapiId, p.uuid, p.serie, p.folio, mismatch, JSON.stringify(slim), user.userId, doc.id])).rows[0];
     if (!upd) return null;
-    // 2026-12-10 · 매출 SAT 번호·Folio 자동 입력은 설정(auto_fill_sat_no)이 켜져 있고 실제(live) 발행일 때만.
+    // 2026-12-10 · 매출 SAT 번호·Folio 자동 입력은 설정(auto_fill_sat_no)이 켜져 있고 실제(live) 발행일 때만. (2026-12-16 0393 으로 켬)
     //   지금은 Contpaqi 발행 후 손으로 입력하는 절차 — 기본 꺼짐(0378). FiscalAPI 실제 발행을 시작할 때 켬.
     if (upd.kind === 'I' && upd.env === 'live') {
       await c.query(`UPDATE sales_invoices SET sat_no=$1, folio_no=$2, sat_entered_at=COALESCE(sat_entered_at, now()), updated_by=$3

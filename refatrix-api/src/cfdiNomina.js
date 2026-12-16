@@ -92,7 +92,9 @@ async function runPhase(q, run) {
 export const NOM_OK_PHASES = ['director_ok', 'approved', 'paid'];
 async function loadRun(q, runId) {
   return (await q(`SELECT id, status, document_id, to_char(period_start,'YYYY-MM-DD') AS period_start, to_char(period_end,'YYYY-MM-DD') AS period_end,
-                          to_char(pay_date,'YYYY-MM-DD') AS pay_date, deleted_at FROM hr_payroll_runs WHERE id=$1`, [runId])).rows[0] || null;
+                          to_char(pay_date,'YYYY-MM-DD') AS pay_date, deleted_at,
+                          COALESCE(to_jsonb(r)->>'kind','weekly') AS kind, (to_jsonb(r)->>'agui_year') AS agui_year, (to_jsonb(r)->>'cfdi_external') = 'true' AS cfdi_external
+                     FROM hr_payroll_runs r WHERE id=$1`, [runId])).rows[0] || null;   // 0392 kind · cfdi_external
 }
 async function loadLines(q, runId) {
   return (await q(
@@ -122,6 +124,7 @@ export function nominaParts(line) {
   const nm = typeof line.nomina === 'string' ? JSON.parse(line.nomina) : (line.nomina || null);
   if (!nm || !nm.perc || !nm.ded) return { error: 'no_nomina' };
   const P = nm.perc, D = nm.ded;
+  if (nm.kind === 'aguinaldo') return aguiParts(line, nm);   // 0392
   const earnings = [], other = [], deductions = [];
   const earn = (type, code, concept, total, exempt = 0) => {
     const t = r2(total); if (!(t > 0)) return;
@@ -167,6 +170,28 @@ export function nominaParts(line) {
   const sd = n(nm.sd || line.daily_rate);
   const daysPaid = sd > 0 ? Math.round(((n(P.sueldo) + n(P.septimo)) / sd) * 1000) / 1000 : n(nm.cot_days);
   return { nm, earnings, other, deductions, totals: { perc: tPerc, other: tOther, ded: tDed, net }, daysPaid: Math.max(0.001, Math.min(31, daysPaid)), sbc: r2(nm.sbc || line.sbc), sd: r2(sd) };
+}
+
+// 0392 아기날도(Nómina extraordinaria) — CONTPAQi Aguinaldo 수령증과 같은 코드
+//   Percepción 002/024 Aguinaldo(Gravado·Exento 30 UMA) · ISR 002/043 「I.S.R. Art174」 · Subsidio 002/035 0원 · Ajuste 999/099 또는 004/099
+function aguiParts(line, nm) {
+  const P = nm.perc, D = nm.ded;
+  const earnings = [], other = [], deductions = [];
+  const ag = r2(P.aguinaldo), ex = r2(Math.min(ag, Math.max(0, n(P.aguinaldo_ex))));
+  if (ag > 0) earnings.push({ earningTypeCode: '002', code: '024', concept: 'Aguinaldo', taxedAmount: r2(ag - ex), exemptAmount: ex });
+  if (r2(P.otras) > 0) earnings.push({ earningTypeCode: '038', code: '099', concept: String(line.other_earn_memo || 'Otras percepciones').slice(0, 100), taxedAmount: r2(P.otras), exemptAmount: 0 });
+  other.push({ otherPaymentTypeCode: '002', code: '035', concept: 'Subsidio para el empleo', amount: 0, subsidyCaused: 0 });
+  const aj = r2(D.ajuste_neto);
+  if (aj < 0) other.push({ otherPaymentTypeCode: '999', code: '099', concept: 'Ajuste al neto', amount: -aj });
+  const ded = (type, code, concept, amount) => { const a = r2(amount); if (a > 0) deductions.push({ deductionTypeCode: type, code, concept, amount: a }); };
+  ded('002', '043', 'I.S.R. Art174', D.isr);
+  ded('004', '097', String(line.other_ded_memo || 'Otras deducciones').slice(0, 100), D.otras);
+  if (aj > 0) ded('004', '099', 'Ajuste al neto', aj);
+  const tPerc = r2(earnings.reduce((s, e) => s + e.taxedAmount + e.exemptAmount, 0));
+  const tOther = r2(other.reduce((s, o) => s + o.amount, 0));
+  const tDed = r2(deductions.reduce((s, d) => s + d.amount, 0));
+  return { nm, earnings, other, deductions, totals: { perc: tPerc, other: tOther, ded: tDed, net: r2(tPerc + tOther - tDed) },
+    daysPaid: 1, sbc: r2(nm.sbc || line.sbc), sd: r2(nm.sd || line.daily_rate), kind: 'aguinaldo' };
 }
 
 // 근속(Antigüedad) — SAT 형식 P{주}W (입사일 ~ 기간 마지막 날, 다 채운 주)
@@ -222,7 +247,7 @@ export function buildNomina({ line, run, set, parts, folio, date }) {
         curp: up(line.curp),
         socialSecurityNumber: String(line.nss || '').replace(/\D/g, ''),
         laborRelationStartDate: hire,
-        seniority: seniorityWeeks(hire, run.period_end),
+        seniority: seniorityWeeks(hire, parts.kind === 'aguinaldo' ? run.pay_date : run.period_end),
         satContractTypeId: CONTRACT_SAT[line.contract_type] || '01',
         satUnionizedStatusId: 'No',
         satWorkdayTypeId: line.sat_workday || '01',
@@ -231,7 +256,7 @@ export function buildNomina({ line, run, set, parts, folio, date }) {
         ...(line.dept ? { department: String(line.dept).slice(0, 100) } : {}),
         ...(line.position ? { position: String(line.position).slice(0, 100) } : {}),
         satJobRiskId: String(set.job_risk || '2'),
-        satPaymentPeriodicityId: '02',
+        satPaymentPeriodicityId: parts.kind === 'aguinaldo' ? '99' : '02',   // 0392 아기날도 = 99 Otra periodicidad
         ...(line.sat_bank ? { satBankId: line.sat_bank } : {}),
         ...(line.bank_account ? { bankAccount: String(line.bank_account).replace(/\D/g, '') } : {}),
         baseSalaryForContributions: parts.sbc,
@@ -243,10 +268,10 @@ export function buildNomina({ line, run, set, parts, folio, date }) {
     complement: {
       payroll: {
         version: '1.2',
-        payrollTypeCode: 'O',
+        payrollTypeCode: parts.kind === 'aguinaldo' ? 'E' : 'O',   // 0392 Extraordinaria
         paymentDate: run.pay_date,
-        initialPaymentDate: run.period_start,
-        finalPaymentDate: run.period_end,
+        initialPaymentDate: parts.kind === 'aguinaldo' ? run.pay_date : run.period_start,
+        finalPaymentDate: parts.kind === 'aguinaldo' ? run.pay_date : run.period_end,
         daysPaid: parts.daysPaid,
         earnings: { earnings: parts.earnings, otherPayments: parts.other },
         ...(parts.deductions.length ? { deductions: parts.deductions } : {}),
@@ -272,9 +297,10 @@ export async function runCfdiState(runId) {
     return { line_id: Number(l.id), employee_id: Number(l.employee_id), staff_no: l.staff_no, name: l.name, rfc: l.rfc, net: r2(l.net),
       cfdi_net: parts.error ? null : parts.totals.net, doc: live || last, checks: ck };
   });
-  const eligible = run.status === 'confirmed' && NOM_OK_PHASES.includes(phase) && (!set.from || run.period_start >= set.from);
+  const eligible = run.status === 'confirmed' && NOM_OK_PHASES.includes(phase) && (!set.from || run.period_start >= set.from) && !run.cfdi_external;
   return { run, phase, env, ready: faReady(), settings: set, eligible,
-    why_not: run.status !== 'confirmed' ? '급여가 확정되지 않았습니다' : !NOM_OK_PHASES.includes(phase) ? '지급승인 전자결재에서 디렉터가 아직 결재하지 않았습니다'
+    why_not: run.cfdi_external ? 'CONTPAQi 에서 이미 발행한 회차로 표시되어 ERP 는 발행하지 않습니다'
+      : run.status !== 'confirmed' ? '급여가 확정되지 않았습니다' : !NOM_OK_PHASES.includes(phase) ? '지급승인 전자결재에서 디렉터가 아직 결재하지 않았습니다'
       : set.from && run.period_start < set.from ? `ERP 발행 시작 주(${set.from}) 이전 — CONTPAQi 발행분` : null,
     rows, next_auto: nextAutoSlot(set) };
 }
@@ -296,6 +322,7 @@ export async function stampLine(lineId, user, { auto = false } = {}) {
     if (!run || run.deleted_at) return { error: 'not_found' };
     const phase = await runPhase(q, run);
     if (run.status !== 'confirmed' || !NOM_OK_PHASES.includes(phase)) return { error: 'not_ready', note: '급여 확정 + 지급승인 전자결재 디렉터 결재 후에 발행합니다' };
+    if (run.cfdi_external) return { error: 'not_ready', note: 'CONTPAQi 에서 이미 발행한 회차입니다(ERP 발행 안 함)' };   // 0392
     const set = await loadNomSettings(q);
     const line = (await loadLines(q, run.id)).find((x) => Number(x.id) === Number(lineId));
     if (!line) return { error: 'not_found' };
@@ -481,7 +508,7 @@ export async function autoTick(log = null, now = new Date()) {
   if (t.dow !== set.dow || t.hm < set.time) return { skipped: 'not_time' };
   const runs = (await query(
     `SELECT r.id FROM hr_payroll_runs r
-      WHERE r.deleted_at IS NULL AND r.status='confirmed' AND r.document_id IS NOT NULL
+      WHERE r.deleted_at IS NULL AND r.status='confirmed' AND r.document_id IS NOT NULL AND COALESCE(to_jsonb(r)->>'cfdi_external','false') <> 'true'
         AND ($1::date IS NULL OR r.period_start >= $1::date)
         AND r.period_end >= now()::date - 60
         AND EXISTS (SELECT 1 FROM hr_payroll_lines l WHERE l.run_id=r.id AND NOT EXISTS (

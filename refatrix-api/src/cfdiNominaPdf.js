@@ -90,9 +90,10 @@ async function drawOne(doc, { xml, line = {}, env }) {
   lab('Domicilio Fiscal:', rc.DomicilioFiscalReceptor || '', L + 6, yy);
   const X2 = L + 300; yy = y + 5;
   const per = PERIODICIDAD[nr.PeriodicidadPago] || nr.PeriodicidadPago || '';
-  const wk = nn.FechaInicialPago ? String(isoWeek(nn.FechaInicialPago)).padStart(2, '0') : '';
+  const ext = nn.TipoNomina === 'E';   // 0392 아기날도 등 Nómina extraordinaria — CONTPAQi 「Periodo 1 · Extraordinario」
+  const wk = ext ? '1' : nn.FechaInicialPago ? String(isoWeek(nn.FechaInicialPago)).padStart(2, '0') : '';
   t('Ejercicio:', X2, yy, { bold: true, size: 8.5 }); t((nn.FechaPago || ymd).slice(0, 4), X2 + 70, yy, { bold: true, size: 8.5 }); yy += 12;
-  t('Periodo:', X2, yy, { bold: true, size: 8.5 }); t(`${wk} ${nr.PeriodicidadPago || ''} ${per}`, X2 + 70, yy, { bold: true, size: 8.5 });
+  t('Periodo:', X2, yy, { bold: true, size: 8.5 }); t(`${wk} ${nr.PeriodicidadPago || ''} ${ext ? 'Extraordinario' : per}`, X2 + 70, yy, { bold: true, size: 8.5 });
   t(`${dMonY(nn.FechaInicialPago)} - ${dMonY(nn.FechaFinalPago)}`, X2 + 130, yy, { bold: true, size: 8.5, width: R - X2 - 136, align: 'right' }); yy += 13;
   const lab2 = (k, v) => { t(k, X2, yy, { size: 8 }); t(v, X2 + 70, yy, { size: 8, width: R - X2 - 76 }); yy += 11; };
   lab2('Días de Pago:', Number(nn.NumDiasPagados || 0).toFixed(3));

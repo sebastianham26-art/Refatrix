@@ -249,7 +249,24 @@ export default async function salesRoutes(app) {
     const hasFolio = !!(req.body && Object.prototype.hasOwnProperty.call(req.body, 'folio_no'));
     const folio = hasFolio ? ((String(req.body.folio_no == null ? '' : req.body.folio_no).trim()) || null) : null;
     if (!sat && !hasFolio) return reply.code(400).send({ error: 'sat_no_required' });
-    { const g = await invoiceCfdiGuard(query, id); if (g && g.source !== 'sat') return reply.code(409).send({ ...g, note: 'ERP 에서 SAT 발행한 매출은 SAT 번호·Folio 가 자동으로 관리됩니다 — 수기로 바꿀 수 없습니다.' }); }   // 0371 · SAT 에서 가져온 연결은 수정 허용
+    // 2026-12-16 · ERP 에서 SAT 발행(Vigente)한 매출: 입력값 대신 그 CFDI 의 UUID · Serie-Folio 로 저장한다(다른 번호로는 못 바꿈)
+    //   발행 확인 중·취소 요청 중이면 지금처럼 막는다. SAT 에서 가져온 연결(Contpaqi 등)은 수정 허용(0371).
+    { const g = await invoiceCfdiGuard(query, id);
+      if (g && g.source !== 'sat') {
+        const d = (await query(`SELECT uuid, serie, folio, status FROM cfdi_documents WHERE id=$1`, [g.cfdi_id])).rows[0];
+        if (!d || d.status !== 'stamped' || !d.uuid) return reply.code(409).send({ ...g, note: 'ERP 에서 SAT 발행 중이거나 취소 요청 중인 매출입니다 — 끝난 뒤 다시 저장하세요.' });
+        const cfdiFolio = [d.serie, d.folio].filter(Boolean).join('-');
+        const r0 = await query(`UPDATE sales_invoices SET sat_no=$1, folio_no=$2, updated_by=$3, sat_entered_at=COALESCE(sat_entered_at, now())
+                                 WHERE id=$4 AND deleted_at IS NULL RETURNING id, sat_no, folio_no`, [d.uuid, cfdiFolio, req.ctx.perm.userId, id]);
+        if (!r0.rows[0]) return reply.code(404).send({ error: 'not_found' });
+        await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `sales_invoice:${id}`, detail: { sat_no: d.uuid, folio_no: cfdiFolio, from_cfdi: Number(g.cfdi_id) } });
+        kickOrderStatusByInvoice(id, { origin: 'sat_entered', actorUserId: req.ctx.perm.userId, app });
+        const typedSat = sat && sat.toUpperCase() !== String(d.uuid).toUpperCase();
+        const typedFolio = hasFolio && folio && folio.replace(/\s/g, '').toUpperCase() !== cfdiFolio.toUpperCase();
+        return { ok: true, sat_no: d.uuid, folio_no: cfdiFolio, from_cfdi: true,
+          note: typedSat || typedFolio ? `ERP 에서 발행한 CFDI 번호로 저장했습니다 (입력값과 달라 CFDI 기준으로 맞춤)` : 'ERP 에서 발행한 CFDI 번호로 저장했습니다' };
+      }
+    }
     try {
       const r = await query(`UPDATE sales_invoices
            SET sat_no = COALESCE($1, sat_no),

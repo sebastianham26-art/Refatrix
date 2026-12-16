@@ -91,8 +91,18 @@ ok('같은 매출 두 번째 발행 409');
 
 // 2026-12-10 · 실제(live) 발행만 매출을 잠금 — 시험(test) 발행은 SAT 번호 손 입력·수정·삭제를 막지 않음
 await query(`UPDATE cfdi_documents SET env='live' WHERE id=$1`, [docId]);
-r = await call(sup, 'POST', `/api/sales/${inv.id}/sat-no`, { sat_no: 'MANUAL-1' });
-assert.equal(r.code, 409); assert.equal(r.body.error, 'cfdi_active'); assert.ok(r.body.note);
+const keep0 = (await one(`SELECT sat_no, folio_no FROM sales_invoices WHERE id=$1`, [inv.id]));
+// 2026-12-16 · Vigente 면 입력값 대신 그 CFDI 의 UUID · Serie-Folio 로 저장 · 발행 확인 중이면 409 + 안내
+{ const dd = await one(`SELECT uuid, serie, folio FROM cfdi_documents WHERE id=$1`, [docId]);
+  r = await call(sup, 'POST', `/api/sales/${inv.id}/sat-no`, { sat_no: 'MANUAL-1', folio_no: 'X-9' });
+  assert.equal(r.code, 200, JSON.stringify(r.body)); assert.equal(r.body.from_cfdi, true); assert.equal(r.body.sat_no, dd.uuid); assert.equal(r.body.folio_no, dd.serie + '-' + dd.folio);
+  const sv = await one(`SELECT sat_no, folio_no FROM sales_invoices WHERE id=$1`, [inv.id]);
+  assert.equal(sv.sat_no, dd.uuid); assert.equal(sv.folio_no, dd.serie + '-' + dd.folio);
+  await query(`UPDATE cfdi_documents SET status='pending' WHERE id=$1`, [docId]);
+  r = await call(sup, 'POST', `/api/sales/${inv.id}/sat-no`, { sat_no: 'MANUAL-1' });
+  assert.equal(r.code, 409); assert.equal(r.body.error, 'cfdi_active'); assert.ok(r.body.note);
+  await query(`UPDATE cfdi_documents SET status='stamped' WHERE id=$1`, [docId]);
+  await query(`UPDATE sales_invoices SET sat_no=$2, folio_no=$3 WHERE id=$1`, [inv.id, keep0.sat_no, keep0.folio_no]); }
 r = await call(sup, 'POST', `/api/sales/${inv.id}/delete-request`, { reason: 'x' });
 assert.equal(r.code, 409); assert.equal(r.body.error, 'cfdi_active');
 r = await call(dir, 'DELETE', `/api/sales/${inv.id}`);
