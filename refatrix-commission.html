@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 커미션 · build b1215req</title>
+<title>Refatrix ERP · 커미션 · build b1216req</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;
     --income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;--brand:#0058A3;--gold:#C9A75C;--radius:12px;}
@@ -1312,8 +1312,17 @@
   async function createRequest(ym, btn){
     const d=REQ; if(!d||!d.agent_id) return;
     const ag=(d.agents||[]).find(a=>a.id===d.agent_id)||{};
-    if(!confirm(L(ym+' 반제분 커미션 지급 요청(전자결재 임시저장)을 '+(ag.name||'')+' 명의 내역으로 만듭니다.\n만든 뒤 전자결재 화면에서 「상신」을 누르세요. 진행할까요?',
-                  'Se creará la solicitud de pago de comisión de '+ym+' (borrador).\nDespués ábrela y presiona «상신 / Enviar». ¿Continuar?'))) return;
+    // 2026-12-16 디렉터 지시: 이 확인 창은 화면 언어와 상관없이 항상 스페인어
+    const mm=(d.months||[]).find(x=>x.settle_ym===ym)||{};
+    if(!confirm('Solicitud de pago de comisión\n\n'
+      +'Comisionista: '+(ag.name||'')+'\n'
+      +'Mes de cobro: '+ym+'\n'
+      +'Facturas: '+(mm.invoice_count||0)+'  ·  Monto a pagar: '+fmtm(mm.total||0)+' MXN\n'
+      +'Pago estimado: '+(mm.pay_date||'—')+'\n\n'
+      +'Las facturas y montos los calcula el sistema y no se pueden modificar.\n'
+      +'Se creará un borrador en Aprobaciones; ábrelo y presiona «Enviar» (상신).\n'
+      +'Revisión: Mauricio → Aprobación: Dirección.\n\n'
+      +'¿Crear la solicitud?')) return;
     if(btn) btn.disabled=true;
     const msg=$('reqMsg'); msg.className='msg'; msg.textContent='';
     try{
