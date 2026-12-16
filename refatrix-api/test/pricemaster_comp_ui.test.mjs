@@ -11,7 +11,7 @@ const ITEMS = (brand) => ({ brand, list: { id: 12, date: '2026-11-01', file_name
       ctr_codes: ['CQ0728R'], via: ['master'], ctr_list: 1031, ratio: 9.3727 },
     { code: 'SU-050B', code_norm: 'SU050B', price: 200, familia: null, descripcion: null, prev_price: null, change: null, is_new: true, ctr_codes: [], via: [], ctr_list: null, ratio: null },
   ] });
-const LISTS = (brand) => ({ brand, items: [{ id: 12, brand, list_date: '2026-11-01', file_name: 'lista.xlsx', code_count: 2, prev_list_id: 11, prev_date: '2026-09-01', up: 1, down: 0, same: 0, new: 1, gone: 1, by_name: 'Seb' },
+const LISTS = (brand) => ({ brand, items: [{ id: 13, brand, list_date: '2027-01-02', file_name: '일괄 +5%', code_count: 2, prev_list_id: 12, prev_date: '2026-11-01', up: 2, down: 0, same: 0, new: 0, gone: 0, by_name: 'Seb', adj_pct: 5, scheduled: true, note: '일괄 +5% (기준 리스트 2026-11-01)' }, { id: 12, brand, list_date: '2026-11-01', file_name: 'lista.xlsx', code_count: 2, prev_list_id: 11, prev_date: '2026-09-01', up: 1, down: 0, same: 0, new: 1, gone: 1, by_name: 'Seb' },
   { id: 11, brand, list_date: '2026-09-01', file_name: 'old.xlsx', code_count: 2, prev_list_id: null, by_name: 'Seb' }] });
 const calls = []; const bodies = []; let saved = null; let sheets = null;
 const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://erp.refatrix.com/refatrix-pricemaster.html',
@@ -21,6 +21,7 @@ const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://erp.refat
       const brand = u.searchParams.get('brand') || 'BAW';
       const body = u.pathname === '/api/price-master/facets' ? { ready: true, today: '2026-12-16', fx: null, origin: [], cat: [], maker: [], material: [], can_edit: true }
         : u.pathname === '/api/price-master/table' ? { fx: null, kpi: { total: 0, fob: 0, list: 0 }, rows: [] }
+        : u.pathname === '/api/price-master/comp/adjust' ? { ok: true, id: 20, brand: 'BAW', list_date: '2027-01-02', codes: 2, pct: 5, base_list_id: 12, base_list_date: '2026-11-01', scheduled: true, synced: 0 }
         : u.pathname === '/api/price-master/comp/lists' && opt && opt.method === 'POST' ? { ok: true, id: 13, brand: 'BAW', list_date: '2026-12-16', codes: 2, dup: 0, error_count: 0, linked: 1, prev_list_id: 12, up: 1, down: 0, same: 0, new: 1, gone: 1, is_latest: true }
         : u.pathname === '/api/price-master/comp/lists' ? LISTS(brand)
         : u.pathname === '/api/price-master/comp/items' ? ITEMS(brand)
@@ -43,8 +44,8 @@ const until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await sleep(40
 let pass = 0; const ok = (n, f) => { f(); pass++; console.log('  ✔', n); };
 await until(() => $('tth').querySelector('th'));
 
-ok('빌드 pm-1216cmp · 탭 「⑤-3 경쟁사 BAW · GROB」가 ⑤-2 바로 뒤', () => {
-  assert.match(w.document.title, /pm-1216cmp/);
+ok('빌드 pm-1216adj · 탭 「⑤-3 경쟁사 BAW · GROB」가 ⑤-2 바로 뒤', () => {
+  assert.match(w.document.title, /pm-1216adj/);
   const tabs = [...w.document.querySelectorAll('.tab')].map((t) => t.textContent);
   assert.equal(tabs[tabs.indexOf('⑤-2 SYD 가격표') + 1], '⑤-3 경쟁사 BAW · GROB');
   assert.equal($('compDate').value, '2026-12-16'); assert.equal($('compDate').max, '2026-12-16');
@@ -55,8 +56,10 @@ ok('탭 열면 BAW 리스트 목록 + 최신 가격표 조회', () => {
   assert.ok(!$('t-comp').classList.contains('hidden'));
   assert.ok(calls.some((u) => /GET .*\/comp\/lists\?brand=BAW$/.test(u)), calls.join('\n'));
   assert.ok(calls.some((u) => /\/comp\/items\?brand=BAW&list_id=12&sort=code&dir=asc&offset=0&limit=200/.test(u)), calls.join('\n'));
-  assert.equal($('cpList').options[0].textContent, '2026-11-01 (최신) · 2개');
-  const lr = [...$('cb').querySelectorAll('tr')]; assert.equal(lr.length, 2); assert.equal(lr[1].children[8].textContent, '(첫 리스트)');
+  assert.equal($('cpList').options[0].textContent, '2027-01-02 (예정) · 일괄 +5% · 2개'); assert.equal($('cpList').options[1].textContent, '2026-11-01 (현재) · 2개');
+  assert.equal($('cpList').value, '12', '기본 = 지금 유효한 리스트');
+  const lr = [...$('cb').querySelectorAll('tr')]; assert.equal(lr.length, 3); assert.equal(lr[2].children[8].textContent, '(첫 리스트)');
+  assert.equal(lr[0].children[0].textContent, '2027-01-02 예정 일괄 +5%');
 });
 ok('가격표: 9열 · 연결 경로 · 변동 · 신규 · CTR ÷ BAW · KPI · Familia', () => {
   const tr = [...$('cpTb').querySelectorAll('tr')]; assert.equal(tr[0].children.length, 9);
@@ -78,6 +81,24 @@ ok('코드 누르면 이력 창(BAW 코드 · 리스트별 가격 · 연결 CTR 
   assert.ok(calls.some((u) => /comp\/items\/history\?brand=BAW&code=SU042/.test(u)));
   const m = $('modalRoot'); assert.match(m.textContent, /BAW SU042/); assert.match(m.textContent, /2026-11-01110\.00\+10\.0%/); assert.match(m.textContent, /CQ0728RHORQUILLA1,031\.00크로스레퍼런스/);
   m.querySelector('[data-close]').click();
+});
+
+// ── 📈 일괄 % (적용일 예약) ──
+ok('일괄 % 카드: 처음엔 「만들기」 잠김 · 적용일 최소 = 오늘', () => { assert.equal($('btnAdj').disabled, true); assert.equal($('adjDate').min, '2026-12-16'); });
+$('adjBrand').value = 'BAW'; $('adjPct').value = '5'; $('adjDate').value = '2026-12-30'; $('adjDate').dispatchEvent(new w.Event('change')); await sleep(10);
+ok('BAW +5% · 2026-12-30 → 안내(예약) · 만들기 켜짐', () => { assert.equal($('btnAdj').disabled, false); assert.match($('adjMsg').textContent, /BAW 전 품목 \+5% · 2026-12-30 부터 \(예약\)/); });
+$('adjDir').querySelector('button[data-v="-1"]').click(); await sleep(5);
+ok('인하로 바꾸면 −5%', () => assert.match($('adjMsg').textContent, /BAW 전 품목 -5%/));
+$('adjDir').querySelector('button[data-v="1"]').click(); await sleep(5);
+$('btnAdj').click(); await until(() => $('mPin'));
+ok('확인 창: 기준 리스트(그 날짜 이전 최신 = 2026-11-01) · 예약 안내', () => {
+  const t = $('modalRoot').textContent; assert.match(t, /BAW 일괄 ▲ 인상 \+5%/); assert.match(t, /기준 리스트 2026-11-01\(2개 코드\)/); assert.match(t, /2026-12-30 부터 가격 비교/); assert.match(t, /2026-12-30 기준일로/);
+  assert.equal($('mOk').textContent, '예약 만들기');
+});
+$('mPin').value = '1234'; $('mOk').click(); await until(() => /만들었습니다/.test($('adjMsg').textContent));
+ok('PIN → POST /comp/adjust {brand, pct, effective_date, pin} · 결과 안내', () => {
+  const b = bodies.find((x) => x.effective_date); assert.deepEqual(JSON.parse(JSON.stringify(b)), { brand: 'BAW', pct: 5, effective_date: '2026-12-30', note: '', pin: '1234' });
+  assert.match($('adjMsg').textContent, /BAW 2027-01-02 \(예정\) · 코드 2개 · 기준 2026-11-01/);
 });
 
 // ── 파일 읽기: 여러 시트 중 코드 · 가격 열이 있는 시트 · CODIGO BAW(REFERENCIA 열은 아님) · $ 표기 가격 ──

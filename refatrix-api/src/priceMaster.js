@@ -396,7 +396,7 @@ export async function applyDue({ today = mxToday(), log = null } = {}) {
 let timer = null;
 export function startPriceMasterWorker(app) {
   if (timer) return;
-  const tick = () => { applyDue({ log: app && app.log }).catch(() => {}); };
+  const tick = () => { applyDue({ log: app && app.log }).catch(() => {}); syncDueSyd({ log: app && app.log }).catch(() => {}); };   // 1216f · 예약된 SYD 리스트(일괄 %)도 적용일에 제품 SYD List 로
   timer = setInterval(tick, 5 * 60000);        // 5분 — 00:00(멕시코) 예약은 00:05 안에 적용
   if (timer.unref) timer.unref();
   const t0 = setTimeout(tick, 20000);          // 기동 20초 뒤 한 번(밤사이 재배포로 놓친 예약 줍기)
@@ -532,6 +532,33 @@ export async function sydNamesFor(codes, exec = query) {
 export async function latestSydListId(exec = query) {
   const r = (await exec(`SELECT id FROM syd_price_lists ORDER BY list_date DESC, id DESC LIMIT 1`)).rows[0];
   return r ? Number(r.id) : null;
+}
+/** 1216f · 지금 유효한 SYD 리스트 = 기준일이 오늘(멕시코) 이전인 것 중 가장 최신. 일괄 % 로 만든 미래 리스트(예약)는 그날부터. */
+export async function currentSydListId(exec = query, today = mxToday()) {
+  const r = (await exec(`SELECT id FROM syd_price_lists WHERE list_date <= $1::date ORDER BY list_date DESC, id DESC LIMIT 1`, [today])).rows[0];
+  return r ? Number(r.id) : null;
+}
+/** 제품 SYD List 를 지금 유효한 리스트로 맞추고 표시(price_master_settings 'syd_synced_list')를 남긴다. 반환 맞춘 제품 수 */
+export async function syncCurrentSyd(exec, today = mxToday()) {
+  const cur = await currentSydListId(exec, today);
+  const n = cur ? await syncProductSydPrices(exec, cur) : 0;
+  try {
+    await exec(`INSERT INTO price_master_settings (key, num_value, updated_at) VALUES ('syd_synced_list', $1, now())
+                ON CONFLICT (key) DO UPDATE SET num_value = EXCLUDED.num_value, updated_at = now()`, [cur]);
+  } catch (_) { /* 0231 미적용 */ }
+  return n;
+}
+/** 감시: 지금 유효한 SYD 리스트가 마지막으로 맞춘 리스트와 다르면(예약일 도래) 맞춘다 */
+export async function syncDueSyd({ today = mxToday(), log = null } = {}) {
+  if (!(await priceMasterReady())) return { ran: 0 };
+  let marker = null;
+  try { const r = (await query(`SELECT num_value FROM price_master_settings WHERE key='syd_synced_list'`)).rows[0]; marker = r && r.num_value != null ? Number(r.num_value) : null; }
+  catch (_) { return { ran: 0 }; }
+  const cur = await currentSydListId(query, today);
+  if (!cur || cur === marker) return { ran: 0 };
+  const n = await withTx((c) => syncCurrentSyd(c.query.bind(c), today));
+  try { log && log.info && log.info(`[priceMaster] SYD 리스트 #${cur} 적용일 도래 — 제품 SYD List ${n}개 갱신`); } catch (_) {}
+  return { ran: 1, synced: n };
 }
 
 /** 두 리스트 비교 집계 */

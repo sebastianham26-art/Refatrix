@@ -208,6 +208,59 @@ await t('할인률 변경: 디렉터만 · 범위 검사 · 바꾼 값은 다음
   assert.equal((await srch('G4368', 3)).discounts.CTR, 47);
 });
 
+// ── 1216f · 일괄 % 인상·인하(적용일 예약) ──
+const { syncDueSyd, mxToday: today0 } = await import('../src/priceMaster.js');
+const { currentCompListId, compPricesFor } = await import('../src/compPrice.js');
+const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const TODAY = today0(), FUT = addDays(TODAY, 5);
+const adj = (b) => call('POST', '/api/price-master/comp/adjust', { pin: '1234', ...b });
+await t('일괄 %: 검증 — 브랜드 · 0% · 범위 · 지난 날짜 · PIN · 기준 리스트 없음', async () => {
+  assert.equal((await adj({ brand: 'XYZ', pct: 5 })).error, 'bad_brand');
+  assert.equal((await adj({ brand: 'BAW', pct: 0 })).error, 'bad_pct');
+  assert.equal((await adj({ brand: 'BAW', pct: -60 })).error, 'bad_pct');
+  assert.equal((await adj({ brand: 'BAW', pct: 5, effective_date: '2020-01-01' })).error, 'past_date');
+  assert.equal((await adj({ brand: 'BAW', pct: 5, pin: '0000' })).status, 403);
+  assert.equal((await adj({ brand: 'KYB', pct: 5 })).error, 'no_base_list');
+  assert.equal((await call('POST', '/api/price-master/comp/adjust', { brand: 'BAW', pct: 5, pin: '9999' }, 2)).status, 403);   // 영업사원(가격 마스터 권한 없음)
+});
+await t('BAW +10% 오늘부터 → 새 리스트(기준 08-01 × 1.1) · 바로 비교 · 앱 가격 반영', async () => {
+  const r = await adj({ brand: 'baw', pct: 10, note: 'aviso BAW' }); assert.equal(r.status, 200, JSON.stringify(r));
+  assert.deepEqual([r.brand, r.list_date, r.codes, r.pct, r.scheduled, r.base_list_date], ['BAW', TODAY, 2, 10, false, '2026-08-01']);
+  const L = (await get('/api/price-master/comp/lists?brand=BAW')).items[0];
+  assert.equal(L.id, r.id); assert.equal(L.adj_pct, 10); assert.equal(L.file_name, '일괄 +10%'); assert.match(L.note, /일괄 \+10% \(기준 리스트 2026-08-01\) · aviso BAW/);
+  assert.deepEqual([L.up, L.down, L.same, L.new, L.gone], [2, 0, 0, 0, 0]); assert.equal(L.scheduled, false);
+  const c = await get('/api/price-master/comp/compare?codes=CQ0728R'); assert.equal(c.items[0].competitors.BAW.price, 99);   // 90 × 1.1
+});
+let GF;
+await t('GROB −5% 미래 날짜 → 예약(오늘은 그대로) · 목록에 「예정」 · 그날이 되면 반영', async () => {
+  const r = await adj({ brand: 'GROB', pct: -5, effective_date: FUT }); assert.equal(r.status, 200, JSON.stringify(r));
+  GF = r.id; assert.equal(r.scheduled, true); assert.equal(r.base_list_date, TODAY);
+  assert.equal((await get('/api/price-compare/search?q=G4368')).items[0].prices.GROB, 420);   // 아직 오늘 리스트
+  const up = (await get('/api/price-compare/search?q=G4368')).upcoming; assert.deepEqual(up.find((x) => x.brand === 'GROB'), { brand: 'GROB', date: FUT, adj_pct: -5 });
+  const L = (await get('/api/price-master/comp/lists?brand=GROB')).items; assert.equal(L[0].id, GF); assert.equal(L[0].scheduled, true);
+  assert.equal((await get('/api/price-master/comp/items?brand=GROB')).list.scheduled, false);   // 가격표 기본 = 지금 유효한 리스트
+  assert.equal((await get('/api/price-master/comp/items?brand=GROB&list_id=' + GF)).rows.find((x) => x.code === 'G4368').price, 399);
+  assert.equal(await currentCompListId(query, 'GROB', FUT), GF);
+  // 적용일의 앱 가격(compPricesFor 는 오늘 기준 — 날짜를 당겨 확인)
+  await query(`UPDATE comp_price_lists SET list_date = $2 WHERE id = $1`, [GF, TODAY]);
+  assert.equal((await compPricesFor(['CB0099'], ['GROB'])).get('CB0099').GROB.price, 399);
+  await query(`UPDATE comp_price_lists SET list_date = $2 WHERE id = $1`, [GF, FUT]);
+});
+await t('SYD +5% 오늘 → 제품 SYD List 즉시 · SYD −10% 미래 → 감시가 적용일에 제품 SYD List 갱신', async () => {
+  const sl = Number((await query(`INSERT INTO syd_price_lists (list_date, file_name, code_count) VALUES ('2026-11-01','s.xlsx',2) RETURNING id`)).rows[0].id);
+  await query(`INSERT INTO syd_price_items (list_id, syd_norm, syd_code, price, familia) VALUES ($1,'545008H310','54500-8H310',1140,'HORQ'),($1,'1026018','1026018',250,'ROT')`, [sl]);
+  let r = await adj({ brand: 'SYD', pct: 5 }); assert.equal(r.status, 200, JSON.stringify(r));
+  assert.equal(r.synced >= 1, true);
+  assert.equal(Number((await query(`SELECT list_price_syd FROM products WHERE id=$1`, [P1])).rows[0].list_price_syd), 1197);
+  assert.equal(Number((await query(`SELECT list_price_syd FROM products WHERE id=$1`, [P2])).rows[0].list_price_syd), 262.5);
+  r = await adj({ brand: 'SYD', pct: -10, effective_date: FUT }); assert.equal(r.scheduled, true); assert.equal(r.synced, 0);
+  assert.equal(Number((await query(`SELECT list_price_syd FROM products WHERE id=$1`, [P1])).rows[0].list_price_syd), 1197);   // 아직
+  assert.deepEqual(await syncDueSyd({ today: TODAY }), { ran: 0 });                          // 오늘은 할 일 없음
+  const d = await syncDueSyd({ today: FUT }); assert.equal(d.ran, 1);                         // 적용일
+  assert.equal(Number((await query(`SELECT list_price_syd FROM products WHERE id=$1`, [P1])).rows[0].list_price_syd), 1077.3);
+  assert.deepEqual(await syncDueSyd({ today: FUT }), { ran: 0 });                             // 한 번만
+});
+
 await app.close(); await pool.end();
 { const a = new pg.Client({ connectionString: ADMIN }); await a.connect(); await a.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`); await a.end(); }
 console.log(`\n${pass} passed, ${fail} failed`);

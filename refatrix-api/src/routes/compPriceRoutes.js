@@ -10,6 +10,8 @@
 //            view: linked · unlinked · up · down · new · same
 //   GET    /api/price-master/comp/items/history?brand=&code=   그 코드의 리스트별 가격 + 연결 CTR
 //   DELETE /api/price-master/comp/lists/:id                    {pin}
+//   POST   /api/price-master/comp/adjust                       {brand(SYD·BAW·GROB), pct(+5 · −3), effective_date(오늘 이후 가능), note, pin}
+//            1216f · 기준 리스트 × (1+%) 로 그 날짜 리스트를 만든다 — 미래 날짜면 그날부터 앱 · 견적 비교에 쓰임(예약)
 //   GET    /api/price-master/comp/compare?codes=CTR1,CTR2&brands=BAW,GROB
 //            CTR 별 CTR List · SYD List · 브랜드별 최신 리스트 가격 — 가격 비교 앱용
 //
@@ -25,7 +27,7 @@ import { mxToday, isYmd } from '../priceMaster.js';
 import { normCode, activeVersionId, bridgeCodes } from '../xrefMaster.js';
 import {
   COMP_PRICE_BRANDS, compBrand, compPriceReady, parseCompRows, prevCompList, latestCompListId,
-  compareCompCounts, compLinks, compPricesFor,
+  compareCompCounts, compLinks, compPricesFor, currentCompListId, adjBrand, adjustCompetitorPrices,
 } from '../compPrice.js';
 
 const PAGE = 'pricemaster';
@@ -36,6 +38,18 @@ const num = (v) => (v == null ? null : Number(v));
 export const COMPARE_PAGES = ['pricecompare', 'pricemaster', 'quote', 'sales'];
 const CMP = { preHandler: [authGuard, requirePageAny(COMPARE_PAGES)] };
 const SEARCH_MAX = 20;
+// 1216f · 예약된 경쟁사 가격 변경(기준일 > 오늘) — 브랜드마다 가장 가까운 것 하나
+async function upcomingChanges() {
+  const today = mxToday(); const out = [];
+  try {
+    const c = (await query(`SELECT DISTINCT ON (brand) brand, to_char(list_date,'YYYY-MM-DD') AS d, adj_pct FROM comp_price_lists
+                              WHERE list_date > $1::date ORDER BY brand, list_date, id`, [today])).rows;
+    const sy = (await query(`SELECT to_char(list_date,'YYYY-MM-DD') AS d, adj_pct FROM syd_price_lists WHERE list_date > $1::date ORDER BY list_date, id LIMIT 1`, [today])).rows;
+    for (const r of sy) out.push({ brand: 'SYD', date: r.d, adj_pct: r.adj_pct == null ? null : Number(r.adj_pct) });
+    for (const r of c) out.push({ brand: r.brand, date: r.d, adj_pct: r.adj_pct == null ? null : Number(r.adj_pct) });
+  } catch (_) { /* 0394 전 */ }
+  return out;
+}
 // 1216c · 브랜드별 할인률 — price_master_settings(cmp_disc_*) 에 저장. 표/값이 없으면 이 기본값.
 export const CMP_DISC_DEFAULT = { SYD: 23, BAW: 10, GROB: 30, CTR: 49 };
 const DISC_BRANDS = Object.keys(CMP_DISC_DEFAULT);
@@ -88,7 +102,7 @@ export default async function compPriceRoutes(app) {
     if (!ready) return { ready: false, brands: COMP_PRICE_BRANDS.map((b) => ({ brand: b, list_id: null })) };
     const rows = (await query(
       `SELECT DISTINCT ON (brand) brand, id, to_char(list_date,'YYYY-MM-DD') AS d, code_count, (SELECT COUNT(*) FROM comp_price_lists x WHERE x.brand = l.brand)::int AS lists
-         FROM comp_price_lists l ORDER BY brand, list_date DESC, id DESC`)).rows;
+         FROM comp_price_lists l WHERE list_date <= $1::date ORDER BY brand, list_date DESC, id DESC`, [mxToday()])).rows;   // 1216f · 지금 유효한 리스트
     const by = new Map(rows.map((r) => [r.brand, r]));
     return { ready: true, brands: COMP_PRICE_BRANDS.map((b) => {
       const r = by.get(b);
@@ -151,14 +165,15 @@ export default async function compPriceRoutes(app) {
         WHERE l.brand = $1 ORDER BY l.list_date DESC, l.id DESC LIMIT 100`, [brand])).rows;
     return { brand, items: rows.map((r) => ({ id: Number(r.id), brand: r.brand, list_date: r.d, file_name: r.file_name, code_count: r.code_count,
       prev_list_id: num(r.prev_list_id), prev_date: r.prev_date, up: r.up_count, down: r.down_count, same: r.same_count,
-      new: r.new_count, gone: r.gone_count, dup: r.dup_count, by_name: r.by_name, created_at: r.created_at })) };
+      new: r.new_count, gone: r.gone_count, dup: r.dup_count, by_name: r.by_name, created_at: r.created_at,
+      adj_pct: r.adj_pct == null ? null : Number(r.adj_pct), base_list_id: num(r.base_list_id), scheduled: r.d > mxToday(), note: r.note || null })) };
   });
 
   app.get('/api/price-master/comp/items', READ, async (req, reply) => {
     if (!(await gate(reply))) return;
     const qv = req.query || {};
     const brand = compBrand(qv.brand); if (!brand) return badBrand(reply);
-    const listId = Number(qv.list_id) > 0 ? Number(qv.list_id) : await latestCompListId(query, brand);
+    const listId = Number(qv.list_id) > 0 ? Number(qv.list_id) : ((await currentCompListId(query, brand)) || (await latestCompListId(query, brand)));   // 1216f · 기본 = 지금 유효한 리스트
     if (!listId) return { brand, list: null, familias: [], kpi: null, rows: [], total: 0 };
     const L = (await query(`SELECT id, brand, to_char(list_date,'YYYY-MM-DD') AS d, file_name FROM comp_price_lists WHERE id=$1`, [listId])).rows[0];
     if (!L || L.brand !== brand) return reply.code(404).send({ error: 'not_found' });
@@ -214,7 +229,7 @@ export default async function compPriceRoutes(app) {
     const limit = Math.min(Math.max(Number(qv.limit) || 200, 1), 50000);
     const offset = Math.max(Number(qv.offset) || 0, 0);
     return {
-      brand, list: { id: Number(L.id), date: L.d, file_name: L.file_name, prev_id: prev, prev_date: prevD },
+      brand, list: { id: Number(L.id), date: L.d, file_name: L.file_name, prev_id: prev, prev_date: prevD, scheduled: L.d > mxToday() },
       familias, kpi, total: rows.length, offset, limit, rows: rows.slice(offset, offset + limit),
     };
   });
@@ -258,6 +273,26 @@ export default async function compPriceRoutes(app) {
     if (!out) return reply.code(404).send({ error: 'not_found' });
     clearCompLinkCache();
     await logEvent({ userId: perm.userId, action: 'delete', target: `comp_list:${id}`, detail: { brand: out.brand } });
+    return { ok: true, ...out };
+  });
+
+  // 1216f · 일괄 % 인상·인하(적용일 예약) — SYD · BAW · GROB
+  app.post('/api/price-master/comp/adjust', WRITE, async (req, reply) => {
+    if (!(await gate(reply))) return;
+    const { perm } = req.ctx; const b = req.body || {};
+    const brand = adjBrand(b.brand); if (!brand) return reply.code(400).send({ error: 'bad_brand', brands: ['SYD', 'BAW', 'GROB'] });
+    const pct = Math.round(Number(b.pct) * 100) / 100;
+    if (!Number.isFinite(pct) || pct === 0 || pct < -50 || pct > 100) return reply.code(400).send({ error: 'bad_pct' });
+    const today = mxToday(); const eff = String(b.effective_date || today);
+    if (!isYmd(eff)) return reply.code(400).send({ error: 'bad_date' });
+    if (eff < today) return reply.code(400).send({ error: 'past_date', today });
+    const mig = (await query(`SELECT COUNT(*)::int AS n FROM information_schema.columns WHERE table_schema='public' AND column_name='adj_pct' AND table_name IN ('comp_price_lists','syd_price_lists')`)).rows[0].n;
+    if (mig < 2) return reply.code(503).send({ error: 'migration_required', detail: '서버 마이그레이션(0395) 후에 쓸 수 있습니다 — npm run migrate' });   // 반쪽 배포 안전
+    if (!(await pinOk(perm, b.pin))) return reply.code(403).send({ error: 'bad_pin' });
+    const out = await withTx((c) => adjustCompetitorPrices(c, { brand, pct, eff, note: String(b.note || '').trim().slice(0, 200) || null, userId: perm.userId, today }));
+    if (out.error) return reply.code(400).send(out);
+    clearCompLinkCache();
+    await logEvent({ userId: perm.userId, action: 'create', target: `${brand === 'SYD' ? 'syd' : 'comp'}_list:${out.id}`, detail: { adjust: pct, brand, effective_date: eff, base: out.base_list_id } });
     return { ok: true, ...out };
   });
 
@@ -311,7 +346,7 @@ export default async function compPriceRoutes(app) {
         for (const r of xr) add(r.product_id, { via: 'xref', brand: String(r.brand || '').toUpperCase().replace(/[0-9]+$/, ''), code: r.xref_code });
       } catch (_) { /* 0130 미적용 */ }
     }
-    if (!hits.size) return { q: raw, items: [], ready: await compPriceReady(), discounts: await getCmpDiscounts() };
+    if (!hits.size) return { q: raw, items: [], ready: await compPriceReady(), discounts: await getCmpDiscounts(), upcoming: await upcomingChanges() };
     const ids = [...hits.keys()];
     const prods = (await query(
       `SELECT p.id, p.code, p.name, p.list_price, p.list_price_syd, p.is_active,
@@ -322,7 +357,7 @@ export default async function compPriceRoutes(app) {
     const cp = ready ? await compPricesFor(prods.map((p) => p.code), ['BAW', 'GROB']) : new Map();
     const order = new Map(ids.map((id, i) => [id, i]));
     return {
-      q: raw, ready, discounts: await getCmpDiscounts(),
+      q: raw, ready, discounts: await getCmpDiscounts(), upcoming: await upcomingChanges(),
       items: prods.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id))).map((p) => ({
         code: p.code, name: p.name || null, active: p.is_active !== false, aplicacion: p.apps || null,
         match: hits.get(Number(p.id)), syd_codes: p.syd_codes || null,

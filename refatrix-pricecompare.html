@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · Comparar precios · build pc-1216e</title>
+<title>Refatrix ERP · Comparar precios · build pc-1216f</title>
 <style>
   :root{--paper:#F4F5F7;--card:#fff;--ink:#15181D;--muted:#5B6270;--line:#E5E7EB;--ctr:#E2231A;--ctr-d:#B01810;--ok:#0F7A3D;--okbg:#E7F6EC;--bad:#B01810;--badbg:#FDE9E8;
     --SYD:#0A5CAB;--SYDi:#0A5CAB;--SYDt:#E6EFF8;--BAW:#E4007C;--BAWi:#C0006A;--BAWt:#FCE6F2;--GROB:#F5C400;--GROBi:#7A5C00;--GROBt:#FEF6D6;--CTR:#E2231A;--CTRi:#C41E16;--CTRt:#FDE9E8}
@@ -95,6 +95,7 @@
       <div class="chips" id="chips"></div>
     </div>
 
+    <div class="msg hidden" id="upc" style="margin:0 4px 8px;padding:8px 10px;border-radius:10px;background:#FFF4D6;color:#5C3D00;font-size:12px"></div>
     <div class="lbl"><b data-t="netTitle">Precio neto por marca</b> <span data-t="netSub">menor → mayor · con descuento</span></div>
     <div class="legend"><span><span class="dp" style="background:#F0F1F4;color:#2B303A">−23%</span> <i data-t="lgDisc" style="font-style:normal">descuento</i></span><span><span class="pos">90%</span> <i data-t="lgPos" style="font-style:normal">precio neto vs SYD (SYD = 100%)</i></span></div>
     <div class="card" style="padding:4px 14px" id="rows"></div>
@@ -128,7 +129,7 @@
 <script>
 (function(){
   'use strict';
-  var BUILD='pc-1216e'; try{ console.log('[pricecompare] build '+BUILD); }catch(e){}
+  var BUILD='pc-1216f'; try{ console.log('[pricecompare] build '+BUILD); }catch(e){}
   var $=function(id){ return document.getElementById(id); };
   // 1216d · 가격 마스터 안(embed=1 · lang=ko)에서는 한국어, 휴대폰 간편 모드(단독)에서는 스페인어
   var QP=(function(){ var o={}; try{ new URLSearchParams(location.search).forEach(function(v,k){ o[k]=v; }); new URLSearchParams(location.hash.slice(1)).forEach(function(v,k){ o[k]=v; }); }catch(e){} return o; })();
@@ -152,7 +153,7 @@
     saving:['Guardando…','저장 중…'], saved:['Guardado. Todos verán estos descuentos hasta el próximo cambio.','저장했습니다. 다음에 바꿀 때까지 모두 이 할인률을 씁니다.'],
     tDisc:['Descuento','할인률'], tPos:['Precio neto vs SYD (SYD = 100%)','SYD 대비 가격 포지션 (SYD 순가 = 100%)'], down:['Bajar descuento','할인률 내리기'], up:['Subir descuento','할인률 올리기'],
     eDir:['Solo el director puede cambiarlos.','디렉터만 바꿀 수 있습니다.'], eBad:['Revise los valores (0 a 90%).','0~90% 사이로 넣으세요.'], eNet:['Sin conexión con el servidor.','서버에 연결할 수 없습니다.'],
-    eForb:['No tiene permiso para esta pantalla.','이 화면 권한이 없습니다.'], eShort:['Escriba al menos 3 caracteres.','3자 이상 넣으세요.']
+    eForb:['No tiene permiso para esta pantalla.','이 화면 권한이 없습니다.'], upc:['⏳ Cambios programados (aún no aplicados): ','⏳ 예약된 경쟁사 가격 변경(아직 미반영): '], since:['desde','부터'], newList:['nueva lista','새 리스트'], eShort:['Escriba al menos 3 caracteres.','3자 이상 넣으세요.']
   };
   function T(k,v){ var r=(DICT[k]||[k,k])[LANG==='ko'?1:0]; if(v) for(var x in v) r=r.split('{'+x+'}').join(v[x]); return r; }
   if(EMBED) document.documentElement.classList.add('embed');
@@ -192,6 +193,8 @@
       $('go').disabled=false;
       if(!d.ok){ m.className='msg err'; m.textContent=ERR[d.error]||('Error: '+(d.error||d.http)); return; }
       if(takeDisc(d.discounts)) renderSets();
+      var up=d.upcoming||[]; $('upc').classList.toggle('hidden',!up.length);
+      $('upc').textContent=up.length?T('upc')+up.map(function(u){ return u.brand+' '+(u.adj_pct!=null?(u.adj_pct>0?'+':'')+u.adj_pct+'%':T('newList'))+' '+(LANG==='ko'?u.date+' '+T('since'):T('since')+' '+u.date); }).join(' · '):'';
       items=d.items||[];
       if(!items.length){ m.className='msg err'; m.textContent=T('notFound',{q:q}); postH(); return; }
       if(items.length===1){ m.textContent=''; pick(0); return; }

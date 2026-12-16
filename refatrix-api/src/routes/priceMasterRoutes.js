@@ -27,7 +27,7 @@ import { APPLIED_BATCH_COND } from '../flatAvgCost.js';   // 2026-11-23 · 가�
 import {
   priceMasterReady, mxToday, isYmd, latestFx, normType, PRICE_COL, ROUNDINGS, normalizeFilter, normalizeChange,
   nvSql, eligibleSql, calcNewPrice, roundTo, buildFilterWhere, buildTargetWhere, describeFilter, createBatch,
-  applyDue, revertBatch, MAX_SELECTED, sydNorm, SYD_NORM_SQL, parseSydRows, prevSydList, latestSydListId,
+  applyDue, revertBatch, MAX_SELECTED, sydNorm, SYD_NORM_SQL, parseSydRows, prevSydList, latestSydListId, currentSydListId, syncCurrentSyd,
   compareSydCounts, syncProductSydPrices, purchaseLinesWithFob, summarizeFob,
   REGIONS, regionOf, profitBase, filterProfitRows, getSga, setSga, settingsReady,
   costSim, COST_SIM_MAX, sydDescReady,
@@ -615,10 +615,10 @@ export default async function priceMasterRoutes(app) {
       await c.query(
         `UPDATE syd_price_lists SET prev_list_id=$2, up_count=$3, down_count=$4, same_count=$5, new_count=$6, gone_count=$7 WHERE id=$1`,
         [id, prev, cmp.up, cmp.down, cmp.same, cmp.new, cmp.gone]);
-      // 가장 최신 리스트일 때만 제품 마스터 SYD List 를 맞춘다(옛 리스트로 덮지 않는다)
-      const latest = await latestSydListId(c.query.bind(c));
-      const synced = latest === id ? await syncProductSydPrices(c.query.bind(c), id) : 0;
-      return { id, prev, cmp, synced, is_latest: latest === id };
+      // 지금 유효한 리스트(기준일 ≤ 오늘 중 최신)일 때만 제품 마스터 SYD List 를 맞춘다(옛 리스트로 덮지 않는다 · 1216f 예약 리스트 고려)
+      const cur = await currentSydListId(c.query.bind(c));
+      const synced = cur === id ? await syncCurrentSyd(c.query.bind(c)) : 0;
+      return { id, prev, cmp, synced, is_latest: cur === id };
     });
     await logEvent({ userId: perm.userId, action: 'create', target: `syd_list:${out.id}`, detail: { list_date: listDate, codes: items.length, ...out.cmp } });
     return { ok: true, id: out.id, list_date: listDate, codes: items.length, dup, error_count: errors.length, errors: errors.slice(0, 200),
@@ -633,7 +633,8 @@ export default async function priceMasterRoutes(app) {
         ORDER BY l.list_date DESC, l.id DESC LIMIT 100`)).rows;
     return { items: rows.map((r) => ({ id: Number(r.id), list_date: r.d, file_name: r.file_name, code_count: r.code_count,
       prev_list_id: num(r.prev_list_id), prev_date: r.prev_date, up: r.up_count, down: r.down_count, same: r.same_count,
-      new: r.new_count, gone: r.gone_count, dup: r.dup_count, by_name: r.by_name, created_at: r.created_at })) };
+      new: r.new_count, gone: r.gone_count, dup: r.dup_count, by_name: r.by_name, created_at: r.created_at,
+      adj_pct: r.adj_pct == null ? null : Number(r.adj_pct), base_list_id: num(r.base_list_id), scheduled: r.d > mxToday(), note: r.note || null })) };   // 1216f
   });
 
   // 리포트: 품목별 분포(코드 기준) + 제품별 제안(CTR 기준, 한 CTR 의 SYD 여럿 → 가장 높은 값)
@@ -725,7 +726,7 @@ export default async function priceMasterRoutes(app) {
   app.get('/api/price-master/syd/items', READ, async (req, reply) => {
     if (!(await gate(reply))) return;
     const qv = req.query || {};
-    const listId = Number(qv.list_id) > 0 ? Number(qv.list_id) : await latestSydListId();
+    const listId = Number(qv.list_id) > 0 ? Number(qv.list_id) : ((await currentSydListId()) || (await latestSydListId()));   // 1216f · 기본 = 지금 유효한 리스트
     if (!listId) return { list: null, familias: [], kpi: null, rows: [], total: 0 };
     const L = (await query(`SELECT id, to_char(list_date,'YYYY-MM-DD') AS d, file_name FROM syd_price_lists WHERE id=$1`, [listId])).rows[0];
     if (!L) return reply.code(404).send({ error: 'not_found' });
@@ -825,8 +826,8 @@ export default async function priceMasterRoutes(app) {
       const was = (await c.query(`DELETE FROM syd_price_lists WHERE id=$1 RETURNING id`, [id])).rowCount;
       if (!was) return null;
       await c.query(`UPDATE syd_price_lists SET prev_list_id = NULL WHERE prev_list_id = $1`, [id]);
-      const latest = await latestSydListId(c.query.bind(c));
-      const synced = latest ? await syncProductSydPrices(c.query.bind(c), latest) : 0;
+      const latest = await currentSydListId(c.query.bind(c));   // 1216f · 지금 유효한 리스트로 다시 맞춤
+      const synced = latest ? await syncCurrentSyd(c.query.bind(c)) : 0;
       return { latest, synced };
     });
     if (!out) return reply.code(404).send({ error: 'not_found' });

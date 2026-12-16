@@ -36,8 +36,8 @@ const txt = (el) => el.innerHTML.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&')
 
 await until(() => calls.some((u) => /price-compare\/discounts/.test(u)));
 await sleep(30);
-ok('화면: 스페인어 · 빌드 pc-1216e · 처음엔 비교 영역 숨김 · 회사 고정 할인 23·10·30·49(서버) · 예전 휴대폰 저장값 지움 · 영업사원은 경쟁사만 ±(CTR 시작값·저장 없음)', () => {
-  assert.equal(w.document.documentElement.lang, 'es'); assert.match(w.document.title, /pc-1216e/);
+ok('화면: 스페인어 · 빌드 pc-1216f · 처음엔 비교 영역 숨김 · 회사 고정 할인 23·10·30·49(서버) · 예전 휴대폰 저장값 지움 · 영업사원은 경쟁사만 ±(CTR 시작값·저장 없음)', () => {
+  assert.equal(w.document.documentElement.lang, 'es'); assert.match(w.document.title, /pc-1216f/);
   assert.ok($('view').classList.contains('hidden'));
   assert.deepEqual([...$('sets').querySelectorAll('.v')].map((x) => x.textContent), ['23%', '10%', '30%', '49%']);
   assert.equal(w.localStorage.getItem('rfx_pc_disc'), null);
@@ -49,7 +49,7 @@ $('q').value = 'a-'; $('go').click();
 ok('3자 미만이면 서버 안 부름', () => { assert.match($('msg').textContent, /al menos 3/); assert.ok(!calls.some((u) => /price-compare\/search/.test(u))); });
 
 // 여러 결과 → 고르기
-SEARCH = { q: 'su042', items: [IT('CQ0728R', { CTR: 1031, SYD: 1140, BAW: 480, GROB: null }, { match: { via: 'xref', brand: 'BAW', code: 'SU042' } }), IT('CQ0729L', { CTR: 900, SYD: 1000, BAW: null, GROB: null })] };
+SEARCH = { q: 'su042', upcoming: [{ brand: 'BAW', date: '2027-01-02', adj_pct: 5 }, { brand: 'SYD', date: '2027-02-01', adj_pct: -3 }], items: [IT('CQ0728R', { CTR: 1031, SYD: 1140, BAW: 480, GROB: null }, { match: { via: 'xref', brand: 'BAW', code: 'SU042' } }), IT('CQ0729L', { CTR: 900, SYD: 1000, BAW: null, GROB: null })] };
 $('q').value = 'su042'; $('go').click(); await until(() => $('res').querySelector('button'));
 ok('결과 여러 개 → 목록(찾은 경로 표시)', () => {
   assert.ok(calls.some((u) => /\/api\/price-compare\/search\?q=su042$/.test(u)));
@@ -74,6 +74,7 @@ ok('고르면: 코드 칩 · 정렬된 순가(낮은 순) · CTR 대비 차이 �
   assert.equal($('ctrNet').textContent, '$525.81'); assert.equal($('dIn').value, '49');
   assert.match($('src').textContent, /BAW 2026-11-01 · GROB 2026-10-01/);
 });
+ok('예약된 경쟁사 가격 변경 안내(모바일)', () => { assert.ok(!$('upc').classList.contains('hidden')); assert.equal($('upc').textContent, '⏳ Cambios programados (aún no aplicados): BAW +5% desde 2027-01-02 · SYD -3% desde 2027-02-01'); });
 ok('목표: SYD −5% · 최저가(BAW)와 같게 · 최저가 −5% → 권장 할인률', () => {
   const t = [...$('tg').querySelectorAll('button')].map(txt);
   assert.equal(t[0], 'Neto SYD −5% Neto meta $833.91 19.1%');

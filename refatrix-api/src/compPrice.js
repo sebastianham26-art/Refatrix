@@ -10,7 +10,7 @@
 //   · 제품 마스터 가격(products.*)은 바꾸지 않는다.
 // =====================================================================
 import { query } from './db.js';
-import { parseSydRows } from './priceMaster.js';
+import { parseSydRows, mxToday, prevSydList, compareSydCounts, currentSydListId, syncCurrentSyd, sydDescReady } from './priceMaster.js';
 import { normCode, normBrand, activeVersionId, masterRows, competitorCodesFor } from './xrefMaster.js';
 
 /** 이 화면에서 받는 브랜드(표시 순서). 서버는 크로스레퍼런스 경쟁사 5개를 받아 두고, 화면은 BAW · GROB 만 보여 준다. */
@@ -42,10 +42,14 @@ export async function prevCompList(exec, id) {
       ORDER BY p.list_date DESC, p.id DESC LIMIT 1`, [id])).rows[0];
   return r ? Number(r.id) : null;
 }
-export async function latestCompListId(exec, brand) {
-  const r = (await exec(`SELECT id FROM comp_price_lists WHERE brand=$1 ORDER BY list_date DESC, id DESC LIMIT 1`, [brand])).rows[0];
+export async function latestCompListId(exec, brand, today = null) {
+  const r = today
+    ? (await exec(`SELECT id FROM comp_price_lists WHERE brand=$1 AND list_date <= $2::date ORDER BY list_date DESC, id DESC LIMIT 1`, [brand, today])).rows[0]
+    : (await exec(`SELECT id FROM comp_price_lists WHERE brand=$1 ORDER BY list_date DESC, id DESC LIMIT 1`, [brand])).rows[0];
   return r ? Number(r.id) : null;
 }
+/** 1216f · 지금 유효한 리스트 = 기준일 ≤ 오늘(멕시코) 중 최신. 미래 기준일 리스트(일괄 % 예약)는 그날부터. */
+export const currentCompListId = (exec, brand, today = mxToday()) => latestCompListId(exec, brand, today);
 export async function compareCompCounts(exec, listId, prevId) {
   if (!prevId) {
     const n = (await exec(`SELECT COUNT(*)::int AS n FROM comp_price_items WHERE list_id=$1`, [listId])).rows[0].n;
@@ -132,7 +136,7 @@ export async function compPricesFor(ctrCodes, brands = ['BAW', 'GROB'], exec = q
   if (!want.length || !codes.length) return out;
   const cc = await competitorCodesFor(codes, want, exec);   // Map(CTR → { BRAND:[code…] })
   for (const b of want) {
-    const lid = await latestCompListId(exec, b);
+    const lid = await currentCompListId(exec, b);   // 1216f · 예약(미래) 리스트는 적용일부터
     const L = lid ? (await exec(`SELECT to_char(list_date,'YYYY-MM-DD') AS d FROM comp_price_lists WHERE id=$1`, [lid])).rows[0] : null;
     const norms = new Set();
     for (const v of cc.values()) for (const c of (v[b] || [])) norms.add(normCode(c));
@@ -153,4 +157,55 @@ export async function compPricesFor(ctrCodes, brands = ['BAW', 'GROB'], exec = q
     }
   }
   return out;
+}
+
+
+// ── 1216f · 일괄 % 인상·인하(적용일 예약) ─────────────────────────────
+//   기준 리스트 = 그 브랜드에서 기준일 ≤ 적용일 인 리스트 중 최신. 새 리스트 = 기준 × (1 + pct/100), 0.01 반올림, 기준일 = 적용일.
+//   SYD 는 syd_price_lists(대응품번 · 제품 SYD List 동기화), BAW · GROB … 는 comp_price_lists.
+export const ADJ_BRANDS = ['SYD', 'BAW', 'GROB', 'VAZLO', 'KYB', 'MOOG'];
+export function adjBrand(b) { const k = normBrand(b); return k && ADJ_BRANDS.includes(k) ? k : null; }
+export async function adjustCompetitorPrices(c, { brand, pct, eff, note = null, userId = null, today = mxToday() }) {
+  const q = c.query.bind(c);
+  const f = 1 + Number(pct) / 100;
+  const isSyd = brand === 'SYD';
+  const T = isSyd ? { L: 'syd_price_lists', I: 'syd_price_items', N: 'syd_norm' } : { L: 'comp_price_lists', I: 'comp_price_items', N: 'code_norm' };
+  const bw = isSyd ? '' : ' AND brand = $2';
+  const base = (await q(
+    `SELECT id, to_char(list_date,'YYYY-MM-DD') AS d FROM ${T.L} WHERE list_date <= $1::date${bw} ORDER BY list_date DESC, id DESC LIMIT 1`,
+    isSyd ? [eff] : [eff, brand])).rows[0];
+  if (!base) return { error: 'no_base_list' };
+  const baseId = Number(base.id);
+  const sign = pct > 0 ? '+' : '';
+  const autoNote = `일괄 ${sign}${pct}% (기준 리스트 ${base.d})` + (note ? ` · ${note}` : '');
+  const n = (await q(`SELECT COUNT(*)::int AS n FROM ${T.I} WHERE list_id=$1`, [baseId])).rows[0].n;
+  if (!n) return { error: 'empty_base_list' };
+  let id;
+  if (isSyd) {
+    id = Number((await q(
+      `INSERT INTO syd_price_lists (list_date, file_name, code_count, dup_count, note, created_by, adj_pct, base_list_id)
+       VALUES ($1,$2,$3,0,$4,$5,$6,$7) RETURNING id`, [eff, `일괄 ${sign}${pct}%`, n, autoNote.slice(0, 300), userId, pct, baseId])).rows[0].id);
+    const desc = await sydDescReady(q);
+    await q(`INSERT INTO syd_price_items (list_id, syd_norm, syd_code, price, familia${desc ? ', descripcion' : ''})
+             SELECT $1, syd_norm, syd_code, ROUND(price * $2::numeric, 2), familia${desc ? ', descripcion' : ''} FROM syd_price_items WHERE list_id = $3`, [id, f, baseId]);
+  } else {
+    id = Number((await q(
+      `INSERT INTO comp_price_lists (brand, list_date, file_name, code_count, dup_count, note, created_by, adj_pct, base_list_id)
+       VALUES ($1,$2,$3,$4,0,$5,$6,$7,$8) RETURNING id`, [brand, eff, `일괄 ${sign}${pct}%`, n, autoNote.slice(0, 300), userId, pct, baseId])).rows[0].id);
+    await q(`INSERT INTO comp_price_items (list_id, code_norm, code, price, familia, descripcion)
+             SELECT $1, code_norm, code, ROUND(price * $2::numeric, 2), familia, descripcion FROM comp_price_items WHERE list_id = $3`, [id, f, baseId]);
+  }
+  // 비교 대상(바로 앞) · 바로 뒤 리스트의 비교 대상 다시 맞춤
+  const prevOf = isSyd ? (x) => prevSydList(q, x) : (x) => prevCompList(q, x);
+  const cmpOf = isSyd ? (a, b) => compareSydCounts(q, a, b) : (a, b) => compareCompCounts(q, a, b);
+  const setCmp = (lid, p, cm) => q(`UPDATE ${T.L} SET prev_list_id=$2, up_count=$3, down_count=$4, same_count=$5, new_count=$6, gone_count=$7 WHERE id=$1`,
+    [lid, p, cm.up, cm.down, cm.same, cm.new, cm.gone]);
+  const prev = await prevOf(id); await setCmp(id, prev, await cmpOf(id, prev));
+  const next = (await q(
+    `SELECT x.id FROM ${T.L} x, ${T.L} c WHERE c.id=$1 AND x.id<>c.id${isSyd ? '' : ' AND x.brand=c.brand'}
+        AND (x.list_date, x.id) > (c.list_date, c.id) ORDER BY x.list_date, x.id LIMIT 1`, [id])).rows[0];
+  if (next) { const nid = Number(next.id); await setCmp(nid, id, await cmpOf(nid, id)); }
+  let synced = 0;
+  if (isSyd && eff <= today && (await currentSydListId(q, today)) === id) synced = await syncCurrentSyd(q, today);
+  return { id, brand, list_date: eff, codes: n, pct, base_list_id: baseId, base_list_date: base.d, scheduled: eff > today, synced };
 }

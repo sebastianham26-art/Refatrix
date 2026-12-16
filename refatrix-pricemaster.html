@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 가격 마스터 · build pm-1216cmp</title>
+<title>Refatrix ERP · 가격 마스터 · build pm-1216adj</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -318,6 +318,21 @@
 
     <!-- ⑤-3 경쟁사 BAW · GROB (2026-12-16 · 0394) -->
     <section id="t-comp" class="hidden">
+      <div class="card wOnly" id="adjCard">
+        <p class="ttl">📈 경쟁사 가격 일괄 % 인상 · 인하 (적용일 예약)</p>
+        <p class="sub2">경쟁사가 「○월 ○일부터 전 품목 ○% 인상/인하」 한다는 정보를 받으면 여기서 넣습니다. 그 날짜 기준 <b>가장 최신 리스트 × (1 ± %)</b>로 새 리스트를 그 날짜로 만듭니다.
+          <b>미래 날짜면 예약</b> — 그날(멕시코 00:00 이후)부터 가격 비교(휴대폰 간편 모드 · ⑤-4) · 가격표에 쓰입니다. SYD는 그날 제품 마스터의 SYD List도 자동으로 바뀝니다.
+          되돌리려면 아래 리스트 목록에서 그 리스트를 <b>삭제</b>(PIN)하세요.</p>
+        <div class="row">
+          <div class="f" style="max-width:150px"><label for="adjBrand">브랜드</label><select id="adjBrand"><option value="SYD">SYD</option><option value="BAW">BAW</option><option value="GROB">GROB</option></select></div>
+          <div class="f" style="max-width:200px"><label>방향</label><div class="seg" id="adjDir"><button class="on up" data-v="1">▲ 인상</button><button data-v="-1">▼ 인하</button></div></div>
+          <div class="f" style="max-width:120px"><label for="adjPct">% </label><input id="adjPct" type="number" step="0.1" min="0.1" max="100" placeholder="예: 5"></div>
+          <div class="f" style="max-width:170px"><label for="adjDate">적용일</label><input type="date" id="adjDate"></div>
+          <div class="f" style="flex:2"><label for="adjNote">메모 (선택)</label><input id="adjNote" maxlength="200" placeholder="예: BAW 공문 12/10 · 2027-01-02부터 5% 인상"></div>
+          <div style="flex:0 0 auto"><button class="btn gold" id="btnAdj" disabled>만들기</button></div>
+        </div>
+        <div class="msg" id="adjMsg"></div>
+      </div>
       <div class="card">
         <div class="row" style="align-items:center;justify-content:space-between;margin-bottom:6px">
           <p class="ttl" style="margin:0">경쟁사 가격 리스트 — <span id="cpBrandTtl">BAW</span></p>
@@ -489,7 +504,7 @@
 
 (function(){
   'use strict';
-  const BUILD='pm-1216cmp';
+  const BUILD='pm-1216adj';
   try{ console.log('[pricemaster] build '+BUILD); }catch(e){}
   const $=(id)=>document.getElementById(id);
   const esc=(s)=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -504,7 +519,7 @@
     no_targets:'대상 제품이 없습니다',too_many:'제품이 너무 많습니다',migration_required:'서버 마이그레이션(0229) 후에 쓸 수 있습니다',not_scheduled:'예약 상태가 아닙니다',not_applied:'적용된 묶음만 되돌릴 수 있습니다',
     nothing_to_revert:'되돌릴 제품이 없습니다 — 모두 뒤에 다른 변경이 있습니다',not_found:'찾을 수 없습니다',director_only:'디렉터만 쓸 수 있는 화면입니다',forbidden:'권한이 없습니다',network:'서버에 연결할 수 없습니다',
     code_required:'코드를 입력하세요',bad_price:'가격을 확인하세요',same_price:'지금 값과 같습니다',no_rows:'읽을 수 있는 줄이 없습니다',
-    bad_sga:'판관비율은 0 이상 100 미만으로 넣으세요',bad_brand:'브랜드를 고르세요',mig0231:'서버 마이그레이션(0231) 후에 저장할 수 있습니다 — npm run migrate'};
+    bad_sga:'판관비율은 0 이상 100 미만으로 넣으세요',bad_brand:'브랜드를 고르세요',no_base_list:'그 날짜 이전에 올린 리스트가 없습니다 — 먼저 가격 리스트를 올리세요',empty_base_list:'기준 리스트에 코드가 없습니다',mig0231:'서버 마이그레이션(0231) 후에 저장할 수 있습니다 — npm run migrate'};
   const errKo=(e)=>ERR_KO[e]||e||'오류';
   const STATUS={scheduled:['예약','b-sc'],applied:['적용','b-ap'],reverted:['되돌림','b-rv'],cancelled:['취소','b-cx']};
   const RESULT={applied:['적용','b-ap'],pending:['예약','b-sc'],no_price:['가격 없음','b-sk'],no_syd:['SYD 없음','b-sk'],deleted:['삭제됨','b-sk'],no_change:['변화 없음','b-in'],to_zero:['0 이하 → 제외','b-sk'],reverted:['되돌림','b-rv'],revert_skipped:['되돌리기 제외','b-sk']};
@@ -696,7 +711,7 @@
     canEdit=f.can_edit!==false;                                   // 구버전 서버(필드 없음) = 디렉터 전용 시절 → 수정 가능
     $('app').classList.toggle('ro',!canEdit); $('roNote').classList.toggle('hidden',canEdit);
     $('migWarn').classList.toggle('hidden',ready);
-    $('eff').value=today; $('eff').min=today; $('sydDate').value=today; $('sydDate').max=today; $('compDate').value=today; $('compDate').max=today;
+    $('eff').value=today; $('eff').min=today; $('sydDate').value=today; $('sydDate').max=today; $('compDate').value=today; $('compDate').max=today; $('adjDate').value=today; $('adjDate').min=today;
     $('torigin').innerHTML='<option value="">전체</option>'+facets.origin.map(o=>'<option value="'+esc(o.v)+'">'+esc(o.v==='__none__'?'(없음)':o.v)+' ('+o.n+')</option>').join('');
     $('prOrigin').innerHTML='<option value="">전체</option>'+facets.origin.map(o=>'<option value="'+esc(o.v)+'">'+esc(o.v==='__none__'?'(없음)':o.v)+'</option>').join('');
     renderTHead();
@@ -1106,6 +1121,38 @@
     bindSort($('phTbl'),'ph',renderProduct); bindSort($('psTbl'),'ps',renderProduct);
     $('pToCmp').addEventListener('click',()=>gotoCompare(p.code));
   }
+  // ═══ ⑤-3 📈 경쟁사 가격 일괄 % (2026-12-16f) ═══
+  function listBadges(l){
+    return (l.scheduled?' <span class="badge b-sc">예정</span>':'')+(l.adj_pct!=null?' <span class="badge '+(l.adj_pct>0?'b-ap':'b-dn')+'">일괄 '+(l.adj_pct>0?'+':'')+esc(l.adj_pct)+'%</span>':'');
+  }
+  let adjDir=1;
+  $('adjDir').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ adjDir=Number(b.dataset.v); $('adjDir').querySelectorAll('button').forEach(x=>{ x.classList.toggle('on',x===b); x.classList.toggle('up',x===b&&adjDir>0); x.classList.toggle('down',x===b&&adjDir<0); }); adjCheck(); }));
+  function adjVals(){ const v=Number(String($('adjPct').value).replace(',','.')); return {brand:$('adjBrand').value, pct:Math.round(v*100)/100*adjDir, raw:v, eff:$('adjDate').value}; }
+  function adjCheck(){
+    const a=adjVals(); const ok=a.raw>0&&a.raw<=(adjDir>0?100:50)&&/^\d{4}-\d{2}-\d{2}$/.test(a.eff)&&a.eff>=today;
+    $('btnAdj').disabled=!ready||!ok;
+    $('adjMsg').className='msg'; $('adjMsg').textContent=ok?(a.brand+' 전 품목 '+(a.pct>0?'+':'')+a.pct+'% · '+(a.eff>today?a.eff+' 부터 (예약)':'오늘부터 바로')+' — 「만들기」를 누르면 기준 리스트를 확인하고 PIN 을 받습니다.'):'';
+  }
+  ['adjBrand','adjPct','adjDate'].forEach(id=>{ $(id).addEventListener('input',adjCheck); $(id).addEventListener('change',adjCheck); });
+  $('btnAdj').addEventListener('click',async()=>{
+    const a=adjVals();
+    const L=await api(a.brand==='SYD'?'/api/price-master/syd/lists':'/api/price-master/comp/lists?brand='+a.brand);
+    const base=L.ok?(L.items||[]).filter(l=>l.list_date<=a.eff).sort((x,y)=>x.list_date<y.list_date?1:x.list_date>y.list_date?-1:y.id-x.id)[0]:null;
+    if(!base){ $('adjMsg').className='msg err'; $('adjMsg').textContent=errKo('no_base_list'); return; }
+    confirmModal({title:a.brand+' 일괄 '+(a.pct>0?'▲ 인상 +':'▼ 인하 ')+a.pct+'%',noDate:true,okText:a.eff>today?'예약 만들기':'지금 적용',
+      body:'<p><b>'+esc(a.brand)+'</b> 기준 리스트 <b>'+esc(base.list_date)+'</b>('+(base.code_count||0).toLocaleString('es-MX')+'개 코드)의 모든 가격에 <b>'+(a.pct>0?'+':'')+a.pct+'%</b> 를 적용한 새 리스트를 <b>'+esc(a.eff)+'</b> 기준일로 만듭니다.</p>'
+        +'<p class="sub2">'+(a.eff>today?'예약 — '+esc(a.eff)+' 부터 가격 비교(휴대폰 · ⑤-4)'+(a.brand==='SYD'?' · 제품 SYD List':'')+'에 쓰입니다. 그 전까지는 지금 리스트가 그대로입니다.':'오늘부터 바로 가격 비교'+(a.brand==='SYD'?' · 제품 SYD List':'')+'에 쓰입니다.')+' 되돌리려면 리스트 목록에서 삭제하세요.</p>'},
+      async({pin})=>{
+        const d=await api('/api/price-master/comp/adjust',{method:'POST',body:JSON.stringify({brand:a.brand,pct:a.pct,effective_date:a.eff,note:$('adjNote').value.trim(),pin})});
+        if(!d.ok&&d.error==='migration_required'&&d.detail) return Object.assign({},d,{error:d.detail});   // 0395 전 안내
+        if(d.ok){ closeModal(); $('adjPct').value=''; $('adjNote').value='';
+          $('adjMsg').className='msg ok'; $('adjMsg').textContent='만들었습니다 — '+d.brand+' '+d.list_date+(d.scheduled?' (예정)':'')+' · 코드 '+d.codes.toLocaleString('es-MX')+'개 · 기준 '+d.base_list_date+(d.brand==='SYD'&&!d.scheduled?' · 제품 SYD List '+d.synced+'개 갱신':'');
+          $('btnAdj').disabled=true; loaded.table=0;
+          if(d.brand==='SYD') loadSydLists(); else if(d.brand===cpBrand){ cpListsFor=null; openComp(); } else toast(d.brand+' 리스트를 만들었습니다 — 위 브랜드를 바꿔 확인하세요');
+        }
+        return d; });
+  });
+
   // ═══ ⑤-4 💲 가격 비교 (2026-12-16d) ═══ — refatrix-pricecompare.html?embed=1&lang=ko 를 iframe 으로(같은 출처 · 같은 로그인 세션)
   function openPcmp(code){
     const f=$('pcmpFrame'); const want='refatrix-pricecompare.html?embed=1&lang=ko'+(code?'#code='+encodeURIComponent(code):'');
@@ -1159,7 +1206,7 @@
     $('sth').innerHTML=headRow('sl',[['date','기준일',0,'desc'],['file','파일'],['codes','코드',1],['up','인상',1],['down','인하',1],['same','같음',1],['new','신규',1],['gone','사라짐',1],['prev','비교 대상',0,'desc'],['by','올린 사람'],'<th></th>']);
     bindSort($('sth'),'sl',renderSydLists);
     const L=sortArr(sydLists,'sl',{date:l=>l.list_date,file:l=>l.file_name,codes:l=>num(l.code_count),up:cmp('up'),down:cmp('down'),same:cmp('same'),new:cmp('new'),gone:cmp('gone'),prev:l=>l.prev_date,by:l=>l.by_name});
-    $('sb').innerHTML=L.map(l=>'<tr><td><b>'+esc(l.list_date)+'</b></td><td class="mut">'+esc(l.file_name||'')+'</td><td class="n">'+(l.code_count||0).toLocaleString('es-MX')+'</td>'
+    $('sb').innerHTML=L.map(l=>'<tr><td><b>'+esc(l.list_date)+'</b>'+listBadges(l)+'</td><td class="mut" title="'+esc(l.note||'')+'">'+esc(l.file_name||'')+'</td><td class="n">'+(l.code_count||0).toLocaleString('es-MX')+'</td>'
       +'<td class="n up">'+(l.prev_list_id?l.up:'—')+'</td><td class="n down">'+(l.prev_list_id?l.down:'—')+'</td><td class="n">'+(l.prev_list_id?l.same:'—')+'</td><td class="n">'+(l.prev_list_id?l.new:'—')+'</td><td class="n">'+(l.prev_list_id?l.gone:'—')+'</td>'
       +'<td class="mut">'+esc(l.prev_date||'(첫 리스트)')+'</td><td class="mut">'+esc(l.by_name||'')+'</td>'
       +'<td><button class="btn ghost sm" data-rep="'+l.id+'">리포트</button> <button class="btn danger sm wOnly" data-del="'+l.id+'">삭제</button></td></tr>').join('')
@@ -1396,7 +1443,7 @@
     $('cth').innerHTML=headRow('cl',[['date','기준일',0,'desc'],['file','파일'],['codes','코드',1],['up','인상',1],['down','인하',1],['same','같음',1],['new','신규',1],['gone','사라짐',1],['prev','비교 대상',0,'desc'],['by','올린 사람'],'<th></th>']);
     bindSort($('cth'),'cl',renderCompLists);
     const L=sortArr(cpLists,'cl',{date:l=>l.list_date,file:l=>l.file_name,codes:l=>num(l.code_count),up:cmp('up'),down:cmp('down'),same:cmp('same'),new:cmp('new'),gone:cmp('gone'),prev:l=>l.prev_date,by:l=>l.by_name});
-    $('cb').innerHTML=L.map(l=>'<tr><td><b>'+esc(l.list_date)+'</b></td><td class="mut">'+esc(l.file_name||'')+'</td><td class="n">'+(l.code_count||0).toLocaleString('es-MX')+'</td>'
+    $('cb').innerHTML=L.map(l=>'<tr><td><b>'+esc(l.list_date)+'</b>'+listBadges(l)+'</td><td class="mut" title="'+esc(l.note||'')+'">'+esc(l.file_name||'')+'</td><td class="n">'+(l.code_count||0).toLocaleString('es-MX')+'</td>'
       +'<td class="n up">'+(l.prev_list_id?l.up:'—')+'</td><td class="n down">'+(l.prev_list_id?l.down:'—')+'</td><td class="n">'+(l.prev_list_id?l.same:'—')+'</td><td class="n">'+(l.prev_list_id?l.new:'—')+'</td><td class="n">'+(l.prev_list_id?l.gone:'—')+'</td>'
       +'<td class="mut">'+esc(l.prev_date||'(첫 리스트)')+'</td><td class="mut">'+esc(l.by_name||'')+'</td>'
       +'<td><button class="btn ghost sm" data-see="'+l.id+'">가격표</button> <button class="btn danger sm wOnly" data-cdel="'+l.id+'">삭제</button></td></tr>').join('')
@@ -1410,7 +1457,9 @@
     }));
   }
   function fillCpListSel(){
-    $('cpList').innerHTML=cpLists.map((l,i)=>'<option value="'+l.id+'">'+esc(l.list_date)+(i===0?' (최신)':'')+' · '+(l.code_count||0).toLocaleString('es-MX')+'개</option>').join('')||'<option value="">(올린 리스트 없음)</option>';
+    const curL=cpLists.find(l=>!l.scheduled);
+    $('cpList').innerHTML=cpLists.map(l=>'<option value="'+l.id+'">'+esc(l.list_date)+(l.scheduled?' (예정)':curL&&l.id===curL.id?' (현재)':'')+(l.adj_pct!=null?' · 일괄 '+(l.adj_pct>0?'+':'')+l.adj_pct+'%':'')+' · '+(l.code_count||0).toLocaleString('es-MX')+'개</option>').join('')||'<option value="">(올린 리스트 없음)</option>';
+    if(curL) $('cpList').value=String(curL.id);   // 1216f · 기본 = 지금 유효한 리스트(예약 리스트는 골라서 보기)
     cpListsFor=cpBrand;
   }
   function cpHead(){ $('cpTh').innerHTML=headRow('cp',CP_COLS()); bindSort($('cpTh'),'cp',()=>{ cpHead(); loadCp(false); }); }
@@ -1434,7 +1483,7 @@
       $('cpFam').value=d.familias.some(f=>f.v===cur)?cur:'';
     }
     const k=d.kpi;
-    $('cpInfo').textContent=brand+' · 기준일 '+d.list.date+(d.list.file_name?' · '+d.list.file_name:'')+' · 비교 대상 '+(d.list.prev_date||'없음(첫 리스트)');
+    $('cpInfo').textContent=brand+' · 기준일 '+d.list.date+(d.list.scheduled?' (예정 — 그날부터 적용)':'')+(d.list.file_name?' · '+d.list.file_name:'')+' · 비교 대상 '+(d.list.prev_date||'없음(첫 리스트)');
     $('cpKpis').innerHTML='<div class="kpi"><span>'+esc(brand)+' 코드</span><b>'+k.codes.toLocaleString('es-MX')+'</b></div>'
       +'<div class="kpi"><span>CTR 연결</span><b>'+k.linked.toLocaleString('es-MX')+'</b></div>'
       +'<div class="kpi"><span>평균 '+esc(brand)+' List</span><b>'+(k.avg_price==null?'—':'$ '+fmt(k.avg_price))+'</b></div>'
