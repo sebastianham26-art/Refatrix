@@ -16,6 +16,7 @@ import salesRoutes from './routes/salesRoutes.js';
 import financeRoutes from './routes/financeRoutes.js';
 import txnMoveRoutes from './routes/txnMoveRoutes.js';   // 0383 거래 구분(이체·환전·SAT·차입)
 import monthCloseRoutes from './routes/monthCloseRoutes.js';   // 0390 월 마감 패키지(회계사무소)
+import loanRoutes from './routes/loanRoutes.js';               // 0391 차입금 계약서 · 과거 거래 재분류
 import grossProfitRoutes from './routes/grossProfitRoutes.js';
 import budgetRoutes from './routes/budgetRoutes.js';
 import customerRoutes from './routes/customerRoutes.js';
@@ -150,6 +151,7 @@ export function buildApp() {
   app.register(financeRoutes);
   app.register(txnMoveRoutes);
   app.register(monthCloseRoutes);
+  app.register(loanRoutes);         // 0391 · /api/loans/* — 차입 계약서(연 6%) · 기타수입→차입 재분류
   app.register(grossProfitRoutes);
   app.register(budgetRoutes);
   app.register(customerRoutes);

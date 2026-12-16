@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 재무 · build fin-1215close</title>
+<title>Refatrix ERP · 재무 · build fin-1215loan</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -179,6 +179,7 @@
       <div class="tab" id="tabFx">환율</div>
       <div class="tab hidden" id="tabReport">월 리포트</div>
       <div class="tab hidden" id="tabClose">월 마감</div>
+      <div class="tab hidden" id="tabLoan">차입금</div>
       <div class="tab" id="tabApprove">승인 대기</div>
     </div>
 
@@ -717,6 +718,78 @@
       <div class="msg" id="mc-msg"></div>
       <div id="mc-body"><div class="hint">불러오는 중…</div></div>
     </div>
+    <!-- 0391 차입금 — 계약 = 차입금 계획 (발행 → 재무 일정 + 계약서) -->
+    <div class="card hidden" id="loanCard">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <h2 style="margin:0">차입금 <span class="hint" style="margin:0">디렉터 전용 · 계약을 발행하면 입금·이자·원금 상환이 <b>예정 내역</b>에 일정으로 잡히고 계약서가 나옵니다</span></h2>
+        <button class="btn sm" id="ln-new">📝 새 차입 계약</button>
+      </div>
+      <div class="msg" id="ln-msg"></div>
+      <div id="ln-form" class="hidden" style="margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fcfbf8">
+        <div class="row" style="align-items:flex-end">
+          <div><label>계약서 언어</label><select id="lf-lang"><option value="en_ko">영문 · 국문</option><option value="es">스페인어 (Contrato de mutuo)</option></select></div>
+          <div class="hint" style="flex:3;margin:0">번호(①~㉑)는 영문·국문 계약서 양식의 빈칸 번호와 같습니다. 비워 둔 칸은 계약서에 「__________」로 인쇄됩니다.</div>
+        </div>
+        <h3 style="margin:12px 0 4px;font-size:14px">대주 (빌려주는 쪽)</h3>
+        <div class="row">
+          <div style="flex:2"><label>② 대주 상호 / 성명</label><input id="lf-l-name" list="lf-l-list" placeholder="예: LEEAN CORPORATION CO., LTD."><datalist id="lf-l-list"></datalist></div>
+          <div><label>구분</label><select id="lf-l-type"><option value="PM">법인</option><option value="PF">개인</option></select></div>
+          <div><label>③ 설립국 / 국적</label><input id="lf-l-country" placeholder="Republic of Korea"></div>
+          <div><label>③ 등록번호 / 납세번호</label><input id="lf-l-reg"></div>
+        </div>
+        <div class="row">
+          <div style="flex:3"><label>④ 대주 주소</label><input id="lf-l-addr"></div>
+          <div style="flex:2"><label>⑤ 대표자 성명</label><input id="lf-l-rep"></div>
+          <div><label>⑤ 직위</label><input id="lf-l-rept" placeholder="CEO"></div>
+        </div>
+        <div class="row"><div style="flex:1"><label>㉑ 상환받을 대주 계좌 (은행 · 계좌번호 · SWIFT)</label><input id="lf-l-acct"></div></div>
+        <h3 style="margin:12px 0 4px;font-size:14px">차주 (Refatrix)</h3>
+        <div class="hint" style="margin:0" id="lf-borrower">⑥ 상호 · ⑦ RFC · ⑧ 주소는 CFDI 설정에서 가져옵니다.</div>
+        <div class="row">
+          <div style="flex:2"><label>⑨ 대표자 성명</label><input id="lf-b-rep" placeholder="예: TAEK JIN, OH"></div>
+          <div><label>⑨ 직위</label><input id="lf-b-rept" placeholder="President"></div>
+          <div style="flex:2"><label>⑫ 받는 계좌 (ERP)</label><select id="lf-acc"></select></div>
+          <div style="flex:3"><label>⑫ 계좌 상세 (은행 · 계좌번호 · SWIFT)</label><input id="lf-acc-text"></div>
+        </div>
+        <h3 style="margin:12px 0 4px;font-size:14px">조건</h3>
+        <div class="row">
+          <div><label id="lf-amt-l">⑩ 대부원금</label><input id="lf-amt" type="number" step="0.01" placeholder="0.00"></div>
+          <div><label>⑪ 지급(입금)일</label><input id="lf-disb" type="date"></div>
+          <div><label>① 계약 체결일</label><input id="lf-agr" type="date"></div>
+          <div><label>⑬ 이자율 (연 %)</label><input id="lf-rate" type="number" step="0.01"></div>
+          <div><label>⑰ 연체이자율 (연 %)</label><input id="lf-drate" type="number" step="0.01"></div>
+        </div>
+        <div class="row" style="align-items:flex-end">
+          <div><label>⑭ 대부기간 시작</label><input id="lf-start" type="date"></div>
+          <div><label>⑭ 만기일</label><input id="lf-end" type="date"></div>
+          <div style="flex:2"><label>기간 빠른 입력</label><div>
+            <button class="btn ghost sm lf-yrs" data-y="1">1년</button> <button class="btn ghost sm lf-yrs" data-y="3">3년</button>
+            <button class="btn ghost sm lf-yrs" data-y="5">5년</button> <button class="btn ghost sm lf-yrs" data-y="10">10년</button></div></div>
+          <div><label>⑮ 이자 지급</label><select id="lf-int"><option value="annual">매년</option><option value="semiannual">반기 (6개월)</option><option value="quarterly">분기 (3개월)</option><option value="monthly">매월</option><option value="maturity">만기 일시</option></select></div>
+          <div><label>⑯ 원금 상환</label><select id="lf-rep"><option value="bullet">만기 일시상환</option><option value="installments">이자 지급일마다 균등 분할</option></select></div>
+        </div>
+        <h3 style="margin:12px 0 4px;font-size:14px">준거법 · 분쟁 · 서명</h3>
+        <div class="row">
+          <div><label>⑱ 준거법</label><select id="lf-law-p"><option value="">직접 입력</option><option value="mx">멕시코</option><option value="kr">대한민국</option></select></div>
+          <div style="flex:2"><label>⑱ (영문)</label><input id="lf-law-en"></div><div style="flex:2"><label>⑱ (국문)</label><input id="lf-law-ko"></div>
+        </div>
+        <div class="row">
+          <div><label>⑲ 분쟁 해결</label><select id="lf-forum-p"><option value="">직접 입력</option><option value="mty">몬테레이 법원</option><option value="seoul">서울중앙지방법원</option><option value="kcab">대한상사중재원 (서울)</option></select></div>
+          <div style="flex:2"><label>⑲ (영문)</label><input id="lf-forum-en"></div><div style="flex:2"><label>⑲ (국문)</label><input id="lf-forum-ko"></div>
+          <div style="flex:2"><label>⑳ 서명 장소</label><input id="lf-place"></div>
+        </div>
+        <h3 style="margin:12px 0 4px;font-size:14px">입금 거래</h3>
+        <div class="row"><div style="flex:1"><select id="lf-link"><option value="">아직 안 받음 — 입금도 예정으로 등록</option></select></div></div>
+        <div class="hint" style="margin:0">이미 받은 돈이면 그 입금 거래를 고르세요(기타수입으로 들어가 있어도 됩니다 — 발행할 때 2010 차입금으로 바뀌고 손익에서 빠집니다).</div>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn ghost" id="lf-preview">일정 미리보기</button>
+          <button class="btn gold" id="lf-issue">발행 — 일정 기록 + 계약서</button>
+          <button class="btn ghost" id="lf-close">닫기</button>
+        </div>
+        <div id="lf-out" style="margin-top:8px"></div>
+      </div>
+      <div id="ln-body" style="margin-top:12px"><div class="hint">불러오는 중…</div></div>
+    </div>
     <div class="card hidden" id="apprCard">
       <h2>지출 승인 대기 (디렉터)</h2>
       <div id="apprBody"><div class="hint">불러오는 중…</div></div>
@@ -799,6 +872,7 @@
       if(!isDirector())$('accAddBtn').classList.add('hidden');
       $('tabReport').classList.toggle('hidden',!isDirector()); // 월 리포트 탭: 디렉터만 노출
       $('tabClose').classList.toggle('hidden',!isDirector());  // 월 마감 패키지 탭: 디렉터만 노출
+      $('tabLoan').classList.toggle('hidden',!isDirector());   // 차입금(계약 = 계획) 탭: 디렉터만 노출
       await loadFx(); loadKrwRate(); await loadCats(); await loadAccounts();
       applyHashTab();
     }catch(e){m.className='msg err';m.textContent='서버에 연결할 수 없습니다. 서버 주소를 확인하세요.';}
@@ -2217,6 +2291,11 @@
     $('l-save').disabled=false;
     if(!r.ok){m.className='msg err';m.textContent='등록 실패: '+mvErr(r.d,r.status);return;}
     m.className='msg ok';m.textContent=`등록 완료 — 거래 #${r.d.id} · ${r.d.category_code} · MXN ${fmt(r.d.amount_mxn)}`+(r.d.approved?'':' · 디렉터 승인 후 잔액 반영');
+    if(isDirector()&&body.loan_kind==='borrow'){   // 0391 차입 → 계약·상환 일정 발행으로 이어가기
+      const go=document.createElement('button'); go.className='btn sm'; go.style.marginLeft='8px'; go.textContent='📝 계약서 · 상환 일정 발행';
+      const pre={lender:body.counterparty,account_id:body.account_id,amount:body.amount,date:body.txn_date,link_txn_id:r.d.id};
+      go.addEventListener('click',()=>lnGoContract(pre)); m.appendChild(go);
+    }
     $('l-amt').value='';$('l-memo').value='';loanUpdate();await loadAccounts();
   }
 
@@ -5992,7 +6071,7 @@
   }
 
   function showTab(w){ if(window.__rnavRefresh)setTimeout(window.__rnavRefresh,0);
-    ['Acc','New','Txn','Pay','Fixed','Cash','Fx','Report','Close','Approve'].forEach(x=>$('tab'+x).classList.toggle('on',x.toLowerCase()===w));
+    ['Acc','New','Txn','Pay','Fixed','Cash','Fx','Report','Close','Loan','Approve'].forEach(x=>$('tab'+x).classList.toggle('on',x.toLowerCase()===w));
     $('accCard').classList.toggle('hidden',w!=='acc');
     $('newCard').classList.toggle('hidden',w!=='new');
     $('txnCard').classList.toggle('hidden',w!=='txn');
@@ -6002,6 +6081,7 @@
     $('fxCard').classList.toggle('hidden',w!=='fx');
     $('reportCard').classList.toggle('hidden',w!=='report');
     $('closeCard').classList.toggle('hidden',w!=='close');
+    $('loanCard').classList.toggle('hidden',w!=='loan');
     $('apprCard').classList.toggle('hidden',w!=='approve');
     if(w==='new'){loadPendingPlans();loadBdp();loadRcptSuggest();}
     if(w==='txn')loadTxns();
@@ -6011,13 +6091,14 @@
     if(w==='fx'){if(!$('fxCmpDate').value){fxCmpQuick(0,1);}loadFxCompare();if(!$('fx-from').value){fxDefaultRange(90);}fxRenderTop();if(fxMode==='mxnkrw'&&usdKrw==null){loadKrwRate().then(fxRenderTop);}loadFxSummary();}
     if(w==='report'){if(!$('rp-month').value)$('rp-month').value=new Date().toISOString().slice(0,7);loadReport();}
     if(w==='close'){if(!isDirector()){showTab('acc');return;} if(!$('mc-month').value)$('mc-month').value=mcPrevMonth(); loadClose();}
+    if(w==='loan'){if(!isDirector()){showTab('acc');return;} lnLoad();}
     if(w==='approve'){loadApprovals();loadChangeReqs();}
     if(w==='acc')loadAccounts();
   }
   // 헤더(트리) 딥링크: #tab=acc/new/txn/pay/fixed/cash/fx/approve
   function applyHashTab(){
     var t='acc'; try{ var p=new URLSearchParams(location.hash.slice(1)); t=p.get('tab')||'acc'; }catch(e){}
-    var valid=['acc','new','txn','pay','fixed','cash','fx','report','close','approve'];
+    var valid=['acc','new','txn','pay','fixed','cash','fx','report','close','loan','approve'];
     showTab(valid.indexOf(t)>=0?t:'acc');
     try{ var ap=new URLSearchParams(location.hash.slice(1)).get('apay'); if(t==='new'&&ap&&/^\d+$/.test(ap))apPreselect(Number(ap)); }catch(e){}
   }
@@ -6111,6 +6192,198 @@
   $('mc-dl').addEventListener('click',downloadClosePackage);
   $('mc-body').addEventListener('click',(ev)=>{ if(ev.target&&ev.target.id==='mc-save') saveCloseMapping(); });
 
+
+  // ===== 0391 차입금 — 계약 = 차입금 계획 (2026-12-15) =====
+  let lnData=null, lnCands=[], lnPrefilled=null;
+  const LN_KIND={borrow:'차입',repay:'상환',lend:'대여',collect:'회수',capital:'출자'};
+  const LN_INT={annual:'매년',semiannual:'반기',quarterly:'분기',monthly:'매월',maturity:'만기 일시'};
+  const LN_LAW={mx:['the United Mexican States','멕시코합중국'],kr:['the Republic of Korea','대한민국']};
+  const LN_FORUM={mty:['the competent courts of Monterrey, Nuevo León, Mexico','멕시코 누에보레온주 몬테레이 관할 법원'],
+    seoul:['the Seoul Central District Court, Republic of Korea','대한민국 서울중앙지방법원'],
+    kcab:['arbitration in Seoul under the Arbitration Rules of the Korean Commercial Arbitration Board','대한상사중재원 중재규칙에 따른 서울에서의 중재']};
+  const LN_ERR={lender_required:'② 대주를 입력하세요.',account_required:'⑫ 받는 계좌를 고르세요.',bad_amount:'⑩ 금액을 확인하세요.',bad_rate:'⑬ 이자율을 확인하세요.',
+    bad_date:'날짜(⑪·⑭)를 확인하세요.',maturity_before_disburse:'만기일이 지급일보다 뒤여야 합니다.',bad_term:'대부기간 시작이 만기일보다 앞이어야 합니다.',
+    link_mismatch:'연결한 입금 거래의 계좌가 다릅니다.',link_has_contract:'그 입금 거래에는 이미 계약이 있습니다.',link_not_linkable:'그 입금 거래는 연결할 수 없습니다.',
+    approval_linked:'전자결재에 연결된 거래입니다.',has_actual:'이미 실적 처리된 이자·상환이 있어 취소할 수 없습니다.',not_reclassable:'이 거래는 바꿀 수 없습니다.',
+    direction_mismatch:'입금/출금 방향이 종류와 맞지 않습니다.',has_contract:'계약이 연결된 거래는 되돌릴 수 없습니다(계약을 먼저 취소).',
+    counterparty_required:'상대방을 입력하세요.',schedule_too_long:'일정이 너무 깁니다(400행 초과) — 이자 지급 주기를 늘리세요.',migration_required:'서버에 0391 마이그레이션을 먼저 실행하세요.'};
+  const lnErr=(d,st)=>LN_ERR[d&&d.error]||mvErr(d,st);
+  function lnMsg(t,ok){ const m=$('ln-msg'); m.className='msg'+(t?(ok?' ok':' err'):''); m.textContent=t||''; }
+  async function lnFetch(url,method,body){
+    try{ const r=await fetch(session.api+url,{method:method||'GET',headers:{...auth(),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+      const d=await r.json().catch(()=>({})); return {ok:r.ok&&!d.error,d,status:r.status}; }catch(e){ return {ok:false,d:{error:'network'},status:0}; }
+  }
+  async function lnPdf(id){
+    try{ const r=await fetch(session.api+'/api/loans/contracts/'+id+'/pdf',{headers:auth()}); if(!r.ok) throw new Error('HTTP '+r.status);
+      const fn=((r.headers.get('content-disposition')||'').match(/filename="([^"]+)"/)||[])[1]||('Contrato_mutuo_'+id+'.pdf');
+      const url=URL.createObjectURL(await r.blob()); const a=document.createElement('a'); a.href=url; a.download=fn; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),4000); }catch(e){ lnMsg('계약서를 내려받지 못했습니다: '+e.message); }
+  }
+  async function lnLoad(){
+    const [o,c]=await Promise.all([lnFetch('/api/loans/overview'),lnFetch('/api/loans/reclass-candidates?from='+(($('ln-from')&&$('ln-from').value)||'2024-01-01'))]);
+    if(!o.ok){ $('ln-body').innerHTML='<div class="hint">'+escH(lnErr(o.d,o.status))+'</div>'; return; }
+    lnData=o.d; lnCands=c.ok?c.d.items:[]; lnRender(); lnFormInit();
+    if(lnPrefilled){ const p=lnPrefilled; lnPrefilled=null; lnOpenForm(p); }
+  }
+  function lnFormInit(){
+    const d=lnData; if(!d) return;
+    $('lf-l-list').innerHTML=d.parties.map(p=>`<option value="${escH(p.name)}">`).join('');
+    const sel=$('lf-acc'), keep=sel.value;
+    sel.innerHTML='<option value="">— 계좌 —</option>'+accounts.filter(a=>!a.disabled).map(a=>`<option value="${a.id}">${escH(a.name)} (${escH(a.currency)})</option>`).join('');
+    if(keep) sel.value=keep;
+    const b=d.borrower; $('lf-borrower').textContent=`⑥ ${b.name||'(CFDI 설정에 상호 없음)'} · ⑦ RFC ${b.rfc||'(없음)'} · ⑧ ${b.address||'(주소 없음)'} — CFDI 설정에서 가져옵니다.`;
+  }
+  function lnOpenForm(pre){
+    const d=lnData||{settings:{}}, st=d.settings||{}; pre=pre||{};
+    $('ln-form').classList.remove('hidden'); $('lf-out').innerHTML='';
+    const today=new Date().toISOString().slice(0,10);
+    const set=(id,v)=>{ $(id).value=v==null?'':v; };
+    set('lf-lang','en_ko'); ['lf-l-country','lf-l-reg','lf-l-addr','lf-l-rep','lf-l-rept','lf-l-acct'].forEach(k=>set(k,'')); set('lf-l-type','PM');
+    set('lf-l-name',pre.lender||''); lnFillParty();
+    set('lf-b-rep',st.borrower_rep||''); set('lf-b-rept',st.borrower_rep_title||'President');
+    set('lf-acc',pre.account_id||''); set('lf-acc-text','');
+    set('lf-amt',pre.amount||''); set('lf-disb',pre.date||today); set('lf-agr',pre.date||today); set('lf-start',pre.date||today);
+    set('lf-end',lnAddYears(pre.date||today,st.default_years||1));
+    set('lf-rate',st.default_rate!=null?st.default_rate:6); set('lf-drate',''); set('lf-int',st.default_interest||'annual'); set('lf-rep','bullet');
+    set('lf-law-p',''); set('lf-law-en',''); set('lf-law-ko',''); set('lf-forum-p',''); set('lf-forum-en',''); set('lf-forum-ko',''); set('lf-place',st.sign_place||'');
+    lnAccChanged(); lnLinkLoad(pre.link_txn_id||null);
+    $('ln-form').scrollIntoView({behavior:'smooth',block:'start'});
+  }
+  function lnAddYears(d,y){ const [a,b,c]=String(d).split('-').map(Number); const t=new Date(Date.UTC(a+Number(y),b-1,c)); t.setUTCDate(t.getUTCDate()-1); return t.toISOString().slice(0,10); }
+  function lnFillParty(){
+    const n=$('lf-l-name').value.trim().toLowerCase(); const p=((lnData&&lnData.parties)||[]).find(x=>x.name.toLowerCase()===n);
+    if(!p){ if(n) $('lf-l-type').value=/s\.?\s*(de\s+)?r\.?\s*l|s\.?\s*a\.?|\bllc\b|\binc\b|co\.?,?\s*ltd|corp|주식회사/i.test(n)?'PM':'PF'; return; }
+    $('lf-l-type').value=p.person_type; $('lf-l-country').value=p.country; $('lf-l-reg').value=p.reg_no||p.rfc; $('lf-l-addr').value=p.address;
+    $('lf-l-rep').value=p.rep_name; $('lf-l-rept').value=p.rep_title; $('lf-l-acct').value=p.repay_account;
+  }
+  function lnAccChanged(){ const a=accById($('lf-acc').value); $('lf-amt-l').textContent='⑩ 대부원금'+(a?` (${a.currency})`:''); if(a&&!$('lf-acc-text').value) $('lf-acc-text').value=a.name; }
+  async function lnLinkLoad(pick){
+    const sel=$('lf-link'); sel.innerHTML='<option value="">아직 안 받음 — 입금도 예정으로 등록</option>';
+    const acc=$('lf-acc').value; if(!acc) return;
+    const r=await lnFetch(`/api/loans/link-candidates?account_id=${acc}&date=${$('lf-disb').value}&amount=${Number($('lf-amt').value)||0}`);
+    if(!r.ok) return;
+    sel.innerHTML+=r.d.items.map(t=>`<option value="${t.id}">#${t.id} · ${escH(t.txn_date)} · ${fmt(t.amount)} ${escH(t.currency)} · ${t.status==='plan'?'예정':'입금됨'} · ${escH(t.category)}${t.memo?' · '+escH(t.memo.slice(0,40)):''}${t.exact?' · ✔ 금액 일치':''}</option>`).join('');
+    if(pick) sel.value=String(pick);
+  }
+  function lnForm(){
+    const v=(id)=>$(id).value.trim(), n=(id)=>$(id).value===''?null:Number($(id).value);
+    return { lang:v('lf-lang'), agreement_date:v('lf-agr'), account_id:Number(v('lf-acc'))||null, borrower_account_text:v('lf-acc-text'),
+      amount:n('lf-amt'), disburse_date:v('lf-disb'), term_start:v('lf-start'), maturity_date:v('lf-end'), rate_pct:n('lf-rate'), default_rate_pct:n('lf-drate'),
+      interest_schedule:v('lf-int'), repayment:v('lf-rep'), governing_law_en:v('lf-law-en'), governing_law_ko:v('lf-law-ko'), forum_en:v('lf-forum-en'), forum_ko:v('lf-forum-ko'),
+      sign_place:v('lf-place'), lender_repay_account:v('lf-l-acct'), borrower_rep:v('lf-b-rep'), borrower_rep_title:v('lf-b-rept'),
+      link_txn_id:Number(v('lf-link'))||null,
+      lender:{ name:v('lf-l-name'), person_type:v('lf-l-type'), country:v('lf-l-country'), reg_no:v('lf-l-reg'), address:v('lf-l-addr'), rep_name:v('lf-l-rep'), rep_title:v('lf-l-rept'), repay_account:v('lf-l-acct') } };
+  }
+  function lnSchedHtml(rows,cur,totals,missing){
+    const K={disburse:'입금',interest:'이자',principal:'원금 상환'};
+    return `<div class="rx-scroll"><table><thead><tr><th>#</th><th>날짜</th><th>구분</th><th class="num">금액 (${escH(cur)})</th><th class="num">잔액</th><th class="num">일수</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.seq}</td><td>${escH(r.due_date)}</td><td>${K[r.kind]}</td><td class="num">${r.kind==='disburse'?'+':'−'}${fmt(r.amount)}</td><td class="num">${r.outstanding!=null?fmt(r.outstanding):''}</td><td class="num">${r.days||''}</td></tr>`).join('')}</tbody></table></div>
+      <div class="hint">이자 합계 ${fmt(totals.interest)} ${escH(cur)} · 원금 ${fmt(totals.principal)} · 나가는 일정 ${totals.payments}건. USD 예정 금액의 MXN 환산은 오늘 환율이고, 실적 처리할 때 그날 환율로 바뀝니다.</div>
+      ${missing&&missing.length?`<div class="hint" style="color:#9a5b13">빈칸으로 인쇄될 항목: ${missing.map(escH).join(', ')}</div>`:''}`;
+  }
+  async function lnPreview(){
+    const r=await lnFetch('/api/loans/preview','POST',lnForm());
+    if(!r.ok){ $('lf-out').innerHTML=`<div class="msg err">${escH(lnErr(r.d,r.status))}</div>`; return; }
+    $('lf-out').innerHTML=lnSchedHtml(r.d.schedule,r.d.currency,r.d.totals,r.d.missing);
+  }
+  async function lnIssue(){
+    const btn=$('lf-issue'); btn.disabled=true;
+    const r=await lnFetch('/api/loans/issue','POST',lnForm());
+    btn.disabled=false;
+    if(!r.ok){ $('lf-out').innerHTML=`<div class="msg err">${escH(lnErr(r.d,r.status))}</div>`; return; }
+    $('ln-form').classList.add('hidden');
+    await lnPdf(r.d.id); await lnLoad();
+    lnMsg(`📄 ${r.d.contract_no} 발행 — 일정 ${r.d.rows}건을 예정 내역에 기록했습니다${r.d.linked?' (기존 입금 거래 연결)':''}. 이자 합계 ${fmt(r.d.totals.interest)}.`+(r.d.missing.length?` 빈칸으로 인쇄된 항목: ${r.d.missing.join(', ')} — 아래 계약의 「PDF 다시 만들기」로 채울 수 있습니다(대주·서명자 정보 저장 후).`:''),true);
+  }
+  function lnRender(){
+    const d=lnData; if(!d) return;
+    const fromV=($('ln-from')&&$('ln-from').value)||'2024-01-01';
+    const cRows=d.contracts.length?d.contracts.map(c=>{const live=c.status==='issued';
+      return `<tr${live?'':' style="opacity:.55"'}><td><b>${escH(c.contract_no)}</b>${live?'':' <span class="badge" style="background:#eee;color:#777">취소</span>'}<div class="hint" style="margin:0">${c.lang==='es'?'스페인어':'영문·국문'}</div></td>
+        <td>${escH(c.lender||'')}</td><td class="num">${fmt(c.amount)} ${escH(c.currency)}</td><td>연 ${c.rate_pct}% · ${LN_INT[c.interest_schedule]||''}${c.repayment==='installments'?' · 분할':''}</td>
+        <td>${escH(c.disburse_date)} → ${escH(c.maturity_date)}</td>
+        <td>${c.disb_status==='actual'?'<span class="badge" style="background:#e7f3ee;color:#2f8f5b">입금됨</span>':(c.disb_status==='plan'?'<span class="badge" style="background:#fdebd7;color:#9a5b13">입금 예정</span>':'')}</td>
+        <td>${c.n_done}/${c.n_pay}${c.next_due?`<div class="hint" style="margin:0">다음: ${escH(c.next_due.date)} ${c.next_due.kind==='interest'?'이자':(c.next_due.kind==='principal'?'원금':'입금')} ${fmt(c.next_due.amount)}</div>`:''}</td>
+        <td class="num">${fmt(c.interest_total)}${c.interest_to_date?`<div class="hint" style="margin:0">오늘까지 ${fmt(c.interest_to_date)}</div>`:''}</td>
+        <td style="white-space:nowrap">${c.has_pdf?`<button class="btn ghost sm ln-pdf" data-id="${c.id}">📄 PDF</button> `:''}<button class="btn ghost sm ln-sch" data-id="${c.id}">일정</button>
+          ${live?` <button class="btn ghost sm ln-regen" data-id="${c.id}">PDF 다시 만들기</button> <button class="btn ghost sm ln-cancel" data-id="${c.id}">발행 취소</button>`:''}</td></tr>
+        <tr class="hidden" id="ln-sch-${c.id}"><td colspan="9"></td></tr>`;}).join(''):'<tr><td colspan="9" class="hint">발행한 계약이 없습니다 — 「📝 새 차입 계약」으로 시작하세요.</td></tr>';
+    const wo=d.borrows_without_contract;
+    const bal=d.balances.length?`<table><thead><tr><th>상대방</th><th>통화</th><th class="num">차입</th><th class="num">상환</th><th class="num">차입 잔액</th><th class="num">대여 잔액</th><th class="num">출자</th></tr></thead><tbody>${d.balances.map(x=>`<tr><td>${escH(x.counterparty)}</td><td>${escH(x.currency)}</td><td class="num">${fmt(x.borrowed)}</td><td class="num">${fmt(x.repaid)}</td><td class="num"><b>${fmt(x.owed)}</b></td><td class="num">${fmt(x.receivable)}</td><td class="num">${fmt(x.capital)}</td></tr>`).join('')}</tbody></table>`:'<div class="hint">실적으로 잡힌 차입·대여가 없습니다.</div>';
+    const kindSel=(id,sel,dir)=>`<select class="ln-kind" data-id="${id}">${Object.keys(LN_KIND).filter(k=>(['borrow','collect','capital'].includes(k)?'in':'out')===dir).map(k=>`<option value="${k}"${k===sel?' selected':''}>${LN_KIND[k]}</option>`).join('')}</select>`;
+    const candRows=lnCands.length?lnCands.map(t=>`<tr${t.likely?' style="background:#fffbea"':''}><td>${escH(t.txn_date)}</td><td>${escH(t.account_name||'')}</td>
+        <td class="num">${t.direction==='in'?'+':'−'}${fmt(t.amount)} ${escH(t.currency)}</td><td>${escH(t.category_code||'')} ${escH(t.category_name||'(없음)')}</td><td>${escH(t.memo)}</td>
+        <td>${kindSel(t.id,t.suggest,t.direction)}</td><td><input class="ln-cp" data-id="${t.id}" list="lf-l-list" value="${escH(t.counterparty_guess)}" placeholder="상대방" style="min-width:150px"></td>
+        <td style="white-space:nowrap"><button class="btn sm ln-rc" data-id="${t.id}">바꾸기</button>${t.direction==='in'?` <button class="btn ghost sm ln-rc-issue" data-id="${t.id}" data-acc="${t.account_id}" data-amt="${t.amount}" data-date="${escH(t.txn_date)}">📝 계약 발행</button>`:''}</td></tr>`).join(''):'<tr><td colspan="8" class="hint">후보가 없습니다.</td></tr>';
+    const re=d.loans.filter(l=>l.reclass&&!l.has_contract);
+    $('ln-body').innerHTML=`
+      <h3 style="margin:6px 0 4px;font-size:14px">차입 계약 (= 차입금 계획)</h3>
+      <div class="rx-scroll"><table><thead><tr><th>번호</th><th>대주</th><th class="num">원금</th><th>이율 · 이자</th><th>기간</th><th>입금</th><th>진행</th><th class="num">이자 합계</th><th></th></tr></thead><tbody>${cRows}</tbody></table></div>
+      ${wo.length?`<h3 style="margin:16px 0 4px;font-size:14px">계약 없는 차입 (이미 받은 돈)</h3><div class="rx-scroll"><table><thead><tr><th>입금일</th><th>상대방</th><th>계좌</th><th class="num">금액</th><th></th></tr></thead><tbody>${wo.map(l=>`<tr><td>${escH(l.txn_date)}</td><td>${escH(l.counterparty)}</td><td>${escH(l.account_name||'')}</td><td class="num">${fmt(l.amount)} ${escH(l.currency)}</td><td><button class="btn sm ln-wo" data-id="${l.id}">📝 계약 발행</button>${l.reclass?` <button class="btn ghost sm ln-undo" data-id="${l.id}">되돌리기</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:''}
+      <h3 style="margin:16px 0 4px;font-size:14px">상대방별 잔액 (실적 기준)</h3>${bal}
+      <h3 style="margin:16px 0 4px;font-size:14px">과거 거래 → 차입·상환으로 바꾸기</h3>
+      <div class="hint" style="margin:0">기타수입(4020)·계정 없음 입금과 2010·1310·3010·이자 거래입니다. <b>노란 줄</b>은 적요에 préstamo·차입·LEEAN·Kukhan 등이 있거나 이미 차입 계정인 거래입니다. 「바꾸기」는 계정만 2010 등(손익 제외)으로 바꾸고, 「📝 계약 발행」은 그 입금으로 계약·이자·상환 일정까지 한 번에 만듭니다. 금액·날짜·계좌·잔액은 그대로입니다.</div>
+      <div class="row" style="align-items:flex-end"><div><label>시작일</label><input id="ln-from" type="date" value="${escH(fromV)}"></div><div><button class="btn ghost sm" id="ln-reload">다시 찾기</button></div></div>
+      <div class="rx-scroll"><table><thead><tr><th>날짜</th><th>계좌</th><th class="num">금액</th><th>현재 계정과목</th><th>적요</th><th>종류</th><th>상대방</th><th></th></tr></thead><tbody>${candRows}</tbody></table></div>
+      ${re.filter(l=>l.loan_kind!=='borrow').length?`<div class="hint">재분류된 상환·대여·출자: ${re.filter(l=>l.loan_kind!=='borrow').map(l=>`${escH(l.txn_date)} ${LN_KIND[l.loan_kind]||''} ${fmt(l.amount)} ${escH(l.counterparty)} <button class="btn ghost sm ln-undo" data-id="${l.id}">되돌리기</button>`).join(' · ')}</div>`:''}
+      <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">기본값 — Refatrix 서명자 · 이율 · 기간 · 이자 지급 · 서명 장소</summary>
+        <div class="row">
+          <div style="flex:2"><label>⑨ 서명자</label><input id="ln-rep" value="${escH(d.settings.borrower_rep||'')}"></div>
+          <div><label>직위</label><input id="ln-rep-t" value="${escH(d.settings.borrower_rep_title||'')}"></div>
+          <div><label>기본 연이율 %</label><input id="ln-rate" type="number" step="0.01" value="${escH(d.settings.default_rate)}"></div>
+          <div><label>기본 기간(년)</label><input id="ln-yrs" type="number" step="1" value="${escH(d.settings.default_years)}"></div>
+          <div><label>이자 지급</label><select id="ln-int">${Object.keys(LN_INT).map(k=>`<option value="${k}"${k===d.settings.default_interest?' selected':''}>${LN_INT[k]}</option>`).join('')}</select></div>
+          <div style="flex:2"><label>⑳ 서명 장소</label><input id="ln-place" value="${escH(d.settings.sign_place||'')}"></div>
+        </div><button class="btn ghost sm" id="ln-save-st">기본값 저장</button>
+      </details>`;
+  }
+  async function lnAct(ev){
+    const t=ev.target; if(!t||!t.dataset) return; const id=Number(t.dataset.id);
+    if(t.id==='ln-reload'){ lnLoad(); return; }
+    if(t.classList.contains('ln-pdf')){ lnPdf(id); return; }
+    if(t.classList.contains('ln-sch')){
+      const tr=$('ln-sch-'+id); if(!tr.classList.contains('hidden')){ tr.classList.add('hidden'); return; }
+      const r=await lnFetch('/api/loans/contracts/'+id); if(!r.ok){ lnMsg(lnErr(r.d,r.status)); return; }
+      const S={plan:'예정',actual:'실적',deleted:'삭제됨',missing:'—'}, K={disburse:'입금',interest:'이자',principal:'원금 상환'};
+      tr.firstElementChild.innerHTML=`<table><thead><tr><th>날짜</th><th>구분</th><th class="num">일정 금액</th><th>상태</th><th>거래</th></tr></thead><tbody>${r.d.schedule.map(x=>`<tr><td>${escH(x.due_date)}</td><td>${K[x.kind]}</td><td class="num">${fmt(x.amount)} ${escH(r.d.contract.currency)}</td><td>${S[x.state]||x.state}${x.state==='actual'&&x.txn_date?` (${escH(x.txn_date)} · ${fmt(x.txn_amount)})`:''}</td><td>#${x.txn_id||''}</td></tr>`).join('')}</tbody></table>`;
+      tr.classList.remove('hidden'); return; }
+    if(t.classList.contains('ln-regen')){ t.disabled=true; const r=await lnFetch('/api/loans/contracts/'+id+'/regenerate','POST',{}); t.disabled=false;
+      if(!r.ok){ lnMsg(lnErr(r.d,r.status)); return; } await lnPdf(id);
+      lnMsg(`📄 ${r.d.contract_no} PDF 를 다시 만들었습니다`+(r.d.missing.length?` — 아직 빈칸: ${r.d.missing.join(', ')}`:' — 빈칸 없음'),true); return; }
+    if(t.classList.contains('ln-cancel')){
+      if(!window.confirm('발행을 취소할까요? 남은 예정(입금·이자·상환)이 삭제되고 계약서 첨부가 지워집니다. 이미 받은 입금은 그대로 남습니다.')) return;
+      const r=await lnFetch('/api/loans/contracts/'+id+'/cancel','POST',{}); if(!r.ok){ lnMsg(lnErr(r.d,r.status)); return; }
+      await lnLoad(); lnMsg(`${r.d.contract_no} 발행을 취소했습니다 — 예정 ${r.d.deleted_plans}건 삭제.`,true); return; }
+    if(t.classList.contains('ln-wo')){ const l=lnData.loans.find(x=>x.id===id); lnOpenForm({lender:l.counterparty,account_id:l.account_id,amount:l.amount,date:l.txn_date,link_txn_id:l.id}); return; }
+    if(t.classList.contains('ln-rc-issue')){ const cp=document.querySelector(`#ln-body .ln-cp[data-id="${id}"]`).value.trim();
+      lnOpenForm({lender:cp,account_id:Number(t.dataset.acc),amount:Number(t.dataset.amt),date:t.dataset.date,link_txn_id:id}); return; }
+    if(t.classList.contains('ln-rc')){
+      const kind=document.querySelector(`#ln-body .ln-kind[data-id="${id}"]`).value, cp=document.querySelector(`#ln-body .ln-cp[data-id="${id}"]`).value.trim();
+      if(!cp){ lnMsg('상대방을 입력하세요.'); return; }
+      t.disabled=true; const r=await lnFetch('/api/loans/reclass','POST',{txn_id:id,loan_kind:kind,counterparty:cp}); t.disabled=false;
+      if(!r.ok){ lnMsg('바꾸지 못했습니다: '+lnErr(r.d,r.status)); return; }
+      await lnLoad(); lnMsg(`거래 #${id} → ${LN_KIND[kind]} (${r.d.category_code}) · 상대방 ${cp}. 원래 계정과목 ${r.d.prev_category||'없음'}.`,true); return; }
+    if(t.classList.contains('ln-undo')){ t.disabled=true; const r=await lnFetch('/api/loans/unreclass','POST',{txn_id:id}); t.disabled=false;
+      if(!r.ok){ lnMsg('되돌리지 못했습니다: '+lnErr(r.d,r.status)); return; }
+      await lnLoad(); lnMsg(`거래 #${id} 를 원래 계정과목(${r.d.category_code||'없음'})으로 되돌렸습니다.`,true); return; }
+    if(t.id==='ln-save-st'){
+      const r=await lnFetch('/api/loans/settings','PUT',{borrower_rep:$('ln-rep').value,borrower_rep_title:$('ln-rep-t').value,default_rate:Number($('ln-rate').value),
+        default_years:Number($('ln-yrs').value),default_interest:$('ln-int').value,sign_place:$('ln-place').value});
+      if(!r.ok){ lnMsg('저장 실패: '+lnErr(r.d,r.status)); return; } await lnLoad(); lnMsg('기본값을 저장했습니다.',true); return; }
+  }
+  function lnGoContract(pre){ lnPrefilled=pre; showTab('loan'); }
+  $('ln-new').addEventListener('click',()=>lnOpenForm({}));
+  $('lf-close').addEventListener('click',()=>$('ln-form').classList.add('hidden'));
+  $('lf-preview').addEventListener('click',lnPreview);
+  $('lf-issue').addEventListener('click',lnIssue);
+  $('lf-l-name').addEventListener('change',lnFillParty);
+  $('lf-acc').addEventListener('change',()=>{ $('lf-acc-text').value=''; lnAccChanged(); lnLinkLoad(); });
+  $('lf-amt').addEventListener('change',()=>lnLinkLoad($('lf-link').value));
+  $('lf-disb').addEventListener('change',()=>lnLinkLoad($('lf-link').value));
+  $('lf-law-p').addEventListener('change',()=>{ const v=LN_LAW[$('lf-law-p').value]; if(v){ $('lf-law-en').value=v[0]; $('lf-law-ko').value=v[1]; } });
+  $('lf-forum-p').addEventListener('change',()=>{ const v=LN_FORUM[$('lf-forum-p').value]; if(v){ $('lf-forum-en').value=v[0]; $('lf-forum-ko').value=v[1]; } });
+  $('ln-form').addEventListener('click',(ev)=>{ const b=ev.target; if(b&&b.classList&&b.classList.contains('lf-yrs')){ $('lf-end').value=lnAddYears($('lf-start').value||$('lf-disb').value,Number(b.dataset.y)); } });
+  $('ln-body').addEventListener('click',lnAct);
+
   $('go').addEventListener('click',login);
   $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
   $('tabAcc').addEventListener('click',()=>showTab('acc'));
@@ -6179,6 +6452,7 @@
   $('tabFx').addEventListener('click',()=>showTab('fx'));
   $('tabReport').addEventListener('click',()=>showTab('report'));
   $('tabClose').addEventListener('click',()=>showTab('close'));
+  $('tabLoan').addEventListener('click',()=>showTab('loan'));
   $('rp-prev').addEventListener('click',()=>rpShift(-1));
   $('rp-next').addEventListener('click',()=>rpShift(1));
   $('rp-month').addEventListener('change',loadReport);
@@ -6346,6 +6620,6 @@
   // 포털 자동 로그인
   (function(){ const ps=portalSession(); if(ps&&ps.token){ if(ps.api)$('api').value=ps.api; $('lid').value='-'; $('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
-<script src="refatrix-nav.js?v=20261215b"></script>
+<script src="refatrix-nav.js?v=20261215c"></script>
 </body>
 </html>

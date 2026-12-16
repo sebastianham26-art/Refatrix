@@ -8,7 +8,7 @@ import { JSDOM } from 'jsdom';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIN = readFileSync(join(HERE, '..', '..', 'refatrix-finance.html'), 'utf8');
-assert.match(FIN, /<title>[^<]*fin-1215close<\/title>/);
+assert.match(FIN, /<title>[^<]*fin-1215loan<\/title>/);
 assert.match(FIN, /\.wrap\{max-width:none;width:100%/, 'full width');
 const blk = FIN.slice(FIN.indexOf('0383 거래 구분 (2026-12-11 mvt)'), FIN.indexOf('// ===== 엑셀 일괄 등록'));
 assert.doesNotMatch(blk, /\son(click|change|input)=/i, 'no inline handlers in new code');

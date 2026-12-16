@@ -8,7 +8,7 @@ import { JSDOM } from 'jsdom';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIN = readFileSync(join(HERE, '..', '..', 'refatrix-finance.html'), 'utf8');
-assert.match(FIN, /<title>[^<]*fin-1215close<\/title>/);
+assert.match(FIN, /<title>[^<]*fin-1215loan<\/title>/);
 const blk = FIN.slice(FIN.indexOf('fxbmx: 환율 출처 표시'), FIN.indexOf('function renderFxToday'));
 assert.doesNotMatch(blk, /\son(click|change|input)=/i, 'no inline handlers');
 

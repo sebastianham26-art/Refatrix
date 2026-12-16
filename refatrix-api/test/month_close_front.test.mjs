@@ -9,7 +9,7 @@ import { JSDOM } from 'jsdom';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIN = readFileSync(join(HERE, '..', '..', 'refatrix-finance.html'), 'utf8');
 const NAV = readFileSync(join(HERE, '..', '..', 'refatrix-nav.js'), 'utf8');
-assert.match(FIN, /<title>[^<]*fin-1215close<\/title>/);
+assert.match(FIN, /<title>[^<]*fin-1215loan<\/title>/);
 assert.match(NAV, /finClose:\{file:'refatrix-finance\.html'[^}]*tab:'close'\}/);
 assert.match(NAV, /finClose:'__director__'/);
 assert.match(NAV, /"finClose": "Cierre mensual \(despacho\)"/);
