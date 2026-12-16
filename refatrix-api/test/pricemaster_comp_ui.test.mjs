@@ -43,8 +43,8 @@ const until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await sleep(40
 let pass = 0; const ok = (n, f) => { f(); pass++; console.log('  ✔', n); };
 await until(() => $('tth').querySelector('th'));
 
-ok('빌드 pm-1216cp · 탭 「⑤-3 경쟁사 BAW · GROB」가 ⑤-2 바로 뒤', () => {
-  assert.match(w.document.title, /pm-1216cp/);
+ok('빌드 pm-1216cmp · 탭 「⑤-3 경쟁사 BAW · GROB」가 ⑤-2 바로 뒤', () => {
+  assert.match(w.document.title, /pm-1216cmp/);
   const tabs = [...w.document.querySelectorAll('.tab')].map((t) => t.textContent);
   assert.equal(tabs[tabs.indexOf('⑤-2 SYD 가격표') + 1], '⑤-3 경쟁사 BAW · GROB');
   assert.equal($('compDate').value, '2026-12-16'); assert.equal($('compDate').max, '2026-12-16');
@@ -141,6 +141,21 @@ ok('삭제 창: 브랜드 · 기준일 · 안내', () => assert.match($('modalRo
 $('mPin').value = '1234'; $('mOk').click(); await until(() => calls.some((u) => /DELETE .*\/comp\/lists\/12$/.test(u)));
 await sleep(60);
 ok('PIN 과 함께 DELETE · 창 닫힘', () => { assert.equal(bodies[bodies.length - 1].pin, '1234'); assert.equal($('modalRoot').innerHTML, ''); });
+
+// ── ⑤-4 💲 가격 비교 탭(iframe) ──
+w.document.querySelector('.tab[data-t="pcmp"]').click(); await sleep(30);
+ok('⑤-4 가격 비교 탭: ⑤-3 바로 뒤 · iframe = 같은 화면(embed=1 · 한국어)', () => {
+  const tabs = [...w.document.querySelectorAll('.tab')].map((t) => t.textContent);
+  assert.equal(tabs[tabs.indexOf('⑤-3 경쟁사 BAW · GROB') + 1], '⑤-4 💲 가격 비교');
+  assert.ok(!$('t-pcmp').classList.contains('hidden'));
+  assert.equal($('pcmpFrame').getAttribute('src'), 'refatrix-pricecompare.html?embed=1&lang=ko');
+});
+w.dispatchEvent(new w.MessageEvent('message', { data: { rfxPriceCompareH: 1234 }, origin: w.location.origin })); await sleep(10);
+ok('iframe 높이 알림 → 높이 맞춤 · 다른 출처 메시지는 무시', () => {
+  assert.equal($('pcmpFrame').style.height, '1242px');
+  w.dispatchEvent(new w.MessageEvent('message', { data: { rfxPriceCompareH: 99 }, origin: 'https://evil.example' }));
+  assert.equal($('pcmpFrame').style.height, '1242px');
+});
 
 console.log(`\n${pass} passed`);
 process.exit(0);

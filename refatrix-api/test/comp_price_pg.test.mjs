@@ -190,6 +190,24 @@ await t('권한: 견적 권한 영업사원은 검색 가능 · 권한 없으면
   assert.equal((await srch('cq0728', 3)).status, 200);
 });
 
+// ── 1216c · 브랜드별 할인률(회사 공통 고정) ──
+await t('할인률: 기본 SYD 23 · BAW 10 · GROB 30 · CTR 49 · 영업사원도 읽음 · 검색 응답에 포함', async () => {
+  const d = await call('GET', '/api/price-compare/discounts', null, 2); assert.equal(d.status, 200, JSON.stringify(d));
+  assert.deepEqual([d.SYD, d.BAW, d.GROB, d.CTR, d.can_edit, d.stored], [23, 10, 30, 49, false, true]);
+  assert.equal((await call('GET', '/api/price-compare/discounts')).can_edit, true);
+  assert.equal((await srch('cq0728', 2)).discounts.GROB, 30);
+});
+await t('할인률 변경: 디렉터만 · 범위 검사 · 바꾼 값은 다음 조회에도 그대로(모든 사용자)', async () => {
+  assert.equal((await call('PUT', '/api/price-compare/discounts', { GROB: 25 }, 2)).status, 403);
+  assert.equal((await call('PUT', '/api/price-compare/discounts', { GROB: 95 })).error, 'bad_discount');
+  assert.equal((await call('PUT', '/api/price-compare/discounts', {})).error, 'no_values');
+  const r = await call('PUT', '/api/price-compare/discounts', { GROB: 28.5, CTR: '47' }); assert.equal(r.status, 200, JSON.stringify(r));
+  assert.deepEqual([r.SYD, r.BAW, r.GROB, r.CTR], [23, 10, 28.5, 47]);
+  const d = await call('GET', '/api/price-compare/discounts', null, 2);
+  assert.deepEqual([d.SYD, d.BAW, d.GROB, d.CTR], [23, 10, 28.5, 47]); assert.ok(d.updated_at); assert.ok(d.by_name);
+  assert.equal((await srch('G4368', 3)).discounts.CTR, 47);
+});
+
 await app.close(); await pool.end();
 { const a = new pg.Client({ connectionString: ADMIN }); await a.connect(); await a.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`); await a.end(); }
 console.log(`\n${pass} passed, ${fail} failed`);

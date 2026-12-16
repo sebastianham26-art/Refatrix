@@ -30,3 +30,9 @@ CREATE TABLE IF NOT EXISTS comp_price_items (
   PRIMARY KEY (list_id, code_norm)
 );
 CREATE INDEX IF NOT EXISTS ix_comp_price_items_norm ON comp_price_items (code_norm);
+
+-- 1216c · 📱 가격 비교 브랜드별 할인률 — 회사 공통 고정값(디렉터가 바꾸기 전까지 유지). 0231 설정 표를 같이 쓴다.
+--   SYD 23 · BAW 10 · GROB 30 · CTR 시작값 49. 이미 값이 있으면 건드리지 않는다(재실행 안전).
+INSERT INTO price_master_settings (key, num_value) VALUES
+  ('cmp_disc_SYD', 23), ('cmp_disc_BAW', 10), ('cmp_disc_GROB', 30), ('cmp_disc_CTR', 49)
+ON CONFLICT (key) DO NOTHING;

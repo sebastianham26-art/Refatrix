@@ -15,9 +15,10 @@
 //
 //   📱 간편 모드 「Comparar precios」(2026-12-16b) — 권한: pricecompare · pricemaster · quote · sales 중 하나(FOB·원가 없음)
 //   GET    /api/price-compare/search?q=   CTR · SYD · 경쟁사(BAW·GROB…) 코드 → CTR 제품(최대 20) + 적용차종 + CTR·SYD·BAW·GROB 리스트가
+//   GET    /api/price-compare/discounts   브랜드별 할인률(회사 공통 고정값) · PUT 은 디렉터만 — 바꾸기 전까지 그대로 유지(1216c)
 // =====================================================================
 import { query, withTx } from '../db.js';
-import { authGuard, requirePage, requirePageEdit, requirePageAny } from '../middleware/authGuard.js';
+import { authGuard, requirePage, requirePageEdit, requirePageAny, requireDirector } from '../middleware/authGuard.js';
 import { verifyPin } from '../auth.js';
 import { logEvent } from '../audit.js';
 import { mxToday, isYmd } from '../priceMaster.js';
@@ -35,6 +36,24 @@ const num = (v) => (v == null ? null : Number(v));
 export const COMPARE_PAGES = ['pricecompare', 'pricemaster', 'quote', 'sales'];
 const CMP = { preHandler: [authGuard, requirePageAny(COMPARE_PAGES)] };
 const SEARCH_MAX = 20;
+// 1216c · 브랜드별 할인률 — price_master_settings(cmp_disc_*) 에 저장. 표/값이 없으면 이 기본값.
+export const CMP_DISC_DEFAULT = { SYD: 23, BAW: 10, GROB: 30, CTR: 49 };
+const DISC_BRANDS = Object.keys(CMP_DISC_DEFAULT);
+async function getCmpDiscounts() {
+  const out = { ...CMP_DISC_DEFAULT, updated_at: null, by_name: null, stored: false };
+  try {
+    const rows = (await query(
+      `SELECT s.key, s.num_value, s.updated_at, u.name AS by_name FROM price_master_settings s LEFT JOIN users u ON u.id = s.updated_by
+        WHERE s.key = ANY($1::text[])`, [DISC_BRANDS.map((b) => 'cmp_disc_' + b)])).rows;
+    let last = null;
+    for (const r of rows) {
+      const b = r.key.slice(9); if (r.num_value != null) { out[b] = Number(r.num_value); out.stored = true; }
+      if (r.updated_at && (!last || r.updated_at > last.updated_at)) last = r;
+    }
+    if (last) { out.updated_at = last.updated_at; out.by_name = last.by_name || null; }
+  } catch (_) { /* 0231 미적용 → 기본값 */ }
+  return out;
+}
 const r4 = (v) => Math.round(v * 10000) / 10000;
 
 async function pinOk(perm, pin) {
@@ -292,7 +311,7 @@ export default async function compPriceRoutes(app) {
         for (const r of xr) add(r.product_id, { via: 'xref', brand: String(r.brand || '').toUpperCase().replace(/[0-9]+$/, ''), code: r.xref_code });
       } catch (_) { /* 0130 미적용 */ }
     }
-    if (!hits.size) return { q: raw, items: [], ready: await compPriceReady() };
+    if (!hits.size) return { q: raw, items: [], ready: await compPriceReady(), discounts: await getCmpDiscounts() };
     const ids = [...hits.keys()];
     const prods = (await query(
       `SELECT p.id, p.code, p.name, p.list_price, p.list_price_syd, p.is_active,
@@ -303,7 +322,7 @@ export default async function compPriceRoutes(app) {
     const cp = ready ? await compPricesFor(prods.map((p) => p.code), ['BAW', 'GROB']) : new Map();
     const order = new Map(ids.map((id, i) => [id, i]));
     return {
-      q: raw, ready,
+      q: raw, ready, discounts: await getCmpDiscounts(),
       items: prods.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id))).map((p) => ({
         code: p.code, name: p.name || null, active: p.is_active !== false, aplicacion: p.apps || null,
         match: hits.get(Number(p.id)), syd_codes: p.syd_codes || null,
@@ -314,5 +333,33 @@ export default async function compPriceRoutes(app) {
         competitors: cp.get(p.code) || {},
       })),
     };
+  });
+
+  // 1216c · 브랜드별 할인률(회사 공통) — 누구나 읽고, 디렉터만 바꾼다. 바꾼 값은 다음에 바꿀 때까지 모두에게 그대로.
+  app.get('/api/price-compare/discounts', CMP, async (req) => {
+    const d = await getCmpDiscounts();
+    return { ...d, can_edit: req.ctx.perm.role === 'director' };
+  });
+  app.put('/api/price-compare/discounts', { preHandler: [authGuard, requireDirector] }, async (req, reply) => {
+    const b = req.body || {}; const vals = {};
+    for (const k of DISC_BRANDS) {
+      if (b[k] == null || b[k] === '') continue;
+      const v = Number(b[k]);
+      if (!Number.isFinite(v) || v < 0 || v > 90) return reply.code(400).send({ error: 'bad_discount', brand: k });
+      vals[k] = Math.round(v * 10) / 10;
+    }
+    if (!Object.keys(vals).length) return reply.code(400).send({ error: 'no_values' });
+    try {
+      await withTx(async (c) => {
+        for (const [k, v] of Object.entries(vals)) {
+          await c.query(
+            `INSERT INTO price_master_settings (key, num_value, updated_by, updated_at) VALUES ($1, $2, $3, now())
+             ON CONFLICT (key) DO UPDATE SET num_value = EXCLUDED.num_value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+            ['cmp_disc_' + k, v, req.ctx.perm.userId]);
+        }
+      });
+    } catch (e) { return reply.code(503).send({ error: 'migration_required', detail: '서버 마이그레이션(0231) 후에 저장할 수 있습니다.' }); }
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: 'price_compare_discounts', detail: vals });
+    return { ok: true, ...(await getCmpDiscounts()), can_edit: true };
   });
 }

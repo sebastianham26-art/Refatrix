@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 가격 마스터 · build pm-1216cp</title>
+<title>Refatrix ERP · 가격 마스터 · build pm-1216cmp</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -138,7 +138,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="topbar"><div><h1>Refatrix ERP</h1><div class="sub">가격 마스터 · FOB 구매가 · List 정가 · 경쟁사 SYD · BAW · GROB · 구매가 검증 · 제품 수익성 · 매출원가 분석</div></div><a href="refatrix-portal.html" class="portalBtn">← 포털</a><div class="who" id="who"></div></div>
+  <div class="topbar"><div><h1>Refatrix ERP</h1><div class="sub">가격 마스터 · FOB 구매가 · List 정가 · 경쟁사 SYD · BAW · GROB · 가격 비교 · 구매가 검증 · 제품 수익성 · 매출원가 분석</div></div><a href="refatrix-portal.html" class="portalBtn">← 포털</a><div class="who" id="who"></div></div>
 
   <div class="card" id="loginCard">
     <div style="font-weight:800;color:var(--brand);margin-bottom:10px">로그인</div>
@@ -159,6 +159,7 @@
       <button class="tab" data-t="syd">⑤ 경쟁사 SYD</button>
       <button class="tab" data-t="sydp">⑤-2 SYD 가격표</button>
       <button class="tab" data-t="comp">⑤-3 경쟁사 BAW · GROB</button>
+      <button class="tab" data-t="pcmp">⑤-4 💲 가격 비교</button>
       <button class="tab" data-t="purchase">⑥ 구매가 검증</button>
       <button class="tab" data-t="profit">⑦ 제품 수익성</button>
       <button class="tab" data-t="cost">⑧ 매출원가 분석</button>
@@ -350,6 +351,15 @@
       </div>
     </section>
 
+    <!-- ⑤-4 💲 가격 비교 (2026-12-16d) — 휴대폰 간편 모드 「Comparar precios」와 같은 화면(한 파일)을 한국어로 띄운다 -->
+    <section id="t-pcmp" class="hidden">
+      <div class="card">
+        <p class="ttl">가격 비교 — CTR 할인률을 바꾸면 SYD · BAW · GROB 순가와의 차이 · SYD 대비 가격 포지션을 바로 봅니다</p>
+        <p class="sub2">코드 하나(CTR · SYD · BAW · GROB)로 찾습니다. 브랜드별 할인률은 회사 공통 고정값이며 <b>디렉터만</b> 「변경」으로 바꿉니다(바꾼 값은 휴대폰 간편 모드에도 같이 적용). 리스트가는 ① 가격표 · ⑤ SYD · ⑤-3 BAW · GROB 최신 리스트에서 읽습니다.</p>
+        <iframe id="pcmpFrame" title="가격 비교" style="width:100%;max-width:580px;border:0;height:420px;display:block;background:transparent" loading="lazy"></iframe>
+      </div>
+    </section>
+
     <!-- ⑥ 구매가 검증 -->
     <section id="t-purchase" class="hidden">
       <div class="card">
@@ -479,7 +489,7 @@
 
 (function(){
   'use strict';
-  const BUILD='pm-1216cp';
+  const BUILD='pm-1216cmp';
   try{ console.log('[pricemaster] build '+BUILD); }catch(e){}
   const $=(id)=>document.getElementById(id);
   const esc=(s)=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -698,7 +708,7 @@
   }
 
   // ─── 탭 ───
-  const TABS=['table','change','history','product','syd','sydp','comp','purchase','profit','cost'];
+  const TABS=['table','change','history','product','syd','sydp','comp','pcmp','purchase','profit','cost'];
   const loaded={};
   function showTab(k){
     document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.t===k));
@@ -711,6 +721,7 @@
     if(k==='syd') loadSydLists();
     if(k==='sydp') openSyd();
     if(k==='comp') openComp();
+    if(k==='pcmp') openPcmp();
     if(k==='purchase'&&!loaded.purchase){ loaded.purchase=1; loadPc(); }
     if(k==='profit'&&!loaded.profit){ loaded.profit=1; loadProfit(); }
     if(k==='cost') setTimeout(()=>$('csCode').focus(),0);
@@ -1083,6 +1094,7 @@
       +'<div class="kpis" style="margin-top:4px"><div class="kpi"><span>현재 FOB</span><b>'+fmtU(p.fob_usd)+'</b></div><div class="kpi"><span>현재 List</span><b>'+fmt(p.list_price)+'</b></div>'
       +'<div class="kpi"><span>배수</span><b>'+mult+'</b></div><div class="kpi"><span>SYD List</span><b>'+fmt(p.list_price_syd)+'</b></div>'
       +'<div class="kpi"><span>CTR ÷ SYD</span><b>'+(p.list_price&&p.list_price_syd?(p.list_price/p.list_price_syd).toFixed(2):'—')+'</b></div></div>'
+      +'<div style="margin:8px 0 2px"><button class="btn ghost sm" id="pToCmp">💲 이 제품 가격 비교 (CTR 할인률 vs SYD · BAW · GROB)</button></div>'
       +'<h4>우리 가격 (List · FOB)</h4><div class="tw"><table id="phTbl"><thead>'+headRow('ph',[['eff','적용일',0,'desc'],['type','가격'],['old','이전',1],['new','이후',1],['chg','변화',1],['src','출처'],['note','사유'],['by','작성']])+'</thead><tbody>'
       +HL.map(line).join('')
       +(!H.length?'<tr><td colspan="8" class="mut" style="padding:14px">이력이 없습니다.</td></tr>':'')
@@ -1092,7 +1104,19 @@
         :'<tr><td colspan="5" class="mut" style="padding:14px">올린 SYD 리스트에 이 제품의 대응품번이 없습니다.</td></tr>')
       +'</tbody></table></div><p class="sub2" style="margin-top:10px">제품 화면 ✎ 수정과 제품 엑셀 업로드로 바뀐 정가도 남습니다. 「최초 기록」은 가격 마스터를 켠 날의 정가입니다.</p>';
     bindSort($('phTbl'),'ph',renderProduct); bindSort($('psTbl'),'ps',renderProduct);
+    $('pToCmp').addEventListener('click',()=>gotoCompare(p.code));
   }
+  // ═══ ⑤-4 💲 가격 비교 (2026-12-16d) ═══ — refatrix-pricecompare.html?embed=1&lang=ko 를 iframe 으로(같은 출처 · 같은 로그인 세션)
+  function openPcmp(code){
+    const f=$('pcmpFrame'); const want='refatrix-pricecompare.html?embed=1&lang=ko'+(code?'#code='+encodeURIComponent(code):'');
+    if(code||!f.getAttribute('src')) f.setAttribute('src',want);
+  }
+  window.addEventListener('message',(e)=>{
+    if(e.origin!==location.origin&&!(location.origin==='null'&&e.origin==='null')) return;
+    const h=e.data&&Number(e.data.rfxPriceCompareH); if(h>0) $('pcmpFrame').style.height=Math.min(Math.max(h+8,300),4000)+'px';
+  });
+  function gotoCompare(code){ closeModal(); showTab('pcmp'); openPcmp(code); }
+
   $('btnPLookup').addEventListener('click',lookupProduct);
   $('pcode').addEventListener('keydown',(e)=>{ if(e.key==='Enter') lookupProduct(); });
 
