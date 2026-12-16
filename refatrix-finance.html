@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 재무 · build fin-1215sat</title>
+<title>Refatrix ERP · 재무 · build fin-1215close</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -178,6 +178,7 @@
       <div class="tab" id="tabCash">현금흐름</div>
       <div class="tab" id="tabFx">환율</div>
       <div class="tab hidden" id="tabReport">월 리포트</div>
+      <div class="tab hidden" id="tabClose">월 마감</div>
       <div class="tab" id="tabApprove">승인 대기</div>
     </div>
 
@@ -700,6 +701,22 @@
       </div>
       <div id="rp-body"><div class="hint">불러오는 중…</div></div>
     </div>
+    <!-- 월 마감 패키지 (회계사무소 송부) -->
+    <div class="card hidden" id="closeCard">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <h2 style="margin:0">월 마감 패키지 <span class="hint" style="margin:0">디렉터 전용 · 외부 세무회계사무소(CONTPAQi) 송부용 · <b>현금(금고)·불공제 계좌는 빠짐</b></span></h2>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button class="btn ghost sm" id="mc-prev">◀</button>
+          <input type="month" id="mc-month" style="width:150px">
+          <button class="btn ghost sm" id="mc-next">▶</button>
+          <button class="btn ghost sm" id="mc-reload">새로고침</button>
+          <button class="btn sm" id="mc-dl">📦 패키지 내려받기 (zip)</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:6px">실적·승인된 거래만 담습니다. 묶음: 엑셀(스페인어 · 은행 거래 분류·CONTPAQi 계정 제안값·CFDI·잔액·점검 목록) + 발행·받은 CFDI XML + 거래 첨부 증빙. 아래 점검 목록을 먼저 정리하고 내려받으세요.</div>
+      <div class="msg" id="mc-msg"></div>
+      <div id="mc-body"><div class="hint">불러오는 중…</div></div>
+    </div>
     <div class="card hidden" id="apprCard">
       <h2>지출 승인 대기 (디렉터)</h2>
       <div id="apprBody"><div class="hint">불러오는 중…</div></div>
@@ -781,6 +798,7 @@
       $('t-date').value=mxHoy();
       if(!isDirector())$('accAddBtn').classList.add('hidden');
       $('tabReport').classList.toggle('hidden',!isDirector()); // 월 리포트 탭: 디렉터만 노출
+      $('tabClose').classList.toggle('hidden',!isDirector());  // 월 마감 패키지 탭: 디렉터만 노출
       await loadFx(); loadKrwRate(); await loadCats(); await loadAccounts();
       applyHashTab();
     }catch(e){m.className='msg err';m.textContent='서버에 연결할 수 없습니다. 서버 주소를 확인하세요.';}
@@ -5974,7 +5992,7 @@
   }
 
   function showTab(w){ if(window.__rnavRefresh)setTimeout(window.__rnavRefresh,0);
-    ['Acc','New','Txn','Pay','Fixed','Cash','Fx','Report','Approve'].forEach(x=>$('tab'+x).classList.toggle('on',x.toLowerCase()===w));
+    ['Acc','New','Txn','Pay','Fixed','Cash','Fx','Report','Close','Approve'].forEach(x=>$('tab'+x).classList.toggle('on',x.toLowerCase()===w));
     $('accCard').classList.toggle('hidden',w!=='acc');
     $('newCard').classList.toggle('hidden',w!=='new');
     $('txnCard').classList.toggle('hidden',w!=='txn');
@@ -5983,6 +6001,7 @@
     $('cashCard').classList.toggle('hidden',w!=='cash');
     $('fxCard').classList.toggle('hidden',w!=='fx');
     $('reportCard').classList.toggle('hidden',w!=='report');
+    $('closeCard').classList.toggle('hidden',w!=='close');
     $('apprCard').classList.toggle('hidden',w!=='approve');
     if(w==='new'){loadPendingPlans();loadBdp();loadRcptSuggest();}
     if(w==='txn')loadTxns();
@@ -5991,17 +6010,106 @@
     if(w==='cash'){loadCashAll();}
     if(w==='fx'){if(!$('fxCmpDate').value){fxCmpQuick(0,1);}loadFxCompare();if(!$('fx-from').value){fxDefaultRange(90);}fxRenderTop();if(fxMode==='mxnkrw'&&usdKrw==null){loadKrwRate().then(fxRenderTop);}loadFxSummary();}
     if(w==='report'){if(!$('rp-month').value)$('rp-month').value=new Date().toISOString().slice(0,7);loadReport();}
+    if(w==='close'){if(!isDirector()){showTab('acc');return;} if(!$('mc-month').value)$('mc-month').value=mcPrevMonth(); loadClose();}
     if(w==='approve'){loadApprovals();loadChangeReqs();}
     if(w==='acc')loadAccounts();
   }
   // 헤더(트리) 딥링크: #tab=acc/new/txn/pay/fixed/cash/fx/approve
   function applyHashTab(){
     var t='acc'; try{ var p=new URLSearchParams(location.hash.slice(1)); t=p.get('tab')||'acc'; }catch(e){}
-    var valid=['acc','new','txn','pay','fixed','cash','fx','report','approve'];
+    var valid=['acc','new','txn','pay','fixed','cash','fx','report','close','approve'];
     showTab(valid.indexOf(t)>=0?t:'acc');
     try{ var ap=new URLSearchParams(location.hash.slice(1)).get('apay'); if(t==='new'&&ap&&/^\d+$/.test(ap))apPreselect(Number(ap)); }catch(e){}
   }
   window.addEventListener('hashchange',function(){ if(!$('app').classList.contains('hidden')) applyHashTab(); });
+
+
+  // ===== 월 마감 패키지 (2026-12-15) — 현금·불공제 계좌 제외, 회계사무소 송부용 zip =====
+  let mcData=null;
+  function mcPrevMonth(){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); return d.toISOString().slice(0,7); }
+  function mcShift(n){ const v=$('mc-month').value||mcPrevMonth(); const [y,m]=v.split('-').map(Number); const d=new Date(Date.UTC(y,m-1+n,1)); $('mc-month').value=d.toISOString().slice(0,7); loadClose(); }
+  function mcMsg(t,ok){ const m=$('mc-msg'); m.className='msg'+(t?(ok?' ok':' err'):''); m.textContent=t||''; }
+  async function loadClose(){
+    const b=$('mc-body'); b.innerHTML='<div class="hint">불러오는 중…</div>'; mcMsg('');
+    const ym=$('mc-month').value||mcPrevMonth();
+    try{
+      const r=await fetch(session.api+'/api/month-close/'+ym,{headers:auth()});
+      const j=await r.json().catch(()=>({}));
+      if(r.status===503){ b.innerHTML='<div class="hint">서버에 마이그레이션 <b>0390_month_close</b> 를 먼저 실행해 주세요 (npm run migrate).</div>'; return; }
+      if(!r.ok) throw new Error(j.error||('HTTP '+r.status));
+      mcData=j; renderClose();
+    }catch(e){ b.innerHTML='<div class="hint">불러오지 못했습니다: '+escH(e.message)+'</div>'; }
+  }
+  function renderClose(){
+    const d=mcData; if(!d) return; const c=d.counts||{};
+    const inc=d.accounts.filter(a=>a.included&&(a.n_month>0||Math.abs(a.close)>0.005||Math.abs(a.open)>0.005));
+    const exc=d.accounts.filter(a=>!a.included);
+    const lvl={warn:'background:#fdebd7;color:#9a5b13',info:'background:#eef1f6;color:#4a5a78'};
+    const accRows=inc.map(a=>`<tr><td>${escH(a.name)}${a.disabled?' <span class="badge" style="background:#eee;color:#777">비활성</span>':''}</td><td>${escH(a.currency)}</td>
+      <td><input class="mc-acc" data-id="${a.id}" value="${escH(a.contpaqi_cuenta||'')}" placeholder="예: 1021006 BBVA MXN Nómina" style="width:100%;min-width:220px;${a.contpaqi_cuenta?'':'background:#fff8dc'}"></td>
+      <td class="num">${fmt(a.open)}</td><td class="num">${fmt(a.close)}</td><td class="num">${a.n_month}</td></tr>`).join('');
+    const excTxt=exc.length?exc.map(a=>`${escH(a.name)} <span class="hint" style="margin:0">(${escH(a.reason_ko||'')})</span>`).join(' · '):'없음';
+    const ckHtml=(d.checks||[]).length?(d.checks||[]).map(k=>`<details style="margin:4px 0"><summary style="cursor:pointer"><span class="badge" style="${lvl[k.level]||lvl.info}">${k.count}</span> ${escH(k.ko)}</summary>
+      <table><thead><tr><th>날짜</th><th>계좌/항목</th><th class="num">금액</th><th>적요</th><th>ID</th></tr></thead><tbody>${k.items.map(x=>{const a=d.accounts.find(y=>y.id===Number(x.account_id));
+        return `<tr><td>${escH(x.fecha||'')}</td><td>${escH(a?a.name:'')}</td><td class="num">${x.amount==null?'':(x.direction==='in'?'+':(x.direction==='out'?'−':''))+fmt(x.amount)+' '+escH(x.currency||'')}</td><td>${escH(x.memo||'')}${x.extra?' <span class="hint" style="margin:0">· '+escH(x.extra)+'</span>':''}</td><td>${escH(x.id)}</td></tr>`;}).join('')}</tbody></table>
+      ${k.count>k.items.length?`<div class="hint">… 외 ${k.count-k.items.length}건 (엑셀 「Pendientes」 시트에 전부)</div>`:''}</details>`).join('')
+      :'<div class="hint">점검할 항목이 없습니다.</div>';
+    const catRows=(d.cats||[]).map(k=>`<tr><td>${escH(k.code)}</td><td>${escH(k.name)}</td><td>${escH(k.group_name||'')}</td>
+      <td><input class="mc-cat" data-code="${escH(k.code)}" value="${escH(k.contpaqi_cuenta||'')}" style="width:100%;min-width:260px"></td></tr>`).join('');
+    const re=d.rate_end;
+    $('mc-body').innerHTML=`
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0">
+        <span class="badge" style="background:#e7f3ee;color:#2f8f5b">거래 ${c.movimientos||0}건</span>
+        <span class="badge" style="background:#e7f3ee;color:#2f8f5b">입금 ${fmt(c.in_mxn)} MXN</span>
+        <span class="badge" style="background:#fbe9e7;color:#b5452f">출금 ${fmt(c.out_mxn)} MXN</span>
+        <span class="badge" style="background:#eef1f6;color:#4a5a78">이체·환전 ${c.transfer||0} · SAT ${c.sat||0} · 차입 ${c.loan||0}</span>
+        <span class="badge" style="background:#eef1f6;color:#4a5a78">발행 CFDI ${c.emitidos||0} (XML ${c.emitidos_xml||0})</span>
+        <span class="badge" style="background:#eef1f6;color:#4a5a78">받은 CFDI ${c.recibidos||0} (XML ${c.recibidos_xml||0})</span>
+        <span class="badge" style="background:#eef1f6;color:#4a5a78">첨부 증빙 ${c.comprobantes||0}</span>
+      </div>
+      <div class="hint" style="margin:0 0 6px">기간 ${escH(d.from)} ~ ${escH(d.to)}${d.last_run?` · 마지막 생성 ${escH(d.last_run.at)} (${escH(d.last_run.by||'')})`:' · 아직 생성 안 함'}${re&&re.rate?` · 월말 환율 ${re.rate} (${escH(re.source||'')}${re.date?', '+escH(re.date):''})`:''}</div>
+      <div style="padding:8px 10px;border-radius:8px;background:#f6f3ec;margin:6px 0 10px;font-size:13px">
+        <b>빠지는 계좌 ${exc.length}개</b> — ${excTxt}<br>
+        <span class="hint" style="margin:0">이 계좌들의 거래·첨부·잔액은 패키지 어디에도 들어가지 않습니다. 포함 계좌와 이 계좌 사이의 이체는 은행 쪽 한 줄만 들어가고 상대편은 「Efectivo / Cuenta no incluida」로만 적힙니다(계좌 이름·적요도 가림). 이 계좌 지출에 붙은 받은 CFDI ${c.recibidos_excluidos||0}건도 뺐습니다.</span>
+      </div>
+      <h3 style="margin:14px 0 4px;font-size:14px">점검 목록</h3>${ckHtml}
+      <h3 style="margin:16px 0 4px;font-size:14px">포함 계좌 · CONTPAQi 은행 계정</h3>
+      <div class="rx-scroll"><table><thead><tr><th>계좌</th><th>통화</th><th>CONTPAQi 계정</th><th class="num">기초 잔액</th><th class="num">기말 잔액</th><th class="num">이달 거래</th></tr></thead><tbody>${accRows||'<tr><td colspan="6" class="hint">이달 거래가 있는 포함 계좌가 없습니다.</td></tr>'}</tbody></table></div>
+      <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">계정과목 → CONTPAQi 상대 계정 (제안값 · 고칠 수 있음)</summary>
+        <div class="hint">2026 CONTPAQi 백업 분석에서 가져온 제안값입니다. 「(por tercero)」는 거래처별 하위 계정을 쓰라는 뜻입니다. 회계사무소 확인 후 맞게 고쳐 두면 다음 달부터 그대로 나갑니다.</div>
+        <div class="rx-scroll"><table><thead><tr><th>코드</th><th>계정과목</th><th>그룹</th><th>CONTPAQi 계정</th></tr></thead><tbody>${catRows}</tbody></table></div>
+      </details>
+      <div style="margin-top:10px"><button class="btn ghost sm" id="mc-save">CONTPAQi 계정 저장</button></div>`;
+  }
+  async function saveCloseMapping(){
+    const accounts=[...document.querySelectorAll('#mc-body .mc-acc')].map(i=>({id:Number(i.dataset.id),cuenta:i.value}));
+    const categories=[...document.querySelectorAll('#mc-body .mc-cat')].map(i=>({code:i.dataset.code,cuenta:i.value}));
+    try{
+      const r=await fetch(session.api+'/api/month-close/mapping',{method:'PUT',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify({accounts,categories})});
+      const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||('HTTP '+r.status));
+      await loadClose(); mcMsg(`저장했습니다 (계좌 ${j.accounts} · 계정과목 ${j.categories}).`,true);
+    }catch(e){ mcMsg('저장 실패: '+e.message); }
+  }
+  async function downloadClosePackage(){
+    const ym=$('mc-month').value||mcPrevMonth(); const btn=$('mc-dl');
+    btn.disabled=true; const old=btn.textContent; btn.textContent='만드는 중…'; mcMsg('');
+    try{
+      const r=await fetch(session.api+'/api/month-close/'+ym+'/package',{headers:auth()});
+      if(!r.ok){ const j=await r.json().catch(()=>({})); throw new Error(j.error||('HTTP '+r.status)); }
+      const blob=await r.blob(); const url=URL.createObjectURL(blob);
+      const a=document.createElement('a'); a.href=url; a.download='Refatrix_Cierre_'+ym+'.zip'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),4000);
+      mcMsg(`내려받았습니다: Refatrix_Cierre_${ym}.zip (${Math.round(blob.size/1024)} KB). 은행 명세서·SAT 신고 접수증·SUA 는 ERP 에 없으면 함께 보내 주세요.`,true);
+      loadClose().then(()=>mcMsg(`내려받았습니다: Refatrix_Cierre_${ym}.zip (${Math.round(blob.size/1024)} KB).`,true));
+    }catch(e){ mcMsg('패키지를 만들지 못했습니다: '+e.message); }
+    finally{ btn.disabled=false; btn.textContent=old; }
+  }
+  $('mc-prev').addEventListener('click',()=>mcShift(-1));
+  $('mc-next').addEventListener('click',()=>mcShift(1));
+  $('mc-month').addEventListener('change',loadClose);
+  $('mc-reload').addEventListener('click',loadClose);
+  $('mc-dl').addEventListener('click',downloadClosePackage);
+  $('mc-body').addEventListener('click',(ev)=>{ if(ev.target&&ev.target.id==='mc-save') saveCloseMapping(); });
 
   $('go').addEventListener('click',login);
   $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
@@ -6070,6 +6178,7 @@
   });
   $('tabFx').addEventListener('click',()=>showTab('fx'));
   $('tabReport').addEventListener('click',()=>showTab('report'));
+  $('tabClose').addEventListener('click',()=>showTab('close'));
   $('rp-prev').addEventListener('click',()=>rpShift(-1));
   $('rp-next').addEventListener('click',()=>rpShift(1));
   $('rp-month').addEventListener('change',loadReport);
@@ -6237,6 +6346,6 @@
   // 포털 자동 로그인
   (function(){ const ps=portalSession(); if(ps&&ps.token){ if(ps.api)$('api').value=ps.api; $('lid').value='-'; $('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
-<script src="refatrix-nav.js?v=20261215a"></script>
+<script src="refatrix-nav.js?v=20261215b"></script>
 </body>
 </html>

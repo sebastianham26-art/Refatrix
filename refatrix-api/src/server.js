@@ -15,6 +15,7 @@ import importCostRoutes from './routes/importCostRoutes.js';
 import salesRoutes from './routes/salesRoutes.js';
 import financeRoutes from './routes/financeRoutes.js';
 import txnMoveRoutes from './routes/txnMoveRoutes.js';   // 0383 거래 구분(이체·환전·SAT·차입)
+import monthCloseRoutes from './routes/monthCloseRoutes.js';   // 0390 월 마감 패키지(회계사무소)
 import grossProfitRoutes from './routes/grossProfitRoutes.js';
 import budgetRoutes from './routes/budgetRoutes.js';
 import customerRoutes from './routes/customerRoutes.js';
@@ -148,6 +149,7 @@ export function buildApp() {
   app.register(salesRoutes);
   app.register(financeRoutes);
   app.register(txnMoveRoutes);
+  app.register(monthCloseRoutes);
   app.register(grossProfitRoutes);
   app.register(budgetRoutes);
   app.register(customerRoutes);
