@@ -81,6 +81,7 @@ import exclusivityRoutes from './routes/exclusivityRoutes.js';   // 0235 · 고�
 import { registerExclusivityHooks, startExclusivitySweep } from './exclusivity.js';
 import surveyRoutes from './routes/surveyRoutes.js';     // 제품·마케팅 › 고객 설문 분석(사진·PDF → AI 판독)
 import priceMasterRoutes from './routes/priceMasterRoutes.js';   // 제품·마케팅 › 가격 마스터(0229)
+import compPriceRoutes from './routes/compPriceRoutes.js';     // 0394 · 가격 마스터 ⑤-3 경쟁사 BAW · GROB 가격 리스트
 import promoRoutes from './routes/promoRoutes.js';               // 관리 › 연동 관리 › 프로모션 배너(0237)
 import { startPromoWorker } from './promoSync.js';               // 0237 · 종료 프로모션 자동 내리기
 import approvalRoutes from './routes/approvalRoutes.js';         // 공통 › 전자결재(0234) — 비용집행 품의·증빙·사전/사후승인
@@ -216,6 +217,7 @@ export function buildApp() {
   registerExclusivityHooks(app);     // 0235 · 매출 삭제·수정·NC 뒤 독점·커미션 귀속 재계산
   app.register(surveyRoutes);       // 고객 설문 분석 — 양식·응답 판독 큐·AI 주제 요약·원본 zip
   app.register(priceMasterRoutes);  // 가격 마스터 — 날짜별 정가 이력 · % 일괄/선택 변경 · 예약 · 되돌리기
+  app.register(compPriceRoutes);    // 0394 · 경쟁사 BAW · GROB 가격 리스트
   app.register(promoRoutes);        // 프로모션 배너 → CRM 여러 곳(0237) · 공개 배너 이미지 주소 포함
   app.register(approvalRoutes);     // 전자결재 — 품의 · 결재선 · 증빙(파일당 20MB, 라우트 전용 bodyLimit) · 댓글 · 알림 · 설정
   app.register(admsRoutes);        // /iclock/* — 지문인식기(ADMS) → hr_punches(source='device')

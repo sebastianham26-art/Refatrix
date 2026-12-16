@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 가격 마스터 · build pm-1125kt</title>
+<title>Refatrix ERP · 가격 마스터 · build pm-1216cp</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -138,7 +138,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="topbar"><div><h1>Refatrix ERP</h1><div class="sub">가격 마스터 · FOB 구매가 · List 정가 · 경쟁사 SYD · 구매가 검증 · 제품 수익성 · 매출원가 분석</div></div><a href="refatrix-portal.html" class="portalBtn">← 포털</a><div class="who" id="who"></div></div>
+  <div class="topbar"><div><h1>Refatrix ERP</h1><div class="sub">가격 마스터 · FOB 구매가 · List 정가 · 경쟁사 SYD · BAW · GROB · 구매가 검증 · 제품 수익성 · 매출원가 분석</div></div><a href="refatrix-portal.html" class="portalBtn">← 포털</a><div class="who" id="who"></div></div>
 
   <div class="card" id="loginCard">
     <div style="font-weight:800;color:var(--brand);margin-bottom:10px">로그인</div>
@@ -158,6 +158,7 @@
       <button class="tab" data-t="product">④ 제품별 이력</button>
       <button class="tab" data-t="syd">⑤ 경쟁사 SYD</button>
       <button class="tab" data-t="sydp">⑤-2 SYD 가격표</button>
+      <button class="tab" data-t="comp">⑤-3 경쟁사 BAW · GROB</button>
       <button class="tab" data-t="purchase">⑥ 구매가 검증</button>
       <button class="tab" data-t="profit">⑦ 제품 수익성</button>
       <button class="tab" data-t="cost">⑧ 매출원가 분석</button>
@@ -314,6 +315,41 @@
       </div>
     </section>
 
+    <!-- ⑤-3 경쟁사 BAW · GROB (2026-12-16 · 0394) -->
+    <section id="t-comp" class="hidden">
+      <div class="card">
+        <div class="row" style="align-items:center;justify-content:space-between;margin-bottom:6px">
+          <p class="ttl" style="margin:0">경쟁사 가격 리스트 — <span id="cpBrandTtl">BAW</span></p>
+          <div class="seg" id="cpBrand" style="min-width:220px" role="group" aria-label="브랜드"><button class="on" data-v="BAW">BAW</button><button data-v="GROB">GROB</button></div>
+        </div>
+        <p class="sub2">브랜드를 고르고 그 브랜드의 가격 리스트(코드 · <b>Precio Lista</b> · [Familia] · [Descripción])를 통째로 올립니다. 기준일별로 보관하고 <b>같은 브랜드의 바로 앞 리스트와 코드별로 비교</b>합니다.
+          우리 CTR 연결은 <b>크로스레퍼런스 마스터</b>(그 브랜드 코드 → 같은 행 SYD → ERP 대응품번 → CTR)와 <b>제품 교차참조</b>로 찾습니다. 한 CTR 에 같은 브랜드 코드가 여럿이면 <b>가장 높은 값</b>을 기준으로 씁니다.
+          제품 마스터의 가격은 바뀌지 않습니다.</p>
+        <div class="row wOnly">
+          <div class="f" style="flex:2"><label for="fComp">파일</label><input type="file" id="fComp" accept=".xlsx,.xls,.csv"></div>
+          <div class="f" style="max-width:170px"><label for="compDate">리스트 기준일</label><input type="date" id="compDate"></div>
+          <div style="flex:0 0 auto"><button class="btn" id="btnCompUp" disabled>올리고 비교</button></div>
+        </div>
+        <div class="row wOnly" style="margin-top:8px"><button class="btn ghost sm" id="dlTplComp">📄 <span id="cpTplName">BAW</span> 업로드 엑셀양식 받기</button>
+          <span class="mut" style="font-size:12px">원본 가격표(예: BAW LISTA GENERAL — CODIGO BAW · PRECIO 열)를 그대로 올려도 됩니다. 열 이름이 다르면 양식에 옮겨 붙여 올리세요.</span></div>
+        <div class="msg" id="compMsg"></div>
+        <div class="tw" style="margin-top:8px"><table><thead id="cth"></thead><tbody id="cb"></tbody></table></div>
+      </div>
+      <div class="card">
+        <p class="ttl"><span class="cpB">BAW</span> 가격표 — 코드별 List Price · 앞 리스트 비교 · 연결된 CTR</p>
+        <div class="row">
+          <div class="f" style="max-width:240px"><label for="cpList">리스트</label><select id="cpList"></select></div>
+          <div class="f" style="flex:2"><label for="cpQ">검색</label><input id="cpQ" placeholder="코드 · 품명 · Familia · CTR 코드"></div>
+          <div class="f"><label for="cpFam">Familia</label><select id="cpFam"><option value="">전체</option></select></div>
+          <div class="f"><label for="cpView">보기</label><select id="cpView"><option value="">전체</option><option value="linked">CTR 연결됨</option><option value="unlinked">CTR 연결 없음</option><option value="up">인상 (앞 리스트 대비)</option><option value="down">인하 (앞 리스트 대비)</option><option value="new">신규 코드</option><option value="same">변동 없음</option></select></div>
+        </div>
+        <div class="row" style="margin-top:6px"><button class="btn sm" id="btnCpXlsx">📥 엑셀 다운로드</button> <span class="mut" id="cpInfo" style="font-size:12px"></span></div>
+        <div class="kpis" id="cpKpis"></div>
+        <div class="tblWrap" style="margin-top:10px"><table><thead id="cpTh"></thead><tbody id="cpTb"></tbody></table></div>
+        <div style="margin-top:8px"><button class="btn ghost sm hidden" id="btnCpMore">더 보기</button> <span class="mut" id="cpCnt"></span></div>
+      </div>
+    </section>
+
     <!-- ⑥ 구매가 검증 -->
     <section id="t-purchase" class="hidden">
       <div class="card">
@@ -443,7 +479,7 @@
 
 (function(){
   'use strict';
-  const BUILD='pm-1125kt';
+  const BUILD='pm-1216cp';
   try{ console.log('[pricemaster] build '+BUILD); }catch(e){}
   const $=(id)=>document.getElementById(id);
   const esc=(s)=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -458,7 +494,7 @@
     no_targets:'대상 제품이 없습니다',too_many:'제품이 너무 많습니다',migration_required:'서버 마이그레이션(0229) 후에 쓸 수 있습니다',not_scheduled:'예약 상태가 아닙니다',not_applied:'적용된 묶음만 되돌릴 수 있습니다',
     nothing_to_revert:'되돌릴 제품이 없습니다 — 모두 뒤에 다른 변경이 있습니다',not_found:'찾을 수 없습니다',director_only:'디렉터만 쓸 수 있는 화면입니다',forbidden:'권한이 없습니다',network:'서버에 연결할 수 없습니다',
     code_required:'코드를 입력하세요',bad_price:'가격을 확인하세요',same_price:'지금 값과 같습니다',no_rows:'읽을 수 있는 줄이 없습니다',
-    bad_sga:'판관비율은 0 이상 100 미만으로 넣으세요',mig0231:'서버 마이그레이션(0231) 후에 저장할 수 있습니다 — npm run migrate'};
+    bad_sga:'판관비율은 0 이상 100 미만으로 넣으세요',bad_brand:'브랜드를 고르세요',mig0231:'서버 마이그레이션(0231) 후에 저장할 수 있습니다 — npm run migrate'};
   const errKo=(e)=>ERR_KO[e]||e||'오류';
   const STATUS={scheduled:['예약','b-sc'],applied:['적용','b-ap'],reverted:['되돌림','b-rv'],cancelled:['취소','b-cx']};
   const RESULT={applied:['적용','b-ap'],pending:['예약','b-sc'],no_price:['가격 없음','b-sk'],no_syd:['SYD 없음','b-sk'],deleted:['삭제됨','b-sk'],no_change:['변화 없음','b-in'],to_zero:['0 이하 → 제외','b-sk'],reverted:['되돌림','b-rv'],revert_skipped:['되돌리기 제외','b-sk']};
@@ -470,7 +506,7 @@
   const typeBadge=(t)=>t==='fob'?'<span class="badge b-fob">FOB</span>':'<span class="badge b-list">List</span>';
   const num=(v)=>v==null||v===''?null:Number(v);
   // ─── 표 제목 눌러 정렬 (09-24) — 처음 누르면 그 열의 기본 방향(숫자 큰 순 · 글자 가나다순), 다시 누르면 반대. 빈 값은 늘 맨 뒤 ───
-  const SORTS={sp:{k:'code',dir:'asc'},t:{k:'code',dir:'asc'},pv:{k:'code',dir:'asc'},pr:{k:'op',dir:'desc'}};
+  const SORTS={cp:{k:'code',dir:'asc'},cl:{k:'date',dir:'desc'},sp:{k:'code',dir:'asc'},t:{k:'code',dir:'asc'},pv:{k:'code',dir:'asc'},pr:{k:'op',dir:'desc'}};
   function headRow(tbl, cols){
     const s=SORTS[tbl];
     return '<tr>'+cols.map(c=>{ if(typeof c==='string') return c;          // 정렬 없는 칸 = 완성된 <th>
@@ -650,7 +686,7 @@
     canEdit=f.can_edit!==false;                                   // 구버전 서버(필드 없음) = 디렉터 전용 시절 → 수정 가능
     $('app').classList.toggle('ro',!canEdit); $('roNote').classList.toggle('hidden',canEdit);
     $('migWarn').classList.toggle('hidden',ready);
-    $('eff').value=today; $('eff').min=today; $('sydDate').value=today; $('sydDate').max=today;
+    $('eff').value=today; $('eff').min=today; $('sydDate').value=today; $('sydDate').max=today; $('compDate').value=today; $('compDate').max=today;
     $('torigin').innerHTML='<option value="">전체</option>'+facets.origin.map(o=>'<option value="'+esc(o.v)+'">'+esc(o.v==='__none__'?'(없음)':o.v)+' ('+o.n+')</option>').join('');
     $('prOrigin').innerHTML='<option value="">전체</option>'+facets.origin.map(o=>'<option value="'+esc(o.v)+'">'+esc(o.v==='__none__'?'(없음)':o.v)+'</option>').join('');
     renderTHead();
@@ -662,7 +698,7 @@
   }
 
   // ─── 탭 ───
-  const TABS=['table','change','history','product','syd','sydp','purchase','profit','cost'];
+  const TABS=['table','change','history','product','syd','sydp','comp','purchase','profit','cost'];
   const loaded={};
   function showTab(k){
     document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.t===k));
@@ -674,6 +710,7 @@
     if(k==='product' && $('pcode').value.trim()) lookupProduct();
     if(k==='syd') loadSydLists();
     if(k==='sydp') openSyd();
+    if(k==='comp') openComp();
     if(k==='purchase'&&!loaded.purchase){ loaded.purchase=1; loadPc(); }
     if(k==='profit'&&!loaded.profit){ loaded.profit=1; loadProfit(); }
     if(k==='cost') setTimeout(()=>$('csCode').focus(),0);
@@ -1258,6 +1295,194 @@
       .concat(d.rows.map(r=>[r.syd_code,r.descripcion||'',r.familia||'',r.price,r.prev_price,r.change==null?null:Math.round(r.change*1000)/10,r.is_new?'Si':'',r.ctr_codes.join(', '),r.ctr_list,r.ratio]));
     saveXlsx('Refatrix_SYD_lista_'+d.list.date+'.xlsx','SYD '+d.list.date,aoa,[18,34,22,14,14,9,7,22,13,9]);
     toast('엑셀을 받았습니다 — '+d.rows.length.toLocaleString('es-MX')+'개');
+  });
+
+  // ═══ ⑤-3 경쟁사 BAW · GROB (2026-12-16 · 0394) ═══
+  //   SYD 탭과 같은 흐름을 브랜드별로: 올리기 → 리스트 목록(앞 리스트 비교) → 코드별 가격표(CTR 연결 · CTR ÷ 브랜드).
+  let cpBrand='BAW', compParsed=null, cpLists=[], cpRows=[], cpTimer=null, cpListsFor=null;
+  const CP_COLS=()=>[['code',cpBrand+' 코드'],['desc','품명'],['familia','Familia'],['price',cpBrand+' List Price',1],['prev','앞 리스트',1],['chg','변동',1],['ctr','CTR 코드'],['list','우리 List',1],['ratio','CTR ÷ '+cpBrand,1,'asc']];
+  const deacc=(s)=>String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
+  /** 헤더 찾기 — 그 브랜드 이름이 붙은 코드 열(CODIGO BAW · BAW)을 먼저, 없으면 일반 코드 열(CODIGO · CLAVE · ARTICULO). REFERENCIA n 열은 쓰지 않는다. */
+  function compHeader(mat, brand){
+    const B=brand.toLowerCase(); let best=null;
+    for(let r=0;r<Math.min(30,mat.length);r++){
+      const cells=(mat[r]||[]).map(v=>deacc(v).toLowerCase());
+      const own=cells.findIndex(c=>c===B||new RegExp('^(codigo|clave|articulo|sku|no\\.? ?(de )?parte|numero de parte|parte)\\s*'+B+'$').test(c));
+      const gen=cells.findIndex(c=>/^(codigo|clave|articulo|sku|no\.? ?(de )?parte|numero de parte|parte)$/.test(c));
+      const code=own>=0?own:gen;
+      let price=cells.findIndex(c=>/^(precio( de)? lista|precio lista|list price|lista|precio publico|precio)$/.test(c));
+      if(price<0) price=cells.findIndex(c=>/^precio/.test(c)&&!/neto|desc|costo|compra/.test(c));
+      let familia=cells.findIndex(c=>c==='familia'); if(familia<0) familia=cells.findIndex(c=>/^(linea|categoria|sistema)$/.test(c));
+      const desc=cells.findIndex(c=>/^descripcion|^descrip|^producto$|^nombre/.test(c));
+      const hit=(code>=0?2:0)+(price>=0?2:0)+(own>=0?1:0);
+      if(code>=0&&price>=0&&(!best||hit>best.hit)) best={row:r,hit,idx:{code,price,familia,desc}};
+    }
+    return best;
+  }
+  async function readAllSheets(file){
+    const X=await xlsx(); const wb=X.read(await file.arrayBuffer(),{type:'array'});
+    return wb.SheetNames.map(n=>({name:n,mat:X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})}));
+  }
+  function setCpBrand(b){
+    cpBrand=b; compParsed=null; $('fComp').value=''; $('btnCompUp').disabled=true; $('compMsg').className='msg'; $('compMsg').textContent='';
+    $('cpBrand').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v===b));
+    $('cpBrandTtl').textContent=b; $('cpTplName').textContent=b; document.querySelectorAll('.cpB').forEach(x=>x.textContent=b);
+    $('cpQ').value=''; $('cpFam').value=''; $('cpView').value=''; SORTS.cp={k:'code',dir:'asc'};
+    cpListsFor=null; openComp();
+  }
+  $('cpBrand').querySelectorAll('button').forEach(x=>x.addEventListener('click',()=>{ if(x.dataset.v!==cpBrand) setCpBrand(x.dataset.v); }));
+  async function openComp(){ await loadCompLists(); if(cpListsFor!==cpBrand) fillCpListSel(); cpHead(); loadCp(false); }
+  $('fComp').addEventListener('change',async()=>{
+    const file=$('fComp').files[0]; compParsed=null; $('btnCompUp').disabled=true; const m=$('compMsg'); m.className='msg';
+    if(!file){ m.textContent=''; return; }
+    let sheets; try{ sheets=await readAllSheets(file); }catch(e){ m.className='msg err'; m.textContent='파일을 읽을 수 없습니다'; return; }
+    let pick=null;
+    for(const sh of sheets){ const h=compHeader(sh.mat,cpBrand); if(!h) continue;
+      let n=0; for(let r=h.row+1;r<sh.mat.length;r++){ const x=sh.mat[r]||[]; if(String(x[h.idx.code]==null?'':x[h.idx.code]).trim()) n++; }
+      if(!pick||h.hit>pick.h.hit||(h.hit===pick.h.hit&&n>pick.n)) pick={sh,h,n}; }
+    if(!pick){ m.className='msg err'; m.textContent='열을 찾지 못했습니다 — 코드 열(CODIGO '+cpBrand+' · Clave '+cpBrand+' · CODIGO) 과 가격 열(PRECIO · Precio Lista)이 필요합니다.'; return; }
+    const {sh,h}=pick; const hdr=sh.mat[h.row];
+    const rowsC=[]; for(let r=h.row+1;r<sh.mat.length;r++){ const x=sh.mat[r]||[]; const code=String(x[h.idx.code]==null?'':x[h.idx.code]).trim(); if(!code) continue;
+      rowsC.push({_row:r+1,code,price:typeof x[h.idx.price]==='string'?x[h.idx.price].replace(/[$,\s]/g,''):x[h.idx.price],familia:h.idx.familia>=0?x[h.idx.familia]:null,descripcion:h.idx.desc>=0?x[h.idx.desc]:null}); }
+    compParsed={file:file.name,brand:cpBrand,rows:rowsC};
+    m.className='msg ok'; m.textContent='읽음('+cpBrand+'): 시트 「'+sh.name+'」 '+rowsC.length.toLocaleString('es-MX')+'줄 · 코드 열 「'+hdr[h.idx.code]+'」 · 가격 열 「'+hdr[h.idx.price]+'」'
+      +(h.idx.familia>=0?' · 품목 열 「'+hdr[h.idx.familia]+'」':' · 품목 열 없음')+(h.idx.desc>=0?' · 품명 열 「'+hdr[h.idx.desc]+'」':' · 품명 열 없음')+' — 브랜드와 기준일을 확인하고 올리세요.';
+    $('btnCompUp').disabled=!rowsC.length;
+  });
+  $('btnCompUp').addEventListener('click',async()=>{
+    if(!compParsed||busy) return;
+    if(compParsed.brand!==cpBrand){ toast('브랜드가 바뀌었습니다 — 파일을 다시 고르세요',true); return; }
+    busy=true; $('btnCompUp').disabled=true; const m=$('compMsg'); m.className='msg'; m.textContent='올리는 중…';
+    const d=await api('/api/price-master/comp/lists',{method:'POST',body:JSON.stringify({brand:cpBrand,list_date:$('compDate').value,file_name:compParsed.file,rows:compParsed.rows})});
+    busy=false; $('btnCompUp').disabled=false;
+    if(!d.ok){ m.className='msg err'; m.textContent=(d.error==='migration_required'&&d.detail)?d.detail:errKo(d.error); return; }
+    m.className='msg ok'; m.textContent='올렸습니다('+d.brand+' '+d.list_date+') — 코드 '+d.codes.toLocaleString('es-MX')+(d.dup?' (중복 '+d.dup+' 건너뜀)':'')+(d.error_count?' · 오류 '+d.error_count+'줄':'')
+      +' · CTR 연결 '+d.linked.toLocaleString('es-MX')+'개'
+      +(d.prev_list_id?' · 인상 '+d.up+' · 인하 '+d.down+' · 신규 '+d.new+' · 사라짐 '+d.gone:' · 첫 리스트(비교 대상 없음)')
+      +(d.is_latest?'':' · 더 최신 리스트가 있어 가격표 기본은 그 리스트입니다');
+    $('fComp').value=''; compParsed=null; cpListsFor=null; await openComp();
+  });
+  async function loadCompLists(){
+    const d=await api('/api/price-master/comp/lists?brand='+cpBrand);
+    if(!d.ok){ cpLists=[]; $('cb').innerHTML='<tr><td colspan="11" class="mut" style="padding:14px">'+esc((d.error==='migration_required'&&d.detail)?d.detail:errKo(d.error))+'</td></tr>'; return; }
+    cpLists=d.items; renderCompLists();
+  }
+  function renderCompLists(){
+    const cmp=(k)=>(l)=>l.prev_list_id?num(l[k]):null;
+    $('cth').innerHTML=headRow('cl',[['date','기준일',0,'desc'],['file','파일'],['codes','코드',1],['up','인상',1],['down','인하',1],['same','같음',1],['new','신규',1],['gone','사라짐',1],['prev','비교 대상',0,'desc'],['by','올린 사람'],'<th></th>']);
+    bindSort($('cth'),'cl',renderCompLists);
+    const L=sortArr(cpLists,'cl',{date:l=>l.list_date,file:l=>l.file_name,codes:l=>num(l.code_count),up:cmp('up'),down:cmp('down'),same:cmp('same'),new:cmp('new'),gone:cmp('gone'),prev:l=>l.prev_date,by:l=>l.by_name});
+    $('cb').innerHTML=L.map(l=>'<tr><td><b>'+esc(l.list_date)+'</b></td><td class="mut">'+esc(l.file_name||'')+'</td><td class="n">'+(l.code_count||0).toLocaleString('es-MX')+'</td>'
+      +'<td class="n up">'+(l.prev_list_id?l.up:'—')+'</td><td class="n down">'+(l.prev_list_id?l.down:'—')+'</td><td class="n">'+(l.prev_list_id?l.same:'—')+'</td><td class="n">'+(l.prev_list_id?l.new:'—')+'</td><td class="n">'+(l.prev_list_id?l.gone:'—')+'</td>'
+      +'<td class="mut">'+esc(l.prev_date||'(첫 리스트)')+'</td><td class="mut">'+esc(l.by_name||'')+'</td>'
+      +'<td><button class="btn ghost sm" data-see="'+l.id+'">가격표</button> <button class="btn danger sm wOnly" data-cdel="'+l.id+'">삭제</button></td></tr>').join('')
+      ||'<tr><td colspan="11" class="mut" style="padding:14px">아직 올린 '+esc(cpBrand)+' 리스트가 없습니다.</td></tr>';
+    $('cb').querySelectorAll('[data-see]').forEach(b=>b.addEventListener('click',()=>{ $('cpList').value=b.dataset.see; loadCp(false); $('cpTb').scrollIntoView({behavior:'smooth',block:'center'}); }));
+    $('cb').querySelectorAll('[data-cdel]').forEach(b=>b.addEventListener('click',()=>{
+      const l=cpLists.find(x=>x.id===Number(b.dataset.cdel));
+      confirmModal({title:esc(cpBrand)+' 리스트 삭제',noDate:true,okText:'삭제',body:'<p>'+esc(cpBrand)+' '+esc(l.list_date)+' · '+esc(l.file_name||'')+' · 코드 '+l.code_count+'개를 지웁니다. 이 리스트와 비교하던 다음 리스트는 그 앞 리스트와 다시 비교합니다. 제품 마스터 가격은 바뀌지 않습니다.</p>'},
+        async({pin})=>{ const d=await api('/api/price-master/comp/lists/'+l.id,{method:'DELETE',body:JSON.stringify({pin})});
+          if(d.ok){ closeModal(); toast('삭제했습니다'); cpListsFor=null; openComp(); } return d; });
+    }));
+  }
+  function fillCpListSel(){
+    $('cpList').innerHTML=cpLists.map((l,i)=>'<option value="'+l.id+'">'+esc(l.list_date)+(i===0?' (최신)':'')+' · '+(l.code_count||0).toLocaleString('es-MX')+'개</option>').join('')||'<option value="">(올린 리스트 없음)</option>';
+    cpListsFor=cpBrand;
+  }
+  function cpHead(){ $('cpTh').innerHTML=headRow('cp',CP_COLS()); bindSort($('cpTh'),'cp',()=>{ cpHead(); loadCp(false); }); }
+  function cpQuery(offset,limit){
+    const p=new URLSearchParams(); p.set('brand',cpBrand); if($('cpList').value) p.set('list_id',$('cpList').value);
+    const q=$('cpQ').value.trim(); if(q) p.set('q',q); if($('cpFam').value) p.set('familia',$('cpFam').value); if($('cpView').value) p.set('view',$('cpView').value);
+    p.set('sort',SORTS.cp.k); p.set('dir',SORTS.cp.dir); p.set('offset',offset); p.set('limit',limit); return p.toString();
+  }
+  const VIA_KO={master:'크로스레퍼런스',xref:'교차참조'};
+  async function loadCp(append){
+    const brand=cpBrand;
+    const d=await api('/api/price-master/comp/items?'+cpQuery(append?cpRows.length:0,200));
+    if(brand!==cpBrand) return;   // 그 사이 브랜드를 바꿨으면 버린다
+    if(!d.ok){ $('cpTb').innerHTML='<tr><td colspan="9" class="mut" style="padding:14px">'+esc((d.error==='migration_required'&&d.detail)?d.detail:errKo(d.error))+'</td></tr>'; return; }
+    if(!d.list){ cpRows=[]; $('cpKpis').innerHTML=''; $('cpInfo').textContent=''; $('cpCnt').textContent=''; $('btnCpMore').classList.add('hidden');
+      $('cpTb').innerHTML='<tr><td colspan="9" class="mut" style="padding:14px">아직 올린 '+esc(brand)+' 리스트가 없습니다 — 위에서 올려 주세요.</td></tr>'; return; }
+    cpRows=append?cpRows.concat(d.rows):d.rows;
+    if(!append){
+      const cur=$('cpFam').value;
+      $('cpFam').innerHTML='<option value="">전체</option>'+d.familias.map(f=>'<option value="'+esc(f.v)+'">'+esc(f.v==='__none__'?'(없음)':f.v)+' ('+f.n+')</option>').join('');
+      $('cpFam').value=d.familias.some(f=>f.v===cur)?cur:'';
+    }
+    const k=d.kpi;
+    $('cpInfo').textContent=brand+' · 기준일 '+d.list.date+(d.list.file_name?' · '+d.list.file_name:'')+' · 비교 대상 '+(d.list.prev_date||'없음(첫 리스트)');
+    $('cpKpis').innerHTML='<div class="kpi"><span>'+esc(brand)+' 코드</span><b>'+k.codes.toLocaleString('es-MX')+'</b></div>'
+      +'<div class="kpi"><span>CTR 연결</span><b>'+k.linked.toLocaleString('es-MX')+'</b></div>'
+      +'<div class="kpi"><span>평균 '+esc(brand)+' List</span><b>'+(k.avg_price==null?'—':'$ '+fmt(k.avg_price))+'</b></div>'
+      +'<div class="kpi"><span>인상</span><b class="up">'+(d.list.prev_id?k.up:'—')+'</b></div>'
+      +'<div class="kpi"><span>인하</span><b class="down">'+(d.list.prev_id?k.down:'—')+'</b></div>'
+      +'<div class="kpi"><span>신규</span><b>'+(k.new==null?'—':k.new)+'</b></div>';
+    $('cpTb').innerHTML=cpRows.map(r=>'<tr><td><span class="cpHist spHist" data-code="'+esc(r.code)+'">'+esc(r.code)+'</span>'+(r.is_new?' <span class="badge b-in">신규</span>':'')+'</td>'
+      +'<td>'+esc(r.descripcion||'')+'</td><td class="mut">'+esc(r.familia||'')+'</td>'
+      +'<td class="n"><b>'+fmt(r.price)+'</b></td><td class="n mut">'+fmt(r.prev_price)+'</td>'
+      +'<td class="n '+(r.change>0?'up':r.change<0?'down':'')+'">'+spPct(r.change)+'</td>'
+      +'<td>'+(r.ctr_codes.length?r.ctr_codes.map(c=>'<span class="codeLink" data-code="'+esc(c)+'">'+esc(c)+'</span>').join(', ')+' <span class="mut" style="font-size:11px">'+esc(r.via.map(v=>VIA_KO[v]||v).join('·'))+'</span>':'<span class="mut">—</span>')+'</td>'
+      +'<td class="n">'+fmt(r.ctr_list)+'</td><td class="n '+(r.ratio>1?'up':'')+'">'+(r.ratio==null?'—':r.ratio.toFixed(2))+'</td></tr>').join('')
+      ||'<tr><td colspan="9" class="mut" style="padding:14px">조건에 맞는 코드가 없습니다.</td></tr>';
+    bindCodeLinks($('cpTb'));
+    $('cpTb').querySelectorAll('.cpHist').forEach(a=>a.addEventListener('click',()=>compHistory(a.dataset.code)));
+    $('cpCnt').textContent=cpRows.length.toLocaleString('es-MX')+' / '+d.total.toLocaleString('es-MX')+'개';
+    $('btnCpMore').classList.toggle('hidden',cpRows.length>=d.total);
+  }
+  async function compHistory(code){
+    const d=await api('/api/price-master/comp/items/history?brand='+cpBrand+'&code='+encodeURIComponent(code));
+    if(!d.ok){ toast(errKo(d.error),true); return; }
+    const h=d.history; const desc=(h.find(x=>x.descripcion)||{}).descripcion||''; const fam=(h.find(x=>x.familia)||{}).familia||'';
+    const rows=h.map((x,i)=>{ const nx=h.slice(i+1).find(y=>y.price!=null); const ch=x.price!=null&&nx&&nx.price>0?(x.price-nx.price)/nx.price:null;
+      return '<tr><td>'+esc(x.list_date)+'</td><td class="n">'+(x.price==null?'<span class="mut">리스트에 없음</span>':'<b>'+fmt(x.price)+'</b>')+'</td><td class="n '+(ch>0?'up':ch<0?'down':'')+'">'+spPct(ch)+'</td></tr>'; }).join('');
+    const ov=openModal('<h3>'+esc(d.brand)+' '+esc(d.code)+'</h3><p class="sub2">'+esc(desc)+(fam?' · '+esc(fam):'')+'</p>'
+      +'<h4>연결된 CTR</h4>'+(d.ctr.length?'<div class="tw"><table><thead><tr><th>CTR 코드</th><th>품목</th><th class="n">우리 List</th><th>연결</th></tr></thead><tbody>'
+        +d.ctr.map(c=>'<tr><td><span class="codeLink" data-code="'+esc(c.code)+'">'+esc(c.code)+'</span></td><td>'+esc(c.name||'')+'</td><td class="n">'+fmt(c.list_price)+'</td><td class="mut">'+esc(VIA_KO[c.via]||c.via)+'</td></tr>').join('')+'</tbody></table></div>'
+        :'<p class="mut">크로스레퍼런스 마스터 · 교차참조에서 이 코드와 이어지는 CTR 제품이 없습니다.</p>')
+      +'<h4>리스트별 '+esc(d.brand)+' List Price</h4><div class="tw"><table><thead><tr><th>기준일</th><th class="n">List Price</th><th class="n">변동</th></tr></thead><tbody>'+(rows||'<tr><td colspan="3" class="mut">없음</td></tr>')+'</tbody></table></div>'
+      +'<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-close>닫기</button></div>',true);
+    bindCodeLinks(ov);
+  }
+  $('cpList').addEventListener('change',()=>loadCp(false));
+  ['cpFam','cpView'].forEach(id=>$(id).addEventListener('change',()=>loadCp(false)));
+  $('cpQ').addEventListener('input',()=>{ clearTimeout(cpTimer); cpTimer=setTimeout(()=>loadCp(false),300); });
+  $('btnCpMore').addEventListener('click',()=>loadCp(true));
+  $('btnCpXlsx').addEventListener('click',async()=>{
+    const d=await api('/api/price-master/comp/items?'+cpQuery(0,50000));
+    if(!d.ok){ toast(errKo(d.error),true); return; }
+    if(!d.list){ toast('올린 '+cpBrand+' 리스트가 없습니다',true); return; }
+    const B=d.brand;
+    const aoa=[['Clave '+B,'Descripcion','Familia','Precio Lista '+B+' ('+d.list.date+')','Precio anterior'+(d.list.prev_date?' ('+d.list.prev_date+')':''),'Cambio %','Nuevo','Clave CTR','List Price CTR','CTR/'+B]]
+      .concat(d.rows.map(r=>[r.code,r.descripcion||'',r.familia||'',r.price,r.prev_price,r.change==null?null:Math.round(r.change*1000)/10,r.is_new?'Si':'',r.ctr_codes.join(', '),r.ctr_list,r.ratio]));
+    saveXlsx('Refatrix_'+B+'_lista_'+d.list.date+'.xlsx',B+' '+d.list.date,aoa,[18,34,22,14,14,9,7,22,13,9]);
+    toast('엑셀을 받았습니다 — '+d.rows.length.toLocaleString('es-MX')+'개');
+  });
+  // 업로드 양식 — 첫 시트 = 헤더 한 줄(올리기는 코드 · 가격 열이 있는 시트를 찾는다) · 둘째 시트 = 작성방법 + 현재 값 예시
+  $('dlTplComp').addEventListener('click',async()=>{
+    const B=cpBrand; const msg=$('compMsg');
+    let X; try{ X=await xlsx(); }catch(e){ toast('엑셀 도구를 불러오지 못했습니다',true); return; }
+    const head=['Clave '+B,'Precio Lista','Familia','Descripcion'];
+    let ex=null; try{ const d=await api('/api/price-master/comp/items?brand='+B+'&limit=3'); if(d.ok&&d.rows) ex=d.rows.map(r=>[r.code,r.price,r.familia||'',r.descripcion||'']); }catch(e){}
+    const rules=['첫 시트(Lista '+B+')를 읽습니다. 이 안내 시트에는 코드 · 가격 열이 없어 올라가지 않습니다.',
+      '화면에서 브랜드('+B+')를 먼저 고른 뒤 올리세요 — 다른 브랜드 파일을 올리면 그 브랜드 리스트로 저장됩니다.',
+      '리스트 하나를 통째로 올립니다 — 이번 리스트에 없는 코드는 「사라짐」으로 집계됩니다.',
+      '같은 코드가 두 번 나오면 첫 줄 값을 쓰고 나머지는 건너뜁니다. 0 이하 · 숫자 아닌 가격은 오류로 빠집니다.',
+      '「리스트 기준일」('+B+' 가 발표한 날짜)을 꼭 맞추세요 — 비교는 같은 브랜드의 기준일 순서로 합니다.',
+      'CTR 연결은 크로스레퍼런스 마스터('+B+' 코드 → 같은 행 SYD → CTR)와 제품 교차참조로 찾습니다. 코드 표기(대문자 · 하이픈 · 공백)는 무시합니다.',
+      '원본 가격표(예: CODIGO '+B+' · PRECIO 열)는 이 양식에 옮기지 않고 그대로 올려도 됩니다. 제품 마스터 가격은 바뀌지 않습니다.'];
+    const cols=[['Clave '+B,'필수',B+' 가격 리스트의 코드. CODIGO '+B+' · Clave '+B+' · CODIGO 열을 알아봅니다.',ex&&ex[0]?ex[0][0]:''],
+      ['Precio Lista','필수',B+' 정가(MXN). PRECIO 열도 알아봅니다.',ex&&ex[0]?ex[0][1]:''],
+      ['Familia','선택','품목 이름(가격표 필터에 씀).',''],['Descripcion','선택','품명.','']];
+    const ws1=X.utils.aoa_to_sheet([head]); ws1['!cols']=[{wch:20},{wch:14},{wch:22},{wch:40}]; styleHead(X,ws1,head.length);
+    const g=[['Refatrix · 경쟁사 '+B+' 가격 리스트 업로드 양식 — 작성방법'],[],['작성 규칙']].concat(rules.map((r,i)=>[(i+1)+'. '+r]))
+      .concat([[],['열','필수','설명','예']]).concat(cols)
+      .concat([[],[ex&&ex.length?'현재 등록된 값 예시 (표기 참고용 — 이 시트는 올라가지 않습니다)':'(예시 없음 — 아직 올린 '+B+' 리스트가 없습니다)']]);
+    if(ex&&ex.length){ g.push(['(예) 코드','(예) 가격','(예) Familia','(예) 품명']); ex.forEach(r=>g.push(r)); }
+    const ws2=X.utils.aoa_to_sheet(g); ws2['!cols']=[{wch:18},{wch:8},{wch:80},{wch:16}];
+    ['A1','A3'].forEach(ref=>{ if(ws2[ref]) ws2[ref].s={font:{bold:true,color:{rgb:'143D34'}}}; });
+    const wb=X.utils.book_new(); X.utils.book_append_sheet(wb,ws1,'Lista '+B); X.utils.book_append_sheet(wb,ws2,'작성방법');
+    const file='Refatrix_'+B+'_Plantilla.xlsx'; X.writeFile(wb,file);
+    msg.className='msg ok'; msg.textContent='엑셀양식을 내려받았습니다 — '+file+(ex&&ex.length?' (작성방법 시트에 현재 값 예시 '+ex.length+'건)':' (예시 없이 양식만)');
   });
 
   // ═══ ⑥ 구매가 검증 ═══
