@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1211a</title>
+<title>Refatrix ERP · CFDI 발행 (SAT) · build cfdi1215b</title>
 <style>
   :root{--blue:#0058A3;--yel:#FFDB00;--yel-bg:#FFF8CC;--ink:#111;--ink2:#484848;--line:#DFDFDF;--line2:#F0F0F0;--surf:#F5F5F5;--ok:#0A8A00;--warn:#C77700;--bad:#CC0008}
   *{box-sizing:border-box}
@@ -205,7 +205,7 @@
 </div>
 </div>
 
-<script src="refatrix-cfdi-ui.js?v=cfdi1210h"></script>
+<script src="refatrix-cfdi-ui.js?v=cfdi1215a"></script>
 <script>
 (function(){
   'use strict';
@@ -593,8 +593,10 @@
       +'</div><div class="note">다음 번호: '+esc(s.serie_i+'-'+s.next_folio_i)+' · '+esc(s.serie_e+'-'+s.next_folio_e)+' · '+esc(s.serie_p+'-'+s.next_folio_p)+'</div>'
       +(dir?'<div class="toolbar" style="margin-top:10px"><button class="btn" id="s-save">저장</button><span id="s-msg" class="note"></span></div>':'<div class="note">설정은 디렉터만 바꿀 수 있습니다.</div>')+'</div>'
       +printMailCard(s,dir,dis)
-      +'<div class="card"><h3>입금 계좌 → REP FormaDePagoP</h3><div class="tw"><table><thead><tr><th>계좌</th><th>유형</th><th>FormaDePagoP</th></tr></thead><tbody>'
-      +r.accounts.map(function(a){return '<tr><td>'+esc(a.name)+'</td><td class="muted">'+esc(a.type||'')+'</td><td><select data-acc="'+a.id+'"'+dis+'>'+fopt(a.cfdi_payment_form||'')+'</select></td></tr>';}).join('')
+      +'<div class="card"><h3>입금 계좌 → REP FormaDePagoP · 은행 정보</h3><div class="note">은행 RFC·계좌번호(CLABE)를 넣어 두면 REP 의 「받은 계좌(RfcEmisorCtaBen · CtaBeneficiario)」에 자동으로 들어갑니다. CLABE 를 넣으면 은행 RFC 는 자동으로 채워집니다. 현금 계좌는 비워 두세요.</div><div class="tw"><table><thead><tr><th>계좌</th><th>유형</th><th>FormaDePagoP</th><th>은행 RFC</th><th>계좌번호 (CLABE 18자리)</th></tr></thead><tbody>'
+      +r.accounts.map(function(a){return '<tr><td>'+esc(a.name)+'</td><td class="muted">'+esc(a.type||'')+'</td><td><select data-acc="'+a.id+'"'+dis+'>'+fopt(a.cfdi_payment_form||'')+'</select></td>'
+        +'<td><input data-accb="'+a.id+'" data-k="bank_rfc" value="'+esc(a.bank_rfc||'')+'" placeholder="BBA830831LJ2" style="width:130px;text-transform:uppercase"'+dis+'></td>'
+        +'<td><input data-accb="'+a.id+'" data-k="bank_clabe" value="'+esc(a.bank_clabe||'')+'" inputmode="numeric" placeholder="012580001195119384" style="width:190px"'+dis+'></td></tr>';}).join('')
       +'</tbody></table></div></div>'
       +'<div class="card"><h3>Clave SAT <span class="muted">최근 180일 판매 제품 중 없는 것 '+r.products_missing_satcode.length+'개 (PRO 판촉물 제외)</span></h3><div class="note">이 제품이 들어간 매출은 발행이 막힙니다 — 「Clave SAT」 탭에서 붙여넣기로 올리거나 앞자리 기준으로 채우세요.</div><button class="btn gh sm" id="go-sat">Clave SAT 탭으로</button></div>';
     api('GET','/api/cfdi/fiscalapi/me').then(function(me){
@@ -617,6 +619,13 @@
       $('s-msg').textContent=x.ok?'저장했습니다.':(x.note||x.error);
       if(x.ok){ RfxCfdi.init({api:session.api,token:session.token}); M=await RfxCfdi.meta(); }
     });
+    $('setBody').querySelectorAll('input[data-accb]').forEach(function(inp){ inp.addEventListener('change',async function(){
+      var id=inp.dataset.accb, body={}; body[inp.dataset.k]=inp.value.trim();
+      if(inp.dataset.k==='bank_clabe'){ var d=inp.value.replace(/\D/g,''), bk=(M.catalogs.banks||{})[d.slice(0,3)], rf=$('setBody').querySelector('input[data-accb="'+id+'"][data-k="bank_rfc"]');
+        if(d.length===18&&bk&&rf&&!rf.value.trim()){ rf.value=bk[1]; body.bank_rfc=bk[1]; } }
+      var x=await api('PUT','/api/cfdi/accounts/'+id+'/payment-form',body);
+      if(!x.ok){ RfxCfdi.alertBox(x.note||x.error); inp.style.borderColor='var(--bad)'; } else { inp.style.borderColor='#1a7f37'; }
+    }); });
     $('setBody').querySelectorAll('select[data-acc]').forEach(function(s){ s.addEventListener('change',async function(){ var x=await api('PUT','/api/cfdi/accounts/'+s.dataset.acc+'/payment-form',{form:s.value}); if(!x.ok) RfxCfdi.alertBox(x.note||x.error); }); });
     var gs=$('go-sat'); if(gs) gs.addEventListener('click',function(){ show('sat'); });
     bindPrintMail();
