@@ -127,6 +127,48 @@ export async function sendMessengerSmart(psid, text, log = null, { comment = nul
   }
   return s0.ok ? s0 : { ...s0, window: isWindowError(s0.error) };
 }
+// 1216 · 사진 · PDF 보내기(ERP 답장 칸 📎) — Send API 첨부 업로드(multipart filedata)
+//   보통 답장 → 창 밖이면 HUMAN_AGENT 한 번 더. 댓글 비공개 답장은 첨부를 못 보냄(글 먼저 보내야 함).
+export const MSGR_MEDIA_TYPES = { 'image/jpeg': 'image', 'image/png': 'image', 'application/pdf': 'file' };
+export const MSGR_MAX_IMAGE = 8 * 1024 * 1024, MSGR_MAX_PDF = 16 * 1024 * 1024;
+export async function sendMessengerAttachment(psid, { mime, name, buf }, { tag = null } = {}) {
+  const type = MSGR_MEDIA_TYPES[String(mime || '').toLowerCase()];
+  if (!type) return { ok: false, error: 'bad_media_type' };
+  const page = await resolvePage();
+  if (!page || page.error) return { ok: false, error: (page && page.error) || 'no_token' };
+  const url = `https://graph.facebook.com/${apiVer()}/${encodeURIComponent(metaPageId())}/messages?access_token=${encodeURIComponent(page.token)}`;
+  const recipient = { id: String(psid) };
+  const message = { attachment: { type, payload: { is_reusable: false } } };
+  const fname = String(name || (type === 'image' ? 'foto.jpg' : 'documento.pdf')).replace(/[\r\n"\\/]/g, '_').slice(0, 120);
+  let r;
+  if (postOverride) r = await postOverride(url, { recipient, messaging_type: tag ? 'MESSAGE_TAG' : 'RESPONSE', ...(tag ? { tag } : {}), message, filedata: { name: fname, mime: String(mime).toLowerCase(), size: buf.length } });
+  else {
+    const fd = new FormData();
+    fd.append('recipient', JSON.stringify(recipient));
+    fd.append('messaging_type', tag ? 'MESSAGE_TAG' : 'RESPONSE');
+    if (tag) fd.append('tag', String(tag));
+    fd.append('message', JSON.stringify(message));
+    fd.append('filedata', new Blob([buf], { type: String(mime).toLowerCase() }), fname);
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 60000);
+    try {
+      const res = await fetch(url, { method: 'POST', body: fd, signal: ctrl.signal });
+      const j = await res.json().catch(() => ({}));
+      r = { ok: res.ok && !j.error, status: res.status, json: j };
+    } catch (e) { r = { ok: false, status: 0, json: { error: { message: e && e.name === 'AbortError' ? 'timeout' : 'network' } } }; }
+    finally { clearTimeout(t); }
+  }
+  if (r.ok && r.json && r.json.message_id) return { ok: true, mid: String(r.json.message_id) };
+  const e = (r.json && r.json.error) || {};
+  return { ok: false, error: `${e.code ? '#' + e.code + ' ' : ''}${e.message || 'http_' + r.status}`.slice(0, 300), code: e.code || null };
+}
+export async function sendMessengerAttachmentSmart(psid, file, log = null) {
+  let s0 = await sendMessengerAttachment(psid, file);
+  if (!s0.ok && isWindowError(s0.error) && humanAgentOn()) {
+    const s1 = await sendMessengerAttachment(psid, file, { tag: 'HUMAN_AGENT' });
+    if (s1.ok) s0 = s1; else if (log) log.warn({ err: s1.error }, 'messenger media human_agent retry failed');
+  }
+  return s0.ok ? s0 : { ...s0, window: isWindowError(s0.error) };
+}
 export async function sendMessenger(psid, text, { tag = null, commentId = null } = {}) {
   const page = await resolvePage();
   if (!page || page.error) return { ok: false, error: (page && page.error) || 'no_token' };

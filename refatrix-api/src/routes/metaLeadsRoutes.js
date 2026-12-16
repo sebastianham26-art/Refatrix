@@ -36,7 +36,7 @@ import { matchThreads, matchState, kickMatch, parseManualItems } from '../metaLe
 import { AD_EXPR, AD_SRC_EXPR, cleanAdId, subscribePage } from '../metaAds.js';
 // 0297 · 고객 포털(접속코드 · 연락처 공개 · 매장 재고 · 포털 주문) — 같은 플러그인에서 등록(server.js 변경 없음)
 import leadPortalRoutes, { revealedMap, claimMap, liveMessages, mergeConversation, markMetaKinds, staffUserReady, portalInfoFor, portalHideInfo, resetPortalHideCache, isInternalPhone, mktExpr } from '../leadPortal.js';
-import { chatReady, sendMessengerSmart, commentRefOf } from '../metaPageMsgs.js';
+import { chatReady, sendMessengerSmart, commentRefOf, sendMessengerAttachmentSmart, MSGR_MEDIA_TYPES, MSGR_MAX_IMAGE, MSGR_MAX_PDF } from '../metaPageMsgs.js';   // 1216 · 사진 · PDF
 // 0329 · 영업사원 배분 · 하루 목표 · 고객별 메모 · 실적
 import metaAssignRoutes, { assignInfoFor, assignMap, assigneeCond, kickDone } from './metaAssignRoutes.js';
 import { assignReady } from '../metaAssign.js';
@@ -222,6 +222,51 @@ export default async function metaLeadsRoutes(app) {
     kickReplyForPsid(t.psid);   // 0331 · 답장 필요 표시 지움
     const by = uid ? ((await query(`SELECT name FROM users WHERE id=$1`, [uid])).rows[0] || {}).name || null : null;
     return { ok: true, via: s0.via || 'message', message: { at: new Date().toISOString(), me: true, text, src: 'staff', by, live: true } };
+  });
+
+  // 1216 · Facebook(Messenger) 사진 · PDF 보내기 — 답장 칸 📎 · 글(caption)이 있으면 첨부 뒤에 글로 한 번 더
+  app.post('/api/meta-leads/:id/messenger-media', RM, async (req, reply) => {
+    const id = idOf(req.params.id); if (!id) return reply.code(400).send({ error: 'bad_id' });
+    if (!(await chatReady())) return reply.code(503).send({ error: 'not_ready' });
+    const b = req.body || {}; const mime = String(b.mime || '').toLowerCase();
+    if (!MSGR_MEDIA_TYPES[mime]) return reply.code(400).send({ error: 'bad_media_type' });
+    const buf = Buffer.from(String(b.data_b64 || '').replace(/^data:[^,]*,/, ''), 'base64');
+    if (!buf.length) return reply.code(400).send({ error: 'empty' });
+    if (buf.length > (mime === 'application/pdf' ? MSGR_MAX_PDF : MSGR_MAX_IMAGE)) return reply.code(400).send({ error: mime === 'application/pdf' ? 'pdf_too_large' : 'image_too_large' });
+    const caption = String(b.caption || '').replace(/\r/g, '').trim().slice(0, 2000);
+    const t = (await query(`SELECT id, platform, user_id AS psid, messages FROM meta_threads WHERE id=$1`, [id])).rows[0];
+    if (!t) return reply.code(404).send({ error: 'not_found' });
+    if (t.platform !== 'messenger' || !t.psid) return reply.code(409).send({ error: 'chat_not_allowed' });
+    const name = String(b.name || '').slice(0, 120);
+    const s0 = await sendMessengerAttachmentSmart(t.psid, { mime, name, buf }, req.log);
+    if (!s0.ok) {
+      req.log?.warn({ err: s0.error }, 'erp messenger media send failed');
+      // 댓글로 시작된 대화 — 첨부는 비공개 답장이 안 됨 → 글로 먼저
+      const cmt = !!commentRefOf(t.messages);
+      return reply.code(s0.window ? 409 : 502).send({ error: s0.window ? (cmt ? 'comment_text_first' : 'meta_window') : 'send_failed', detail: s0.error });
+    }
+    const uid = req.ctx.perm.userId || null;
+    const su = await staffUserReady();
+    const label = (mime === 'application/pdf' ? '📄 ' : '📷 ') + (name || (mime === 'application/pdf' ? 'PDF' : 'Foto'));
+    const save = (mid, text) => query(su
+      ? `INSERT INTO meta_page_messages (psid, mid, direction, source, text, at, user_id) VALUES ($1,$2,'out','staff',$3,now(),$4)
+         ON CONFLICT (mid) DO UPDATE SET user_id = EXCLUDED.user_id, text = EXCLUDED.text`
+      : `INSERT INTO meta_page_messages (psid, mid, direction, source, text, at) VALUES ($1,$2,'out','staff',$3,now()) ON CONFLICT (mid) DO UPDATE SET text = EXCLUDED.text`,
+      su ? [t.psid, mid, text, uid] : [t.psid, mid, text]);
+    await save(s0.mid, label);
+    const by = uid ? ((await query(`SELECT name FROM users WHERE id=$1`, [uid])).rows[0] || {}).name || null : null;
+    const now = new Date().toISOString();
+    const out = [{ at: now, me: true, text: label, src: 'staff', by, live: true }];
+    let caption_error = null;
+    if (caption) {
+      const s1 = await sendMessengerSmart(t.psid, caption, req.log);
+      if (s1.ok) { await save(s1.mid, caption); out.push({ at: now, me: true, text: caption, src: 'staff', by, live: true }); }
+      else caption_error = s1.error || 'send_failed';
+    }
+    await query(`UPDATE meta_threads SET status='contactado', updated_at=now() WHERE id=$1 AND status='nuevo'`, [id]).catch(() => null);
+    await logEvent({ userId: uid, action: 'update', target: `meta_thread:${id}`, detail: { op: 'erp_messenger_media', mime, size: buf.length } });
+    kickDone(id); kickReplyForPsid(t.psid);
+    return { ok: true, messages: out, caption_error };
   });
 
   // ───── 1111 · ERP 번호 WhatsApp(wa:) — 사진 · PDF 보기 · 답장 · 이 화면 접근 권한이면 누구나(Facebook 답장과 같음) ─────

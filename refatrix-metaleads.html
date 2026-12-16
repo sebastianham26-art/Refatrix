@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · Meta 광고 문의 · build mtl-1210</title>
+<title>Refatrix ERP · Meta 광고 문의 · build mtl-1216</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
@@ -494,7 +494,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script>
-  const MTL_BUILD='mtl-1210';
+  const MTL_BUILD='mtl-1216';
   try{ console.log('[metaleads] build '+MTL_BUILD); }catch(e){}
   let session={token:null,user:null,api:''};
   const S={items:[],status:null,cur:null,poll:null,tab:'list'};
@@ -688,7 +688,7 @@
     loadWaMedia(d);
     if(d.platform==='whatsapp'&&d.wa){ renderWaComp(d,comp); return; }
     if(d.platform!=='messenger'){ comp.innerHTML=''; return; }
-    comp.innerHTML='<div class="mcomp"><textarea id="oText" rows="2" maxlength="2000" placeholder="Facebook 으로 손님에게 답장 (Refatrix 페이지 이름으로 나갑니다)"></textarea><button type="button" class="btn" id="oSend">보내기</button></div><div class="msg" id="oSendMsg"></div>';
+    comp.innerHTML='<div class="mcomp"><textarea id="oText" rows="2" maxlength="2000" placeholder="Facebook 으로 손님에게 답장 (Refatrix 페이지 이름으로 나갑니다) · 📎 사진 · PDF 도 보낼 수 있음"></textarea><input type="file" id="oFbFile" accept="image/jpeg,image/png,application/pdf" style="display:none"><button type="button" class="btn ghost" id="oFbAttach" title="사진(JPG · PNG 8MB) · PDF(16MB) — 답장 칸의 글은 사진 뒤에 함께 나갑니다">📎</button><button type="button" class="btn" id="oSend">보내기</button></div><div class="msg" id="oSendMsg"></div>';
   }
   // ───── 1210 · 🔎 부품번호 찾기 · 재고 · 오퍼 — 단추 하나로: 차종 매칭 다시 + 대화 전체의 번호(CTR · SYD · 경쟁사 · OE) + 가용재고 · 입고 예정 · 가격 → 스페인어 오퍼 문구 → 답장 칸 ─────
   const OF={res:null,sel:new Set(),qty:{},disc:0,iva:true};
@@ -886,6 +886,32 @@
     }
   }
   document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('#oSend')) sendFb(); });
+  // 1216 · Facebook 사진 · PDF 보내기 — 답장 칸 📎(답장 칸 글은 사진 뒤 글로 함께)
+  async function sendFbMedia(f){
+    const d=S.cur; if(!d||!f) return; const m=$('oSendMsg'); m.className='msg'; m.textContent='';
+    const lim={'image/jpeg':8,'image/png':8,'application/pdf':16}[f.type];
+    if(!lim){ m.className='msg err'; m.textContent='JPG · PNG 사진이나 PDF 만 보낼 수 있습니다.'; return; }
+    if(f.size>lim*1048576){ m.className='msg err'; m.textContent=(f.type==='application/pdf'?'PDF 는 16MB':'사진은 8MB')+' 까지 보낼 수 있습니다.'; return; }
+    const ta=$('oText'); const caption=ta?ta.value.trim():'';
+    const b64=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).replace(/^data:[^,]*,/,'')); r.onerror=rej; r.readAsDataURL(f); });
+    ['oSend','oFbAttach'].forEach(id=>{ if($(id)) $(id).disabled=true; }); m.textContent='📤 보내는 중… '+f.name;
+    try{
+      const r=await api('POST','/api/meta-leads/'+d.id+'/messenger-media',{mime:f.type,name:f.name,caption,data_b64:b64});
+      d.messages=(d.messages||[]).concat(r.messages||[]); if(d.status==='nuevo') d.status='contactado'; renderChat(d);
+      const c=$('oChat'); c.scrollTop=c.scrollHeight;
+      if(r.caption_error){ const m2=$('oSendMsg'); m2.className='msg err'; m2.textContent='사진은 보냈지만 글은 못 보냈습니다: '+r.caption_error; const t2=$('oText'); if(t2) t2.value=caption; }
+      else { const m2=$('oSendMsg'); m2.className='msg ok'; m2.textContent='보냈습니다: '+f.name; }
+    }catch(e){
+      ['oSend','oFbAttach'].forEach(id=>{ if($(id)) $(id).disabled=false; }); m.className='msg err';
+      m.textContent=e.message==='comment_text_first'?'댓글로 시작된 대화라 첨부를 먼저 보낼 수 없습니다 — 글로 먼저 답하고, 손님이 답하면 사진을 보내세요.'
+        :e.message==='meta_window'?'Facebook 이 전달하지 않았습니다 — 손님 마지막 메시지 뒤 시간이 너무 지났습니다.'
+        :e.message==='image_too_large'?'사진은 8MB 까지 보낼 수 있습니다.':e.message==='pdf_too_large'?'PDF 는 16MB 까지 보낼 수 있습니다.'
+        :e.message==='bad_media_type'?'JPG · PNG 사진이나 PDF 만 보낼 수 있습니다.'
+        :e.message==='send_failed'?'Facebook 이 받지 않았습니다. 잠시 뒤 다시 시도하세요.'+(e.data&&e.data.detail?' ('+e.data.detail+')':''):errText(e);
+    }
+  }
+  document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('#oFbAttach')) $('oFbFile').click(); });
+  document.addEventListener('change',e=>{ if(e.target&&e.target.id==='oFbFile'){ const f=e.target.files[0]; e.target.value=''; if(f) sendFbMedia(f); } });
   async function openOne(id){
     let d; try{ d=await api('GET','/api/meta-leads/'+id); }catch(e){ say(false,errText(e)); return; }
     S.cur=d;
