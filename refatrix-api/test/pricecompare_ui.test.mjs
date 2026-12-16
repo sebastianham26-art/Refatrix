@@ -36,12 +36,12 @@ const txt = (el) => el.innerHTML.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&')
 
 await until(() => calls.some((u) => /price-compare\/discounts/.test(u)));
 await sleep(30);
-ok('화면: 스페인어 · 빌드 pc-1216d · 처음엔 비교 영역 숨김 · 회사 고정 할인 23·10·30·49(서버) · 예전 휴대폰 저장값 지움 · 영업사원은 바꾸기 없음', () => {
-  assert.equal(w.document.documentElement.lang, 'es'); assert.match(w.document.title, /pc-1216d/);
+ok('화면: 스페인어 · 빌드 pc-1216e · 처음엔 비교 영역 숨김 · 회사 고정 할인 23·10·30·49(서버) · 예전 휴대폰 저장값 지움 · 영업사원은 경쟁사만 ±(CTR 시작값·저장 없음)', () => {
+  assert.equal(w.document.documentElement.lang, 'es'); assert.match(w.document.title, /pc-1216e/);
   assert.ok($('view').classList.contains('hidden'));
   assert.deepEqual([...$('sets').querySelectorAll('.v')].map((x) => x.textContent), ['23%', '10%', '30%', '49%']);
   assert.equal(w.localStorage.getItem('rfx_pc_disc'), null);
-  assert.ok($('edit').classList.contains('hidden')); assert.equal($('sets').querySelectorAll('button').length, 0);
+  assert.equal($('sets').querySelectorAll('button').length, 6); assert.ok($('save').classList.contains('hidden')); assert.ok($('simTag').classList.contains('hidden'));
 });
 
 // 짧은 검색어
@@ -96,24 +96,30 @@ ok('직접 입력(쉼표 소수) 45,5 → 45.5%', () => { assert.equal($('dIn').
 w.document.querySelector('.steps button[data-s="1"]').click(); await sleep(20);
 ok('+1% 버튼', () => assert.equal($('dIn').value, '46.5'));
 
-// 설정: 디렉터만 바꿈 → 서버 저장 → 모두 같은 값
-DISC = { ...DISC, can_edit: true }; await w.__PC.loadDiscounts(); await sleep(20);
-ok('디렉터: 「Cambiar」 보임', () => assert.ok(!$('edit').classList.contains('hidden')));
-$('edit').click(); await sleep(10);
-$('sets').querySelector('button[data-b="BAW"][data-v="1"]').click(); $('sets').querySelector('button[data-b="GROB"][data-v="-1"]').click(); await sleep(10);
-ok('편집 중: ± 단추 · 저장 전에는 비교 그대로', () => {
-  assert.deepEqual([...$('sets').querySelectorAll('.v')].map((x) => x.textContent), ['23%', '11%', '29%', '49%']);
-  assert.ok(rows().some((r) => /BAW −10% /.test(r)));
+// 시뮬레이션: 누구나 경쟁사 할인률 ± — 저장 안 함
+$('sets').querySelector('button[data-b="BAW"][data-v="1"]').click(); await sleep(10);
+ok('영업사원 시뮬레이션: BAW 11% → 비교 즉시 다시 계산 · 「Simulación」 표시 · 고정값 옆에 표시 · 저장 단추 없음 · 서버/휴대폰에 저장 안 함', () => {
+  assert.ok(rows().some((r) => /BAW −11% 48\.7% \$480\.00 \$427\.20/.test(r)));
+  assert.ok(!$('simTag').classList.contains('hidden')); assert.ok(!$('simBar').classList.contains('hidden')); assert.ok($('save').classList.contains('hidden'));
+  assert.match(txt($('sets')), /BAW fijo 10% − 11% \+/);
+  assert.equal(puts.length, 0); assert.equal(w.localStorage.getItem('rfx_pc_disc'), null);
 });
+$('resetSim').click(); await sleep(10);
+ok('「Volver a los fijos」 → 고정값(10%) · 표시 사라짐', () => {
+  assert.ok(rows().some((r) => /BAW −10% 49\.2% /.test(r))); assert.ok($('simTag').classList.contains('hidden'));
+});
+// 디렉터: 같은 ± + 「Guardar para todos」 로 회사 고정값 저장
+DISC = { ...DISC, can_edit: true }; await w.__PC.loadDiscounts(); await sleep(20);
+ok('디렉터: CTR 시작값도 ± (단추 8개)', () => assert.equal($('sets').querySelectorAll('button').length, 8));
+$('sets').querySelector('button[data-b="BAW"][data-v="1"]').click(); $('sets').querySelector('button[data-b="GROB"][data-v="-1"]').click(); await sleep(10);
+ok('디렉터 시뮬레이션 → 「Guardar para todos」 보임', () => assert.ok(!$('save').classList.contains('hidden')));
 $('save').click(); await until(() => /Guardado/.test($('setMsg').textContent));
-ok('「Guardar para todos」 → PUT(4개 값) · 비교 다시 계산 · 마지막 변경 표시', () => {
+ok('저장 → PUT(4개 값) · 새 고정값 = 지금 값 · 시뮬레이션 표시 사라짐 · 마지막 변경 표시', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(puts[0])), { SYD: 23, BAW: 11, GROB: 29, CTR: 49 });
   assert.ok(rows().some((r) => /BAW −11% 48\.7% \$480\.00 \$427\.20/.test(r)));
+  assert.ok($('simTag').classList.contains('hidden'));
   assert.match($('setInfo').textContent, /último cambio 2026-12-16 \(Sebastian\)/);
-  assert.ok($('editBar').classList.contains('hidden'));
 });
-$('edit').click(); $('sets').querySelector('button[data-b="SYD"][data-v="1"]').click(); $('cancel').click(); await sleep(10);
-ok('Cancelar → 저장된 값 그대로', () => { assert.deepEqual([...$('sets').querySelectorAll('.v')].map((x) => x.textContent), ['23%', '11%', '29%', '49%']); assert.equal(puts.length, 1); });
 
 // 결과 1개 → 바로 비교 · 없으면 안내
 SEARCH = { q: 'CQ0729L', items: [IT('CQ0729L', { CTR: 900, SYD: null, BAW: null, GROB: null })] };
@@ -153,12 +159,12 @@ ok('간편 모드 하단 탭에 💲 Precios(가격비교) — 견적 권한 영
   await sleep(80);
   $2('q').value = 'CQ0728R'; $2('go').click(); await until(() => $2('pCode').textContent);
   await sleep(40);
-  ok('embed · 한국어: 제목 숨김 · 라벨 · 할인/포지션 범례 · 목표 · 변경 단추(디렉터)', () => {
+  ok('embed · 한국어: 제목 숨김 · 라벨 · 할인/포지션 범례 · 목표 · 시뮬레이션 카드(디렉터 ± 8개)', () => {
     assert.equal(x.document.documentElement.lang, 'ko'); assert.ok(x.document.documentElement.classList.contains('embed'));
     assert.equal($2('go').textContent, '찾기'); assert.equal($2('q').getAttribute('placeholder'), 'CTR · SYD · BAW · GROB 코드');
     assert.match(txt(x.document.querySelector('.legend')), /할인률 .*SYD 대비 가격 포지션 \(SYD 순가 = 100%\)/);
     assert.equal(txt(x.document.querySelector('#tg button')).split(' ').slice(0, 4).join(' '), 'SYD 순가 −5% 목표');
-    assert.ok(!$2('edit').classList.contains('hidden')); assert.equal($2('edit').textContent, '변경');
+    assert.equal(txt(x.document.querySelector('[data-t="setTitle"]')), '경쟁사 할인률 · 시뮬레이션'); assert.equal($2('save').textContent, '전체 적용 저장'); assert.equal($2('sets').querySelectorAll('button').length, 8);
     assert.match(txt($2('rows')), /최저가|CTR/); assert.ok(!x.document.getElementById('rnav'), '상단 메뉴 없음');
   });
   ok('embed: 부모 화면에 높이를 알림', () => assert.ok(msgs.length >= 3 && msgs.every((m) => m && 'rfxPriceCompareH' in m), JSON.stringify(msgs))   /* jsdom 은 높이 0 — 실제 높이는 크롬 캡처로 확인 */);

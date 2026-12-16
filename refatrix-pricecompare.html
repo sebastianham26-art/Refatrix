@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · Comparar precios · build pc-1216d</title>
+<title>Refatrix ERP · Comparar precios · build pc-1216e</title>
 <style>
   :root{--paper:#F4F5F7;--card:#fff;--ink:#15181D;--muted:#5B6270;--line:#E5E7EB;--ctr:#E2231A;--ctr-d:#B01810;--ok:#0F7A3D;--okbg:#E7F6EC;--bad:#B01810;--badbg:#FDE9E8;
     --SYD:#0A5CAB;--SYDi:#0A5CAB;--SYDt:#E6EFF8;--BAW:#E4007C;--BAWi:#C0006A;--BAWt:#FCE6F2;--GROB:#F5C400;--GROBi:#7A5C00;--GROBt:#FEF6D6;--CTR:#E2231A;--CTRi:#C41E16;--CTRt:#FDE9E8}
@@ -70,6 +70,8 @@
   .set button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:20px;cursor:pointer}
   .set .v{width:54px;text-align:center;font-size:17px;font-weight:800}
   .foot{font-size:11px;color:var(--muted);margin:6px 4px}
+  .simtag{font-size:11px;font-weight:800;color:#8A5A00;background:#FFF4D6;border-radius:6px;padding:3px 8px}
+  .set .fx{font-size:11px;color:var(--muted);width:64px;text-align:right}
   .hidden{display:none!important}
   html.embed body{background:transparent}html.embed .wrap{max-width:560px;margin:0;padding:0 0 10px}html.embed #h1{display:none}
 </style>
@@ -108,24 +110,25 @@
       <div class="steps"><button data-s="-1">−1%</button><button data-s="-0.5">−0.5%</button><button data-s="0.5">+0.5%</button><button data-s="1">+1%</button></div>
     </div>
 
+    <div class="card" id="setBox">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;font-size:14px"><span data-t="setTitle">Descuentos de competidores · simulación</span><span class="simtag hidden" id="simTag" data-t="simTag">Simulación</span></div>
+      <div id="sets" style="margin-top:6px"></div>
+      <div id="simBar" class="hidden" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px"><button class="btn ghost" id="resetSim" data-t="resetSim">Volver a los fijos</button><button class="btn hidden" id="save" data-t="save">Guardar para todos</button></div>
+      <div class="msg" id="setMsg"></div>
+      <div class="foot" id="setInfo" data-t="setInfo">Cambie los descuentos para simular; no se guardan. Al volver a entrar se usan los fijos de la empresa.</div>
+    </div>
+
     <div class="lbl" data-t="goalTitle">Meta → descuento CTR recomendado</div>
     <div class="card"><div class="tg" id="tg"></div></div>
   </div>
 
-  <div class="card" id="setBox">
-    <div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:14px"><span data-t="setTitle">Descuentos por marca 🔒</span><button class="btn ghost hidden" id="edit" style="height:40px;font-size:13px" data-t="edit">Cambiar</button></div>
-    <div id="sets" style="margin-top:6px"></div>
-    <div id="editBar" class="hidden" style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="btn ghost" id="cancel" data-t="cancel">Cancelar</button><button class="btn" id="save" data-t="save">Guardar para todos</button></div>
-    <div class="msg" id="setMsg"></div>
-    <div class="foot" id="setInfo" data-t="setInfo">Fijos para toda la empresa hasta que el director los cambie. El descuento de CTR se ajusta arriba (este es su valor inicial).</div>
-  </div>
   <div class="foot" id="src"></div>
 </div>
 
 <script>
 (function(){
   'use strict';
-  var BUILD='pc-1216d'; try{ console.log('[pricecompare] build '+BUILD); }catch(e){}
+  var BUILD='pc-1216e'; try{ console.log('[pricecompare] build '+BUILD); }catch(e){}
   var $=function(id){ return document.getElementById(id); };
   // 1216d · 가격 마스터 안(embed=1 · lang=ko)에서는 한국어, 휴대폰 간편 모드(단독)에서는 스페인어
   var QP=(function(){ var o={}; try{ new URLSearchParams(location.search).forEach(function(v,k){ o[k]=v; }); new URLSearchParams(location.hash.slice(1)).forEach(function(v,k){ o[k]=v; }); }catch(e){} return o; })();
@@ -137,15 +140,15 @@
     netTitle:['Precio neto por marca','브랜드별 순가'], netSub:['menor → mayor · con descuento','낮은 순 · 할인 후'],
     lgDisc:['descuento','할인률'], lgPos:['precio neto vs SYD (SYD = 100%)','SYD 대비 가격 포지션 (SYD 순가 = 100%)'],
     ctrDisc:['Descuento CTR','CTR 할인률'], ctrNet:['Neto CTR','CTR 순가'], goalTitle:['Meta → descuento CTR recomendado','목표 → CTR 권장 할인률'],
-    setTitle:['Descuentos por marca 🔒','브랜드별 할인률 🔒'], edit:['Cambiar','변경'], cancel:['Cancelar','취소'], save:['Guardar para todos','전체 적용 저장'],
-    setInfo:['Fijos para toda la empresa hasta que el director los cambie. El descuento de CTR se ajusta arriba (este es su valor inicial).','회사 공통 고정값 — 디렉터가 바꾸기 전까지 그대로입니다. CTR 할인률은 위에서 조정합니다(이 값은 시작값).'],
+    setTitle:['Descuentos de competidores · simulación','경쟁사 할인률 · 시뮬레이션'], simTag:['Simulación','시뮬레이션 중'], resetSim:['Volver a los fijos','고정값으로'], save:['Guardar para todos','전체 적용 저장'], fixedL:['fijo','고정'],
+    setInfo:['Cambie los descuentos para simular; no se guardan. Al volver a entrar se usan los fijos de la empresa.','할인률을 바꿔 시뮬레이션할 수 있습니다 — 저장되지 않으며, 다시 들어오면 회사 고정값으로 돌아갑니다.'],
     searching:['Buscando…','찾는 중…'], notFound:['No se encontró «{q}». Pruebe con otra clave.','「{q}」 를 찾지 못했습니다. 다른 코드로 찾아 보세요.'],
     many:['{n} productos — elija uno:','{n}개 제품 — 하나를 고르세요:'], inactive:['(inactivo)','(비활성)'],
     src:['Fuente: Maestro de precios ERP','출처: ERP 가격 마스터'], lists:['listas','리스트'], noPriceNote:['Sin precio = la marca no tiene precio de lista para este producto.','가격 없음 = 그 브랜드 리스트에 이 제품 가격이 없음.'],
     lowest:['Más bajo','최저가'], noList:['Sin precio de lista','리스트가 없음'], base:['Base','기본'],
     gSyd:['Neto SYD −5%','SYD 순가 −5%'], gEq:['Igual al competidor más bajo','경쟁사 최저가와 같게'], gLow:['Competidor más bajo −5%','경쟁사 최저가 −5%'],
     goalNet:['Neto meta','목표 순가'], noCmp:['Sin precio para comparar','비교할 가격 없음'], outRange:['fuera de rango','범위 밖'],
-    start:['inicio','시작값'], lastChange:['Fijos para toda la empresa hasta que el director los cambie · último cambio {d}{by}. El descuento de CTR se ajusta arriba.','회사 공통 고정값 — 마지막 변경 {d}{by}. 디렉터가 바꾸기 전까지 그대로입니다. CTR 할인률은 위에서 조정합니다.'],
+    start:['inicio','시작값'], lastChange:['Simulación: no se guarda. Fijos de la empresa · último cambio {d}{by}.','시뮬레이션은 저장되지 않습니다. 회사 고정값 · 마지막 변경 {d}{by}.'], dirSave:['Usted es director: «Guardar para todos» fija estos valores para toda la empresa.','디렉터: 「전체 적용 저장」을 누르면 이 값이 회사 고정값이 됩니다.'],
     saving:['Guardando…','저장 중…'], saved:['Guardado. Todos verán estos descuentos hasta el próximo cambio.','저장했습니다. 다음에 바꿀 때까지 모두 이 할인률을 씁니다.'],
     tDisc:['Descuento','할인률'], tPos:['Precio neto vs SYD (SYD = 100%)','SYD 대비 가격 포지션 (SYD 순가 = 100%)'], down:['Bajar descuento','할인률 내리기'], up:['Subir descuento','할인률 올리기'],
     eDir:['Solo el director puede cambiarlos.','디렉터만 바꿀 수 있습니다.'], eBad:['Revise los valores (0 a 90%).','0~90% 사이로 넣으세요.'], eNet:['Sin conexión con el servidor.','서버에 연결할 수 없습니다.'],
@@ -166,8 +169,11 @@
   //   서버를 못 읽으면 기본값 SYD 23 · BAW 10 · GROB 30 · CTR 49. 예전 휴대폰 저장값(rfx_pc_disc)은 지운다.
   var FIXED={SYD:23,BAW:10,GROB:30,CTR:49};
   try{ localStorage.removeItem('rfx_pc_disc'); }catch(e){}
-  var base=Object.assign({},FIXED), canEdit=false, editing=null, discMeta=null;
-  function takeDisc(d){ if(!d) return; var ch=false; BR.forEach(function(b){ var v=Number(d[b]); if(isFinite(v)&&base[b]!==v){ base[b]=v; ch=true; } }); discMeta=d; return ch; }
+  // 1216e · fixed = 회사 고정값(서버) · base = 지금 계산에 쓰는 값(누구나 ± 로 시뮬레이션 — 저장 안 함, 새로 들어오면 fixed).
+  var fixed=Object.assign({},FIXED), base=Object.assign({},FIXED), canEdit=false, discMeta=null;
+  function simOn(){ return BR.some(function(b){ return base[b]!==fixed[b]; }); }
+  function takeDisc(d){ if(!d) return false; var was=simOn(), ch=false; BR.forEach(function(b){ var v=Number(d[b]); if(isFinite(v)&&fixed[b]!==v){ fixed[b]=v; ch=true; } }); discMeta=d;
+    if(ch&&!was){ base=Object.assign({},fixed); return true; } return false; }   // 시뮬레이션 중이면 사용자가 바꾼 값을 덮지 않는다
   var ctrD=base.CTR, item=null, items=[];
   function session(){ try{ var o=JSON.parse(sessionStorage.getItem('refatrix_session')||'null'); if(o&&o.token) return o; }catch(e){} return {token:'',api:''}; }
   function api(path){
@@ -200,7 +206,7 @@
   }
   function short(s){ s=String(s||''); return s.length>70?s.slice(0,68)+'…':s; }
   function pick(i){
-    item=items[i]; ctrD=base.CTR; $('res').innerHTML=''; $('msg').textContent='';
+    item=items[i]; ctrD=base.CTR;   // 시뮬레이션 중인 경쟁사 할인률은 다른 제품으로 가도 그대로(같은 화면에 있는 동안) $('res').innerHTML=''; $('msg').textContent='';
     $('view').classList.remove('hidden');
     $('pName').textContent=item.name||item.code; $('pCode').textContent='CTR '+item.code;
     $('pApp').textContent=item.aplicacion?short(item.aplicacion):'';
@@ -265,16 +271,21 @@
 
   // ── ajustes ──
   function renderSets(){
-    var v=editing||base;
-    $('sets').innerHTML=BR.map(function(b){ return '<div class="set"><span class="sw" style="background:var(--'+b+')"></span><span class="nm" style="color:var(--'+b+'i)">'+b+(b==='CTR'?' <small style="color:var(--muted);font-weight:500">'+T('start')+'</small>':'')+'</span>'
-      +(editing?'<button data-b="'+b+'" data-v="-1" aria-label="'+T('down')+' '+b+'">−</button>':'')
-      +'<span class="v">'+fmtD(v[b])+'%</span>'
-      +(editing?'<button data-b="'+b+'" data-v="1" aria-label="'+T('up')+' '+b+'">+</button>':'')+'</div>'; }).join('');
+    // 경쟁사(SYD·BAW·GROB) = 누구나 ± · CTR 시작값 = 디렉터만 ±(저장용). 바뀐 값은 노란색.
+    $('sets').innerHTML=BR.map(function(b){
+      var can=b!=='CTR'||canEdit; var diff=base[b]!==fixed[b];
+      return '<div class="set"><span class="sw" style="background:var(--'+b+')"></span><span class="nm" style="color:var(--'+b+'i)">'+b+(b==='CTR'?' <small style="color:var(--muted);font-weight:500">'+T('start')+'</small>':'')+'</span>'
+        +(diff?'<span class="fx">'+T('fixedL')+' '+fmtD(fixed[b])+'%</span>':'')
+        +(can?'<button data-b="'+b+'" data-v="-1" aria-label="'+T('down')+' '+b+'">−</button>':'')
+        +'<span class="v"'+(diff?' style="color:#8A5A00;background:#FFF4D6;border-radius:6px"':'')+'>'+fmtD(base[b])+'%</span>'
+        +(can?'<button data-b="'+b+'" data-v="1" aria-label="'+T('up')+' '+b+'">+</button>':'')+'</div>'; }).join('');
     Array.prototype.forEach.call($('sets').querySelectorAll('button'),function(x){ x.addEventListener('click',function(){
-      var b=x.getAttribute('data-b'); editing[b]=Math.max(0,Math.min(90,editing[b]+Number(x.getAttribute('data-v')))); renderSets(); }); });
-    $('edit').classList.toggle('hidden',!canEdit||!!editing);
-    $('editBar').classList.toggle('hidden',!editing);
-    if(discMeta&&discMeta.updated_at&&!editing) $('setInfo').textContent=T('lastChange',{d:String(discMeta.updated_at).slice(0,10),by:discMeta.by_name?' ('+discMeta.by_name+')':''});
+      var b=x.getAttribute('data-b'); base[b]=Math.max(0,Math.min(90,base[b]+Number(x.getAttribute('data-v'))));
+      if(b==='CTR') ctrD=base.CTR; $('setMsg').textContent=''; renderSets(); render(); }); });
+    var on=simOn();
+    $('simTag').classList.toggle('hidden',!on); $('simBar').classList.toggle('hidden',!on); $('save').classList.toggle('hidden',!(on&&canEdit));
+    var info=discMeta&&discMeta.updated_at?T('lastChange',{d:String(discMeta.updated_at).slice(0,10),by:discMeta.by_name?' ('+discMeta.by_name+')':''}):T('setInfo');
+    $('setInfo').textContent=info+(canEdit?' '+T('dirSave'):'');
     postH();
   }
   function loadDiscounts(){
@@ -285,16 +296,16 @@
       renderSets();
     });
   }
-  $('edit').addEventListener('click',function(){ editing=Object.assign({},base); $('setMsg').textContent=''; renderSets(); });
-  $('cancel').addEventListener('click',function(){ editing=null; renderSets(); });
+  $('resetSim').addEventListener('click',function(){ base=Object.assign({},fixed); ctrD=base.CTR; $('setMsg').textContent=''; renderSets(); render(); });
   $('save').addEventListener('click',function(){
     var s0=session(); $('save').disabled=true; $('setMsg').className='msg'; $('setMsg').textContent=T('saving');
-    fetch(s0.api+'/api/price-compare/discounts',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+s0.token},body:JSON.stringify(editing)})
+    fetch(s0.api+'/api/price-compare/discounts',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+s0.token},body:JSON.stringify({SYD:base.SYD,BAW:base.BAW,GROB:base.GROB,CTR:base.CTR})})
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ j.ok=r.ok; return j; }); }).catch(function(){ return {ok:false,error:'network'}; })
       .then(function(d){
         $('save').disabled=false;
         if(!d.ok){ $('setMsg').className='msg err'; $('setMsg').textContent=ERR[d.error]||('Error: '+(d.detail||d.error)); return; }
-        editing=null; takeDisc(d); ctrD=base.CTR; $('setMsg').className='msg'; $('setMsg').textContent=T('saved');
+        BR.forEach(function(b){ var v=Number(d[b]); if(isFinite(v)) fixed[b]=v; }); discMeta=d; base=Object.assign({},fixed);
+        $('setMsg').className='msg'; $('setMsg').textContent=T('saved');
         renderSets(); render();
       });
   });
