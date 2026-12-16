@@ -205,3 +205,72 @@ export function normLink(l) {
     settled_at: l.settled_at || null, settled_by: num(l.settled_by),
   };
 }
+
+// ── 2026-12-15 · 검토자(Mauricio) 확인용: 문서에 올라온 인보이스의 과거 커미션 지급·다른 지급승인 문서 ──
+//   invoiceIds: 이 문서의 인보이스(커미션 줄 + 소개 커미션 줄).
+//   exclude: { linkId, paymentId } — 이 문서 자신과(마감됐으면) 이 문서로 지급된 전표는 빼고 본다.
+//   반환 { [invoice_id]: { paid: [{kind,amount,paid_date,agent_name,payment_id,settle_ym}], docs: [{document_id,doc_no,status,phase,settle_ym,agent_name}] } }
+//     kind: 'commission'(커미션 지급 전표 충당 · 옛 직접 지급) | 'referral'(소개 커미션 지급)
+export async function invoicePayHistory(q, invoiceIds, { linkId = null, paymentId = null } = {}) {
+  const ids = [...new Set((invoiceIds || []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
+  const out = {};
+  for (const id of ids) out[id] = { paid: [], docs: [] };
+  if (!ids.length) return out;
+  const skipPay = (pid) => paymentId != null && pid != null && Number(pid) === Number(paymentId);
+  const soft = async (fn) => { try { await fn(); } catch (e) { if (!e || !['42P01', '42703'].includes(e.code)) throw e; } };
+  // (1) 커미션 지급 전표의 인보이스 충당(지급 후 조정 포함)
+  await soft(async () => {
+    const rows = (await q(
+      `SELECT a.invoice_id, a.amount, p.id AS payment_id, to_char(p.paid_date,'YYYY-MM-DD') AS paid_date, u.name AS agent_name
+         FROM commission_payment_allocations a
+         JOIN commission_payments p ON p.id=a.payment_id
+         JOIN users u ON u.id=p.agent_id
+        WHERE a.invoice_id = ANY($1::bigint[])
+        ORDER BY p.paid_date, p.id`, [ids])).rows;
+    for (const r of rows) {
+      if (skipPay(r.payment_id)) continue;
+      out[Number(r.invoice_id)].paid.push({ kind: 'commission', amount: r2(r.amount), paid_date: r.paid_date, agent_name: r.agent_name, payment_id: Number(r.payment_id), settle_ym: null });
+    }
+  });
+  // (2) 전표 없이 지급 처리된 옛 기록(commission_payouts.paid · payment_id 없음)
+  await soft(async () => {
+    const rows = (await q(
+      `SELECT cp.invoice_id, cp.amount, cp.settle_ym, to_char(cp.paid_date,'YYYY-MM-DD') AS paid_date, u.name AS agent_name
+         FROM commission_payouts cp JOIN users u ON u.id=cp.agent_id
+        WHERE cp.paid=true AND cp.payment_id IS NULL AND cp.invoice_id = ANY($1::bigint[])`, [ids])).rows;
+    for (const r of rows) out[Number(r.invoice_id)].paid.push({ kind: 'commission', amount: r2(r.amount), paid_date: r.paid_date, agent_name: r.agent_name, payment_id: null, settle_ym: r.settle_ym || null });
+  });
+  // (3) 소개 커미션 지급
+  await soft(async () => {
+    const rows = (await q(
+      `SELECT rp.invoice_id, rp.amount, rp.settle_ym, rp.payment_id, to_char(rp.paid_date,'YYYY-MM-DD') AS paid_date, u.name AS agent_name
+         FROM commission_referral_payouts rp JOIN users u ON u.id=rp.referrer_id
+        WHERE rp.paid=true AND rp.invoice_id = ANY($1::bigint[])`, [ids])).rows;
+    for (const r of rows) {
+      if (skipPay(r.payment_id)) continue;
+      out[Number(r.invoice_id)].paid.push({ kind: 'referral', amount: r2(r.amount), paid_date: r.paid_date, agent_name: r.agent_name, payment_id: num(r.payment_id), settle_ym: r.settle_ym || null });
+    }
+  });
+  // (4) 다른 지급승인 문서(진행 중·승인·마감)에 같은 인보이스가 올라가 있는지 — 삭제·반려 문서는 뺀다
+  await soft(async () => {
+    const want = new Set(ids);
+    const links = (await q(
+      `SELECT l.id, l.document_id, l.settle_ym, l.snapshot, l.commission_payment_id, u.name AS agent_name
+         FROM commission_approval_docs l JOIN users u ON u.id=l.agent_id
+        WHERE ($1::bigint IS NULL OR l.id <> $1)`, [linkId])).rows;
+    for (const l of links) {
+      const s = parseSnapshot(l.snapshot) || {};
+      const hit = [...(s.lines || []), ...(s.referrals || [])].map((x) => Number(x.invoice_id)).filter((x) => want.has(x));
+      if (!hit.length) continue;
+      const curId = await resolveCurrentDoc(q, l.document_id);
+      const d = (await q(`SELECT id, doc_no, status, deleted_at FROM approval_documents WHERE id=$1`, [curId])).rows[0];
+      if (!d || d.deleted_at || d.status === 'rejected') continue;
+      const link = normLink({ ...l, total: 0, agent_id: 0 });
+      const phase = docPhase({ ...d, deleted_at: d.deleted_at }, link);
+      for (const inv of new Set(hit)) {
+        out[inv].docs.push({ document_id: Number(d.id), doc_no: d.doc_no || null, status: d.status, phase, settle_ym: l.settle_ym, agent_name: l.agent_name });
+      }
+    }
+  });
+  return out;
+}

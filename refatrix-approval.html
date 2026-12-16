@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Refatrix ERP · 전자결재 · b20261130hr</title>
+<title>Refatrix ERP · 전자결재 · b20261215req</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -747,22 +747,40 @@ const CM_URL=c=>`refatrix-commission.html#cm_agent=${encodeURIComponent(c.agent_
 const CM_REASON={deleted:'매출 삭제',nota_credito:'크레딧 노트',amount_change:'금액 수정'};
 const cmBasis=l=>l.basis==='revenue'?'매출':(l.mode==='payment'?'수금일':'수금(완납)');
 const cmYm=ym=>{const m=/^(\d{4})-(\d{2})$/.exec(ym||'');return m?`${m[1]}년 ${Number(m[2])}월`:(ym||'');};
+// 2026-12-15 검토(Mauricio)·디렉터 확인: 이 인보이스로 과거에 지급된 커미션 · 다른 지급승인 문서
+function cmHist(c,inv){
+ const h=(c.history||{})[inv]||{paid:[],docs:[]};
+ const paid=h.paid.map(x=>`<div class="flag" style="font-size:11.5px">⚠ ${x.kind==='referral'?'소개 커미션':'지급'} ${esc(x.paid_date||'')} · ${money(x.amount)} · ${esc(x.agent_name||'')}${x.payment_id?` <span class="sub">전표 #${esc(x.payment_id)}</span>`:''}</div>`).join('');
+ const docs=h.docs.map(x=>`<div style="font-size:11.5px;color:#8a6d1f">⚠ <a class="lnk" style="margin:0" href="#doc=${esc(x.document_id)}">${esc(x.doc_no||'임시저장')}</a> ${esc(CM_PH[x.phase]||x.status||'')} · ${esc(x.agent_name||'')} · ${esc(cmYm(x.settle_ym))}</div>`).join('');
+ return paid||docs?paid+docs:'<span class="sub" style="color:var(--green)">없음</span>';
+}
+const CM_PH={draft:'임시저장',progress:'결재 중',approved:'승인(지급 대기)',settled:'지급 완료'};
+function cmHistCount(c){
+ const H=c.history||{};let paid=0,docs=0;
+ for(const k in H){ if((H[k].paid||[]).length)paid++; if((H[k].docs||[]).length)docs++; }
+ return{paid,docs};
+}
 function commissionCardHtml(c){
  const s=c.snapshot||{},L=s.lines||[],p=s.period||{};
+ const hasH=!!c.history;
  const rows=L.map(l=>`<tr><td>${esc(l.customer_name)}</td><td>${esc(l.sat_no||('#'+l.invoice_id))}</td><td>${esc(l.inv_date||'')}</td><td>${money(l.base)}</td><td>${esc(cmBasis(l))}</td>
-  <td>${l.basis==='revenue'?'<span class="sub">—</span>':`${esc(l.last_pay_date||'—')}<div class="sub">${money(l.paid_amount)}</div>`}</td><td>${money(l.commission_base)}</td><td>${Number(l.rate||0)}%</td><td><b>${money(l.expected)}</b></td></tr>`).join('');
- const bon=s.bonus?`<tr><td colspan="8">＋ 성과급(Bono)${s.bonus.achieved_rate!=null?` · 달성률 ${s.bonus.achieved_rate}%`:''}${s.bonus.target_amount!=null?` · 목표 ${money(s.bonus.target_amount)} / 실적 ${money(s.bonus.actual_amount)}`:''}</td><td><b>${money(s.bonus.amount)}</b></td></tr>`:'';
- const adj=(s.adjustments||[]).map(a=>`<tr><td>${esc(a.customer_name)}</td><td>${esc(a.sat_no||('#'+a.invoice_id))}</td><td colspan="6">지급 후 매출 조정 · ${esc(CM_REASON[a.reason]||a.reason||'')} · 지급 당시 매출 ${money(a.paid_base)} → 현재 ${money(a.new_base)}</td><td><b>${a.amount<0?'−':'+'}${money(Math.abs(a.amount))}</b></td></tr>`).join('');
+  <td>${l.basis==='revenue'?'<span class="sub">—</span>':`${esc(l.last_pay_date||'—')}<div class="sub">${money(l.paid_amount)}</div>`}</td><td>${money(l.commission_base)}</td><td>${Number(l.rate||0)}%</td><td><b>${money(l.expected)}</b></td>${hasH?`<td>${cmHist(c,l.invoice_id)}</td>`:''}</tr>`).join('');
+ const bon=s.bonus?`<tr><td colspan="8">＋ 성과급(Bono)${s.bonus.achieved_rate!=null?` · 달성률 ${s.bonus.achieved_rate}%`:''}${s.bonus.target_amount!=null?` · 목표 ${money(s.bonus.target_amount)} / 실적 ${money(s.bonus.actual_amount)}`:''}</td><td><b>${money(s.bonus.amount)}</b></td>${hasH?'<td></td>':''}</tr>`:'';
+ const adj=(s.adjustments||[]).map(a=>`<tr><td>${esc(a.customer_name)}</td><td>${esc(a.sat_no||('#'+a.invoice_id))}</td><td colspan="6">지급 후 매출 조정 · ${esc(CM_REASON[a.reason]||a.reason||'')} · 지급 당시 매출 ${money(a.paid_base)} → 현재 ${money(a.new_base)}</td><td><b>${a.amount<0?'−':'+'}${money(Math.abs(a.amount))}</b></td>${hasH?'<td></td>':''}</tr>`).join('');
  // 0307 소개 커미션 — 소개한 커미셔너의 완납 매출 × 계약율
- const ref=(s.referrals||[]).map(l=>`<tr><td>${esc(l.customer_name)}</td><td>${esc(l.sat_no||('#'+l.invoice_id))}</td><td>${esc(l.inv_date||'')}</td><td>${money(l.base)}</td><td>소개 · ${esc(l.referred_name||'')}</td><td>${esc(l.last_pay_date||'—')}</td><td>${money(l.base)}</td><td>${Number(l.rate||0)}%</td><td><b>${money(l.amount)}</b></td></tr>`).join('')
-  +(s.referral_adjustments||[]).map(a=>`<tr><td>${esc(a.customer_name)}</td><td>${esc(a.sat_no||('#'+a.invoice_id))}</td><td colspan="6">소개 커미션 지급 후 매출 조정 · ${esc(CM_REASON[a.reason]||a.reason||'')} · 지급 당시 매출 ${money(a.paid_base)} → 현재 ${money(a.new_base)}</td><td><b>${a.amount<0?'−':'+'}${money(Math.abs(a.amount))}</b></td></tr>`).join('');
+ const ref=(s.referrals||[]).map(l=>`<tr><td>${esc(l.customer_name)}</td><td>${esc(l.sat_no||('#'+l.invoice_id))}</td><td>${esc(l.inv_date||'')}</td><td>${money(l.base)}</td><td>소개 · ${esc(l.referred_name||'')}</td><td>${esc(l.last_pay_date||'—')}</td><td>${money(l.base)}</td><td>${Number(l.rate||0)}%</td><td><b>${money(l.amount)}</b></td>${hasH?`<td>${cmHist(c,l.invoice_id)}</td>`:''}</tr>`).join('')
+  +(s.referral_adjustments||[]).map(a=>`<tr><td>${esc(a.customer_name)}</td><td>${esc(a.sat_no||('#'+a.invoice_id))}</td><td colspan="6">소개 커미션 지급 후 매출 조정 · ${esc(CM_REASON[a.reason]||a.reason||'')} · 지급 당시 매출 ${money(a.paid_base)} → 현재 ${money(a.new_base)}</td><td><b>${a.amount<0?'−':'+'}${money(Math.abs(a.amount))}</b></td>${hasH?'<td></td>':''}</tr>`).join('');
  const st=c.commission_payment_id?`<div class="warn info" style="margin-top:10px">💵 현금 지급·마감 완료 — 커미션 지급 전표 #${esc(c.commission_payment_id)}${c.settled_at?` · ${tm(c.settled_at)}`:''} · 서명된 수령증이 증빙(「수령증」)으로 첨부되었습니다.</div>`
   :`<div class="warn info" style="margin-top:10px">이 문서는 <b>만든 때부터 미래자금계획</b>에 지급예정일 지출 예정으로 들어갑니다(반려·삭제 시 빠짐). 결재가 끝나면 <b>재무 › 커미션</b>에서 수령증(Recibo)을 인쇄해 현금으로 지급하고, 서명본 스캔을 올리면 커미션 지급 전표(반제)와 이 문서의 집행이 함께 마감됩니다. 현금 출금 <b>실적은 재무 › 거래등록</b>에서 이 문서를 골라 직접 등록합니다. <a class="lnk" style="margin:0" href="${CM_URL(c)}" target="_blank">커미션 화면 열기 ↗</a></div>`;
- return `<div class="card sec"><h3>커미션 지급 내역 <span class="sub">재무 › 커미션에서 자동 생성 · 인보이스 ${L.length}건</span></h3>
+ const hc=hasH?cmHistCount(c):{paid:0,docs:0};
+ const histBox=!hasH?'':(hc.paid||hc.docs)
+  ?`<div class="warn" style="margin-top:10px">⚠ <b>과거 지급 확인</b> — 이 문서의 인보이스 중 <b>${hc.paid}건</b>은 이미 커미션(또는 소개 커미션)이 지급된 기록이 있고, <b>${hc.docs}건</b>은 다른 지급승인 문서에도 올라가 있습니다. 표의 「과거 지급 확인」 열을 보고 이중 지급이면 반려하세요.</div>`
+  :`<div class="warn info" style="margin-top:10px">✓ <b>과거 지급 확인</b> — 이 문서의 인보이스 ${L.length+(s.referrals||[]).length}건 모두 과거 커미션 지급 기록이 없고, 다른 지급승인 문서에도 올라가 있지 않습니다.</div>`;
+ return `<div class="card sec"><h3>커미션 지급 내역 <span class="sub">시스템 계산 · 인보이스 ${L.length}건 · 🔒 내역·금액 수정 불가</span></h3>
   <dl class="kv"><dt>지급 대상</dt><dd><b>${esc(s.agent_name||'')}</b></dd><dt>기간</dt><dd>${esc(cmYm(s.settle_ym))} 반제(완납) 확정분${p.inv_from?` <span class="sub">· 발행 ${esc(p.inv_from)} ~ ${esc(p.inv_to)}</span>`:''}${p.pay_from?` <span class="sub">· 수금 ${esc(p.pay_from)} ~ ${esc(p.pay_to)}</span>`:''}</dd>
   <dt>지급 합계</dt><dd class="big">${money(s.total)}</dd><dt>구성</dt><dd>커미션 ${money(s.commission_total)}${s.bonus?` · 성과급 ${money(s.bonus.amount)}`:''}${(s.adjustments||[]).length?` · 조정 ${s.adjustment_total<0?'−':'+'}${money(Math.abs(s.adjustment_total))}`:''}${(s.referrals||[]).length?` · 소개 커미션 ${money(s.referral_total)}`:''}${(s.referral_adjustments||[]).length?` · 소개 조정 −${money(Math.abs(s.referral_adjustment_total))}`:''}</dd></dl>
-  <div class="scroll" style="margin-top:8px"><table class="tbl"><thead><tr><th>고객명</th><th>인보이스</th><th>발행일</th><th>매출(ex-IVA)</th><th>기준</th><th>수금일 · 수금액</th><th>커미션 기준액</th><th>율</th><th>커미션</th></tr></thead>
-  <tbody>${rows}${bon}${adj}${ref}</tbody><tfoot><tr><td colspan="8">지급 합계 (MXN · 현금 · IVA 없음)</td><td>${money(s.total)}</td></tr></tfoot></table></div>${st}</div>`;
+  <div class="scroll" style="margin-top:8px"><table class="tbl"><thead><tr><th>고객명</th><th>인보이스</th><th>발행일</th><th>매출(ex-IVA)</th><th>기준</th><th>수금일 · 수금액</th><th>커미션 기준액</th><th>율</th><th>커미션</th>${hasH?'<th>과거 지급 확인</th>':''}</tr></thead>
+  <tbody>${rows}${bon}${adj}${ref}</tbody><tfoot><tr><td colspan="8">지급 합계 (MXN · 현금 · IVA 없음)</td><td>${money(s.total)}</td>${hasH?'<td></td>':''}</tr></tfoot></table></div>${histBox}${st}</div>`;
 }
 function commissionPrintHtml(c){
  const s=c.snapshot||{},L=s.lines||[],p=s.period||{};
@@ -960,7 +978,7 @@ function renderDetail(){
  ${(DET.replaces||[]).length?`<div class="warn info" style="margin:10px 0">🔁 <b>고정비 대체</b> — ${DET.replaces.map(x=>`${esc(x.rule_name||'고정비')} ${esc(x.date)} ${cm(x.amount,x.currency||'MXN')}${x.active?'':' <span class="sub">(승인되면 대체)</span>'}`).join(' · ')}<br><span class="sub">이 결재가 그 고정비 회차를 대신합니다 — 고정비 예정은 자금계획에서 빠지고 이 결재로 한 번만 잡힙니다. 반려·삭제되면 고정비 예정이 되살아납니다.</span></div>`:''}
  ${costLinkHtml()}
  ${DET.commission?commissionCardHtml(DET.commission):''}
- <div class="card sec"><h3>내용<span class="sp"></span>${DET.can_edit_content?'<button class="btn sm" data-act="revise">✎ 내용 수정</button>':''}${DET.can_addend?'<button class="btn sm" data-act="addend">＋ 추가 작성</button>':''}</h3>
+ <div class="card sec"><h3>내용<span class="sp"></span>${DET.can_edit_content&&!DET.commission?'<button class="btn sm" data-act="revise">✎ 내용 수정</button>':''}${DET.can_addend?'<button class="btn sm" data-act="addend">＋ 추가 작성</button>':''}</h3>
   <p class="sub" style="margin:0 0 6px">거래처: ${esc(d.vendor||'—')} · 원문 ${esc(U(d.drafter_id))}${DET.revisions.length?` · 마지막 수정 ${esc(U(DET.revisions[DET.revisions.length-1].editor_id))} ${tm(DET.revisions[DET.revisions.length-1].created_at)}`:''}</p>
   <div class="rbody">${renderBodyNodes(DET.body_nodes)}</div>
   ${DET.addenda.map(addendumHtml).join('')}
@@ -1111,7 +1129,7 @@ function cdFromDet(){
   body_nodes:DET.body_nodes||[],
   refs:DET.viewers.filter(v=>v.kind==='ref').map(v=>v.user_id),shares:DET.viewers.filter(v=>v.kind==='share').map(v=>v.user_id),
   include_finance:d.include_finance,exec:d.exec_required!==false,steps:Array.isArray(d.custom_steps)?d.custom_steps.map(x=>({...x})):null,files:DET.files.slice(),newFiles:[],parent_no:d.parent_no,version:d.version,
-  fx_locked:d.fx_locked_at?{rate:d.fx_rate,date:d.fx_date}:null,doc_no:d.doc_no,revise:false,reason:'',replaces:(DET.replaces||[]).map(x=>x.id),replace_choice:DET.replace_choice||null,replace_rule_id:DET.replace_rule_id||null,cl:clFromDet(DET.cost_link)};
+  fx_locked:d.fx_locked_at?{rate:d.fx_rate,date:d.fx_date}:null,doc_no:d.doc_no,cm:DET.commission||null,revise:false,reason:'',replaces:(DET.replaces||[]).map(x=>x.id),replace_choice:DET.replace_choice||null,replace_rule_id:DET.replace_rule_id||null,cl:clFromDet(DET.cost_link)};
 }
 // 문서 통화 기준 금액 → { sub, iva, total, per, count, rows:[{due_date,amount}] }
 function cdCalc(cd){
@@ -1365,6 +1383,15 @@ ${cd.revise?` <div class="card sec"><h3>수정 사유 <span class="sub">선택</
   <div class="form" style="margin-top:12px">${peopleFld('refs','참조 (진행 중 열람)')}${peopleFld('shares','공람 (승인 후 공유)')}</div>
  </div>
  <div class="abar">${cd.id?'<button class="btn danger" data-act="deldraft">🗑 삭제</button>':''}<button class="btn" data-act="csave">임시저장</button><button class="btn pri" data-act="csubmit">상신</button></div>`}`}`;
+}
+// 2026-12-15 커미션 지급승인 문서: 인보이스 내역·금액·본문은 시스템 계산값 고정(서버도 무시) — 참조·공람·증빙만 편집
+function cmLockCompose(){
+ const cd=ui.cd;if(!cd||!cd.cm)return;
+ const app=$('#app');if(!app)return;
+ app.querySelectorAll('[data-f="category_id"],[data-f="vendor"],[data-f="title"],[data-f="orig_sub"],[data-f="pay_due"],[data-f="pay_method"],#ivaOn,[data-act="cpt"],[data-act="ccur"],[data-pl],[data-sc]').forEach(el=>{el.disabled=true;el.style.opacity='.6';});
+ const ed=$('#bodyEd');if(ed){ed.setAttribute('contenteditable','false');ed.style.background='#f6f6f6';}
+ const h1=app.querySelector('.dh');
+ if(h1&&!app.querySelector('#cmLockNote'))h1.insertAdjacentHTML('afterend',`<div class="warn info" id="cmLockNote" style="margin:6px 0 10px">🔒 <b>커미션 지급 요청</b> — 인보이스 내역·금액은 시스템이 계산한 값으로 고정되어 고칠 수 없습니다. 참조·공람·증빙만 바꿀 수 있고, 「상신」하면 <b>Mauricio 검토 → 디렉터 결재</b>로 넘어갑니다.</div>${commissionCardHtml(cd.cm)}`);
 }
 function updateCompose(){
  clPaint('cd');   // 0332 카테고리에 따라 수입 인보이스 / 운반비 귀속 카드
@@ -2015,7 +2042,7 @@ function render(){
  renderTabs();
  $('#boardHead').innerHTML=ui.view==='board'?renderBoardHead():'';
  $('#app').innerHTML=({board:renderBoard,detail:renderDetail,compose:renderCompose,ceo:renderCeo,report:renderReport,settings:renderSettings})[ui.view]();
- if(ui.view==='compose')updateCompose();
+ if(ui.view==='compose'){updateCompose();cmLockCompose();}
  if(ui.view==='detail'&&ui.meta)clPaint('mt');
  syncStick();
 }

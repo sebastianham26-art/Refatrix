@@ -149,12 +149,13 @@ test('E0 준비 — 사용자·고객·인보이스·수금·커미션 기간·7
   ID.A = await inv('CAP-A', '2026-06-05', 10000); await pay('2026-07-10', ID.A, 11600);   // 400
   ID.B = await inv('CAP-B', '2026-06-20', 5000); await pay('2026-07-20', ID.B, 5800);     // 200
   ID.C = await inv('CAP-C', '2026-07-01', 3000);                                          // 미수 → 대상 아님
-  // 2026-11-02h 확정하면 사원별 지급승인 문서(임시저장)가 자동으로 만들어진다
+  // 2026-12-15 확정은 선택 — 확정해도 문서를 자동으로 만들지 않는다(영업사원 본인·Mauricio 가 작성). 디렉터 수동 생성은 그대로.
   const conf = await ok('dir', 'POST', '/api/commission/batches/2026-07/confirm');
-  assert.equal(conf.approval_docs.created.length, 1, '확정 → 문서 자동 생성');
-  assert.equal(conf.approval_docs.created[0].agent_id, ID.rep); assert.equal(conf.approval_docs.created[0].total, 600);
-  assert.equal(conf.approval_docs.failed.length, 0);
-  ID.doc = conf.approval_docs.created[0].document_id;
+  assert.equal(conf.approval_docs.created.length, 0, '확정 → 자동 생성 없음');
+  assert.equal(conf.approval_docs.self_request, true);
+  const mkd = await ok('dir', 'POST', '/api/commission/approval-docs', { agent_id: ID.rep, settle_ym: '2026-07' });
+  assert.equal(mkd.total, 600);
+  ID.doc = mkd.document_id;
   const p = await ok('dir', 'GET', `/api/commission/payable?agent_id=${ID.rep}&settle_ym=2026-07`);
   assert.equal(p.total, 600);
   assert.deepEqual(p.lines.map((l) => l.sat_no), ['CAP-A', 'CAP-B']);
@@ -164,7 +165,7 @@ test('E0 준비 — 사용자·고객·인보이스·수금·커미션 기간·7
 
 test('E1 문서 생성 — 디렉터만 · 내용 자동 · 임시저장 · 중복 생성/일반 지급 차단', { skip: SKIP }, async () => {
   const s0 = await ok('dir', 'GET', `/api/commission/approval-docs?agent_id=${ID.rep}&settle_ym=2026-07`);
-  assert.equal(s0.phase, 'draft', '확정 때 자동 생성된 임시저장'); assert.equal(s0.can_create, false);
+  assert.equal(s0.phase, 'draft', '디렉터가 만든 임시저장'); assert.equal(s0.can_create, false);
   assert.equal(s0.doc.id, ID.doc);
   // 월별 지급 배치 사원 줄에 문서 상태
   const bt = await ok('dir', 'GET', '/api/commission/batches');
@@ -174,7 +175,9 @@ test('E1 문서 생성 — 디렉터만 · 내용 자동 · 임시저장 · 중�
   const sf = await ok('fin', 'GET', `/api/commission/approval-docs?agent_id=${ID.rep}&settle_ym=2026-07`);
   assert.equal(sf.can_create, false, '재무는 생성 버튼 없음');
   assert.equal((await call('fin', 'POST', '/api/commission/approval-docs', { agent_id: ID.rep, settle_ym: '2026-07' })).code, 403);
-  assert.equal((await call('dir', 'POST', '/api/commission/approval-docs', { agent_id: ID.rep, settle_ym: '2026-06' })).body.error, 'not_confirmed');
+  // 2026-12-15 미확정 달도 지났으면 만들 수 있다 — 지급 대상이 없으면 nothing_payable(확정 기록도 안 남김)
+  assert.equal((await call('dir', 'POST', '/api/commission/approval-docs', { agent_id: ID.rep, settle_ym: '2026-06' })).body.error, 'nothing_payable');
+  assert.equal((await query(`SELECT 1 FROM commission_batches WHERE settle_ym='2026-06'`)).rows.length, 0, '빈 달은 자동 확정 안 됨');
   // (수동 생성 버튼은 이미 문서가 있어 아래에서 approval_doc_active)
   const d = (await query(`SELECT d.*, c.name AS cat FROM approval_documents d LEFT JOIN approval_categories c ON c.id=d.category_id WHERE d.id=$1`, [ID.doc])).rows[0];
   assert.equal(d.status, 'draft'); assert.equal(Number(d.drafter_id), ID.dir);
@@ -311,8 +314,8 @@ test('E6 반려되면 새 문서 생성 가능 · 결재 금액을 바꾸면 지
   const p = Number((await query(`INSERT INTO sales_payments (customer_id, pay_date, account_id, amount, memo, created_by) VALUES ($1,'2026-08-03',$2,2900,$3,$4) RETURNING id`, [ID.cust, ID.acc, `${TAG} E`, ID.dir])).rows[0].id);
   await query(`INSERT INTO sales_payment_allocations (payment_id, invoice_id, amount) VALUES ($1,$2,2900)`, [p, ID.E]);
   await query(`DELETE FROM commission_batches WHERE settle_ym='2026-08'`);
-  const conf8 = await ok('dir', 'POST', '/api/commission/batches/2026-08/confirm');
-  const c = conf8.approval_docs.created.find((x) => x.agent_id === ID.rep);   // 확정 때 자동 생성
+  await ok('dir', 'POST', '/api/commission/batches/2026-08/confirm');
+  const c = await ok('dir', 'POST', '/api/commission/approval-docs', { agent_id: ID.rep, settle_ym: '2026-08' });   // 2026-12-15 자동 생성 없음
   assert.equal(c.total, 100);
   await ok('dir', 'POST', `/api/approvals/${c.document_id}/submit`, {});
   let det = await ok('dir', 'GET', `/api/approvals/${c.document_id}`);
@@ -327,11 +330,12 @@ test('E6 반려되면 새 문서 생성 가능 · 결재 금액을 바꾸면 지
   // 새 문서 → 승인 → 결재 금액 임의 변경 → 지급 막힘
   const c2 = await ok('dir', 'POST', '/api/commission/approval-docs', { agent_id: ID.rep, settle_ym: '2026-08' });
   assert.deepEqual((await finOf(c2.document_id)).map((x) => [x.status, x.d, x.amount]), [['plan', '2026-09-15', 100]]);
-  // 임시저장 수정(금액) → 예정도 따라감 · 고아 예정 없음
+  // 2026-12-15 임시저장 수정으로 금액을 바꿔도 커미션 문서는 시스템 계산값(100) 고정 · 예정도 그대로 · 고아 예정 없음
   const d2 = (await ok('dir', 'GET', `/api/approvals/${c2.document_id}`)).doc;
   const body = (sub) => ({ title: d2.title, vendor: d2.vendor, category_id: d2.category_id, orig_sub: sub, iva_applied: false, pay_method: '현금', payment_type: 'once', pay_due: '2026-09-15', currency: 'MXN' });
-  await ok('dir', 'PUT', `/api/approvals/${c2.document_id}`, body(120));
-  assert.deepEqual((await finOf(c2.document_id)).map((x) => [x.status, x.amount]), [['plan', 120]]);
+  const lk = await ok('dir', 'PUT', `/api/approvals/${c2.document_id}`, body(120));
+  assert.equal(lk.commission_locked, true);
+  assert.deepEqual((await finOf(c2.document_id)).map((x) => [x.status, x.amount]), [['plan', 100]], '금액 변경 무시');
   await ok('dir', 'PUT', `/api/approvals/${c2.document_id}`, body(100));
   assert.deepEqual((await finOf(c2.document_id)).map((x) => [x.status, x.amount]), [['plan', 100]]);
   assert.equal(await livePlansByMemo(d2.title), 1, '회차 교체 후 고아 예정 없음');

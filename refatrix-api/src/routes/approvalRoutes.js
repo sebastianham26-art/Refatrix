@@ -13,7 +13,7 @@ import { syncApprovalDoc, paymentFinanceMap, approvalFinReady, DEFAULT_EXP_CODE,
   ruleChoiceReady, normRuleChoice, fixedCostRules, applyRuleChoice, ruleChoiceMissing, ruleChoiceForDoc, recategorizeDocActuals } from '../approvalFinance.js';   // 0258 자금 연동
 import { costLinkReady, normCostLink, saveCostLink, costLinkMissing, costLinkForDoc, costLinkSummary, copyCostLink,
   importInvoiceOptions, freightCustomers, freightInvoices, IMPORT_COST_CODES, FREIGHT_CODE } from '../approvalCostLink.js';   // 0332 원가·운반비 연결
-import { commissionApprovalReady, linkForDoc } from '../commissionApproval.js';   // 0287 커미션 지급승인 문서
+import { commissionApprovalReady, linkForDoc, invoicePayHistory } from '../commissionApproval.js';   // 0287 커미션 지급승인 문서
 import {
   APPROVAL_FILE_BODY_LIMIT, APPROVAL_FILE_MAX_BYTES, fileMaxBytes, fileExt, KINDS, EXEC_KINDS, PAY_METHODS, STEP_LABEL, REQUEST_KIND,
   n, round2, sameId, decodeApprovalFile, sha256Hex, parseCfdi, guessKind, normKind, calcAmounts,
@@ -281,6 +281,32 @@ const DRAFT_SET = `category_id=$2, title=$3, vendor=$4, body=$5, body_rich=$6, p
 const draftArgs = (id, f) => [id, f.category_id, f.title, f.vendor, f.body, f.body_rich, f.pay_due, f.pay_method, f.iva_applied,
   f.include_finance, f.currency, f.payment_type, f.payment_plan, f.orig_sub, f.orig_iva, f.orig_total];
 
+// 2026-12-15 디렉터 결정: 커미션 지급승인 문서는 인보이스 내역·금액을 누구도 고칠 수 없다(시스템 계산값 = 스냅샷).
+//   임시저장 편집에서는 금액·일정·카테고리·제목·거래처·본문을 저장된 값으로 되돌리고(참조·공람만 반영),
+//   결재 중 「내용 수정」은 막는다. 내역이 틀리면 반려 → 기안자가 커미션 화면에서 새로 작성.
+async function isCommissionLinked(q, id) {
+  try { return (await commissionApprovalReady(q)) && !!(await linkForDoc(q, id)); }
+  catch (e) { if (e && e.code === '42P01') return false; throw e; }
+}
+async function lockCommissionFields(q, id, f) {
+  if (!(await isCommissionLinked(q, id))) return false;
+  const d = (await q(
+    `SELECT category_id, title, vendor, body, body_rich, to_char(pay_due,'YYYY-MM-DD') AS pay_due, pay_method, iva_applied,
+            currency, payment_type, payment_plan, orig_sub, orig_iva, orig_total
+       FROM approval_documents WHERE id=$1`, [id])).rows[0];
+  if (!d) return false;
+  const js = (v) => (v == null ? null : (typeof v === 'string' ? v : JSON.stringify(v)));
+  Object.assign(f, {
+    category_id: d.category_id != null ? Number(d.category_id) : null, title: d.title, vendor: d.vendor, body: d.body, body_rich: js(d.body_rich),
+    pay_due: d.pay_due, pay_method: d.pay_method, iva_applied: d.iva_applied, currency: d.currency, payment_type: d.payment_type,
+    payment_plan: js(d.payment_plan), orig_sub: n(d.orig_sub), orig_iva: n(d.orig_iva), orig_total: n(d.orig_total),
+  });
+  f.schedule = (await q(`SELECT seq, to_char(due_date,'YYYY-MM-DD') AS due_date, planned_amount FROM approval_payments WHERE document_id=$1 ORDER BY seq`, [id])).rows
+    .map((r) => ({ seq: Number(r.seq), due_date: r.due_date, amount: n(r.planned_amount) }));
+  f.cost = undefined; f.rc = {}; f.replaces = null;   // 원가 연결·고정비 선택은 커미션 문서와 무관 — 유지
+  return true;
+}
+
 // ── 다른 화면이 자동으로 만드는 임시저장 문서(0287 커미션 지급승인) ─────────────
 //   POST /api/approvals 와 같은 검증·회차·환율 처리. 참조/공람·결재선은 비워 둔다(기안자가 작성 화면에서 지정).
 //   반환 { id } · 입력 오류는 Stop('bad_input').
@@ -492,7 +518,13 @@ export default async function approvalRoutes(app) {
       if (await commissionApprovalReady(query)) {
         const l = await linkForDoc(query, id);
         if (l) commission = { link_id: l.id, agent_id: l.agent_id, settle_ym: l.settle_ym, total: l.total, snapshot: l.snapshot,
-          commission_payment_id: l.commission_payment_id, settled_at: l.settled_at, settled_document_id: l.settled_document_id };
+          commission_payment_id: l.commission_payment_id, settled_at: l.settled_at, settled_document_id: l.settled_document_id, locked: true };
+        // 2026-12-15 검토자(Mauricio)·디렉터 확인용: 올라온 인보이스의 과거 커미션 지급 · 다른 지급승인 문서
+        if (l && l.snapshot) {
+          const s = l.snapshot;
+          const invIds = [...(s.lines || []), ...(s.referrals || [])].map((x) => x.invoice_id);
+          commission.history = await invoicePayHistory(query, invIds, { linkId: l.id, paymentId: l.commission_payment_id });
+        }
       }
     } catch (e) { if (!e || e.code !== '42P01') throw e; }
     const replaces = await replacesForDoc(query, id);   // 0313 이 결재가 대체하는 고정비 회차
@@ -594,6 +626,7 @@ export default async function approvalRoutes(app) {
       const b = await loadBundle(q, id, true);
       if (!b || !sameId(b.doc.drafter_id, uid)) throw new Stop('not_found');
       if (b.doc.status !== 'draft') throw new Stop('bad_state');
+      const cmLocked = await lockCommissionFields(q, id, f);   // 2026-12-15 커미션 내역·금액 고정
       await q(`UPDATE approval_documents SET ${DRAFT_SET}, updated_at=now() WHERE id=$1`, draftArgs(id, f));
       await saveCost(q, id, f.cost);   // 0332
       await saveSchedule(q, id, f.schedule);
@@ -603,7 +636,7 @@ export default async function approvalRoutes(app) {
       await applyRuleChoice(q, id, f.rc, { director: req.ctx.perm.role === 'director', actorId: uid });   // 0314 지급월 고정비 회차 대체
       const m = await applyMoney(q, id);
       await syncApprovalDoc(q, id, uid);   // 0287c 커미션 임시저장 → 예정 금액·일자 갱신(일반 문서는 승인 전이라 변화 없음)
-      return { id, planned_total: m.planned_total, fx: m.fx };
+      return { id, planned_total: m.planned_total, fx: m.fx, commission_locked: cmLocked };
     });
   });
   app.delete('/api/approvals/:id', guard, async (req, reply) => {
@@ -1099,6 +1132,9 @@ export default async function approvalRoutes(app) {
       const b = await loadBundle(q, id, true);
       if (!b || !canSeeDoc(ctx, b.doc, b.lines, b.viewers)) throw new Stop('not_found');
       if (!canEditContent(ctx, b.doc, b.lines)) throw new Stop('forbidden');
+      if (await isCommissionLinked(q, id)) {
+        throw new Stop('bad_state', { detail: 'commission_locked', note: '커미션 지급승인 문서의 인보이스 내역·금액은 고칠 수 없습니다. 틀린 곳이 있으면 반려하세요 — 기안자가 커미션 화면에서 새로 작성합니다. 의견은 댓글·추가 작성으로 남길 수 있습니다.' });
+      }
       if (!f.category_id) throw new Stop('bad_input', { detail: 'category_required' });
       if (!(n(f.orig_sub) > 0) && !(await catNoAmount(q, f.category_id) && n(f.orig_sub) === 0)) throw new Stop('bad_input', { detail: 'amount_required' });
       if (b.doc.fx_locked_at && f.currency !== b.doc.currency) throw new Stop('bad_input', { detail: 'currency_locked' });

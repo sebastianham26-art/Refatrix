@@ -699,8 +699,16 @@ export function summarizeAgentMonths(lines) {
 export async function createCommissionApprovalDoc(uid, agentId, settleYm) {
   if (!agentId || !settleYm) throw new PayStop(400, { error: 'agent_month_required', note: '영업사원과 지급 월을 선택하세요.' });
   if (!(await commissionApprovalReady(query))) throw new PayStop(503, { error: 'migration_required', migration: '0287', note: 'npm run migrate(0287)을 실행하세요.' });
+  // 2026-12-15 디렉터 결정: 디렉터 월 확정 단계 없음 — 반제 완료월이 지나면 바로 문서를 만들 수 있다.
+  //   첫 문서가 만들어질 때 그 달을 자동 확정(배치 행 + 성과급 동결)해 지급예정일·지급 전표 규칙은 종전대로 쓴다.
   const batch = (await query(`SELECT settle_ym FROM commission_batches WHERE settle_ym=$1`, [settleYm])).rows[0];
-  if (!batch) throw new PayStop(409, { error: 'not_confirmed', note: '먼저 그 달을 확정하세요. 확정된 달만 지급승인 문서를 만들 수 있습니다.' });
+  if (!batch) {
+    if (!monthClosed(settleYm)) throw new PayStop(409, { error: 'month_not_closed', note: `${ymLabel(settleYm)}이 아직 끝나지 않았습니다. 반제 완료월이 지난 뒤(다음 달 1일부터) 작성할 수 있습니다.` });
+    // 지급할 커미션·소개 커미션이 없는 달은 확정 기록도 남기지 않는다(성과급만 있는 달은 디렉터 확정으로)
+    const pre = await currentSnapshot(agentId, settleYm);
+    if (!pre.lines.length && !(pre.referrals || []).length) throw new PayStop(409, { error: 'nothing_payable', note: '그 달, 이 영업사원의 확정·미지급 커미션·소개 커미션이 없습니다.' });
+    await ensureMonthBatch(settleYm, uid);
+  }
   const a = await activeApprovalDoc(agentId, settleYm);
   if (a && !canCreateAgain(a.phase)) {
     throw new PayStop(409, { error: 'approval_doc_active', document_id: a.doc ? a.doc.id : a.link.document_id, doc_no: a.doc ? a.doc.doc_no : null,
@@ -732,6 +740,53 @@ export async function createCommissionApprovalDoc(uid, agentId, settleYm) {
   }
   await logEvent({ userId: uid, action: 'create', target: `commission_approval_doc:${created.link_id}`, detail: { document_id: created.document_id, agent_id: agentId, settle_ym: settleYm, total: snap.total, invoices: snap.invoice_count } });
   return { ok: true, ...created, total: snap.total, invoice_count: snap.invoice_count, url: `refatrix-approval.html#doc=${created.document_id}` };
+}
+
+// ── 2026-12-15 · 커미션 지급 요청 셀프 상신 ──────────────────────────────
+//   직원 영업사원 = 본인이 작성·상신 · 외부 커미셔너(안내서 guiacom 권한) = 검토자(Mauricio · hr_admin)가 작성
+//   → 결재선: (기안자) → 검토·승인(Mauricio) → 디렉터 결재 (전자결재 공통 규칙 0344)
+export const monthClosed = (ym, today = mxToday()) => /^\d{4}-\d{2}$/.test(String(ym || '')) && String(ym) < String(today).slice(0, 7);
+
+// 작성 권한(순수). 반환 'director' | 'self' | 'reviewer' | null
+export function requestDrafterRole({ role, uid, agentId, agentIsCom, reviewerId }) {
+  if (role === 'director') return 'director';
+  if (!agentId) return null;
+  if (agentIsCom) return (role === 'hr_admin' || (reviewerId != null && Number(uid) === Number(reviewerId))) ? 'reviewer' : null;
+  return Number(uid) === Number(agentId) ? 'self' : null;
+}
+
+async function approvalReviewerId() {
+  try {
+    const r = (await query(`SELECT reviewer_user_id FROM approval_settings WHERE id=1`)).rows[0];
+    return r && r.reviewer_user_id != null ? Number(r.reviewer_user_id) : null;
+  } catch (e) { if (e && ['42P01', '42703'].includes(e.code)) return null; throw e; }
+}
+
+// 커미션 대상(활성) + 외부 커미셔너 여부
+async function requestAgents() {
+  try {
+    return (await query(
+      `SELECT u.id, u.name,
+              EXISTS (SELECT 1 FROM user_page_access a WHERE a.user_id=u.id AND a.page_key='guiacom') AS is_com
+         FROM commission_agents ca JOIN users u ON u.id=ca.user_id
+        WHERE ca.active=true AND u.deleted_at IS NULL
+        ORDER BY u.name`)).rows.map((r) => ({ id: Number(r.id), name: r.name, is_com: r.is_com === true }));
+  } catch (e) { if (e && ['42P01', '42703'].includes(e.code)) return []; throw e; }
+}
+
+// 그 달을 확정 처리(없을 때만) — 배치 행 + 성과급 동결. 디렉터 「확정」과 같은 기록, 문서는 만들지 않는다.
+export async function ensureMonthBatch(ym, uid) {
+  if ((await query(`SELECT 1 FROM commission_batches WHERE settle_ym=$1`, [ym])).rows.length) return false;
+  const m = summarizeByMonth(await confirmedMonthLines()).find((x) => x.settle_ym === ym) || { confirmed: 0, agent_count: 0 };
+  const r = await query(
+    `INSERT INTO commission_batches (settle_ym, status, pay_date, total_amount, agent_count, confirmed_by, confirmed_at)
+     VALUES ($1,'confirmed',$2,$3,$4,$5,now()) ON CONFLICT (settle_ym) DO NOTHING RETURNING settle_ym`,
+    [ym, nextMonth15(ym), m.confirmed, m.agent_count, uid]);
+  if (!r.rows.length) return false;
+  let bonus = 0;
+  try { bonus = (await snapshotBonusForMonth(ym, uid)).count || 0; } catch { /* 성과급 모듈 없음 · 다음 조회에서 무시 */ }
+  await logEvent({ userId: uid, action: 'auto_confirm', target: `commission_batch:${ym}`, detail: { total: m.confirmed, agents: m.agent_count, bonus_snapshots: bonus, by: 'self_request' } });
+  return true;
 }
 
 // 그 달 지급 대상이 있는 사원 모두에게 문서를 만든다. 이미 진행 중인 문서·지급 대상 없음은 건너뛴다.
@@ -1171,8 +1226,9 @@ export default async function commissionRoutes(app) {
   //   phase: none · draft · progress · rejected · approved(현금 지급·수령증 대기) · settled · deleted
   app.get('/api/commission/approval-docs', { preHandler: [authGuard, requirePage('commission')] }, async (req, reply) => {
     const perm = req.ctx.perm;
-    if (!PAY_ROLES.includes(perm.role)) return reply.code(403).send({ error: 'forbidden' });
     const agentId = Number(req.query.agent_id || 0);
+    // 2026-12-15 영업사원은 본인 문서 상태를 본다(수령증 인쇄·지급 마감은 여전히 재무·디렉터)
+    if (!PAY_ROLES.includes(perm.role) && !(agentId && agentId === Number(perm.userId))) return reply.code(403).send({ error: 'forbidden' });
     const settleYm = /^\d{4}-\d{2}$/.test(req.query.settle_ym || '') ? req.query.settle_ym : null;
     if (!agentId || !settleYm) return reply.code(400).send({ error: 'agent_month_required' });
     if (!(await commissionApprovalReady(query))) return { ready: false, phase: 'none', can_create: false, note: 'npm run migrate(0287)을 실행하세요.' };
@@ -1202,6 +1258,75 @@ export default async function commissionRoutes(app) {
         .map((r) => ({ step_order: Number(r.step_order), step_type: r.step_type, status: r.status, acted_at: r.acted_at, pending_at: r.pending_at, name: r.name }));
     }
     return out;
+  });
+
+  // ── 2026-12-15 · 커미션 지급 요청 (영업사원 본인 · 외부 커미셔너는 Mauricio) ──
+  //   GET  ?agent_id= → 작성할 수 있는 대상 목록 + 그 사람의 반제 완료월별 지급 대상·문서 상태
+  //   POST {agent_id, settle_ym} → 기안자 = 요청한 사람으로 임시저장 문서 생성 → 전자결재 화면에서 상신
+  //   내역·금액은 시스템 계산값(스냅샷) 고정 — 전자결재에서 고칠 수 없다(approvalRoutes 잠금).
+  app.get('/api/commission/requests', { preHandler: [authGuard, requirePage('commission')] }, async (req, reply) => {
+    const perm = req.ctx.perm, uid = Number(perm.userId);
+    if (!(await commissionApprovalReady(query))) return { ready: false, agents: [], months: [], note: 'npm run migrate(0287)을 실행하세요.' };
+    const rev = await approvalReviewerId();
+    const isRev = perm.role === 'hr_admin' || (rev != null && rev === uid);
+    const all = await requestAgents();
+    let agents;
+    if (perm.role === 'director') agents = all;
+    else {
+      agents = isRev ? all.filter((a) => a.is_com) : [];
+      const me = all.find((a) => a.id === uid);
+      if (me && !me.is_com) agents.unshift(me);
+    }
+    const qid = Number(req.query.agent_id || 0);
+    const agentId = qid || (agents[0] ? agents[0].id : 0);
+    const base = { ready: true, is_reviewer: isRev, agents: agents.map((a) => ({ id: a.id, name: a.name, is_com: a.is_com })), agent_id: agentId || null, months: [] };
+    if (!agentId) return base;
+    const ag = all.find((a) => a.id === agentId);
+    const role = requestDrafterRole({ role: perm.role, uid, agentId, agentIsCom: !!(ag && ag.is_com), reviewerId: rev });
+    if (!role && !canSeeAll(perm)) return reply.code(403).send({ error: 'forbidden' });
+    // 후보 월 = 확정·미지급 줄이 있는 반제 완료월 + 최근 이 사람의 지급승인 문서가 있는 달
+    const months = new Set();
+    for (const l of await confirmedMonthLines()) if (Number(l.owner_id) === agentId && !l.paid && l.settle_ym) months.add(l.settle_ym);
+    for (const r of (await query(`SELECT DISTINCT settle_ym FROM commission_approval_docs WHERE agent_id=$1 AND created_at > now() - interval '200 days'`, [agentId])).rows) months.add(r.settle_ym);
+    const today = mxToday();
+    for (const ym of [...months].sort().reverse()) {
+      const a = await activeApprovalDoc(agentId, ym);
+      const phase = a ? a.phase : 'none';
+      const snap = canCreateAgain(phase) ? await currentSnapshot(agentId, ym) : null;
+      const payable = !!(snap && (snap.lines.length || snap.bonus || (snap.referrals || []).length) && snap.total > 0);
+      if (!a && !payable) continue;
+      const closed = monthClosed(ym, today);
+      const shown = payable ? snap : (a && a.link ? a.link.snapshot : null);
+      base.months.push({
+        settle_ym: ym, closed, phase, pay_date: nextMonth15(ym),
+        total: shown ? Number(shown.total) : 0, invoice_count: shown ? Number(shown.invoice_count || 0) : 0,
+        new_payable: payable,                            // 지금 새로 요청할 수 있는 금액이 있음(마감 뒤 추가분 포함)
+        doc: a && a.doc ? { id: a.doc.id, doc_no: a.doc.doc_no, status: a.doc.status, deleted: !!a.doc.deleted_at } : null,
+        can_create: !!role && closed && canCreateAgain(phase) && payable,
+        block: !role ? 'not_drafter' : (!closed ? 'month_open' : (!canCreateAgain(phase) ? 'doc_active' : (!payable ? 'nothing' : null))),
+      });
+    }
+    base.drafter_role = role;
+    return base;
+  });
+
+  app.post('/api/commission/requests', { preHandler: [authGuard, requirePage('commission')] }, async (req, reply) => {
+    const perm = req.ctx.perm, uid = Number(perm.userId);
+    const agentId = Number(req.body?.agent_id || 0);
+    const settleYm = /^\d{4}-\d{2}$/.test(req.body?.settle_ym || '') ? req.body.settle_ym : null;
+    if (!agentId || !settleYm) return reply.code(400).send({ error: 'agent_month_required', note: '대상과 반제 완료월을 선택하세요.' });
+    const ag = (await requestAgents()).find((a) => a.id === agentId);
+    if (!ag) return reply.code(404).send({ error: 'not_agent', note: '활성 커미션 대상이 아닙니다.' });
+    const role = requestDrafterRole({ role: perm.role, uid, agentId, agentIsCom: ag.is_com, reviewerId: await approvalReviewerId() });
+    if (!role) {
+      return reply.code(403).send({ error: 'not_drafter',
+        note: ag.is_com ? '외부 커미셔너의 지급 요청은 검토 담당(Mauricio)이 작성합니다.' : '본인 커미션만 지급 요청을 작성할 수 있습니다.' });
+    }
+    if (!monthClosed(settleYm)) return reply.code(409).send({ error: 'month_not_closed', note: `${ymLabel(settleYm)}이 아직 끝나지 않았습니다. 다음 달 1일부터 작성할 수 있습니다.` });
+    try {
+      const r = await createCommissionApprovalDoc(uid, agentId, settleYm);
+      return { ...r, drafter_role: role };
+    } catch (e) { if (e instanceof PayStop) return reply.code(e.status).send(e.body); throw e; }
   });
 
   // ── 0287 · 커미션 지급승인 전자문서 생성 (디렉터) ──
@@ -1409,9 +1534,8 @@ export default async function commissionRoutes(app) {
     await logEvent({ userId: uid, action: 'confirm', target: `commission_batch:${ym}`, detail: { total: m.confirmed, agents: m.agent_count, bonus_snapshots: bonusSnap.count } });
     // 2026-11-02h 디렉터 결정: 확정(승인)하면 사원별 지급승인 전자결재 문서(임시저장)가 자동으로 만들어진다.
     //   문서 생성이 실패해도 확정은 유지(결과에 failed 로 알림 · 월별 지급 배치의 「결재문서 생성」으로 재시도).
-    let docs = { created: [], skipped: [], failed: [] };
-    try { if (await commissionApprovalReady(query)) docs = await createDocsForMonth(Number(uid), ym); }
-    catch (e) { docs.failed.push({ error: 'server_error', note: String(e && e.message || e) }); if (app.log && app.log.warn) app.log.warn({ err: e }, 'commission approval auto-create failed'); }
+    // 2026-12-15: 지급승인 문서는 영업사원 본인(외부 커미셔너는 Mauricio)이 작성·상신한다 → 확정 때 자동 생성하지 않음.
+    const docs = { created: [], skipped: [], failed: [], self_request: true };
     return { ok: true, settle_ym: ym, total_amount: m.confirmed, agent_count: m.agent_count, pay_date: nextMonth15(ym), bonus_snapshots: bonusSnap.count, approval_docs: docs };
   });
 

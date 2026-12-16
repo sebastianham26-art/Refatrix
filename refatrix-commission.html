@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 커미션 · build b1127hr</title>
+<title>Refatrix ERP · 커미션 · build b1215req</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;
     --income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;--brand:#0058A3;--gold:#C9A75C;--radius:12px;}
@@ -246,8 +246,16 @@
 
     <!-- ⓪ 월별 지급 배치 (반제 완료월) — 디렉터·재무·소시오 -->
     <div class="card hidden" id="batchCard">
-      <div class="card-h">월별 지급 배치 <span class="hint" style="font-weight:400">· 반제 완료월 단위 · 디렉터 확정(→ 사원별 지급승인 결재문서 자동 생성) → 재무 인사전달 → 증빙 지급 · 익월 15일</span></div>
+      <div class="card-h">월별 지급 배치 <span class="hint" style="font-weight:400">· 반제 완료월 단위 · 월이 지나면 영업사원이 직접 지급 요청 상신(외부 커미셔너는 Mauricio 작성) → Mauricio 검토 → 디렉터 결재 → 현금 지급·수령증 · 익월 15일 (디렉터 확정은 선택)</span></div>
       <div id="batchBody"><div class="hint">불러오는 중…</div></div>
+    </div>
+
+    <!-- 2026-12-15 커미션 지급 요청 — 영업사원 본인 작성·상신 · 외부 커미셔너는 Mauricio 작성 -->
+    <div class="card hidden" id="reqCard">
+      <div class="card-h" data-ko="커미션 지급 요청 · 전자결재 상신 &lt;span class=&quot;hint&quot; style=&quot;font-weight:400&quot;&gt;· 반제 완료월이 지나면 작성 → Mauricio 검토 → 디렉터 결재 → 현금 지급·수령증 서명&lt;/span&gt;" data-es="Solicitud de pago de comisión &lt;span class=&quot;hint&quot; style=&quot;font-weight:400&quot;&gt;· al cerrar el mes de cobro: crear y enviar → revisión de Mauricio → aprobación de Dirección → pago en efectivo con recibo firmado&lt;/span&gt;">커미션 지급 요청 · 전자결재 상신 <span class="hint" style="font-weight:400">· 반제 완료월이 지나면 작성 → Mauricio 검토 → 디렉터 결재 → 현금 지급·수령증 서명</span></div>
+      <div class="agentbar hidden" id="reqAgentRow"><label style="font-size:12px;color:var(--muted)" id="reqAgentLbl">작성 대상(외부 커미셔너)</label> <select id="reqAgent" style="min-width:220px"></select></div>
+      <div id="reqBody"><div class="hint" data-ko="불러오는 중…" data-es="Cargando…">불러오는 중…</div></div>
+      <div class="msg" id="reqMsg"></div>
     </div>
 
     <!-- ⓪-b 내 커미션 조건 (영업사원 본인만) -->
@@ -437,6 +445,7 @@
       if(isDir()){ $('rateBtn').classList.remove('hidden'); $('bonusBtn').classList.remove('hidden'); }
       if(canSeeAll()) $('agreeBtn').classList.remove('hidden');
       if(canSeeAll()){ $('refBtn').classList.remove('hidden'); $('refAdminBtn').classList.remove('hidden'); }
+      if(!isDir()) loadRequests();   // 2026-12-15 커미션 지급 요청(본인 · Mauricio=외부 커미셔너)
       loadAgreeBanner();
       loadReferrals();
       if(!canSeeAll()) $('topWho').textContent=L('본인 실적만 조회됩니다.','Solo se muestran tus resultados.');
@@ -1149,7 +1158,8 @@
         else if(d.can_hand && m.status==='confirmed') act='<button class="btn sm" onclick="handOff(\''+m.settle_ym+'\')">인사 전달</button>';
         // 2026-11-02h 확정된 달인데 결재문서가 없는 사원이 있으면 「결재문서 생성」(디렉터)
         const needDoc=(m.by_agent||[]).some(a=>a.unpaid>0.001 && a.approval && ['none','deleted','rejected'].includes(a.approval.phase));
-        if(d.can_confirm && d.approval_ready && ['confirmed','handed'].includes(m.status) && needDoc) act+=' <button class="btn sm gold" data-mkdocs="'+m.settle_ym+'">📝 결재문서 생성</button>';
+        // 2026-12-15 지급 요청은 영업사원(외부 커미셔너는 Mauricio)이 작성 — 디렉터 일괄 생성 버튼은 두지 않는다
+        void needDoc;
         const handTs=m.handed_at?(' · 전달 '+new Date(m.handed_at).toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'})):'';
         h+='<tr class="bmonth"><td><b>'+m.settle_ym+'</b></td><td class="r conf">'+fmtm(m.confirmed)+'</td><td class="r">'+fmtm(m.paid)+'</td><td class="r short">'+fmtm(m.unpaid)+'</td><td class="r">'+m.agent_count+'</td><td>'+(m.pay_date||'—')+'</td><td>'+badge+'<span class="hint">'+handTs+'</span></td><td>'+act+'</td></tr>';
         // 사원별 (2026-11-02d)
@@ -1254,13 +1264,76 @@
     openPayFor(b.dataset.payto, b.dataset.payym);
     setTimeout(()=>{ const pp=$('payPanel'); if(pp&&pp.scrollIntoView) pp.scrollIntoView({behavior:'smooth',block:'start'}); }, 300); });
   document.addEventListener('change',e=>{ if(e.target&&e.target.id==='payAgent') openPayFor(e.target.value, $('payMonth').value); });
+  // ══ 2026-12-15 커미션 지급 요청 (영업사원 본인 작성·상신 / 외부 커미셔너 = Mauricio 작성) ══
+  let REQ=null;
+  const REQ_PHASE={
+    none:['작성 전','Sin solicitud',''], draft:['임시저장 — 상신 필요','Borrador — falta enviar','wait'], progress:['결재 중','En aprobación','conf2'],
+    approved:['승인 — 현금 지급 대기','Aprobada — pendiente de pago','hand'], settled:['지급 완료','Pagada','paid'],
+    rejected:['반려 — 다시 작성','Rechazada — crear de nuevo','late'], deleted:['삭제됨','Eliminada','late'] };
+  async function loadRequests(aid){
+    const card=$('reqCard'); if(!card) return;
+    try{
+      const res=await fetch(session.api+'/api/commission/requests'+(aid?('?agent_id='+encodeURIComponent(aid)):''),{headers:auth()});
+      const d=await res.json();
+      if(!res.ok||d.error||!d.ready||!(d.agents||[]).length){ card.classList.add('hidden'); return; }
+      REQ=d; card.classList.remove('hidden'); renderRequests();
+    }catch(e){ card.classList.add('hidden'); }
+  }
+  function renderRequests(){
+    const d=REQ; if(!d) return;
+    const me=Number(session.user&&session.user.id);
+    const others=(d.agents||[]).filter(a=>a.id!==me);
+    const row=$('reqAgentRow'), sel=$('reqAgent');
+    if(others.length){
+      row.classList.remove('hidden');
+      $('reqAgentLbl').textContent=L('작성 대상','Para');
+      sel.innerHTML=(d.agents||[]).map(a=>'<option value="'+a.id+'"'+(a.id===d.agent_id?' selected':'')+'>'+esc(a.name)+(a.id===me?L(' (본인)',' (yo)'):(a.is_com?L(' · 외부 커미셔너',' · comisionista'):''))+'</option>').join('');
+    } else row.classList.add('hidden');
+    const ag=(d.agents||[]).find(a=>a.id===d.agent_id)||{};
+    const who=ag.id===me?'':(' <b>'+esc(ag.name||'')+'</b>');
+    const list=d.months||[];
+    let h='<div class="hint" style="margin:6px 0 10px">'+L('커미션 금액은 시스템이 계산합니다. 인보이스 내역·금액은 고칠 수 없고, 이상이 있으면 결재자가 반려합니다.','La comisión la calcula el sistema. No se pueden cambiar facturas ni montos; si algo no cuadra, el revisor la rechaza.')+'</div>';
+    if(!list.length){ $('reqBody').innerHTML=h+'<div class="hint">'+L(who+' 요청할 확정·미지급 커미션이 없습니다.','No hay comisiones confirmadas por pagar'+(who?(' de'+who):'')+'.')+'</div>'; return; }
+    h+='<div class="tbl-wrap"><table><thead><tr><th>'+L('반제 완료월','Mes de cobro')+'</th><th class="r">'+L('인보이스','Facturas')+'</th><th class="r">'+L('지급 대상 합계','Monto a pagar')+'</th><th>'+L('지급예정일','Pago estimado')+'</th><th>'+L('상태','Estado')+'</th><th></th></tr></thead><tbody>';
+    for(const m of list){
+      const ph=REQ_PHASE[m.phase]||REQ_PHASE.none;
+      const doc=m.doc&&!m.doc.deleted?(' <a class="hint" href="refatrix-approval.html#doc='+m.doc.id+'" target="_blank">'+esc(m.doc.doc_no||L('임시저장','borrador'))+' ↗</a>'):'';
+      let act='';
+      if(m.can_create) act='<button class="btn sm gold" data-reqmk="'+esc(m.settle_ym)+'">📝 '+L('지급 요청 작성','Crear solicitud')+'</button>';
+      else if(m.phase==='draft'&&m.doc) act='<a class="btn sm" href="refatrix-approval.html#doc='+m.doc.id+'" target="_blank">'+L('전자결재에서 상신 ↗','Abrir y enviar ↗')+'</a>';
+      else if(m.block==='month_open') act='<span class="hint">'+L('월 마감 후(다음 달 1일부터) 작성','Disponible al cerrar el mes (día 1)')+'</span>';
+      else if(m.block==='not_drafter') act='<span class="hint">'+L('검토 담당(Mauricio)이 작성','La elabora Mauricio')+'</span>';
+      if(m.phase==='settled'&&m.new_payable&&m.can_create) act='<span class="hint">'+L('지급 후 추가분 ','Monto nuevo ')+'</span>'+act;
+      h+='<tr><td><b>'+esc(m.settle_ym)+'</b></td><td class="r">'+(m.invoice_count||0)+'</td><td class="r">'+fmtm(m.total)+'</td><td>'+esc(m.pay_date||'—')+'</td><td><span class="badge '+ph[2]+'">'+L(ph[0],ph[1])+'</span>'+doc+'</td><td>'+act+'</td></tr>';
+    }
+    h+='</tbody></table></div>';
+    $('reqBody').innerHTML=h;
+  }
+  async function createRequest(ym, btn){
+    const d=REQ; if(!d||!d.agent_id) return;
+    const ag=(d.agents||[]).find(a=>a.id===d.agent_id)||{};
+    if(!confirm(L(ym+' 반제분 커미션 지급 요청(전자결재 임시저장)을 '+(ag.name||'')+' 명의 내역으로 만듭니다.\n만든 뒤 전자결재 화면에서 「상신」을 누르세요. 진행할까요?',
+                  'Se creará la solicitud de pago de comisión de '+ym+' (borrador).\nDespués ábrela y presiona «상신 / Enviar». ¿Continuar?'))) return;
+    if(btn) btn.disabled=true;
+    const msg=$('reqMsg'); msg.className='msg'; msg.textContent='';
+    try{
+      const res=await fetch(session.api+'/api/commission/requests',{method:'POST',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify({agent_id:d.agent_id,settle_ym:ym})});
+      const r=await res.json();
+      if(!res.ok||r.error){ msg.className='msg err'; msg.textContent=L('작성 실패: ','No se pudo crear: ')+(r.note||r.error||res.status); if(btn) btn.disabled=false; return; }
+      msg.className='msg ok';
+      msg.innerHTML=L('지급 요청 문서(임시저장)를 만들었습니다 · 합계 ','Solicitud creada (borrador) · total ')+fmtm(r.total)+' — <a href="refatrix-approval.html#doc='+Number(r.document_id)+'" target="_blank"><b>'+L('전자결재에서 열어 상신하기 ↗','Abrir y enviar ↗')+'</b></a>';
+      loadRequests(d.agent_id);
+    }catch(e){ msg.className='msg err'; msg.textContent=L('서버에 연결할 수 없습니다.','Sin conexión con el servidor.'); if(btn) btn.disabled=false; }
+  }
+  document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-reqmk]'); if(!b) return; e.preventDefault(); createRequest(b.dataset.reqmk, b); });
+  document.addEventListener('change',e=>{ if(e.target&&e.target.id==='reqAgent') loadRequests(e.target.value); });
   async function confirmBatch(ym){
-    if(!confirm(ym+' 월을 지급 대상으로 확정합니다.\n확정 후 제외·조정·취소가 불가하며, 지급예정일은 익월 15일입니다.\n확정하면 사원별 지급승인 전자결재 문서(임시저장)가 자동으로 만들어집니다. 진행할까요?')) return;
+    if(!confirm(ym+' 월을 지급 대상으로 확정합니다.\n확정 후 제외·조정·취소가 불가하며, 지급예정일은 익월 15일입니다.\n(확정은 선택입니다 — 지급 요청은 월이 지나면 영업사원이 직접 작성·상신합니다.) 진행할까요?')) return;
     try{
       const res=await fetch(session.api+'/api/commission/batches/'+ym+'/confirm',{method:'POST',headers:auth()});
       const d=await res.json();
       if(!res.ok||d.error){ alert('확정 실패: '+(d.note||d.error||res.status)); return; }
-      if(d.approval_docs) alert(docsResultText(ym, d.approval_docs));
+      if(d.approval_docs&&(d.approval_docs.created||[]).length) alert(docsResultText(ym, d.approval_docs));
       loadBatches(); loadOverview();
     }catch(e){ alert('서버에 연결할 수 없습니다.'); }
   }
