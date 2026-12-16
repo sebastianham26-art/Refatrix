@@ -20,9 +20,9 @@ async function t(name, fn) { try { await fn(); pass++; console.log('  ✔', name
 await query(`INSERT INTO users (id,name,login_id,role,pin_hash) OVERRIDING SYSTEM VALUE VALUES (1,'Sebastian','seb','director',$1)
   ON CONFLICT (id) DO UPDATE SET role='director', pin_hash=EXCLUDED.pin_hash`, [hashPin('1234')]);
 const app = Fastify();
-app.decorateRequest('jwtVerify', async function () { this.user = { sub: 1 }; });
+app.decorateRequest('jwtVerify', async function () { this.user = { sub: Number(this.headers['x-uid'] || 1) }; });
 app.register(compPriceRoutes); await app.ready();
-const call = async (method, url, payload) => { const r = await app.inject({ method, url, payload }); return { status: r.statusCode, ...r.json() }; };
+const call = async (method, url, payload, uid) => { const r = await app.inject({ method, url, payload, headers: uid ? { 'x-uid': String(uid) } : {} }); return { status: r.statusCode, ...r.json() }; };
 const get = (u) => call('GET', u);
 const post = (u, b) => call('POST', u, b);
 
@@ -160,6 +160,34 @@ await t('오늘 날짜는 받음 · 제품 마스터 가격은 그대로', async
   assert.equal((await up('GROB', mxToday(), [{ code: 'G4368', price: 420 }])).status, 200);
   const p = (await query(`SELECT list_price, list_price_syd FROM products WHERE id=$1`, [P1])).rows[0];
   assert.deepEqual([Number(p.list_price), Number(p.list_price_syd)], [1031, 1140]);
+});
+
+// ── 📱 간편 모드 가격 비교 검색 (1216b) ──
+await query(`INSERT INTO users (id,name,login_id,role,pin_hash) OVERRIDING SYSTEM VALUE VALUES (2,'Vendedor','v1','sales',$1),(3,'Otro','o1','sales',$1) ON CONFLICT (id) DO NOTHING`, [hashPin('9999')]);
+await query(`INSERT INTO user_page_access (user_id, page_key, device_req) VALUES (2,'quote','anywhere') ON CONFLICT DO NOTHING`);
+await query(`INSERT INTO product_applications (product_id, app_text) VALUES ($1,'NISSAN X-Trail 2008-2013'),($1,'NISSAN Rogue 2008-2013')`, [P1]);
+const srch = (q, uid) => call('GET', '/api/price-compare/search?q=' + encodeURIComponent(q), null, uid);
+await t('검색: CTR 코드(앞부분) · 적용차종 · 4개 브랜드 리스트가', async () => {
+  const d = await srch('cq0728'); assert.equal(d.status, 200, JSON.stringify(d));
+  assert.equal(d.items.length, 1); const it = d.items[0];
+  assert.equal(it.code, 'CQ0728R'); assert.deepEqual(it.match, { via: 'ctr', brand: 'CTR', code: 'CQ0728R' });
+  assert.equal(it.aplicacion, 'NISSAN X-Trail 2008-2013 // NISSAN Rogue 2008-2013'); assert.equal(it.syd_codes, '54500-8H310');
+  assert.deepEqual(it.prices, { CTR: 1031, SYD: 1140, BAW: 90, GROB: null });   // 최신 GROB 리스트(오늘)에 2509007 없음 → 가격 없음
+});
+await t('검색: SYD 코드(기호 무시) · BAW 코드(마스터) · GROB 코드(교차참조 GROB1)', async () => {
+  let d = await srch('545008H310'); assert.deepEqual(d.items.map((x) => [x.code, x.match.via]), [['CQ0728R', 'syd']]);
+  d = await srch('su-077'); assert.deepEqual(d.items.map((x) => [x.code, x.match.via, x.match.brand]), [['CTRX', 'xref', 'BAW']]);
+  d = await srch('G4368'); assert.deepEqual(d.items.map((x) => [x.code, x.match.brand]), [['CB0099', 'GROB']]);
+  assert.equal(d.items[0].prices.GROB, 420);
+  d = await srch('ZZZ999'); assert.equal(d.items.length, 0);
+  assert.equal((await srch('a-')).status, 400);
+});
+await t('권한: 견적 권한 영업사원은 검색 가능 · 권한 없으면 403 · 가격 마스터 API 는 여전히 막힘', async () => {
+  assert.equal((await srch('cq0728', 2)).status, 200);
+  assert.equal((await srch('cq0728', 3)).status, 403);
+  assert.equal((await call('GET', '/api/price-master/comp/compare?codes=CQ0728R', null, 2)).status, 403);
+  await query(`INSERT INTO user_page_access (user_id, page_key, device_req) VALUES (3,'pricecompare','anywhere')`);
+  assert.equal((await srch('cq0728', 3)).status, 200);
 });
 
 await app.close(); await pool.end();

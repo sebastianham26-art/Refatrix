@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 사용자 · 권한 관리 · build u18hr</title>
+<title>Refatrix ERP · 사용자 · 권한 관리 · build u1216pc</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -330,7 +330,7 @@
     ['재무', [['transactions','재무(거래·캐시플로)'],['commission','커미션'],['budget','예산']]],
     // 2026-12-10 · 인보이스 두 화면은 사용자별로 따로 (예전: CFDI 발행 = 수금/정산·매출·재무 권한 · 받은 인보이스 = 재무 묶음)
     ['인보이스 (SAT)', [['cfdi','CFDI 발행 (SAT) — 열람=조회·PDF · 수정=발행·취소·REP·메일'],['cfdi_received','인보이스 내역 (SAT) — 받은·발행한 CFDI · 수정=발행분 매출 연결·연결 취소']]],
-    ['제품·마케팅', [['products','제품'],['marketing','마케팅'],['pricemaster','가격 마스터 (FOB 구매가 포함)'],['wapromo','WhatsApp 마케팅 (발송·대화 · 디렉터·소시오는 항상)'],['leadassign','Meta 문의 할당 · 실적 관리 (수정 = 대상자·목표·분배·담당 바꾸기 · 디렉터·소시오는 항상)']]],   // 2026-09-24 — 열람=조회 · 수정=가격 변경(본인 PIN)
+    ['제품·마케팅', [['products','제품'],['marketing','마케팅'],['pricemaster','가격 마스터 (FOB 구매가 포함)'],['pricecompare','가격 비교 (휴대폰 간편 모드 · 리스트가만 · 견적/판매 권한이 있으면 자동)'],['wapromo','WhatsApp 마케팅 (발송·대화 · 디렉터·소시오는 항상)'],['leadassign','Meta 문의 할당 · 실적 관리 (수정 = 대상자·목표·분배·담당 바꾸기 · 디렉터·소시오는 항상)']]],   // 2026-09-24 — 열람=조회 · 수정=가격 변경(본인 PIN)
     ['창고', [['warehouse','창고(입고·피킹·패킹)'],['whmap','창고 도면 수정 (수정=구역·랙 배치 저장 · 열람=보기만 · 디렉터는 항상)']]],   // 2026-10-19
     ['안내 문서', [['guiacom','커미셔너 안내서 (Guía del Comisionista)']]],
   ];
@@ -1070,6 +1070,6 @@
   // 포털 자동 로그인
   (function(){ const ps=portalSession(); if(ps&&ps.token){ if(ps.api)$('api').value=ps.api; $('lid').value='-'; $('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
-<script src="refatrix-nav.js?v=20261215a"></script>
+<script src="refatrix-nav.js?v=20261216a"></script>
 </body>
 </html>

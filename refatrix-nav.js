@@ -2,7 +2,7 @@
    사용법: 각 화면 <body> 안에 <script src="refatrix-nav.js"></script> 추가 */
 (function(){
   if(window.__refatrixNavLoaded) return; window.__refatrixNavLoaded=true;
-  try{ console.log('[refatrix-nav] v20261208a loaded (1208a 재무·영업지원 › CFDI 발행(SAT) · 1201M 간편 모드 타일 = 갈 수 있는 화면만 · 1201L 휴대폰 간편 모드 모든 사용자 · 1201k 고르기 창 4가지 표시 · 디렉터도 간편 모드 고르기 · 휴대폰 상단 📱 간편 단추 · 1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
+  try{ console.log('[refatrix-nav] v20261216a loaded (1216b 📱 간편 모드 💲 가격 비교(CTR 할인률 vs SYD·BAW·GROB) · 1208a 재무·영업지원 › CFDI 발행(SAT) · 1201M 간편 모드 타일 = 갈 수 있는 화면만 · 1201L 휴대폰 간편 모드 모든 사용자 · 1201k 고르기 창 4가지 표시 · 디렉터도 간편 모드 고르기 · 휴대폰 상단 📱 간편 단추 · 1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
 
   /* ===== ① QA 테스트베드 식별 → 헤더 CTR 레드 (2026-08-24) =====
      판별 기준(둘 중 하나라도 걸리면 QA):
@@ -169,7 +169,8 @@
     prodFind:{file:'refatrix-products.html',name:'제품 찾기',desc:'검색·경쟁사코드·차종',tab:'find'},
     prodUpload:{file:'refatrix-products.html',name:'제품 마스터 업로드',desc:'엑셀 업로드',tab:'upload'},
     prodHistory:{file:'refatrix-products.html',name:'제품 변경이력',desc:'마스터 변경·판매상태 + 이후 movement',tab:'history'},
-    priceMaster:{file:'refatrix-pricemaster.html',name:'가격 마스터',desc:'FOB·List 가격표 · 일괄/단일 변경 · 경쟁사 SYD · 구매가 검증'},
+    priceMaster:{file:'refatrix-pricemaster.html',name:'가격 마스터',desc:'FOB·List 가격표 · 일괄/단일 변경 · 경쟁사 SYD · BAW · GROB · 구매가 검증'},
+    priceCompare:{file:'refatrix-pricecompare.html',name:'가격 비교',desc:'CTR 할인률 → SYD · BAW · GROB 순가 비교 (휴대폰 간편 모드)'},   // 2026-12-16b
     marketing:{file:'refatrix-marketing.html',name:'마케팅',desc:'예산·배분'},
     mktspend:{file:'refatrix-mktspend.html',name:'마케팅 지출계획',desc:'행사·활동 지출 기안·승인'},
     survey:{file:'refatrix-survey.html',name:'고객 설문 분석',desc:'설문지 사진·PDF → AI 판독 → 엑셀·세그먼트 리포트'},
@@ -213,7 +214,7 @@
     funnelImm:['quote','sales','products','marketing'], funnelShort:['quote','sales','products','marketing'], funnelDev:['quote','sales','products','marketing'],
     settlement:'settlement', cfdi:'cfdi', cfdiRecv:'cfdi_received',   /* 2026-12-10 사용자별 권한 (사용자·권한 › 인보이스 (SAT)) */ grossprofit:'grossprofit', budget:'budget', importcost:'inventory', import:'inventory', purchase:'purchase', purchasereview:'purchase', salestrend:'__dirsocio__',
     recost:'__director__',
-    products:'products', vehicleparts:'products', viofinder:'products', prodFind:'products', prodUpload:'__director__', prodHistory:'products', priceMaster:'pricemaster',   // 2026-09-24 — 관리 › 사용자·권한에서 부여(디렉터는 항상)
+    products:'products', vehicleparts:'products', viofinder:'products', prodFind:'products', prodUpload:'__director__', prodHistory:'products', priceMaster:'pricemaster', priceCompare:['pricecompare','pricemaster','quote','sales'],   /* 1216b 가격 비교 — 서버 COMPARE_PAGES 와 같은 목록 */   // 2026-09-24 — 관리 › 사용자·권한에서 부여(디렉터는 항상)
     marketing:'marketing', mktspend:'marketing', survey:'marketing', wapromo:'__socio_or__wapromo', metaleads:['products','marketing','pricemaster','devrequest','quote','sales','leadassign'], leadassign:'__socio_or__leadassign',   // 1126 — 할당·실적 = 디렉터·소시오 항상 + 사용자별 leadassign 권한(Emmanuel · marketing)
       // 2026-10-16 — WhatsApp 마케팅 = 디렉터·소시오 항상 + 사용자별 wapromo 권한(관리자 화면) · 2026-10-13 디렉터·소시오 전용이던 것 · Meta 광고 문의 = 제품·마케팅 메뉴에 들어가는 사람 모두(서버 PM_KEYS 와 같은 목록)   // 2026-09-29 복구 — 09-24 편집 때 위 주석 안으로 들어가 권한 없이 모두에게 보이던 것
     users:'__director__', company:'__director__', processKpi:'__director__', integrations:'__director__', catalogApi:'__director__', apikeys:'__director__', i18nAdmin:'__director__', waSched:'__director__',
@@ -226,7 +227,7 @@
     {key:'support', title:'영업지원', color:'#7FB5C9', screens:['customers','quote','quotelist','reservations','funnel','orderfunnel','funnelImm','shortage','settlement','cfdi','cfdiRecv','recost','import','importcost','stock']},
     {key:'purchase', title:'구매', color:'#C7A76F', screens:['purchase','purchasereview','salestrend']},
     {key:'finance', title:'재무', color:'#D08C6E', screens:['finance','approval','finNew','finTxn','finPay','finFixed','finCash','finDaily','finReport','finClose','finLoan','finFx','finApprove','settlement','cfdi','cfdiRecv','grossprofit','commission','budget']},
-    {key:'pm', title:'제품·마케팅', color:'#A992D6', screens:['products','viofinder','devrequest','sampleresult','marketing','mktspend','survey','wapromo','metaleads','leadassign','prodFind','prodUpload','prodHistory','priceMaster']},
+    {key:'pm', title:'제품·마케팅', color:'#A992D6', screens:['products','viofinder','devrequest','sampleresult','marketing','mktspend','survey','wapromo','metaleads','leadassign','prodFind','prodUpload','prodHistory','priceMaster','priceCompare']},
     {key:'cal', title:'일정', color:'#7FC4A3', screens:['board','boardNotice','boardTodo','wbr','daily']},
     {key:'warehouse', title:'창고', color:'#8C9EAF', screens:['whHome','approval','stockcount','inbound','relocate','whmap','zones']},
     {key:'hr', title:RH_HTML, color:'#7FA7C9', screens:['hr']},   // 2026-11-30 · 0348
@@ -482,6 +483,7 @@
     'html.rfxs #rmtab .mt.sx.on{color:#FFDB00}'+
     'html.rfxs-pros #tabs .tab:not([data-tab="route"]),html.rfxs-pros #rt-bulk{display:none!important}'+
     '#rshome .tile.rt .ti{background:#E6F0F8;border:2px solid #0058A3}'+
+    '#rshome .tile.pc .ti{background:#E7F6EC;border:2px solid #0F7A3D}'+   /* 1216b 💲 가격 비교 */
     'html.rfxs #rmtab .mt.sx{font-size:11.5px}'+
     '#rshome{display:none}'+
     'html.rfxs #rshome.show{display:flex;flex-direction:column;gap:12px;position:fixed;left:0;right:0;top:46px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:8990;background:#fff;padding:18px 14px;overflow:auto;font-family:inherit}'+
@@ -655,7 +657,7 @@
   // ── 화면이 스페인어로 표시 중이면(html data-ui-lang="es") 메뉴도 스페인어 (2026-10-29) ──
   //   html lang 속성은 보지 않는다 — 한국어 화면 중에도 lang="es" 로 선언된 파일이 있어서.
   //   data-ui-lang 은 커미션·합의 화면이 사용자 언어를 정한 뒤 붙이고 __rnavRefresh() 로 다시 그린다.
-  var ES_SCREENS={"sampleresult": "Resultados de muestras", "i18nAdmin": "Traducción de pantallas", "salesperf": "Tablero de ventas", "commission": "Comisión", "dashboard": "Tablero", "board": "Agenda", "boardNotice": "Avisos", "boardTodo": "Pendientes", "wbr": "WBR", "daily": "Resumen del día", "quote": "Nueva cotización", "quotelist": "Cotizaciones y ventas", "reservations": "Reservas de inventario", "fieldsurvey": "Inventario en cliente", "fsanalysis": "Análisis de desplazamiento", "orderfunnel": "Flujo de pedidos", "funnel": "Solicitudes de cotización", "funnelImm": "Ventas por confirmar", "funnelShort": "Faltantes y pedidos", "funnelDev": "Por desarrollar", "sales": "Registrar venta", "saleslist": "Ventas", "salesshort": "Faltantes / pedidos", "salesapprove": "Aprobación de ventas", "stock": "Movimientos de inventario", "shortage": "Faltantes", "devrequest": "Solicitud de desarrollo", "pipeline": "Actividad comercial", "consult": "Atención a clientes", "prospects": "Desarrollo de clientes", "customers": "Clientes", "custTeam": "Equipos de clientes", "custApprove": "Aprobar cambios de cliente", "custReg": "Aprobar altas de cliente", "custClaim": "Transferencia de RFC", "custLeads": "Registros web", "targets": "Metas de venta", "finance": "Finanzas · cuentas", "finNew": "Nuevo movimiento", "finTxn": "Movimientos", "finPay": "Aplicación de pagos", "finFixed": "Gastos fijos", "finCash": "Flujo de efectivo", "finDaily": "Resumen diario", "finFx": "Tipo de cambio", "finReport": "Reporte mensual", "finClose": "Cierre mensual (despacho)", "finLoan": "Préstamos", "finApprove": "Aprobaciones de finanzas", "settlement": "Cobranza", "cfdi": "Facturación CFDI", "cfdiRecv": "Facturas SAT (recibidas y emitidas)", "grossprofit": "Utilidad bruta", "recost": "Corrección de costo", "budget": "Presupuesto", "importcost": "Costo de importación", "import": "Importaciones", "purchase": "Compras", "purchasereview": "Revisión de compras", "salestrend": "Historial de ventas", "products": "Productos", "vehicleparts": "Piezas por vehículo", "viofinder": "Buscador VIO", "prodFind": "Buscar producto", "prodUpload": "Carga de productos", "prodHistory": "Historial de productos", "priceMaster": "Lista de precios", "marketing": "Marketing", "mktspend": "Gasto de marketing", "survey": "Encuestas", "wapromo": "Marketing por WhatsApp", "metaleads": "Mensajes de Meta", "leadassign": "Asignación y resultados", "rnr": "Procesos", "coverage": "Coverage", "devmap": "Development Map", "users": "Usuarios", "integrations": "Integraciones", "catalogApi": "API de catálogo", "apikeys": "Claves externas", "waSched": "Horario de WhatsApp", "company": "Empresa", "processKpi": "KPI de procesos", "portal": "Inicio", "approval": "Aprobaciones", "hr": "RH", "guiaCom": "Guía del Comisionista", "whHome": "Almacén", "stockcount": "Conteo de inventario", "inbound": "Recepción", "zones": "Zonas", "relocate": "Reubicación", "whmap": "Plano del almacén"};
+  var ES_SCREENS={"sampleresult": "Resultados de muestras", "i18nAdmin": "Traducción de pantallas", "salesperf": "Tablero de ventas", "commission": "Comisión", "dashboard": "Tablero", "board": "Agenda", "boardNotice": "Avisos", "boardTodo": "Pendientes", "wbr": "WBR", "daily": "Resumen del día", "quote": "Nueva cotización", "quotelist": "Cotizaciones y ventas", "reservations": "Reservas de inventario", "fieldsurvey": "Inventario en cliente", "fsanalysis": "Análisis de desplazamiento", "orderfunnel": "Flujo de pedidos", "funnel": "Solicitudes de cotización", "funnelImm": "Ventas por confirmar", "funnelShort": "Faltantes y pedidos", "funnelDev": "Por desarrollar", "sales": "Registrar venta", "saleslist": "Ventas", "salesshort": "Faltantes / pedidos", "salesapprove": "Aprobación de ventas", "stock": "Movimientos de inventario", "shortage": "Faltantes", "devrequest": "Solicitud de desarrollo", "pipeline": "Actividad comercial", "consult": "Atención a clientes", "prospects": "Desarrollo de clientes", "customers": "Clientes", "custTeam": "Equipos de clientes", "custApprove": "Aprobar cambios de cliente", "custReg": "Aprobar altas de cliente", "custClaim": "Transferencia de RFC", "custLeads": "Registros web", "targets": "Metas de venta", "finance": "Finanzas · cuentas", "finNew": "Nuevo movimiento", "finTxn": "Movimientos", "finPay": "Aplicación de pagos", "finFixed": "Gastos fijos", "finCash": "Flujo de efectivo", "finDaily": "Resumen diario", "finFx": "Tipo de cambio", "finReport": "Reporte mensual", "finClose": "Cierre mensual (despacho)", "finLoan": "Préstamos", "finApprove": "Aprobaciones de finanzas", "settlement": "Cobranza", "cfdi": "Facturación CFDI", "cfdiRecv": "Facturas SAT (recibidas y emitidas)", "grossprofit": "Utilidad bruta", "recost": "Corrección de costo", "budget": "Presupuesto", "importcost": "Costo de importación", "import": "Importaciones", "purchase": "Compras", "purchasereview": "Revisión de compras", "salestrend": "Historial de ventas", "products": "Productos", "vehicleparts": "Piezas por vehículo", "viofinder": "Buscador VIO", "prodFind": "Buscar producto", "prodUpload": "Carga de productos", "prodHistory": "Historial de productos", "priceMaster": "Lista de precios", "priceCompare": "Comparar precios", "marketing": "Marketing", "mktspend": "Gasto de marketing", "survey": "Encuestas", "wapromo": "Marketing por WhatsApp", "metaleads": "Mensajes de Meta", "leadassign": "Asignación y resultados", "rnr": "Procesos", "coverage": "Coverage", "devmap": "Development Map", "users": "Usuarios", "integrations": "Integraciones", "catalogApi": "API de catálogo", "apikeys": "Claves externas", "waSched": "Horario de WhatsApp", "company": "Empresa", "processKpi": "KPI de procesos", "portal": "Inicio", "approval": "Aprobaciones", "hr": "RH", "guiaCom": "Guía del Comisionista", "whHome": "Almacén", "stockcount": "Conteo de inventario", "inbound": "Recepción", "zones": "Zonas", "relocate": "Reubicación", "whmap": "Plano del almacén"};
   var ES_GROUPS={"common": "General", "sales": "Ventas", "support": "Soporte", "purchase": "Compras", "finance": "Finanzas", "pm": "Producto y marketing", "cal": "Agenda", "warehouse": "Almacén", "hr": "RH", "admin": "Administración"};
   function isEs(){ try{ return document.documentElement.getAttribute('data-ui-lang')==='es'; }catch(e){ return false; } }
   function sName(k){ return (isEs()&&ES_SCREENS[k])||SCREENS[k].name; }
@@ -769,7 +771,7 @@
     if(!el){ el=document.createElement('nav'); el.id='rmtab'; document.body.appendChild(el); }
     var cur=curScreen();
     if(sOn()){
-      el.innerHTML=sTiles().map(function(x){ return '<button type="button" class="mt sx '+x.cls+((x.k===cur||(x.k==='route'&&cur==='prospects'))?' on':'')+'" onclick="__rnavSimpleGo(\''+x.k+'\')"><span class="i">'+x.i+'</span><span class="l">'+x.b+'</span></button>'; }).join('');
+      el.innerHTML=sTiles().map(function(x){ return '<button type="button" class="mt sx '+x.cls+((x.k===cur||(x.k==='route'&&cur==='prospects'))?' on':'')+'" onclick="__rnavSimpleGo(\''+x.k+'\')"><span class="i">'+x.i+'</span><span class="l">'+(x.s||x.b)+'</span></button>'; }).join('');
       document.body.style.paddingBottom='calc(68px + env(safe-area-inset-bottom))';
       return;
     }
@@ -890,7 +892,7 @@
      견적·제품검색 화면 안의 엑셀·관리용 단추도 숨긴다. 다른 화면으로 오면 세 단추 홈이 덮는다.
      전체 메뉴(☰) → 「📱 간편 모드」로 누구나(디렉터 포함) 켜고, 위 「전체 보기」로 끈다. 화면·권한·API 는 그대로. */
   var SIMPLE_ROLES=['sales'];
-  var SIMPLE_SCREENS={quote:1, prodFind:1, products:1, consult:1, prospects:1};   // prospects = 오늘 루트(다른 탭 단추는 숨김)   // products = 제품 화면 기본 탭(🔎 제품검색)
+  var SIMPLE_SCREENS={quote:1, prodFind:1, products:1, consult:1, prospects:1, priceCompare:1};   // 1216b · 💲 가격 비교   // prospects = 오늘 루트(다른 탭 단추는 숨김)   // products = 제품 화면 기본 탭(🔎 제품검색)
   function sKey(){ var u=(sess&&sess.user)||{}; return 'rfx_simple:'+(u.id||u.login_id||u.name||'u'); }
   function sPref(){ try{ return localStorage.getItem(sKey()); }catch(e){ return null; } }
   function sOn(){ return !!(sess && sess.token && sum && mOn() && sPref()==='1'); }
@@ -908,7 +910,8 @@
     if(SCREENS.prospects && SCREENS.consult && canSee('consult')) t.push({k:'dev',cls:'rec',i:'📍',b:sT('고객개발 녹음','Grabar visita'),d:sT('가게를 고르면 체크인하고 바로 녹음','Elija el negocio: check-in y grabación')});
     if(SCREENS.quote && canSee('quote')) t.push({k:'quote',cls:'q',i:'🧾',b:sT('견적','Cotizar'),d:sT('고객을 고르고 코드·수량으로 견적','Cliente + código y cantidad')});
     if(SCREENS.prodFind && canSee('prodFind')) t.push({k:'prodFind',cls:'p',i:'🔎',b:sT('제품검색','Buscar producto'),d:sT('코드 · 경쟁사 코드 · 차종으로 찾기','Por código, competidor o vehículo')});
-    var need={route:'prospects',dev:'consult',quote:'quote',prodFind:'prodFind'};
+    if(SCREENS.priceCompare && canSee('priceCompare')) t.push({k:'priceCompare',cls:'pc',i:'💲',b:sT('가격 비교','Comparar precios'),s:sT('가격비교','Precios'),d:sT('CTR 할인률 → SYD · BAW · GROB 와 차이','Descuento CTR vs SYD · BAW · GROB')});   // 1216b
+    var need={route:'prospects',dev:'consult',quote:'quote',prodFind:'prodFind',priceCompare:'priceCompare'};
     return t.filter(function(x){ return sReach(need[x.k]||x.k); });
   }
   window.__rnavSimpleGo=function(k){
@@ -944,7 +947,7 @@
     var c=document.getElementById('rschoose');
     if(!c){ c=document.createElement('div'); c.id='rschoose'; c.className='notranslate'; c.setAttribute('translate','no'); document.body.appendChild(c); }
     c.innerHTML='<div class="box"><div class="h">'+sT('휴대폰 화면을 고르세요','Elija cómo ver el ERP en el celular')+'</div>'
-      +'<button type="button" class="opt main" onclick="__rnavSimple(1)"><b>📱 '+sT('간편 모드','Modo simple')+'</b><span>'+sT('오늘 루트 · 고객개발 녹음 · 견적 · 제품검색만 크게','Solo ruta de hoy · grabar visita · cotizar · buscar producto')+'</span></button>'
+      +'<button type="button" class="opt main" onclick="__rnavSimple(1)"><b>📱 '+sT('간편 모드','Modo simple')+'</b><span>'+sT('오늘 루트 · 고객개발 녹음 · 견적 · 제품검색 · 가격 비교만 크게','Solo ruta de hoy · grabar visita · cotizar · buscar producto · comparar precios')+'</span></button>'
       +'<button type="button" class="opt" onclick="__rnavSimple(0)"><b>🖥 '+sT('전체 보기','Vista completa')+'</b><span>'+sT('모든 메뉴(지금과 같이)','Todos los menús, como hasta ahora')+'</span></button>'
       +'<div class="n">'+sT('나중에 ☰ 전체 메뉴 / 위 「전체 보기」에서 바꿀 수 있습니다','Puede cambiarlo después en ☰ Menú o «Vista completa»')+'</div></div>';
     c.classList.add('show');

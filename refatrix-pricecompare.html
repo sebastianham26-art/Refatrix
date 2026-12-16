@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<!-- __sessbridge --><script>(function(){try{var k="refatrix_session";if(!sessionStorage.getItem(k)){var v=localStorage.getItem(k);if(v)sessionStorage.setItem(k,v);}var _s=sessionStorage.setItem.bind(sessionStorage);sessionStorage.setItem=function(key,val){_s(key,val);if(key===k){try{localStorage.setItem(k,val);}catch(e){}}};}catch(e){}})();</script>
+<!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refatrix ERP · Comparar precios · build pc-1216a</title>
+<style>
+  :root{--paper:#F4F5F7;--card:#fff;--ink:#15181D;--muted:#5B6270;--line:#E5E7EB;--ctr:#E2231A;--ctr-d:#B01810;--ok:#0F7A3D;--okbg:#E7F6EC;--bad:#B01810;--badbg:#FDE9E8;
+    --SYD:#0A5CAB;--SYDi:#0A5CAB;--SYDt:#E6EFF8;--BAW:#E4007C;--BAWi:#C0006A;--BAWt:#FCE6F2;--GROB:#F5C400;--GROBi:#7A5C00;--GROBt:#FEF6D6;--CTR:#E2231A;--CTRi:#C41E16;--CTRt:#FDE9E8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+  .wrap{max-width:520px;margin:0 auto;padding:12px 12px 90px}
+  h1{font-size:21px;margin:4px 2px 0;font-weight:800;letter-spacing:-.3px}
+  .sub{color:var(--muted);font-size:12px;margin:0 2px 10px}
+  .card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px}
+  .srch{display:flex;gap:8px}
+  .srch input{flex:1;min-width:0;height:48px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#F0F1F4}
+  .srch input:focus{outline:none;border-color:var(--ctr);background:#fff}
+  .btn{height:48px;border:0;border-radius:12px;padding:0 16px;font:inherit;font-weight:700;font-size:15px;background:var(--ctr);color:#fff;cursor:pointer}
+  .btn:disabled{opacity:.5}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .msg{font-size:13px;color:var(--muted);margin-top:8px}.msg.err{color:var(--bad)}
+  .res{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+  .res button{text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;min-height:48px}
+  .res button b{font-size:15px}.res button span{display:block;font-size:12px;color:var(--muted)}
+  .ptitle{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .ptitle b{font-size:16px}.ptitle small{color:var(--muted);font-size:11px;white-space:nowrap}
+  .app{font-size:12px;color:var(--muted);margin:3px 0 10px}
+  .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .chip{border-radius:8px;padding:6px 7px;min-width:0}
+  .chip b{display:block;font-size:10px;font-weight:800}.chip span{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lbl{display:flex;justify-content:space-between;align-items:center;margin:4px 4px 6px;font-size:13px;font-weight:700}.lbl span{font-weight:500;color:var(--muted);font-size:11px}
+  .row{padding:9px 0;border-bottom:1px solid #EEF0F3}.row:last-child{border-bottom:0}
+  .rtop{display:flex;align-items:center;gap:8px}
+  .rk{width:22px;height:22px;border-radius:6px;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+  .bn{font-size:15px;font-weight:800;width:50px}
+  .dp{font-size:11px;font-weight:700;padding:3px 6px;border-radius:6px}
+  .px{margin-left:auto;text-align:right}
+  .px s{display:block;font-size:11px;color:#6B7280}.px b{font-size:18px;letter-spacing:-.3px}
+  .rbot{display:flex;align-items:center;gap:8px;margin-top:6px}
+  .bar{flex:1;height:8px;background:#EEF0F3;border-radius:4px;overflow:hidden}.bar i{display:block;height:8px;border-radius:4px}
+  .gap{font-size:11px;font-weight:700;padding:3px 7px;border-radius:6px;white-space:nowrap}
+  .gap.ok{color:var(--ok);background:var(--okbg)}.gap.bad{color:var(--bad);background:var(--badbg)}.gap.me{color:var(--muted);background:#F0F1F4}
+  .na{color:var(--muted);font-size:12px}
+  .dc{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+  .dc .l{font-size:12px;color:var(--muted)}
+  .big{font-size:38px;font-weight:800;letter-spacing:-1px;color:var(--CTRi);line-height:1.1}
+  .net{font-size:27px;font-weight:800;letter-spacing:-.5px;text-align:right}
+  .dinp{display:flex;align-items:center;gap:6px}
+  .dinp input{width:84px;height:44px;border:1.5px solid var(--line);border-radius:10px;font:inherit;font-size:20px;font-weight:800;text-align:center;color:var(--CTRi)}
+  input[type=range]{width:100%;height:30px;margin:8px 0 2px;accent-color:#E2231A!important}
+  .ticks{display:flex;justify-content:space-between;font-size:11px;color:#6B7280}
+  .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+  .steps button{height:44px;border:1px solid var(--line);background:#fff;border-radius:10px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+  .tg{display:flex;flex-direction:column;gap:8px}
+  .tg button{min-height:52px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:#fff;font:inherit;display:flex;align-items:center;justify-content:space-between;text-align:left;cursor:pointer}
+  .tg button.on{border:2px solid var(--ctr);background:#FFF1F0}
+  .tg button:disabled{opacity:.45}
+  .tg b{font-size:13px}.tg small{display:block;font-size:11px;color:var(--muted)}.tg em{font-style:normal;font-size:17px;font-weight:800;color:var(--CTRi)}
+  details.card summary{font-weight:700;font-size:14px;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
+  details.card summary::-webkit-details-marker{display:none}
+  .set{display:flex;align-items:center;gap:10px;min-height:54px;border-bottom:1px solid #EEF0F3}.set:last-of-type{border-bottom:0}
+  .set .sw{width:30px;height:30px;border-radius:8px}.set .nm{flex:1;font-weight:800}
+  .set button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:20px;cursor:pointer}
+  .set .v{width:54px;text-align:center;font-size:17px;font-weight:800}
+  .foot{font-size:11px;color:var(--muted);margin:6px 4px}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap notranslate" translate="no">
+  <h1>Comparar precios</h1>
+  <p class="sub">CTR vs SYD · BAW · GROB · precio de lista sin IVA (MXN)</p>
+
+  <div class="card">
+    <label for="q" class="hidden">Buscar producto</label>
+    <div class="srch"><input id="q" placeholder="Clave CTR, SYD, BAW o GROB" autocomplete="off" autocapitalize="characters" enterkeyhint="search"><button class="btn" id="go">Buscar</button></div>
+    <div class="msg" id="msg">Escriba una clave y toque Buscar.</div>
+    <div class="res" id="res"></div>
+  </div>
+
+  <div id="view" class="hidden">
+    <div class="card">
+      <div class="ptitle"><b id="pName"></b><small id="pCode"></small></div>
+      <div class="app" id="pApp"></div>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div class="lbl">Precio neto por marca <span>menor → mayor · con descuento</span></div>
+    <div class="card" style="padding:4px 14px" id="rows"></div>
+
+    <div class="card">
+      <div class="dc">
+        <div><div class="l">Descuento CTR</div><div class="dinp"><input id="dIn" inputmode="decimal" aria-label="Descuento CTR (%)"><span class="big" style="font-size:24px">%</span></div></div>
+        <div><div class="l" style="text-align:right">Neto CTR</div><div class="net" id="ctrNet">—</div></div>
+      </div>
+      <label for="dRange" class="hidden">Descuento CTR</label>
+      <input type="range" id="dRange" min="0" max="70" step="0.5">
+      <div class="ticks"><span>0%</span><span id="baseTick">Base 49%</span><span>70%</span></div>
+      <div class="steps"><button data-s="-1">−1%</button><button data-s="-0.5">−0.5%</button><button data-s="0.5">+0.5%</button><button data-s="1">+1%</button></div>
+    </div>
+
+    <div class="lbl">Meta → descuento CTR recomendado</div>
+    <div class="card"><div class="tg" id="tg"></div></div>
+  </div>
+
+  <details class="card" id="setBox">
+    <summary><span>Ajustes · descuento base por marca</span><span>⚙</span></summary>
+    <div id="sets" style="margin-top:6px"></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn ghost" id="reset">Restablecer (23 · 10 · 10 · 49)</button></div>
+    <div class="foot">Se guardan en este celular. El descuento base de CTR es el valor inicial de cada producto.</div>
+  </details>
+  <div class="foot" id="src"></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var BUILD='pc-1216a'; try{ console.log('[pricecompare] build '+BUILD); }catch(e){}
+  var $=function(id){ return document.getElementById(id); };
+  var esc=function(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var money=function(n){ return n==null||!isFinite(n)?'—':'$'+Number(n).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2}); };
+  var BR=['SYD','BAW','GROB','CTR'];
+  var DEF={SYD:23,BAW:10,GROB:10,CTR:49};
+  var KEY='rfx_pc_disc';
+  function loadDisc(){ try{ var o=JSON.parse(localStorage.getItem(KEY)||'null'); if(o){ var r={}; BR.forEach(function(b){ var v=Number(o[b]); r[b]=isFinite(v)&&v>=0&&v<=90?v:DEF[b]; }); return r; } }catch(e){} return Object.assign({},DEF); }
+  function saveDisc(){ try{ localStorage.setItem(KEY,JSON.stringify(base)); }catch(e){} }
+  var base=loadDisc();
+  var ctrD=base.CTR, item=null, items=[];
+  function session(){ try{ var o=JSON.parse(sessionStorage.getItem('refatrix_session')||'null'); if(o&&o.token) return o; }catch(e){} return {token:'',api:''}; }
+  function api(path){
+    var s=session();
+    return fetch(s.api+path,{headers:{'Authorization':'Bearer '+s.token}}).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ j.ok=r.ok; j.http=r.status; return j; }); })
+      .catch(function(){ return {ok:false,error:'network'}; });
+  }
+  var ERR={network:'Sin conexión con el servidor.',forbidden:'No tiene permiso para esta pantalla.',short_query:'Escriba al menos 3 caracteres.'};
+
+  // ── búsqueda ──
+  function search(){
+    var q=$('q').value.trim(); var m=$('msg');
+    if(q.replace(/[^A-Za-z0-9]/g,'').length<3){ m.className='msg err'; m.textContent=ERR.short_query; return; }
+    m.className='msg'; m.textContent='Buscando…'; $('go').disabled=true; $('res').innerHTML='';
+    api('/api/price-compare/search?q='+encodeURIComponent(q)).then(function(d){
+      $('go').disabled=false;
+      if(!d.ok){ m.className='msg err'; m.textContent=ERR[d.error]||('Error: '+(d.error||d.http)); return; }
+      items=d.items||[];
+      if(!items.length){ m.className='msg err'; m.textContent='No se encontró «'+q+'». Pruebe con otra clave.'; return; }
+      if(items.length===1){ m.textContent=''; pick(0); return; }
+      m.textContent=items.length+' productos — elija uno:';
+      $('res').innerHTML=items.map(function(it,i){
+        var how=it.match&&it.match.via!=='ctr'?it.match.brand+' '+it.match.code+' → ':'';
+        return '<button data-i="'+i+'"><b>'+esc(how)+esc(it.code)+'</b>'+(it.active?'':' <small>(inactivo)</small>')+'<span>'+esc(it.name||'')+(it.aplicacion?' · '+esc(short(it.aplicacion)):'')+'</span></button>';
+      }).join('');
+      Array.prototype.forEach.call($('res').querySelectorAll('button'),function(b){ b.addEventListener('click',function(){ pick(Number(b.getAttribute('data-i'))); }); });
+    });
+  }
+  function short(s){ s=String(s||''); return s.length>70?s.slice(0,68)+'…':s; }
+  function pick(i){
+    item=items[i]; ctrD=base.CTR; $('res').innerHTML=''; $('msg').textContent='';
+    $('view').classList.remove('hidden');
+    $('pName').textContent=item.name||item.code; $('pCode').textContent='CTR '+item.code;
+    $('pApp').textContent=item.aplicacion?short(item.aplicacion):'';
+    var c=item.competitors||{};
+    var codes={CTR:item.code, SYD:(item.syd_codes||'').split(' / ')[0]||'—',
+      BAW:(c.BAW&&(c.BAW.code||(c.BAW.codes||[])[0]))||'—', GROB:(c.GROB&&(c.GROB.code||(c.GROB.codes||[])[0]))||'—'};
+    $('chips').innerHTML=BR.map(function(b){ return '<div class="chip" style="background:var(--'+b+'t)"><b style="color:var(--'+b+'i)">'+b+'</b><span>'+esc(codes[b])+'</span></div>'; }).join('');
+    var dates=['BAW','GROB'].filter(function(b){ return c[b]&&c[b].list_date; }).map(function(b){ return b+' '+c[b].list_date; });
+    $('src').textContent='Fuente: Maestro de precios ERP'+(dates.length?' · listas '+dates.join(' · '):'')+'. Sin precio = la marca no tiene precio de lista para este producto.';
+    render();
+    try{ $('view').scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
+  }
+
+  // ── cálculo ──
+  function nets(){
+    var p=item.prices||{}; var out={};
+    BR.forEach(function(b){ var L=p[b]; var d=b==='CTR'?ctrD:base[b]; out[b]={list:L>0?L:null,d:d,net:L>0?Math.round(L*(1-d/100)*100)/100:null}; });
+    return out;
+  }
+  function clampD(v){ v=Math.round(Number(v)*2)/2; if(!isFinite(v)) v=base.CTR; return Math.max(0,Math.min(90,v)); }
+  function setD(v){ ctrD=clampD(v); render(); }
+  function render(){
+    if(!item) return;
+    var N=nets(); var ctr=N.CTR;
+    var have=BR.filter(function(b){ return N[b].net!=null; });
+    var sorted=have.slice().sort(function(a,b){ return N[a].net-N[b].net; });
+    var min=sorted.length?N[sorted[0]].net:0, max=sorted.length?N[sorted[sorted.length-1]].net:0, lo=min*0.6;
+    var rows=sorted.map(function(b,i){
+      var n=N[b]; var w=max>lo?Math.round(100*(n.net-lo)/(max-lo)):100;
+      var gap;
+      if(b==='CTR') gap='<span class="gap me">'+(i===0?'Más bajo':'CTR')+'</span>';
+      else if(ctr.net==null) gap='<span class="gap me">—</span>';
+      else { var dd=ctr.net-n.net, pc=dd/n.net*100; var cheaper=dd<=0;
+        gap='<span class="gap '+(cheaper?'ok':'bad')+'">CTR '+(dd>0?'+':dd<0?'−':'')+money(Math.abs(dd))+' ('+(pc>0?'+':'')+pc.toFixed(1)+'%)</span>'; }
+      return '<div class="row"><div class="rtop"><span class="rk" style="background:var(--'+b+');color:'+(b==='GROB'?'#3D3000':'#fff')+'">'+(i+1)+'</span>'
+        +'<span class="bn" style="color:var(--'+b+'i)">'+b+'</span><span class="dp" style="color:var(--'+b+'i);background:var(--'+b+'t)">−'+fmtD(n.d)+'%</span>'
+        +'<span class="px"><s>'+money(n.list)+'</s><b>'+money(n.net)+'</b></span></div>'
+        +'<div class="rbot"><div class="bar"><i style="width:'+Math.max(4,w)+'%;background:var(--'+b+')"></i></div>'+gap+'</div></div>';
+    });
+    BR.filter(function(b){ return N[b].net==null; }).forEach(function(b){
+      rows.push('<div class="row"><div class="rtop"><span class="rk" style="background:#E5E7EB;color:#5B6270">–</span><span class="bn" style="color:var(--'+b+'i)">'+b+'</span><span class="na">Sin precio de lista</span></div></div>');
+    });
+    $('rows').innerHTML=rows.join('');
+    $('dIn').value=fmtD(ctrD); $('dRange').value=Math.min(70,ctrD); $('ctrNet').textContent=money(ctr.net);
+    $('baseTick').textContent='Base '+fmtD(base.CTR)+'%';
+    // metas
+    var comp=['SYD','BAW','GROB'].filter(function(b){ return N[b].net!=null; });
+    var low=comp.length?comp.reduce(function(a,b){ return N[b].net<N[a].net?b:a; }):null;
+    var T=[{t:'Neto SYD −5%',goal:N.SYD.net!=null?N.SYD.net*0.95:null},
+           {t:'Igual al competidor más bajo'+(low?' ('+low+')':''),goal:low?N[low].net:null},
+           {t:'Competidor más bajo −5%'+(low?' ('+low+')':''),goal:low?N[low].net*0.95:null}];
+    $('tg').innerHTML=T.map(function(x,i){
+      var r=x.goal!=null&&ctr.list?(1-x.goal/ctr.list)*100:null; var ok=r!=null&&r>=0&&r<=90;
+      var on=ok&&Math.abs(clampD(r)-ctrD)<0.01;
+      return '<button data-t="'+i+'" data-r="'+(ok?r:'')+'"'+(ok?'':' disabled')+' class="'+(on?'on':'')+'"><span><b>'+esc(x.t)+'</b><small>'+(x.goal!=null?'Neto meta '+money(x.goal):'Sin precio para comparar')+'</small></span><em>'+(ok?r.toFixed(1)+'%':(r!=null?'fuera de rango':'—'))+'</em></button>';
+    }).join('');
+    Array.prototype.forEach.call($('tg').querySelectorAll('button[data-r]'),function(b){ b.addEventListener('click',function(){ var r=b.getAttribute('data-r'); if(r!=='') setD(Number(r)); }); });
+  }
+  function fmtD(v){ return (Math.round(v*10)/10).toString(); }
+
+  // ── ajustes ──
+  function renderSets(){
+    $('sets').innerHTML=BR.map(function(b){ return '<div class="set"><span class="sw" style="background:var(--'+b+')"></span><span class="nm" style="color:var(--'+b+'i)">'+b+'</span>'
+      +'<button data-b="'+b+'" data-v="-1" aria-label="Bajar descuento '+b+'">−</button><span class="v">'+fmtD(base[b])+'%</span><button data-b="'+b+'" data-v="1" aria-label="Subir descuento '+b+'">+</button></div>'; }).join('');
+    Array.prototype.forEach.call($('sets').querySelectorAll('button'),function(x){ x.addEventListener('click',function(){
+      var b=x.getAttribute('data-b'); base[b]=Math.max(0,Math.min(90,base[b]+Number(x.getAttribute('data-v')))); saveDisc();
+      if(b==='CTR') ctrD=base.CTR; renderSets(); render(); }); });
+  }
+  $('reset').addEventListener('click',function(){ base=Object.assign({},DEF); ctrD=base.CTR; saveDisc(); renderSets(); render(); });
+
+  $('go').addEventListener('click',search);
+  $('q').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); search(); } });
+  $('dRange').addEventListener('input',function(){ setD($('dRange').value); });
+  $('dIn').addEventListener('change',function(){ setD(String($('dIn').value).replace(',','.')); });
+  Array.prototype.forEach.call(document.querySelectorAll('.steps button'),function(b){ b.addEventListener('click',function(){ setD(ctrD+Number(b.getAttribute('data-s'))); }); });
+  renderSets();
+  try{ var h=new URLSearchParams(location.hash.slice(1)); var c=h.get('code'); if(c){ $('q').value=c; search(); } }catch(e){}
+  window.__PC={ search:search, _state:function(){ return {base:base,ctrD:ctrD,item:item}; } };
+})();
+</script>
+<script src="refatrix-nav.js?v=20261216a"></script>
+</body>
+</html>

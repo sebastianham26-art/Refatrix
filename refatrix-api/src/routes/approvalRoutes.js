@@ -194,6 +194,11 @@ async function applyAdvance(q, bundle, actorId, settings, { silent } = {}) {
     await notify(q, doc.drafter_id, doc.id, '승인완료', null, actorId);
     for (const v of viewers) if (v.kind === 'share') await notify(q, v.user_id, doc.id, '공람', null, actorId);
     if (doc.exec_required === false) { await autoExecute(q, doc, lines, actorId); return res; }
+    // 금액 없는 결재(휴가신청 등) — 집행할 돈이 없으므로 결재선에 집행이 들어가 있어도 승인 즉시 집행 생략
+    if (await catNoAmount(q, doc.category_id)) {
+      await q(`UPDATE approval_documents SET exec_required=false WHERE id=$1`, [doc.id]); doc.exec_required = false;
+      await autoExecute(q, doc, lines, actorId, '금액 없는 결재(휴가신청 등) — 집행 단계 없음'); return res;
+    }
     const fin = settings.finance_user_id
       ? [settings.finance_user_id]
       : (await q(`SELECT id FROM users WHERE role IN ('treasury','hr_admin') AND deleted_at IS NULL`)).rows.map((r) => Number(r.id));
@@ -379,7 +384,27 @@ export async function executeWithReceipt(q, { docId, uid, amount, date, memo, fi
   return { executed: true, finished, file_id: fileId };
 }
 
+// 금액 없는 결재(휴가신청 등)인데 「집행 대기」에 걸린 문서 — 서버 시작 때 한 번 집행 생략 처리(대표이사 사후승인으로 넘어감)
+async function repairNoAmountExec(log) {
+  try {
+    const ids = (await query(`SELECT d.id FROM approval_documents d JOIN approval_categories c ON c.id = d.category_id
+                               WHERE c.no_amount = true AND d.deleted_at IS NULL AND d.status='approved' AND d.exec_status='pending'`)).rows.map((r) => Number(r.id));
+    for (const id of ids) {
+      await withTx(async (c) => {
+        const q = c.query.bind(c);
+        const b = await loadBundle(q, id, true);
+        if (!b || b.doc.status !== 'approved' || b.doc.exec_status !== 'pending') return;
+        await q(`UPDATE approval_documents SET exec_required=false WHERE id=$1`, [id]); b.doc.exec_required = false;
+        await autoExecute(q, b.doc, b.lines, null, '금액 없는 결재(휴가신청 등) — 집행 단계 없음');
+        await syncApprovalDoc(q, id, null);
+      });
+    }
+    if (ids.length && log) log.info({ ids }, 'approval: no_amount 문서 집행 생략 처리');
+  } catch (e) { if (log) log.warn({ err: e && e.message }, 'approval: no_amount 집행 정리 실패'); }
+}
+
 export default async function approvalRoutes(app) {
+  app.addHook('onReady', async () => { setTimeout(() => repairNoAmountExec(app.log), 3000); });
   const guard = { preHandler: [authGuard] };
   const ctxOf = (req, settings) => roleCtx(req.ctx.perm, settings);
 
@@ -1039,7 +1064,8 @@ export default async function approvalRoutes(app) {
       const plan = planLineEdit({ lines: b.lines, steps: req.body?.steps, postUser: req.body?.post_user_id, doc: b.doc, activeUserIds: activeIds });
       if (plan.error) throw new Stop('bad_input', { detail: plan.error });
       // 0247 집행(재무) 단계 넣기/빼기 — 집행이 끝나기 전까지
-      const wantExec = typeof req.body?.exec_required === 'boolean' ? req.body.exec_required : b.doc.exec_required;
+      const noAmt = await catNoAmount(q, b.doc.category_id);   // 휴가신청 등 — 집행(재무) 단계를 넣을 수 없음
+      const wantExec = noAmt ? false : typeof req.body?.exec_required === 'boolean' ? req.body.exec_required : b.doc.exec_required;
       const execChanged = wantExec !== b.doc.exec_required;
       if (execChanged && b.doc.exec_status === 'done') throw new Stop('bad_input', { detail: 'exec_already_done' });
       if (execChanged) {

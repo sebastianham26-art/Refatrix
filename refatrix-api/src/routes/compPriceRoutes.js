@@ -12,13 +12,16 @@
 //   DELETE /api/price-master/comp/lists/:id                    {pin}
 //   GET    /api/price-master/comp/compare?codes=CTR1,CTR2&brands=BAW,GROB
 //            CTR 별 CTR List · SYD List · 브랜드별 최신 리스트 가격 — 가격 비교 앱용
+//
+//   📱 간편 모드 「Comparar precios」(2026-12-16b) — 권한: pricecompare · pricemaster · quote · sales 중 하나(FOB·원가 없음)
+//   GET    /api/price-compare/search?q=   CTR · SYD · 경쟁사(BAW·GROB…) 코드 → CTR 제품(최대 20) + 적용차종 + CTR·SYD·BAW·GROB 리스트가
 // =====================================================================
 import { query, withTx } from '../db.js';
-import { authGuard, requirePage, requirePageEdit } from '../middleware/authGuard.js';
+import { authGuard, requirePage, requirePageEdit, requirePageAny } from '../middleware/authGuard.js';
 import { verifyPin } from '../auth.js';
 import { logEvent } from '../audit.js';
 import { mxToday, isYmd } from '../priceMaster.js';
-import { normCode, activeVersionId } from '../xrefMaster.js';
+import { normCode, activeVersionId, bridgeCodes } from '../xrefMaster.js';
 import {
   COMP_PRICE_BRANDS, compBrand, compPriceReady, parseCompRows, prevCompList, latestCompListId,
   compareCompCounts, compLinks, compPricesFor,
@@ -28,6 +31,10 @@ const PAGE = 'pricemaster';
 const READ = { preHandler: [authGuard, requirePage(PAGE)] };
 const WRITE = { preHandler: [authGuard, requirePageEdit(PAGE)] };
 const num = (v) => (v == null ? null : Number(v));
+// 간편 모드 가격 비교 — 견적을 쓰는 영업사원도 볼 수 있게(리스트가만 · FOB·원가 없음). 따로 주려면 사용자·권한 › 「가격 비교」.
+export const COMPARE_PAGES = ['pricecompare', 'pricemaster', 'quote', 'sales'];
+const CMP = { preHandler: [authGuard, requirePageAny(COMPARE_PAGES)] };
+const SEARCH_MAX = 20;
 const r4 = (v) => Math.round(v * 10000) / 10000;
 
 async function pinOk(perm, pin) {
@@ -253,6 +260,59 @@ export default async function compPriceRoutes(app) {
         competitors: cp.get(p.code) || {},
       })),
       not_found: codes.filter((c) => !found.some((f) => String(f).toUpperCase() === c.toUpperCase())),
+    };
+  });
+
+  // 📱 간편 모드 가격 비교 — 코드 하나로 CTR 제품 찾기(+ 4개 브랜드 리스트가)
+  //   찾는 순서: ① CTR 코드(앞부분 일치) ② SYD 대응품번 ③ 크로스레퍼런스 마스터(전 브랜드) ④ 제품 교차참조. 정규화(대문자+영숫자) 기준.
+  app.get('/api/price-compare/search', CMP, async (req, reply) => {
+    const raw = String((req.query && req.query.q) || '').trim().slice(0, 60);
+    const n = normCode(raw);
+    if (n.length < 3) return reply.code(400).send({ error: 'short_query' });
+    const hits = new Map();   // product_id → {via, brand, code}
+    const add = (pid, m) => { pid = Number(pid); if (!hits.has(pid) && hits.size < SEARCH_MAX) hits.set(pid, m); };
+    const NS = (c) => `regexp_replace(upper(COALESCE(${c},'')),'[^A-Z0-9]','','g')`;
+    const ctr = (await query(
+      `SELECT id, code FROM products WHERE deleted_at IS NULL AND ${NS('code')} LIKE $1
+        ORDER BY (${NS('code')} = $2) DESC, length(code), code LIMIT ${SEARCH_MAX}`, [n + '%', n])).rows;
+    for (const r of ctr) add(r.id, { via: 'ctr', brand: 'CTR', code: r.code });
+    const syd = (await query(
+      `SELECT DISTINCT s.product_id, s.syd_code FROM product_syd_codes s JOIN products p ON p.id = s.product_id AND p.deleted_at IS NULL
+        WHERE ${NS('s.syd_code')} = $1 LIMIT ${SEARCH_MAX}`, [n])).rows;
+    for (const r of syd) add(r.product_id, { via: 'syd', brand: 'SYD', code: r.syd_code });
+    if (hits.size < SEARCH_MAX) {
+      const m = await bridgeCodes([raw]);
+      for (const h of (m.get(n) || [])) for (const p of h.products) add(p.product_id, { via: 'xref', brand: h.brand, code: h.code });
+    }
+    if (hits.size < SEARCH_MAX) {
+      try {
+        const xr = (await query(
+          `SELECT x.product_id, x.brand, x.xref_code FROM product_xref_codes x JOIN products p ON p.id = x.product_id AND p.deleted_at IS NULL
+            WHERE x.norm_code = $1 LIMIT ${SEARCH_MAX}`, [n])).rows;
+        for (const r of xr) add(r.product_id, { via: 'xref', brand: String(r.brand || '').toUpperCase().replace(/[0-9]+$/, ''), code: r.xref_code });
+      } catch (_) { /* 0130 미적용 */ }
+    }
+    if (!hits.size) return { q: raw, items: [], ready: await compPriceReady() };
+    const ids = [...hits.keys()];
+    const prods = (await query(
+      `SELECT p.id, p.code, p.name, p.list_price, p.list_price_syd, p.is_active,
+              (SELECT string_agg(DISTINCT s.syd_code, ' / ') FROM product_syd_codes s WHERE s.product_id = p.id) AS syd_codes,
+              (SELECT string_agg(a.app_text, ' // ' ORDER BY a.id) FROM (SELECT id, app_text FROM product_applications WHERE product_id = p.id ORDER BY id LIMIT 4) a) AS apps
+         FROM products p WHERE p.id = ANY($1::bigint[])`, [ids])).rows;
+    const ready = await compPriceReady();
+    const cp = ready ? await compPricesFor(prods.map((p) => p.code), ['BAW', 'GROB']) : new Map();
+    const order = new Map(ids.map((id, i) => [id, i]));
+    return {
+      q: raw, ready,
+      items: prods.sort((a, b) => order.get(Number(a.id)) - order.get(Number(b.id))).map((p) => ({
+        code: p.code, name: p.name || null, active: p.is_active !== false, aplicacion: p.apps || null,
+        match: hits.get(Number(p.id)), syd_codes: p.syd_codes || null,
+        prices: {
+          CTR: num(p.list_price), SYD: num(p.list_price_syd),
+          BAW: ((cp.get(p.code) || {}).BAW || {}).price ?? null, GROB: ((cp.get(p.code) || {}).GROB || {}).price ?? null,
+        },
+        competitors: cp.get(p.code) || {},
+      })),
     };
   });
 }

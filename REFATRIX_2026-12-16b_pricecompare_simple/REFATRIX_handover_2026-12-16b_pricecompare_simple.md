@@ -1,0 +1,120 @@
+# REFATRIX 인수인계 · 2026-12-16b · 📱 간편 모드 「Comparar precios」(가격 비교) + 가격 마스터 ⑤-3 BAW · GROB
+
+**마이그레이션 0394** · **nav 변경 있음**(`refatrix-nav.js?v=20261216a`) · 플랫폼(Netlify) 파일 없음
+**산출물 zip 2개 (둘 다 GitHub repo)**
+- `refatrix_pricecompare_v2.zip` — 핵심 13파일(백엔드 · 화면 4 · 시험). **오늘 앞서 드린 `refatrix_comp_price_v1.zip` 전체를 포함한 누적본**입니다. v1을 아직 안 올렸으면 v2만 올리면 됩니다.
+- `refatrix_navbump_20261216a.zip` — 나머지 HTML 67개. 바뀐 것은 `refatrix-nav.js?v=` **한 줄뿐**입니다(메뉴 캐시 갱신용).
+
+**베이스**: 라이브 main `059e5c6` (2026-12-16 13:16 · 작업 중 재확인, 변경 없음)
+**빌드 토큰**: 가격 마스터 `pm-1216cp` · 가격 비교 `pc-1216a` · 사용자·권한 `u1216pc` · nav `v20261216a`
+
+## ① 설명
+
+요청: 별도 앱 대신 ERP 휴대폰 **간편 모드**에서 쓰는 가격 비교 기능. CTR 할인률을 넣으면 SYD · BAW · GROB와의 가격 차이가 보이게 합니다.
+
+**A. 📱 간편 모드 5번째 기능 「💲 가격 비교 / Comparar precios」** — 새 화면 `refatrix-pricecompare.html`
+
+화면은 전부 스페인어이고, 휴대폰 폭에 맞췄습니다.
+
+| 부분 | 하는 일 |
+|---|---|
+| 검색 | CTR · SYD · BAW · GROB 코드 아무거나 넣습니다(기호 · 대소문자 무시). 결과가 여러 개면 목록(「BAW SU042 → CQ0728R」처럼 찾은 경로 표시), 1개면 바로 비교 화면으로 갑니다. |
+| 제품 카드 | 품명 · 적용차종 · 브랜드별 코드 칩 |
+| 브랜드별 순가 | 리스트가 × (1 − 브랜드 할인률)을 **싼 순서**로 보여 줍니다.<br>• 브랜드마다 **CTR 대비 $ 차이 · % 차이**(초록 = CTR이 쌈, 빨강 = CTR이 비쌈)<br>• 가격이 없는 브랜드는 「Sin precio de lista」 |
+| CTR 할인률 | 직접 입력(쉼표 소수 가능) · 슬라이더(0~70%) · ±0.5/1% 버튼. 바꾸는 즉시 순가 · 순위 · 차이를 다시 계산합니다. |
+| 목표 → 권장 할인률 | 「Neto SYD −5%」 · 「Igual al competidor más bajo」 · 「Competidor más bajo −5%」. 누르면 그 할인률(0.5 단위)이 적용됩니다. |
+| Ajustes | 브랜드 기본 할인률(SYD 23 · BAW 10 · GROB 10 · CTR 49). 휴대폰에 저장되고 「Restablecer」로 되돌립니다. |
+
+- **간편 모드 연결**:
+  - 간편 홈 타일 「💲 가격 비교」 · 하단 탭 「가격비교 / Precios」 · 고르기 창 문구를 추가했습니다.
+  - 전체 메뉴 › 제품·마케팅 › 「가격 비교」에도 들어갔습니다.
+- **권한**:
+  - **견적 · 매출 · 가격 마스터 · 가격 비교** 중 하나만 있으면 볼 수 있습니다. 그래서 견적을 쓰는 영업사원은 따로 켜지 않아도 됩니다.
+  - 그 밖의 사람은 관리 › 사용자·권한 › 제품·마케팅 › **「가격 비교」**로 켭니다.
+  - 이 화면은 **리스트가만** 씁니다. FOB · 원가는 보내지 않습니다.
+  - 가격 마스터 API(`/api/price-master/*`)는 종전처럼 가격 마스터 권한자만 씁니다.
+
+**B. 가격 마스터 ⑤-3 경쟁사 BAW · GROB** (오늘 앞서 드린 v1과 같은 내용, 이번 zip에 포함)
+- BAW · GROB 가격 리스트를 브랜드별로 기준일과 함께 올립니다. 원본 LISTA GENERAL(`CODIGO BAW` · `PRECIO`)을 그대로 올려도 됩니다.
+- 같은 브랜드의 앞 리스트와 비교합니다.
+- CTR 연결은 크로스레퍼런스 마스터와 제품 교차참조로 찾습니다.
+- 코드별 가격표 · 이력 · 엑셀 · 삭제(PIN)를 지원합니다.
+- 가격 비교 화면의 BAW · GROB 가격은 **각 브랜드의 가장 최신 리스트**에서 읽습니다. 한 CTR에 코드가 여럿이면 가장 높은 값을 씁니다.
+
+## ② 배포단계
+
+1. `refatrix_pricecompare_v2.zip`과 `refatrix_navbump_20261216a.zip`을 **둘 다** repo 루트에 풀어 덮어씁니다 → GitHub Desktop Fetch/Pull → Commit → Push.
+   - Push 전 확인 1: HTML 변경이 **69개 + 새 파일 1개**(`refatrix-pricecompare.html`)여야 합니다.
+   - Push 전 확인 2: pricemaster · users를 뺀 HTML은 각각 **1줄만**(`?v=20261216a`) 바뀌어야 합니다. 더 많이 바뀌었으면 낡은 사본입니다.
+2. Railway **Success** 확인 → 콘솔에서 `npm run migrate`(**0394**).
+3. 휴대폰과 PC에서 **Ctrl+Shift+R**(휴대폰은 새로고침).
+   - 콘솔에 `[refatrix-nav] v20261216a loaded (1216b …`가 나와야 합니다.
+   - 탭 제목: 가격 비교 `pc-1216a` · 가격 마스터 `pm-1216cp`.
+   - 마이그레이션 전에도 가격 비교 화면은 열립니다. 다만 BAW · GROB 가격이 「Sin precio」로 나오고, CTR · SYD는 정상입니다.
+
+## ③ 테스트방법 (5분)
+
+1. 휴대폰 → ERP → ☰ → 「📱 간편 모드」 → 타일에 **💲 가격 비교**가 보이는지 확인합니다.
+2. CTR 코드(예: CQ0728R)로 검색 → 4개 브랜드 줄이 싼 순서로 나오는지 봅니다. 가격 마스터 가격표의 List · SYD List와 맞는지도 봅니다.
+3. 슬라이더를 움직이면 CTR 순가와 각 줄의 차이(초록 / 빨강)가 바로 바뀌는지 봅니다.
+4. 「Neto SYD −5%」를 누르면 할인률이 바뀌고 그 버튼이 빨간 테두리가 되는지 봅니다.
+5. SYD 코드나 BAW 코드로도 검색해 봅니다. BAW · GROB 가격은 ⑤-3에 리스트를 올린 뒤에 나옵니다.
+6. 견적 권한만 있는 영업사원 계정으로 들어가서 같은 타일이 보이는지 확인합니다.
+
+## ④ 변경파일
+
+**zip 1 · `refatrix_pricecompare_v2.zip`**
+
+| 파일 | repo 경로 | 구분 |
+|---|---|---|
+| 0394_comp_price_lists.sql | `refatrix-api/migrations/0394_comp_price_lists.sql` | 신규(v1) — BAW · GROB 리스트 표 |
+| compPrice.js | `refatrix-api/src/compPrice.js` | 신규(v1) |
+| compPriceRoutes.js | `refatrix-api/src/routes/compPriceRoutes.js` | 신규 — v1 API + **`GET /api/price-compare/search?q=`**(간편 모드 검색 · 권한 `COMPARE_PAGES`) |
+| server.js | `refatrix-api/src/server.js` | import · register 2줄(v1) |
+| refatrix-pricecompare.html | `refatrix-pricecompare.html` (repo 루트) | **신규** — Comparar precios 화면 |
+| refatrix-nav.js | `refatrix-nav.js` (repo 루트) | 화면 `priceCompare` · 권한 목록 · 제품·마케팅 메뉴 · 스페인어 이름 · 간편 모드 타일/하단 탭/고르기 문구 · 버전 `v20261216a` |
+| refatrix-users.html | `refatrix-users.html` (repo 루트) | 권한 키 「가격 비교(pricecompare)」 + nav 토큰 · 빌드 `u1216pc` |
+| refatrix-pricemaster.html | `refatrix-pricemaster.html` (repo 루트) | ⑤-3 탭(v1) + nav 토큰 |
+| comp_price_pg.test.mjs | `refatrix-api/test/comp_price_pg.test.mjs` | 실 DB 시험(검색 · 권한 추가) |
+| pricemaster_comp_ui.test.mjs | `refatrix-api/test/pricemaster_comp_ui.test.mjs` | 화면 시험(v1) |
+| pricecompare_ui.test.mjs | `refatrix-api/test/pricecompare_ui.test.mjs` | **신규** 화면 + 간편 모드 시험 |
+| pricemaster_syd_items_ui · pricemaster_table_cost_ui .test.mjs | `refatrix-api/test/` | 빌드 토큰만 |
+
+**zip 2 · `refatrix_navbump_20261216a.zip`** — repo 루트의 HTML 67개. `refatrix-nav.js?v=20261215a`(finance는 `20261215c`) → `20261216a` 한 줄만 바뀜.
+
+## ⑤ 검증결과
+
+- `node --check`: nav.js · compPrice.js · compPriceRoutes.js · server.js · 화면 인라인 스크립트(pricecompare · pricemaster · users) 통과.
+- **pglast**: compPriceRoutes SQL 22개 + compPrice SQL 전부 VALID · 0394 마이그레이션 VALID.
+- **마이그레이션**: 빈 DB에 0001~0394 적용 성공, 0394 재실행 무오류.
+- **실 PostgreSQL 16** `comp_price_pg` **15/15** 통과(v1 12개 + 이번 3개). 이번에 더한 항목:
+  - 검색: CTR 앞부분 · SYD(기호 무시) · BAW(마스터) · GROB(교차참조 GROB1) · 적용차종 · 4개 브랜드 가격 · 최신 리스트에 없는 코드는 가격 없음
+  - 권한: 견적 권한 영업사원 200 · 권한 없음 403 · 그 영업사원도 가격 마스터 API는 403 · `pricecompare` 부여 후 200
+- **jsdom** `pricecompare_ui` **14/14** 통과. 확인한 항목:
+  - 스페인어 화면, 3자 미만 차단, 여러 결과 목록 · 1개 자동 선택
+  - 순가 정렬 · CTR 대비 $/% 차이 · 가격 없음
+  - 목표 3종 권장값(19.1 · 58.1 · 60.2%)과 적용
+  - 슬라이더 · 직접 입력(45,5) · ± 버튼
+  - 설정 저장 · 되돌리기
+  - **nav.js를 실제로 함께 실행**해 간편 모드 하단 탭에 「가격비교」가 선택 상태로 나오는지
+- **실제 크롬(390×844)** 화면 캡처로 겹침 · 잘림이 없는지 확인. 슬라이더 색을 CTR 빨강으로 고정했습니다(공통 테마가 파랑으로 덮던 것).
+- **회귀**: `pricemaster_comp_ui` 15/15 · `pricemaster_syd_items_ui` 7/7 · `pricemaster_table_cost_ui` 8/8 통과.
+
+## ⑥ 결정사항
+
+- 별도 앱(APK · iOS) 대신 **ERP 간편 모드 화면**으로 만들었습니다(디렉터 결정 2026-12-16). 로그인 · 권한 · 배포는 ERP와 같습니다.
+- 권한은 견적 · 매출 · 가격 마스터 · 가격 비교 중 하나입니다. 화면에는 리스트가만 나오고 원가 · FOB는 나오지 않습니다.
+- 브랜드 기본 할인률은 **휴대폰마다 저장**합니다(서버 저장 아님). 회사 공통값으로 고정하려면 ⑦을 보세요.
+- 권장 할인률은 0.5% 단위로 반올림해 적용합니다.
+
+## ⑦ 오픈이슈
+
+- **기본 할인률 회사 공통화**: 지금은 사람마다 휴대폰에서 바꿀 수 있습니다. 모두 같은 값을 써야 하면 서버 설정(디렉터만 변경)으로 옮길 수 있습니다.
+- **차종 검색**: 지금은 코드로만 찾습니다. 「Aveo 2015」처럼 차종으로 찾기는 제품 찾기 화면에 있으니, 필요하면 같은 검색을 붙이겠습니다.
+- v1의 오픈이슈(제품 찾기 화면의 BAW 가격 비교는 예전 교차참조 가격 사용 · 마스터에 SYD 없는 행은 CTR과 이어지지 않음)는 그대로입니다.
+
+## ⑧ 다음액션
+
+1. ② 순서로 배포 → `npm run migrate`(0394) → ③ 시험.
+2. 가격 마스터 ⑤-3에 최신 BAW · GROB 가격표를 올립니다.
+3. 영업사원 휴대폰에서 간편 모드 → 💲 가격 비교를 안내합니다.
