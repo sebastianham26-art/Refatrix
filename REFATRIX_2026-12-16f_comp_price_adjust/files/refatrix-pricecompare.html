@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<!-- __sessbridge --><script>(function(){try{var k="refatrix_session";if(!sessionStorage.getItem(k)){var v=localStorage.getItem(k);if(v)sessionStorage.setItem(k,v);}var _s=sessionStorage.setItem.bind(sessionStorage);sessionStorage.setItem=function(key,val){_s(key,val);if(key===k){try{localStorage.setItem(k,val);}catch(e){}}};}catch(e){}})();</script>
+<!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refatrix ERP · Comparar precios · build pc-1216f</title>
+<style>
+  :root{--paper:#F4F5F7;--card:#fff;--ink:#15181D;--muted:#5B6270;--line:#E5E7EB;--ctr:#E2231A;--ctr-d:#B01810;--ok:#0F7A3D;--okbg:#E7F6EC;--bad:#B01810;--badbg:#FDE9E8;
+    --SYD:#0A5CAB;--SYDi:#0A5CAB;--SYDt:#E6EFF8;--BAW:#E4007C;--BAWi:#C0006A;--BAWt:#FCE6F2;--GROB:#F5C400;--GROBi:#7A5C00;--GROBt:#FEF6D6;--CTR:#E2231A;--CTRi:#C41E16;--CTRt:#FDE9E8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+  .wrap{max-width:520px;margin:0 auto;padding:12px 12px 90px}
+  h1{font-size:21px;margin:4px 2px 0;font-weight:800;letter-spacing:-.3px}
+  .sub{color:var(--muted);font-size:12px;margin:0 2px 10px}
+  .card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px}
+  .srch{display:flex;gap:8px}
+  .srch input{flex:1;min-width:0;height:48px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#F0F1F4}
+  .srch input:focus{outline:none;border-color:var(--ctr);background:#fff}
+  .btn{height:48px;border:0;border-radius:12px;padding:0 16px;font:inherit;font-weight:700;font-size:15px;background:var(--ctr);color:#fff;cursor:pointer}
+  .btn:disabled{opacity:.5}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .msg{font-size:13px;color:var(--muted);margin-top:8px}.msg.err{color:var(--bad)}
+  .res{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+  .res button{text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;min-height:48px}
+  .res button b{font-size:15px}.res button span{display:block;font-size:12px;color:var(--muted)}
+  .ptitle{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .ptitle b{font-size:16px}.ptitle small{color:var(--muted);font-size:11px;white-space:nowrap}
+  .app{font-size:12px;color:var(--muted);margin:3px 0 10px}
+  .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .chip{border-radius:8px;padding:6px 7px;min-width:0}
+  .chip b{display:block;font-size:10px;font-weight:800}.chip span{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lbl{display:flex;justify-content:space-between;align-items:center;margin:4px 4px 6px;font-size:13px;font-weight:700}.lbl span{font-weight:500;color:var(--muted);font-size:11px}
+  .row{padding:9px 0;border-bottom:1px solid #EEF0F3}.row:last-child{border-bottom:0}
+  .rtop{display:flex;align-items:center;gap:8px}
+  .rk{width:22px;height:22px;border-radius:6px;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+  .bn{font-size:15px;font-weight:800;width:50px}
+  .dp{font-size:11px;font-weight:700;padding:3px 6px;border-radius:6px}
+  .pos{font-size:11px;font-weight:800;padding:1px 6px;border-radius:6px;border:1.5px solid #15181D;color:#15181D;background:#fff;white-space:nowrap}.pos.base{border-style:dashed;color:#5B6270;border-color:#5B6270}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:-2px 4px 8px}.legend span{display:inline-flex;align-items:center;gap:5px}
+  .px{margin-left:auto;text-align:right}
+  .px s{display:block;font-size:11px;color:#6B7280}.px b{font-size:18px;letter-spacing:-.3px}
+  .rbot{display:flex;align-items:center;gap:8px;margin-top:6px}
+  .bar{flex:1;height:8px;background:#EEF0F3;border-radius:4px;overflow:hidden}.bar i{display:block;height:8px;border-radius:4px}
+  .gap{font-size:11px;font-weight:700;padding:3px 7px;border-radius:6px;white-space:nowrap}
+  .gap.ok{color:var(--ok);background:var(--okbg)}.gap.bad{color:var(--bad);background:var(--badbg)}.gap.me{color:var(--muted);background:#F0F1F4}
+  .na{color:var(--muted);font-size:12px}
+  .dc{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+  .dc .l{font-size:12px;color:var(--muted)}
+  .big{font-size:38px;font-weight:800;letter-spacing:-1px;color:var(--CTRi);line-height:1.1}
+  .net{font-size:27px;font-weight:800;letter-spacing:-.5px;text-align:right}
+  .dinp{display:flex;align-items:center;gap:6px}
+  .dinp input{width:84px;height:44px;border:1.5px solid var(--line);border-radius:10px;font:inherit;font-size:20px;font-weight:800;text-align:center;color:var(--CTRi)}
+  input[type=range]{width:100%;height:30px;margin:8px 0 2px;accent-color:#E2231A!important}
+  .ticks{display:flex;justify-content:space-between;font-size:11px;color:#6B7280}
+  .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+  .steps button{height:44px;border:1px solid var(--line);background:#fff;border-radius:10px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+  .tg{display:flex;flex-direction:column;gap:8px}
+  .tg button{min-height:52px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:#fff;font:inherit;display:flex;align-items:center;justify-content:space-between;text-align:left;cursor:pointer}
+  .tg button.on{border:2px solid var(--ctr);background:#FFF1F0}
+  .tg button:disabled{opacity:.45}
+  .tg b{font-size:13px}.tg small{display:block;font-size:11px;color:var(--muted)}.tg em{font-style:normal;font-size:17px;font-weight:800;color:var(--CTRi)}
+  details.card summary{font-weight:700;font-size:14px;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
+  details.card summary::-webkit-details-marker{display:none}
+  .set{display:flex;align-items:center;gap:10px;min-height:54px;border-bottom:1px solid #EEF0F3}.set:last-of-type{border-bottom:0}
+  .set .sw{width:30px;height:30px;border-radius:8px}.set .nm{flex:1;font-weight:800}
+  .set button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:20px;cursor:pointer}
+  .set .v{width:54px;text-align:center;font-size:17px;font-weight:800}
+  .foot{font-size:11px;color:var(--muted);margin:6px 4px}
+  .simtag{font-size:11px;font-weight:800;color:#8A5A00;background:#FFF4D6;border-radius:6px;padding:3px 8px}
+  .set .fx{font-size:11px;color:var(--muted);width:64px;text-align:right}
+  .hidden{display:none!important}
+  html.embed body{background:transparent}html.embed .wrap{max-width:560px;margin:0;padding:0 0 10px}html.embed #h1{display:none}
+</style>
+</head>
+<body>
+<div class="wrap notranslate" translate="no">
+  <h1 id="h1" data-t="title">Comparar precios</h1>
+  <p class="sub" data-t="sub">CTR vs SYD · BAW · GROB · precio de lista sin IVA (MXN)</p>
+
+  <div class="card">
+    <label for="q" class="hidden" data-t="qLabel">Buscar producto</label>
+    <div class="srch"><input id="q" data-tp="qPh" placeholder="Clave CTR, SYD, BAW o GROB" autocomplete="off" autocapitalize="characters" enterkeyhint="search"><button class="btn" id="go" data-t="go">Buscar</button></div>
+    <div class="msg" id="msg" data-t="hint">Escriba una clave y toque Buscar.</div>
+    <div class="res" id="res"></div>
+  </div>
+
+  <div id="view" class="hidden">
+    <div class="card">
+      <div class="ptitle"><b id="pName"></b><small id="pCode"></small></div>
+      <div class="app" id="pApp"></div>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div class="msg hidden" id="upc" style="margin:0 4px 8px;padding:8px 10px;border-radius:10px;background:#FFF4D6;color:#5C3D00;font-size:12px"></div>
+    <div class="lbl"><b data-t="netTitle">Precio neto por marca</b> <span data-t="netSub">menor → mayor · con descuento</span></div>
+    <div class="legend"><span><span class="dp" style="background:#F0F1F4;color:#2B303A">−23%</span> <i data-t="lgDisc" style="font-style:normal">descuento</i></span><span><span class="pos">90%</span> <i data-t="lgPos" style="font-style:normal">precio neto vs SYD (SYD = 100%)</i></span></div>
+    <div class="card" style="padding:4px 14px" id="rows"></div>
+
+    <div class="card">
+      <div class="dc">
+        <div><div class="l" data-t="ctrDisc">Descuento CTR</div><div class="dinp"><input id="dIn" inputmode="decimal" data-ta="ctrDisc" aria-label="Descuento CTR (%)"><span class="big" style="font-size:24px">%</span></div></div>
+        <div><div class="l" style="text-align:right" data-t="ctrNet">Neto CTR</div><div class="net" id="ctrNet">—</div></div>
+      </div>
+      <label for="dRange" class="hidden" data-t="ctrDisc">Descuento CTR</label>
+      <input type="range" id="dRange" min="0" max="80" step="0.5">
+      <div class="ticks"><span>0%</span><span id="baseTick">Base 49%</span><span>80%</span></div>
+      <div class="steps"><button data-s="-1">−1%</button><button data-s="-0.5">−0.5%</button><button data-s="0.5">+0.5%</button><button data-s="1">+1%</button></div>
+    </div>
+
+    <div class="card" id="setBox">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;font-size:14px"><span data-t="setTitle">Descuentos de competidores · simulación</span><span class="simtag hidden" id="simTag" data-t="simTag">Simulación</span></div>
+      <div id="sets" style="margin-top:6px"></div>
+      <div id="simBar" class="hidden" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px"><button class="btn ghost" id="resetSim" data-t="resetSim">Volver a los fijos</button><button class="btn hidden" id="save" data-t="save">Guardar para todos</button></div>
+      <div class="msg" id="setMsg"></div>
+      <div class="foot" id="setInfo" data-t="setInfo">Cambie los descuentos para simular; no se guardan. Al volver a entrar se usan los fijos de la empresa.</div>
+    </div>
+
+    <div class="lbl" data-t="goalTitle">Meta → descuento CTR recomendado</div>
+    <div class="card"><div class="tg" id="tg"></div></div>
+  </div>
+
+  <div class="foot" id="src"></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var BUILD='pc-1216f'; try{ console.log('[pricecompare] build '+BUILD); }catch(e){}
+  var $=function(id){ return document.getElementById(id); };
+  // 1216d · 가격 마스터 안(embed=1 · lang=ko)에서는 한국어, 휴대폰 간편 모드(단독)에서는 스페인어
+  var QP=(function(){ var o={}; try{ new URLSearchParams(location.search).forEach(function(v,k){ o[k]=v; }); new URLSearchParams(location.hash.slice(1)).forEach(function(v,k){ o[k]=v; }); }catch(e){} return o; })();
+  var EMBED=QP.embed==='1', LANG=QP.lang==='ko'?'ko':'es';
+  var DICT={
+    title:['Comparar precios','가격 비교'], sub:['CTR vs SYD · BAW · GROB · precio de lista sin IVA (MXN)','CTR vs SYD · BAW · GROB · 리스트가 · IVA 제외 (MXN)'],
+    qLabel:['Buscar producto','제품 찾기'], qPh:['Clave CTR, SYD, BAW o GROB','CTR · SYD · BAW · GROB 코드'], go:['Buscar','찾기'],
+    hint:['Escriba una clave y toque Buscar.','코드를 넣고 찾기를 누르세요.'],
+    netTitle:['Precio neto por marca','브랜드별 순가'], netSub:['menor → mayor · con descuento','낮은 순 · 할인 후'],
+    lgDisc:['descuento','할인률'], lgPos:['precio neto vs SYD (SYD = 100%)','SYD 대비 가격 포지션 (SYD 순가 = 100%)'],
+    ctrDisc:['Descuento CTR','CTR 할인률'], ctrNet:['Neto CTR','CTR 순가'], goalTitle:['Meta → descuento CTR recomendado','목표 → CTR 권장 할인률'],
+    setTitle:['Descuentos de competidores · simulación','경쟁사 할인률 · 시뮬레이션'], simTag:['Simulación','시뮬레이션 중'], resetSim:['Volver a los fijos','고정값으로'], save:['Guardar para todos','전체 적용 저장'], fixedL:['fijo','고정'],
+    setInfo:['Cambie los descuentos para simular; no se guardan. Al volver a entrar se usan los fijos de la empresa.','할인률을 바꿔 시뮬레이션할 수 있습니다 — 저장되지 않으며, 다시 들어오면 회사 고정값으로 돌아갑니다.'],
+    searching:['Buscando…','찾는 중…'], notFound:['No se encontró «{q}». Pruebe con otra clave.','「{q}」 를 찾지 못했습니다. 다른 코드로 찾아 보세요.'],
+    many:['{n} productos — elija uno:','{n}개 제품 — 하나를 고르세요:'], inactive:['(inactivo)','(비활성)'],
+    src:['Fuente: Maestro de precios ERP','출처: ERP 가격 마스터'], lists:['listas','리스트'], noPriceNote:['Sin precio = la marca no tiene precio de lista para este producto.','가격 없음 = 그 브랜드 리스트에 이 제품 가격이 없음.'],
+    lowest:['Más bajo','최저가'], noList:['Sin precio de lista','리스트가 없음'], base:['Base','기본'],
+    gSyd:['Neto SYD −5%','SYD 순가 −5%'], gEq:['Igual al competidor más bajo','경쟁사 최저가와 같게'], gLow:['Competidor más bajo −5%','경쟁사 최저가 −5%'],
+    goalNet:['Neto meta','목표 순가'], noCmp:['Sin precio para comparar','비교할 가격 없음'], outRange:['fuera de rango','범위 밖'],
+    start:['inicio','시작값'], lastChange:['Simulación: no se guarda. Fijos de la empresa · último cambio {d}{by}.','시뮬레이션은 저장되지 않습니다. 회사 고정값 · 마지막 변경 {d}{by}.'], dirSave:['Usted es director: «Guardar para todos» fija estos valores para toda la empresa.','디렉터: 「전체 적용 저장」을 누르면 이 값이 회사 고정값이 됩니다.'],
+    saving:['Guardando…','저장 중…'], saved:['Guardado. Todos verán estos descuentos hasta el próximo cambio.','저장했습니다. 다음에 바꿀 때까지 모두 이 할인률을 씁니다.'],
+    tDisc:['Descuento','할인률'], tPos:['Precio neto vs SYD (SYD = 100%)','SYD 대비 가격 포지션 (SYD 순가 = 100%)'], down:['Bajar descuento','할인률 내리기'], up:['Subir descuento','할인률 올리기'],
+    eDir:['Solo el director puede cambiarlos.','디렉터만 바꿀 수 있습니다.'], eBad:['Revise los valores (0 a 90%).','0~90% 사이로 넣으세요.'], eNet:['Sin conexión con el servidor.','서버에 연결할 수 없습니다.'],
+    eForb:['No tiene permiso para esta pantalla.','이 화면 권한이 없습니다.'], upc:['⏳ Cambios programados (aún no aplicados): ','⏳ 예약된 경쟁사 가격 변경(아직 미반영): '], since:['desde','부터'], newList:['nueva lista','새 리스트'], eShort:['Escriba al menos 3 caracteres.','3자 이상 넣으세요.']
+  };
+  function T(k,v){ var r=(DICT[k]||[k,k])[LANG==='ko'?1:0]; if(v) for(var x in v) r=r.split('{'+x+'}').join(v[x]); return r; }
+  if(EMBED) document.documentElement.classList.add('embed');
+  if(LANG==='ko'){ document.documentElement.lang='ko'; try{ document.title=document.title.replace('Comparar precios','가격 비교'); }catch(e){}
+    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'),function(el){ el.textContent=T(el.getAttribute('data-t')); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tp]'),function(el){ el.setAttribute('placeholder',T(el.getAttribute('data-tp'))); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ta]'),function(el){ el.setAttribute('aria-label',T(el.getAttribute('data-ta'))); }); }
+  // 가격 마스터 안에 띄울 때 — 높이를 부모 화면에 알려 iframe 이 내용만큼 늘어나게
+  function postH(){ if(!EMBED||window.parent===window) return; try{ window.parent.postMessage({rfxPriceCompareH:document.documentElement.scrollHeight},location.origin==='null'?'*':location.origin); }catch(e){} }
+  var esc=function(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var money=function(n){ return n==null||!isFinite(n)?'—':'$'+Number(n).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2}); };
+  var BR=['SYD','BAW','GROB','CTR'];
+  // 1216c · 브랜드별 할인률 = 회사 공통 고정값(서버 price_master_settings). 디렉터만 「Cambiar」로 바꾸고, 바꾼 값은 다음에 바꿀 때까지 모두에게 유지.
+  //   서버를 못 읽으면 기본값 SYD 23 · BAW 10 · GROB 30 · CTR 49. 예전 휴대폰 저장값(rfx_pc_disc)은 지운다.
+  var FIXED={SYD:23,BAW:10,GROB:30,CTR:49};
+  try{ localStorage.removeItem('rfx_pc_disc'); }catch(e){}
+  // 1216e · fixed = 회사 고정값(서버) · base = 지금 계산에 쓰는 값(누구나 ± 로 시뮬레이션 — 저장 안 함, 새로 들어오면 fixed).
+  var fixed=Object.assign({},FIXED), base=Object.assign({},FIXED), canEdit=false, discMeta=null;
+  function simOn(){ return BR.some(function(b){ return base[b]!==fixed[b]; }); }
+  function takeDisc(d){ if(!d) return false; var was=simOn(), ch=false; BR.forEach(function(b){ var v=Number(d[b]); if(isFinite(v)&&fixed[b]!==v){ fixed[b]=v; ch=true; } }); discMeta=d;
+    if(ch&&!was){ base=Object.assign({},fixed); return true; } return false; }   // 시뮬레이션 중이면 사용자가 바꾼 값을 덮지 않는다
+  var ctrD=base.CTR, item=null, items=[];
+  function session(){ try{ var o=JSON.parse(sessionStorage.getItem('refatrix_session')||'null'); if(o&&o.token) return o; }catch(e){} return {token:'',api:''}; }
+  function api(path){
+    var s=session();
+    return fetch(s.api+path,{headers:{'Authorization':'Bearer '+s.token}}).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ j.ok=r.ok; j.http=r.status; return j; }); })
+      .catch(function(){ return {ok:false,error:'network'}; });
+  }
+  var ERR={director_only:T('eDir'),bad_discount:T('eBad'),network:T('eNet'),forbidden:T('eForb'),short_query:T('eShort')};
+
+  // ── búsqueda ──
+  function search(){
+    var q=$('q').value.trim(); var m=$('msg');
+    if(q.replace(/[^A-Za-z0-9]/g,'').length<3){ m.className='msg err'; m.textContent=ERR.short_query; return; }
+    m.className='msg'; m.textContent=T('searching'); $('go').disabled=true; $('res').innerHTML='';
+    api('/api/price-compare/search?q='+encodeURIComponent(q)).then(function(d){
+      $('go').disabled=false;
+      if(!d.ok){ m.className='msg err'; m.textContent=ERR[d.error]||('Error: '+(d.error||d.http)); return; }
+      if(takeDisc(d.discounts)) renderSets();
+      var up=d.upcoming||[]; $('upc').classList.toggle('hidden',!up.length);
+      $('upc').textContent=up.length?T('upc')+up.map(function(u){ return u.brand+' '+(u.adj_pct!=null?(u.adj_pct>0?'+':'')+u.adj_pct+'%':T('newList'))+' '+(LANG==='ko'?u.date+' '+T('since'):T('since')+' '+u.date); }).join(' · '):'';
+      items=d.items||[];
+      if(!items.length){ m.className='msg err'; m.textContent=T('notFound',{q:q}); postH(); return; }
+      if(items.length===1){ m.textContent=''; pick(0); return; }
+      m.textContent=T('many',{n:items.length});
+      $('res').innerHTML=items.map(function(it,i){
+        var how=it.match&&it.match.via!=='ctr'?it.match.brand+' '+it.match.code+' → ':'';
+        return '<button data-i="'+i+'"><b>'+esc(how)+esc(it.code)+'</b>'+(it.active?'':' <small>'+T('inactive')+'</small>')+'<span>'+esc(it.name||'')+(it.aplicacion?' · '+esc(short(it.aplicacion)):'')+'</span></button>';
+      }).join('');
+      Array.prototype.forEach.call($('res').querySelectorAll('button'),function(b){ b.addEventListener('click',function(){ pick(Number(b.getAttribute('data-i'))); }); });
+      postH();
+    });
+  }
+  function short(s){ s=String(s||''); return s.length>70?s.slice(0,68)+'…':s; }
+  function pick(i){
+    item=items[i]; ctrD=base.CTR;   // 시뮬레이션 중인 경쟁사 할인률은 다른 제품으로 가도 그대로(같은 화면에 있는 동안) $('res').innerHTML=''; $('msg').textContent='';
+    $('view').classList.remove('hidden');
+    $('pName').textContent=item.name||item.code; $('pCode').textContent='CTR '+item.code;
+    $('pApp').textContent=item.aplicacion?short(item.aplicacion):'';
+    var c=item.competitors||{};
+    var codes={CTR:item.code, SYD:(item.syd_codes||'').split(' / ')[0]||'—',
+      BAW:(c.BAW&&(c.BAW.code||(c.BAW.codes||[])[0]))||'—', GROB:(c.GROB&&(c.GROB.code||(c.GROB.codes||[])[0]))||'—'};
+    $('chips').innerHTML=BR.map(function(b){ return '<div class="chip" style="background:var(--'+b+'t)"><b style="color:var(--'+b+'i)">'+b+'</b><span>'+esc(codes[b])+'</span></div>'; }).join('');
+    var dates=['BAW','GROB'].filter(function(b){ return c[b]&&c[b].list_date; }).map(function(b){ return b+' '+c[b].list_date; });
+    $('src').textContent=T('src')+(dates.length?' · '+T('lists')+' '+dates.join(' · '):'')+'. '+T('noPriceNote');
+    render();
+    if(!EMBED){ try{ $('view').scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){} }
+  }
+
+  // ── cálculo ──
+  function nets(){
+    var p=item.prices||{}; var out={};
+    BR.forEach(function(b){ var L=p[b]; var d=b==='CTR'?ctrD:base[b]; out[b]={list:L>0?L:null,d:d,net:L>0?Math.round(L*(1-d/100)*100)/100:null}; });
+    return out;
+  }
+  function clampD(v){ v=Math.round(Number(v)*2)/2; if(!isFinite(v)) v=base.CTR; return Math.max(0,Math.min(90,v)); }
+  function setD(v){ ctrD=clampD(v); render(); }
+  function render(){
+    if(!item) return;
+    var N=nets(); var ctr=N.CTR; var sydNet=N.SYD.net;   // 1216c · 가격 포지션 = 순가 ÷ SYD 순가(SYD = 100%)
+    var have=BR.filter(function(b){ return N[b].net!=null; });
+    var sorted=have.slice().sort(function(a,b){ return N[a].net-N[b].net; });
+    var min=sorted.length?N[sorted[0]].net:0, max=sorted.length?N[sorted[sorted.length-1]].net:0, lo=min*0.6;
+    var rows=sorted.map(function(b,i){
+      var n=N[b]; var w=max>lo?Math.round(100*(n.net-lo)/(max-lo)):100;
+      var gap;
+      if(b==='CTR') gap='<span class="gap me">'+(i===0?T('lowest'):'CTR')+'</span>';
+      else if(ctr.net==null) gap='<span class="gap me">—</span>';
+      else { var dd=ctr.net-n.net, pc=dd/n.net*100; var cheaper=dd<=0;
+        gap='<span class="gap '+(cheaper?'ok':'bad')+'">CTR '+(dd>0?'+':dd<0?'−':'')+money(Math.abs(dd))+' ('+(pc>0?'+':'')+pc.toFixed(1)+'%)</span>'; }
+      return '<div class="row"><div class="rtop"><span class="rk" style="background:var(--'+b+');color:'+(b==='GROB'?'#3D3000':'#fff')+'">'+(i+1)+'</span>'
+        +'<span class="bn" style="color:var(--'+b+'i)">'+b+'</span><span class="dp" style="color:var(--'+b+'i);background:var(--'+b+'t)" title="'+T('tDisc')+'">−'+fmtD(n.d)+'%</span>'
+        +(sydNet?'<span class="pos'+(b==='SYD'?' base':'')+'" title="'+T('tPos')+'">'+fmtD(Math.round(n.net/sydNet*1000)/10)+'%</span>':'')
+        +'<span class="px"><s>'+money(n.list)+'</s><b>'+money(n.net)+'</b></span></div>'
+        +'<div class="rbot"><div class="bar"><i style="width:'+Math.max(4,w)+'%;background:var(--'+b+')"></i></div>'+gap+'</div></div>';
+    });
+    BR.filter(function(b){ return N[b].net==null; }).forEach(function(b){
+      rows.push('<div class="row"><div class="rtop"><span class="rk" style="background:#E5E7EB;color:#5B6270">–</span><span class="bn" style="color:var(--'+b+'i)">'+b+'</span><span class="na">'+T('noList')+'</span></div></div>');
+    });
+    $('rows').innerHTML=rows.join('');
+    $('dIn').value=fmtD(ctrD); $('dRange').value=Math.min(80,ctrD); $('ctrNet').textContent=money(ctr.net);
+    $('baseTick').textContent=T('base')+' '+fmtD(base.CTR)+'%';
+    // metas
+    var comp=['SYD','BAW','GROB'].filter(function(b){ return N[b].net!=null; });
+    var low=comp.length?comp.reduce(function(a,b){ return N[b].net<N[a].net?b:a; }):null;
+    var G=[{t:T('gSyd'),goal:N.SYD.net!=null?N.SYD.net*0.95:null},
+           {t:T('gEq')+(low?' ('+low+')':''),goal:low?N[low].net:null},
+           {t:T('gLow')+(low?' ('+low+')':''),goal:low?N[low].net*0.95:null}];
+    $('tg').innerHTML=G.map(function(x,i){
+      var r=x.goal!=null&&ctr.list?(1-x.goal/ctr.list)*100:null; var ok=r!=null&&r>=0&&r<=90;
+      var on=ok&&Math.abs(clampD(r)-ctrD)<0.01;
+      return '<button data-t="'+i+'" data-r="'+(ok?r:'')+'"'+(ok?'':' disabled')+' class="'+(on?'on':'')+'"><span><b>'+esc(x.t)+'</b><small>'+(x.goal!=null?T('goalNet')+' '+money(x.goal):T('noCmp'))+'</small></span><em>'+(ok?r.toFixed(1)+'%':(r!=null?T('outRange'):'—'))+'</em></button>';
+    }).join('');
+    Array.prototype.forEach.call($('tg').querySelectorAll('button[data-r]'),function(b){ b.addEventListener('click',function(){ var r=b.getAttribute('data-r'); if(r!=='') setD(Number(r)); }); });
+    postH();
+  }
+  function fmtD(v){ return (Math.round(v*10)/10).toString(); }
+
+  // ── ajustes ──
+  function renderSets(){
+    // 경쟁사(SYD·BAW·GROB) = 누구나 ± · CTR 시작값 = 디렉터만 ±(저장용). 바뀐 값은 노란색.
+    $('sets').innerHTML=BR.map(function(b){
+      var can=b!=='CTR'||canEdit; var diff=base[b]!==fixed[b];
+      return '<div class="set"><span class="sw" style="background:var(--'+b+')"></span><span class="nm" style="color:var(--'+b+'i)">'+b+(b==='CTR'?' <small style="color:var(--muted);font-weight:500">'+T('start')+'</small>':'')+'</span>'
+        +(diff?'<span class="fx">'+T('fixedL')+' '+fmtD(fixed[b])+'%</span>':'')
+        +(can?'<button data-b="'+b+'" data-v="-1" aria-label="'+T('down')+' '+b+'">−</button>':'')
+        +'<span class="v"'+(diff?' style="color:#8A5A00;background:#FFF4D6;border-radius:6px"':'')+'>'+fmtD(base[b])+'%</span>'
+        +(can?'<button data-b="'+b+'" data-v="1" aria-label="'+T('up')+' '+b+'">+</button>':'')+'</div>'; }).join('');
+    Array.prototype.forEach.call($('sets').querySelectorAll('button'),function(x){ x.addEventListener('click',function(){
+      var b=x.getAttribute('data-b'); base[b]=Math.max(0,Math.min(90,base[b]+Number(x.getAttribute('data-v'))));
+      if(b==='CTR') ctrD=base.CTR; $('setMsg').textContent=''; renderSets(); render(); }); });
+    var on=simOn();
+    $('simTag').classList.toggle('hidden',!on); $('simBar').classList.toggle('hidden',!on); $('save').classList.toggle('hidden',!(on&&canEdit));
+    var info=discMeta&&discMeta.updated_at?T('lastChange',{d:String(discMeta.updated_at).slice(0,10),by:discMeta.by_name?' ('+discMeta.by_name+')':''}):T('setInfo');
+    $('setInfo').textContent=info+(canEdit?' '+T('dirSave'):'');
+    postH();
+  }
+  function loadDiscounts(){
+    return api('/api/price-compare/discounts').then(function(d){
+      if(!d.ok) return;
+      canEdit=!!d.can_edit; var ch=takeDisc(d);
+      if(ch&&item){ ctrD=base.CTR; render(); }
+      renderSets();
+    });
+  }
+  $('resetSim').addEventListener('click',function(){ base=Object.assign({},fixed); ctrD=base.CTR; $('setMsg').textContent=''; renderSets(); render(); });
+  $('save').addEventListener('click',function(){
+    var s0=session(); $('save').disabled=true; $('setMsg').className='msg'; $('setMsg').textContent=T('saving');
+    fetch(s0.api+'/api/price-compare/discounts',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+s0.token},body:JSON.stringify({SYD:base.SYD,BAW:base.BAW,GROB:base.GROB,CTR:base.CTR})})
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ j.ok=r.ok; return j; }); }).catch(function(){ return {ok:false,error:'network'}; })
+      .then(function(d){
+        $('save').disabled=false;
+        if(!d.ok){ $('setMsg').className='msg err'; $('setMsg').textContent=ERR[d.error]||('Error: '+(d.detail||d.error)); return; }
+        BR.forEach(function(b){ var v=Number(d[b]); if(isFinite(v)) fixed[b]=v; }); discMeta=d; base=Object.assign({},fixed);
+        $('setMsg').className='msg'; $('setMsg').textContent=T('saved');
+        renderSets(); render();
+      });
+  });
+
+  $('go').addEventListener('click',search);
+  $('q').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); search(); } });
+  $('dRange').addEventListener('input',function(){ setD($('dRange').value); });
+  $('dIn').addEventListener('change',function(){ setD(String($('dIn').value).replace(',','.')); });
+  Array.prototype.forEach.call(document.querySelectorAll('.steps button'),function(b){ b.addEventListener('click',function(){ setD(ctrD+Number(b.getAttribute('data-s'))); }); });
+  renderSets(); loadDiscounts();
+  try{ var h=new URLSearchParams(location.hash.slice(1)); var c=h.get('code'); if(c){ $('q').value=c; search(); } }catch(e){}
+  window.addEventListener('resize',postH); postH();
+  window.__PC={ search:search, loadDiscounts:loadDiscounts, lang:LANG, embed:EMBED, _state:function(){ return {base:base,ctrD:ctrD,item:item}; } };
+})();
+</script>
+<script>/* 1216d · 가격 마스터 안(embed=1)에서는 상단 메뉴 없이 */(function(){ try{ var e=/(^|[?&#])embed=1(&|$)/.test(location.search+"&"+location.hash); if(e) return; }catch(x){} var s=document.createElement("script"); s.src="refatrix-nav.js?v=20261216a"; document.body.appendChild(s); })();</script>
+</body>
+</html>

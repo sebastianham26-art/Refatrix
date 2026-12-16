@@ -387,19 +387,21 @@ export async function executeWithReceipt(q, { docId, uid, amount, date, memo, fi
 // 금액 없는 결재(휴가신청 등)인데 「집행 대기」에 걸린 문서 — 서버 시작 때 한 번 집행 생략 처리(대표이사 사후승인으로 넘어감)
 async function repairNoAmountExec(log) {
   try {
-    const ids = (await query(`SELECT d.id FROM approval_documents d JOIN approval_categories c ON c.id = d.category_id
-                               WHERE c.no_amount = true AND d.deleted_at IS NULL AND d.status='approved' AND d.exec_status='pending'`)).rows.map((r) => Number(r.id));
+    //   + 집행 단계를 뺀(exec_required=false) 문서가 집행 대기에 남은 경우(0395 일시불 비용 문서 집행 생략)
+    const ids = (await query(`SELECT d.id FROM approval_documents d LEFT JOIN approval_categories c ON c.id = d.category_id
+                               WHERE (c.no_amount = true OR d.exec_required = false) AND d.deleted_at IS NULL AND d.status='approved' AND d.exec_status='pending'`)).rows.map((r) => Number(r.id));
     for (const id of ids) {
       await withTx(async (c) => {
         const q = c.query.bind(c);
         const b = await loadBundle(q, id, true);
         if (!b || b.doc.status !== 'approved' || b.doc.exec_status !== 'pending') return;
         await q(`UPDATE approval_documents SET exec_required=false WHERE id=$1`, [id]); b.doc.exec_required = false;
-        await autoExecute(q, b.doc, b.lines, null, '금액 없는 결재(휴가신청 등) — 집행 단계 없음');
+        const noAmt = await catNoAmount(q, b.doc.category_id);
+        await autoExecute(q, b.doc, b.lines, null, noAmt ? '금액 없는 결재(휴가신청 등) — 집행 단계 없음' : '비용 문서 집행 단계 없음(일시불) — 실제 지급은 재무 › 거래등록');
         await syncApprovalDoc(q, id, null);
       });
     }
-    if (ids.length && log) log.info({ ids }, 'approval: no_amount 문서 집행 생략 처리');
+    if (ids.length && log) log.info({ ids }, 'approval: 집행 대기 문서 집행 생략 처리(금액 없음 · 집행 단계 없음)');
   } catch (e) { if (log) log.warn({ err: e && e.message }, 'approval: no_amount 집행 정리 실패'); }
 }
 
@@ -620,8 +622,11 @@ export default async function approvalRoutes(app) {
       if (v.error) throw new Stop('bad_input', { detail: v.error });
       val = JSON.stringify(v.steps);
     }
-    // 0247 집행(재무) 단계 넣기/빼기 — 디렉터 기안만. 직원 기안은 항상 집행 있음(상신 후 디렉터가 결재선 수정에서 바꾼다).
-    const execReq = req.ctx.perm.role === 'director' ? req.body?.exec_required !== false : true;
+    // 0247 집행(재무) 단계 넣기/빼기 — 디렉터 기안은 화면에서 고른 값.
+    // 2026-12-16 Sebastian: 비용 문서에서 집행 단계를 뺀다 — 일시불은 집행 없음(승인 = 집행완료 → 사후승인, 실제 지급은 재무 › 거래등록).
+    //   분할·정기 지급은 회차마다 지급일이 달라 자금계획에 남아야 하므로 회차별 집행 유지. 디렉터는 결재선 수정에서 언제든 넣고 뺄 수 있음.
+    const pt = (await q(`SELECT payment_type FROM approval_documents WHERE id=$1`, [id])).rows[0]?.payment_type || 'once';
+    const execReq = req.ctx.perm.role === 'director' && typeof req.body?.exec_required === 'boolean' ? req.body.exec_required : pt !== 'once';
     await q(`UPDATE approval_documents SET custom_steps=$2, exec_required=$3 WHERE id=$1`, [id, val, execReq]);
   }
   const docGuard = { preHandler: [authGuard], bodyLimit: APPROVAL_DOC_BODY_LIMIT };   // 본문 그림 포함

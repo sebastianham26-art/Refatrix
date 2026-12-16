@@ -733,7 +733,7 @@ function actionsHtml(){
  if(a.includes('flag'))b.push(btn('flag','이의제기','danger'));
  if(a.includes('post_confirm'))b.push(btn('approve','사후승인 확인','pri'));
  if(a.includes('close_flag'))b.push(btn('postclose','이의 종결 · 사후 확인','pri'));
- if(a.includes('execute'))b.push(DET.commission?(DET.commission.commission_payment_id?'':`<a class="btn gold" href="${CM_URL(DET.commission)}" target="_blank" title="커미션 지급승인 문서 — 재무 › 커미션에서 서명된 수령증을 올리면 지급 전표와 함께 집행·마감됩니다">💵 커미션 화면에서 수령증으로 지급</a>`):btn('exec','집행 처리','gold'));
+ if(a.includes('execute')&&!catNoAmt(d.category_id))b.push(DET.commission?(DET.commission.commission_payment_id?'':`<a class="btn gold" href="${CM_URL(DET.commission)}" target="_blank" title="커미션 지급승인 문서 — 재무 › 커미션에서 서명된 수령증을 올리면 지급 전표와 함께 집행·마감됩니다">💵 커미션 화면에서 수령증으로 지급</a>`):btn('exec','집행 처리','gold'));
  if(a.includes('withdraw'))b.push(btn('withdraw','회수',''));
  if(a.includes('edit'))b.push(btn('edit','편집',''));
  if(a.includes('submit'))b.push(btn('submitd','상신','pri'));
@@ -1117,9 +1117,11 @@ function edInsertText(text){
 }
 
 /* ─── 작성 ─── */
+// 2026-12-16 비용 문서 집행 단계: 일시불 = 없음 · 분할·정기 = 회차별 집행(디렉터가 직접 바꾸면 그 값)
+function cdExec(cd){return typeof cd.exec==='boolean'?cd.exec:cd.payment_type!=='once';}
 function newCd(){return{id:null,category_id:'',title:'',vendor:'',pay_due:'',pay_method:'계좌이체',orig_sub:'',iva_applied:true,currency:'MXN',payment_type:'once',
  plan:{freq:'weekly',count:4,start:todayMX(),per_sub:''},sched:[{due_date:'',amount:''},{due_date:'',amount:''}],body_nodes:[],
- refs:[],shares:[],include_finance:true,exec:true,steps:null,files:[],newFiles:[],parent_no:null,version:1,fx_locked:null,replaces:[],replace_choice:null,replace_rule_id:null,cl:clNew()};}
+ refs:[],shares:[],include_finance:true,exec:null,steps:null,files:[],newFiles:[],parent_no:null,version:1,fx_locked:null,replaces:[],replace_choice:null,replace_rule_id:null,cl:clNew()};}
 function cdFromDet(){
  const d=DET.doc,plan=d.payment_plan||{};
  return{id:d.id,category_id:d.category_id||'',title:d.title,vendor:d.vendor||'',pay_due:d.pay_due||'',pay_method:d.pay_method||'계좌이체',
@@ -1165,8 +1167,8 @@ function csEditorHtml(cd){
   <button class="x" data-act="csup" data-i="${i}" ${i?'':'disabled'} aria-label="위로">↑</button><button class="x" data-act="csdn" data-i="${i}" ${i<st.length-1?'':'disabled'} aria-label="아래로">↓</button><button class="x" data-act="csdel" data-i="${i}" aria-label="삭제">✕</button></div>`).join('')}
  <div class="addstep" style="margin-top:8px">${tsel('data-cs="addT"',ui.csAddT||'agree')}${usel('data-cs="addU"',ui.csAddU||B.settings.finance_user_id)}<button class="btn sm" data-act="csadd">＋ 단계 추가</button>
   ${B.settings.finance_user_id&&!st.some(x=>x.step_type==='agree'&&same(x.user_id,B.settings.finance_user_id))?`<button class="btn sm le-btn" data-act="csfin">＋ 재무 합의 (${esc(U(B.settings.finance_user_id))})</button>`:''}</div>
- ${execRowHtml(cd.exec,'csexec')}
- ${st.length?'':`<p class="sub" style="margin:6px 0 0">내 결재 뒤 단계가 없으면 상신 즉시 승인완료${cd.exec?'(집행대기)':''}됩니다. 기준액 이상이면 대표이사 사전승인은 자동으로 붙습니다.</p>`}`;
+ ${execRowHtml(cdExec(cd),'csexec')}
+ ${st.length?'':`<p class="sub" style="margin:6px 0 0">내 결재 뒤 단계가 없으면 상신 즉시 승인완료${cdExec(cd)?'(집행대기)':''}됩니다. 기준액 이상이면 대표이사 사전승인은 자동으로 붙습니다.</p>`}`;
 }
 // 집행(재무) 단계 넣기/빼기 한 줄 — 작성 화면·결재선 수정 공용
 function execRowHtml(on,act,lockedMsg){
@@ -1412,7 +1414,7 @@ function updateCompose(){
  const fxEl=$('#cFx');if(fxEl)fxEl.innerHTML=fx.rate?`환산 <b>${money(r2(c.total*fx.rate))} MXN</b> · USD 1 = MXN ${fx.rate} <span class="sub">(${esc(fx.label)})</span>`:esc(fx.label);
  const p=previewLines(cd),parts=[];
  p.ls.forEach(l=>{
-  if(l.t==='post_ceo')parts.push(cd.exec!==false?'<span class="lp fixed"><small>집행</small>재무</span>':'<span class="lp fixed off" title="집행 단계 없음"><small>집행</small>생략</span>');
+  if(l.t==='post_ceo')parts.push(cdExec(cd)?'<span class="lp fixed"><small>집행</small>재무</span>':'<span class="lp fixed off" title="집행 단계 없음"><small>집행</small>생략</span>');
   parts.push(`<span class="lp ${l.t==='pre_ceo'?'ceo':''} ${l.t==='post_ceo'?'ceo post':''}"><small>${SL(l.t)}</small>${esc(l.u==null?'(미지정)':U(l.u))}${same(l.u,B.me.id)&&l.t!=='draft'?' (본인)':''}</span>`);
  });
  $('#lprev').innerHTML=parts.join('<span class="arrow">›</span>');
@@ -1442,7 +1444,7 @@ async function saveCd(submit){
   schedule:cd.payment_type==='installment'?c.rows.map(r=>({due_date:r.due_date||null,amount:r.amount})):null,
   body_rich:cd.body_nodes,refs:cd.refs,shares:cd.shares,include_finance:cd.include_finance,
   custom_steps:B.me.isDirector&&!cd.revise?cdSteps(cd).map(x=>({step_type:x.step_type,user_id:Number(x.user_id)})):undefined,
-  exec_required:B.me.isDirector&&!cd.revise?cd.exec!==false:undefined,
+  exec_required:B.me.isDirector&&!cd.revise&&typeof cd.exec==='boolean'?cd.exec:undefined,
   replace_choice:cd.revise?undefined:(cd.replace_choice||null),replace_rule_id:cd.revise||cd.replace_choice!=='rule'?undefined:Number(cd.replace_rule_id),
   replaces_txn_ids:cd.revise?undefined:(cd.replace_choice==='manual'?(cd.replaces||[]).map(Number):(cd.replace_choice==='rule'?undefined:[])),
   cost_link:clPayload('cd')};
@@ -1702,7 +1704,7 @@ function leInit(){
  const pl=DET.lines.find(l=>l.step_type==='post_ceo');
  ui.le={locked:main.filter(l=>l.step_type==='draft'||LOCK.includes(l.status)),
   rows:DET.doc.status==='progress'?main.filter(l=>l.step_type!=='draft'&&!LOCK.includes(l.status)).map(l=>({step_type:l.step_type,user_id:l.user_id,status:l.status})):[],
-  post:pl?pl.user_id:B.settings.ceo_user_id,reason:'',addT:'agree',addU:'',exec:DET.doc.exec_required!==false};
+  post:pl?pl.user_id:B.settings.ceo_user_id,reason:'',addT:'agree',addU:'',exec:DET.doc.exec_required!==false&&!catNoAmt(DET.doc.category_id)};
 }
 function leUserSel(attr,cur,exclude){
  return `<select ${attr}>${B.users.filter(u=>u.active&&!same(u.id,exclude)).map(u=>`<option value="${u.id}" ${same(u.id,cur)?'selected':''}>${esc(u.name)} · ${esc(u.dept||ROLE_KO[u.role]||u.role)}</option>`).join('')}</select>`;
@@ -1718,8 +1720,8 @@ const MODALS={
    ${r.status==='pending'?'<span class="st">현재 차례</span>':''}
    <button class="x" data-act="leup" data-i="${i}" ${i?'':'disabled'} aria-label="위로">↑</button><button class="x" data-act="ledn" data-i="${i}" ${i<L.rows.length-1?'':'disabled'} aria-label="아래로">↓</button><button class="x" data-act="ledel" data-i="${i}" aria-label="삭제">✕</button></div>`).join('')}</div>
   ${prog?`<div class="addstep" style="margin:10px 0"><select data-le="addT">${Object.entries(LE_TYPES).map(([k,v])=>`<option value="${k}" ${L.addT===k?'selected':''}>${v}</option>`).join('')}</select>${leUserSel('data-le="addU"',L.addU,d.drafter_id)}<button class="btn sm" data-act="leadd">＋ 단계 추가</button></div>`:'<p class="sub">집행이 끝난 문서는 사후승인자만 바꿀 수 있습니다.</p>'}
-  ${d.exec_status==='done'?execRowHtml(d.exec_required!==false,'leexec',d.exec_required===false?'생략됨':'집행 완료'):execRowHtml(L.exec,'leexec')}
-  ${!L.exec&&d.exec_required!==false&&d.status==='approved'&&d.exec_status==='pending'?'<div class="warn">저장하면 재무 집행 없이 <b>바로 집행완료</b>(예정 금액)로 처리되고 대표이사 사후승인으로 넘어갑니다.</div>':''}
+  ${catNoAmt(d.category_id)?'<div class="le-row exec off locked"><span class="no2">₩</span><span class="grow"><b>집행 단계 없음</b> — 금액 없는 결재(휴가신청 등)는 승인되면 바로 대표이사 사후승인으로 넘어갑니다</span></div>':d.exec_status==='done'?execRowHtml(d.exec_required!==false,'leexec',d.exec_required===false?'생략됨':'집행 완료'):execRowHtml(L.exec,'leexec')}
+  ${!catNoAmt(d.category_id)&&!L.exec&&d.exec_required!==false&&d.status==='approved'&&d.exec_status==='pending'?'<div class="warn">저장하면 재무 집행 없이 <b>바로 집행완료</b>(예정 금액)로 처리되고 대표이사 사후승인으로 넘어갑니다.</div>':''}
   <div class="le-row"><span class="no2">⌁</span><span class="grow"><b>대표이사 사후승인</b> ${leUserSel('data-le="post"',L.post,d.drafter_id)}</span></div>
   <div class="fld" style="margin-top:10px"><label>사유 (선택 · 이력에 남음)</label><input class="inp" data-le="reason" value="${esc(L.reason)}" placeholder="예: 금액 검토 필요로 재무 합의 추가"></div>
   <div class="warn info">디렉터 결재는 1개여야 하고, 대표이사 사전승인은 맨 끝에만 둘 수 있습니다. 기안자는 결재선에 넣을 수 없습니다.</div>${mBtns('저장')}`;},
