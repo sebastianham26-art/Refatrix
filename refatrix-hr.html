@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261217a</title>
+<title>Refatrix ERP · RH · build hr20261217b</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -1269,8 +1269,8 @@
     $('runNew').textContent=r?'다시 열기':'아기날도 계산';$('runNew').classList.toggle('ghost',!!r);
     if(r){S.runSel=r.id;return openRun(r.id);}
     S.runSel=null;S.run=null;
-    // 2026 아기날도 지급일 = 12/17(Sebastian) · 2026 수령증은 CONTPAQi 가 이미 발행 → 기본 체크
-    const def=y+'-12-'+(y===2026?'17':'18'),past=def<B.today||y===2026;
+    // 2026 아기날도 지급일 = 12/17(Sebastian) · CONTPAQi 발행분은 취소함(12/17) → ERP 에서 발행
+    const def=y+'-12-'+(y===2026?'17':'18'),past=def<B.today;
     $('runDet').innerHTML='<div class="card" style="margin-top:0"><h2 style="margin:0 0 6px" translate="no">WEEK AGUINALDO '+y+'</h2>'+
       '<div class="row" style="align-items:end"><div><label>지급일 (LFT 87 — 12월 20일까지)</label><input type="date" id="aguiPay" value="'+def+'"></div>'+
       '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="aguiExt"'+(past?' checked':'')+'> CONTPAQi 에서 이미 CFDI 발행함 (ERP 는 수령증을 발행하지 않음)</label>'+
