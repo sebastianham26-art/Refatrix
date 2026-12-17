@@ -43,7 +43,9 @@ async function event(q, docId, actorId, action, detail) {
     [docId, actorId ?? null, action, detail || null]);
 }
 
-export function planMemo(doc, seq, total) {
+export function planMemo(doc, seq, total, label = null) {
+  // 0397 회차 이름(급여·아기날도 직원별) — 「[결재] EXP-… Nómina W51 · #005 Luis Guzman · 급여 지급승인 …」
+  if (label) return `${APPROVAL_MEMO_PREFIX} ${doc.doc_no || ''} ${label}`.replace(/\s+/g, ' ').trim().slice(0, 500);
   return `${APPROVAL_MEMO_PREFIX} ${doc.doc_no || ''} ${doc.title || ''}${total > 1 ? ` (${seq}/${total})` : ''}${doc.vendor ? ` · ${doc.vendor}` : ''}`
     .replace(/\s+/g, ' ').trim().slice(0, 500);
 }
@@ -92,7 +94,7 @@ async function satGroupTotals(q, rows) {
 }
 async function loadPays(q, docId) {
   return satGroupTotals(q, (await q(
-    `SELECT p.id, p.seq, to_char(p.due_date,'YYYY-MM-DD') AS due_date, p.planned_amount, p.planned_mxn, p.status, p.exec_source,
+    `SELECT p.id, p.seq, (to_jsonb(p)->>'label') AS label, to_char(p.due_date,'YYYY-MM-DD') AS due_date, p.planned_amount, p.planned_mxn, p.status, p.exec_source,
             p.txn_id, p.actual_amount, p.actual_mxn, to_char(p.exec_date,'YYYY-MM-DD') AS exec_date,
             t.id AS t_id, t.status AS t_status, (t.deleted_at IS NOT NULL) AS t_deleted, t.amount AS t_amount, t.currency AS t_currency,
             t.fx_rate AS t_fx, t.amount_mxn AS t_mxn, to_char(t.txn_date,'YYYY-MM-DD') AS t_date, t.category_code AS t_cat, t.memo AS t_memo,
@@ -161,7 +163,7 @@ export async function syncApprovalDoc(q, docId, actorId = null) {
     const date = (apDone && p.exec_date) || p.due_date || doc.pay_due || new Date().toISOString().slice(0, 10);
     const amt = round2(n(apDone && p.actual_amount != null ? p.actual_amount : p.planned_amount));
     const mxn = round2(n(apDone && p.actual_mxn != null ? p.actual_mxn : (p.planned_mxn ?? p.planned_amount)));
-    const memo = planMemo(doc, p.seq, total);
+    const memo = planMemo(doc, p.seq, total, p.label);
     const fxRow = doc.currency === 'USD' && apDone && amt > 0 ? Math.round((mxn / amt) * 1e6) / 1e6 : fx;
     if (want) {
       if (p.t_id != null && p.t_status === 'plan') {
@@ -547,10 +549,10 @@ export async function approvalOptions(q, { search } = {}) {
   let cond = '';
   if (search && String(search).trim()) {
     args.push(`%${String(search).trim().toLowerCase()}%`);
-    cond = ` AND lower(COALESCE(d.doc_no,'') || ' ' || d.title || ' ' || COALESCE(d.vendor,'')) LIKE $${args.length}`;
+    cond = ` AND lower(COALESCE(d.doc_no,'') || ' ' || d.title || ' ' || COALESCE(d.vendor,'') || ' ' || COALESCE(to_jsonb(p)->>'label','')) LIKE $${args.length}`;   // 0397 직원 이름으로도
   }
   const rows = (await q(
-    `SELECT p.id AS payment_id, p.seq, (SELECT count(*)::int FROM approval_payments x WHERE x.document_id=p.document_id) AS pay_n,
+    `SELECT p.id AS payment_id, p.seq, (to_jsonb(p)->>'label') AS label, (SELECT count(*)::int FROM approval_payments x WHERE x.document_id=p.document_id) AS pay_n,
             to_char(p.due_date,'YYYY-MM-DD') AS due_date, p.planned_amount, p.planned_mxn, p.status AS pay_status, p.exec_source,
             p.actual_amount, p.actual_mxn, p.txn_id, t.status AS t_status,
             d.id AS doc_id, d.doc_no, d.title, d.vendor, d.currency, d.fx_rate, d.pay_method, d.exec_required,
@@ -563,7 +565,7 @@ export async function approvalOptions(q, { search } = {}) {
       WHERE p.status <> 'skipped' AND NOT (p.status='done' AND p.exec_source='finance') AND (t.id IS NULL OR t.status='plan')${cond}
       ORDER BY p.due_date NULLS LAST, d.doc_no, p.seq LIMIT 300`, args)).rows;
   return rows.map((r) => ({
-    payment_id: Number(r.payment_id), seq: Number(r.seq), pay_n: Number(r.pay_n), due_date: r.due_date,
+    payment_id: Number(r.payment_id), seq: Number(r.seq), pay_n: Number(r.pay_n), due_date: r.due_date, label: r.label || null,
     planned_amount: n(r.planned_amount), planned_mxn: n(r.planned_mxn ?? r.planned_amount), pay_status: r.pay_status, exec_source: r.exec_source,
     plan_txn_id: r.txn_id != null && r.t_status === 'plan' ? Number(r.txn_id) : null,
     doc_id: Number(r.doc_id), doc_no: r.doc_no, title: r.title, vendor: r.vendor, currency: r.currency, fx_rate: n(r.fx_rate),
@@ -599,4 +601,10 @@ export async function paymentFinanceMap(q, docId) {
   const m = {};
   for (const r of rows) m[Number(r.id)] = { txn_id: r.status ? Number(r.txn_id) : null, fin: r.status || null, txn_date: r.txn_date || null, exec_source: r.exec_source || null };
   return m;
+}
+
+// 0397 회차별 거래 연결 상태(직원별 회차 나누기 전 점검용)
+export async function paymentLinkStates(q, docId) {
+  return (await q(`SELECT p.id, p.status, p.txn_id, t.status AS t_status, (to_jsonb(p)->>'label') AS label
+                     FROM approval_payments p LEFT JOIN transactions t ON t.id=p.txn_id WHERE p.document_id=$1`, [docId])).rows;
 }

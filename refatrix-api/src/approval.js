@@ -378,7 +378,8 @@ export function buildSchedule({ type, total, pay_due, plan, rows }) {
       const a = round2(r && r.amount);
       if (!(a > 0)) return { error: 'bad_amount' };
       if (r.due_date != null && r.due_date !== '' && !isYmd(r.due_date)) return { error: 'bad_date' };
-      out.push({ seq: i + 1, due_date: r.due_date || null, amount: a });
+      const label = r && r.label != null ? String(r.label).replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+      out.push({ seq: i + 1, due_date: r.due_date || null, amount: a, ...(label ? { label } : {}) });   // 0397 회차 이름(급여 직원별)
     }
     const sum = round2(out.reduce((s, r) => s + r.amount, 0));
     if (Math.abs(sum - tot) > 0.01) return { error: 'schedule_sum', sum, total: tot };

@@ -967,7 +967,7 @@ function renderDetail(){
  <p class="kv-h" style="margin:14px 0 6px">지급 일정 <span class="sub" style="font-weight:400">${DET.payments.length}회${usd?' · USD 회차는 실제 지급일 환율로 MXN 환산해 고정':''}</span></p>
  <div class="scroll"><table class="tbl pays"><thead><tr><th>회차</th><th>예정일</th><th>예정 금액</th><th>상태</th><th>실적</th><th>지급일</th><th>증빙</th><th>자금</th><th></th></tr></thead><tbody>
  ${DET.payments.map(p=>{const ev=DET.files.filter(f=>same(f.payment_id,p.id)&&!f.voided_at).length;
-  return `<tr><td>${p.seq}</td><td>${esc(p.due_date||'—')}</td><td>${cm(p.planned_amount,d.currency)}${usd?`<div class="sub">${money(p.planned_mxn)} MXN</div>`:''}</td>
+  return `<tr><td>${p.seq}${p.label?`<div class="sub">${esc(p.label)}</div>`:''}</td><td>${esc(p.due_date||'—')}</td><td>${cm(p.planned_amount,d.currency)}${usd?`<div class="sub">${money(p.planned_mxn)} MXN</div>`:''}</td>
   <td>${p.status==='done'?'<span class="bdg b-teal">집행</span>':p.status==='skipped'?'<span class="bdg b-gray">중단</span>':'<span class="bdg b-gold">예정</span>'}</td>
   <td>${p.status==='done'?`${cm(p.actual_amount,d.currency)}${usd?`<div class="sub">× ${p.fx_rate} (${esc(p.fx_date||'')}) = ${money(p.actual_mxn)} MXN</div>`:''}`:p.status==='skipped'?`<span class="sub">${esc(p.skip_reason||'')}</span>`:''}</td>
   <td>${esc(p.exec_date||'')}${p.exec_by?`<div class="sub">${esc(U(p.exec_by))}</div>`:''}</td><td>${ev?`📎 ${ev}`:''}${p.fin==='actual'?`${ev?'<br>':''}<span class="sub">📄 결재문서</span>`:''}</td>
@@ -1127,7 +1127,7 @@ function cdFromDet(){
  return{id:d.id,category_id:d.category_id||'',title:d.title,vendor:d.vendor||'',pay_due:d.pay_due||'',pay_method:d.pay_method||'계좌이체',
   orig_sub:String(d.orig_sub??d.planned_sub??''),iva_applied:d.iva_applied,currency:d.currency||'MXN',payment_type:d.payment_type||'once',
   plan:{freq:plan.freq||'weekly',count:plan.count||4,start:plan.start||todayMX(),per_sub:plan.per_sub!=null?String(plan.per_sub):''},
-  sched:d.payment_type==='installment'?DET.payments.map(p=>({due_date:p.due_date||'',amount:String(p.planned_amount)})):[{due_date:'',amount:''},{due_date:'',amount:''}],
+  sched:d.payment_type==='installment'?DET.payments.map(p=>({due_date:p.due_date||'',amount:String(p.planned_amount),label:p.label||''})):[{due_date:'',amount:''},{due_date:'',amount:''}],
   body_nodes:DET.body_nodes||[],
   refs:DET.viewers.filter(v=>v.kind==='ref').map(v=>v.user_id),shares:DET.viewers.filter(v=>v.kind==='share').map(v=>v.user_id),
   include_finance:d.include_finance,exec:d.exec_required!==false,steps:Array.isArray(d.custom_steps)?d.custom_steps.map(x=>({...x})):null,files:DET.files.slice(),newFiles:[],parent_no:d.parent_no,version:d.version,
@@ -1741,7 +1741,7 @@ const MODALS={
   const linked=DET.files.filter(f=>!f.voided_at&&B.exec_kinds.includes(f.kind)&&(same(f.payment_id,p.id)||(n1===1&&f.payment_id==null)));
   const free=DET.files.filter(f=>!f.voided_at&&B.exec_kinds.includes(f.kind)&&f.payment_id==null&&n1>1);
   const last=DET.payments.filter(x=>x.status==='planned').length===1;
-  return `<h2>집행 처리${n1>1?` · ${p.seq}/${n1}회차`:''}</h2><p class="sub">${esc(d.doc_no)} · ${esc(d.title)} · 예정 ${cm(p.planned_amount,d.currency)}${p.due_date?` · 예정일 ${esc(p.due_date)}`:''}</p>
+  return `<h2>집행 처리${n1>1?` · ${p.seq}/${n1}회차`:''}${p.label?` · ${esc(p.label)}`:''}</h2><p class="sub">${esc(d.doc_no)} · ${esc(d.title)} · 예정 ${cm(p.planned_amount,d.currency)}${p.due_date?` · 예정일 ${esc(p.due_date)}`:''}</p>
   ${B.fin_link?`<div class="warn info"><b>권장: 재무 › 거래등록에서 집행</b> — 실제 지급(계좌·금액)을 등록하면 자금 실적과 이 회차 집행이 한 번에 처리되고, 이 결재 문서가 영수증 대용 증빙이 됩니다.<br><a class="btn sm gold" style="margin-top:6px" href="${finExecUrl(p.id)}" target="_blank" rel="noopener">거래등록에서 집행 →</a><br><span class="sub">아래에서 집행해도 자금계획 예정은 남아 있습니다(실제 지급일·금액으로 바뀜) — 재무가 거래등록에서 실적을 등록하거나 기존 지출에 연결하면 빠집니다.</span></div>`:''}
   <div class="form"><div class="fld"><label>실적 금액 (${d.currency}, IVA 포함) <span class="req">*</span></label><input class="inp" id="mAmt" inputmode="decimal" value="${p.planned_amount}"></div>
   <div class="fld"><label>실제 지급일 <span class="req">*</span></label><input class="inp" type="date" id="mDate" value="${todayMX()}"></div>

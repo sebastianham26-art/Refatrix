@@ -7,7 +7,7 @@ import { authGuard, requireDirector } from '../middleware/authGuard.js';
 import { logEvent } from '../audit.js';
 import { config } from '../config.js';
 import { decodeApprovalFile, sha256Hex, APPROVAL_FILE_BODY_LIMIT, APPROVAL_FILE_MAX_BYTES } from '../approval.js';
-import { createApprovalDraft, Stop as ApprovalStop } from './approvalRoutes.js';
+import { createApprovalDraft, splitPaymentsByPerson, Stop as ApprovalStop } from './approvalRoutes.js';
 import { syncApprovalDoc } from '../approvalFinance.js';
 import { resolveCurrentDoc } from '../commissionApproval.js';
 import { hrLinkForDoc } from '../hrApprovalLink.js';
@@ -539,6 +539,36 @@ function aguiEligible(e, year, pay) {
   if (e.leave_date && e.leave_date < pay) return false;   // 퇴사자는 Finiquito 로
   return true;
 }
+// 0397 급여·아기날도 지급승인 문서의 직원별 회차(미래자금계획에 사람별 예정)
+async function payrollPerPerson(q, r, lines) {
+  const tag = r.kind === 'aguinaldo' ? `Aguinaldo ${r.agui_year || String(r.pay_date).slice(0, 4)}` : `Nómina W${weekNoOf(r.period_start, (await loadSettings(q)).week_start_dow)}`;
+  return lines.filter((l) => round2(l.net) > 0)
+    .map((l) => ({ due_date: r.pay_date, amount: round2(l.net), label: `${tag} · ${l.staff_no ? '#' + l.staff_no + ' ' : ''}${l.name}` }));
+}
+// 서버 시작 때 한 번: 이미 만든 급여 지급승인 문서(한 줄)를 직원별 회차로 — 아직 집행·실적 연결이 없는 것만
+async function splitOldPayrollDocs(log) {
+  try {
+    const runs = (await query(`SELECT r.id FROM hr_payroll_runs r JOIN approval_documents d ON d.id=r.document_id
+                                WHERE r.deleted_at IS NULL AND r.status='confirmed' AND d.deleted_at IS NULL AND d.status IN ('draft','progress','approved')
+                                  AND (SELECT count(*) FROM approval_payments p WHERE p.document_id=d.id) = 1`)).rows.map((x) => Number(x.id));
+    let done = 0;
+    for (const id of runs) {
+      await withTx(async (c) => {
+        const q = c.query.bind(c);
+        const r = await loadRun(q, id);
+        const per = await payrollPerPerson(q, r, await runLines(q, id));
+        const x = await splitPaymentsByPerson(q, r.document_id, per);
+        if (x.ok) done++;
+      });
+    }
+    if (done && log) log.info({ done }, 'hr: 급여 지급승인 문서를 직원별 회차로 나눔');
+  } catch (e) { if (log) log.warn({ err: e && e.message }, 'hr: 급여 문서 직원별 회차 나누기 실패'); }
+}
+// 0397 화면의 「Week 51」과 같은 주 번호(그 해 첫 주 = 1/1 이 든 주)
+function weekNoOf(start, dow = 1) {
+  const end = addDays(start, 6), fs = weekOf(end.slice(0, 4) + '-01-01', dow).start;
+  return Math.round((Date.parse(start + 'T00:00:00Z') - Date.parse(fs + 'T00:00:00Z')) / 604800000) + 1;
+}
 const r2x = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
 export function aguiLineCalc(l, emp, settings, run, prev) {
   const x = calcAguinaldo({ sd: l.daily_rate, year: run.agui_year || Number(String(run.pay_date).slice(0, 4)), pay_date: run.pay_date,
@@ -804,6 +834,7 @@ export function payrollBody(run, lines, t) {
 
 // ═══════════════════════════════════════════════════════════════════════════
 export default async function hrRoutes(app) {
+  app.addHook('onReady', async () => { setTimeout(() => splitOldPayrollDocs(app.log), 5000); });   // 0397
   const g = { preHandler: [authGuard] };
   const hg = { preHandler: [authGuard, requireHr] };
   const uidOf = (req) => Number(req.ctx.perm.userId);
@@ -2014,12 +2045,17 @@ export default async function hrRoutes(app) {
     if (!cat) stop(503, 'migration_required', { migration: '0348' });
     const created = await withTx(async (c) => {
       const q = c.query.bind(c);
+      // 0397 직원별 회차 — 미래자금계획에 사람마다 예정 한 줄(고정비 예정처럼). 실수령 0 이하 직원은 빠짐 · 1명이면 일시불
+      const per = await payrollPerPerson(q, r, lines);
+      const sumPer = round2(per.reduce((s, x) => s + x.amount, 0));
+      const pay = per.length >= 2 ? { payment_type: 'installment', schedule: per, orig_sub: sumPer } : { payment_type: 'once', orig_sub: per.length ? sumPer : t.net };
       const d = await createApprovalDraft(q, uid, {
         title: r.kind === 'aguinaldo' ? `급여 지급승인 · 아기날도 ${r.agui_year || r.pay_date.slice(0, 4)} (지급일 ${r.pay_date}) · ${t.count}명` : `급여 지급승인 · 주급 ${r.period_start} ~ ${r.period_end} · ${t.count}명`,
         vendor: r.kind === 'aguinaldo' ? '직원 아기날도 (Aguinaldo · Nómina extraordinaria)' : '직원 급여 (Nómina semanal)', category_id: Number(cat.id), body_rich: payrollBody(r, lines, t),
-        pay_due: r.pay_date, pay_method: '계좌이체', iva_applied: false, currency: 'MXN', payment_type: 'once', orig_sub: t.net,
+        pay_due: r.pay_date, pay_method: '계좌이체', iva_applied: false, currency: 'MXN', ...pay,
         auto_note: r.kind === 'aguinaldo' ? `인사 › 급여 › WEEK AGUINALDO 에서 자동 생성 · 지급일 ${r.pay_date} · ${t.count}명 · 실수령 MXN ${t.net.toFixed(2)}` : `인사 › 급여에서 자동 생성 · ${r.period_start}~${r.period_end} · ${t.count}명 · 실수령 MXN ${t.net.toFixed(2)}`,
       });
+      if (per.length === 1) await q(`UPDATE approval_payments SET label=$2 WHERE document_id=$1 AND seq=1`, [d.id, per[0].label]);
       await q(`UPDATE hr_payroll_runs SET document_id=$2, updated_at=now() WHERE id=$1`, [r.id, d.id]);
       await syncApprovalDoc(q, d.id, uid);
       return d;

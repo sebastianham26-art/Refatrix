@@ -1843,7 +1843,7 @@
   //   전자결재 회차는 집행완료(전 회차 끝나면 대표이사 사후승인 요청)로 처리된다.
   let txnApSel=null;                      // 거래 등록 화면에서 고른 회차
   const AP_URL=id=>'refatrix-approval.html#doc='+id;
-  const apLabel=o=>`${o.doc_no||'전자결재'} ${o.title||''}${o.pay_n>1?` (${o.seq}/${o.pay_n}회차)`:''}`;
+  const apLabel=o=>`${o.doc_no||'전자결재'} ${o.label?o.label+' · ':''}${o.title||''}${o.pay_n>1?` (${o.seq}/${o.pay_n}회차)`:''}`;   // 0397 급여 직원별 회차 이름
   function apMemo(o){return ('[전자결재] '+apLabel(o)+(o.vendor?' · '+o.vendor:'')).slice(0,500);}
   async function apFetchOptions(q){
     const res=await fetch(session.api+'/api/transactions/approval-options'+(q?('?q='+encodeURIComponent(q)):''),{headers:auth()});
@@ -1875,7 +1875,7 @@
       if(!a.length){list.innerHTML='<div class="hint">'+(items.length?'검색 결과가 없습니다.':'고를 수 있는 전자결재 문서가 없습니다. (결재가 끝난 문서만 보입니다)')+'</div>';return;}
       list.innerHTML=a.map(o=>`<div class="ap-row" style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
         <div style="flex:1 1 260px;min-width:0"><b>${escH(o.doc_no||'')}</b> ${escH(o.title||'')}
-          <div class="hint" style="margin:2px 0 0">${o.pay_n>1?o.seq+'/'+o.pay_n+'회차':'일시불'} · 예정일 ${escH(o.due_date||'—')}${o.plan_txn_id?' · 자금계획 예정':''}${o.pay_status==='done'?' · 전자결재 집행됨':''}</div>
+          <div class="hint" style="margin:2px 0 0">${o.label?'<b>'+escH(o.label)+'</b> · ':''}${o.pay_n>1?o.seq+'/'+o.pay_n+'회차':'일시불'} · 예정일 ${escH(o.due_date||'—')}${o.plan_txn_id?' · 자금계획 예정':''}${o.pay_status==='done'?' · 전자결재 집행됨':''}</div>
           <div class="hint" style="margin:0">${escH(o.vendor||'')}${o.vendor?' · ':''}${escH(o.category_name||'')} · 기안 ${escH(o.drafter_name||'')}</div></div>
         <div style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums"><b>${fmt(o.planned_amount)} ${o.currency}</b>${o.currency==='USD'?`<div class="hint" style="margin:0">MXN ${fmt(o.planned_mxn)}</div>`:''}</div>
         <div style="white-space:nowrap;display:flex;gap:6px"><a href="${AP_URL(o.doc_id)}" target="_blank" rel="noopener" class="btn ghost sm" style="text-decoration:none">문서</a><button type="button" class="btn sm ap-pick" data-pid="${o.payment_id}">선택</button></div></div>`).join('');

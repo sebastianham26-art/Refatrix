@@ -8,7 +8,7 @@ import { hrDecisionMissing } from '../hrApprovalLink.js';   // 휴가·외출 �
 import { getUsdMxnRate } from '../fx.js';
 import { authGuard } from '../middleware/authGuard.js';
 import { verifyPin } from '../auth.js';
-import { syncApprovalDoc, paymentFinanceMap, approvalFinReady, DEFAULT_EXP_CODE, detachPlans,
+import { syncApprovalDoc, paymentFinanceMap, paymentLinkStates, approvalFinReady, DEFAULT_EXP_CODE, detachPlans,
   replaceReady, normReplaceIds, recurringCandidates, saveReplaceIds, replacesForDoc, copyReplaceIds,
   ruleChoiceReady, normRuleChoice, fixedCostRules, applyRuleChoice, ruleChoiceMissing, ruleChoiceForDoc, recategorizeDocActuals } from '../approvalFinance.js';   // 0258 자금 연동
 import { costLinkReady, normCostLink, saveCostLink, costLinkMissing, costLinkForDoc, costLinkSummary, copyCostLink,
@@ -32,7 +32,7 @@ const DOC_COLS = `d.id, d.doc_no, d.version, d.parent_id, d.category_id, d.title
   d.orig_sub, d.orig_iva, d.orig_total, d.payment_type, d.payment_plan, d.custom_steps, d.exec_required`;
 const PAY_COLS = `id, document_id, seq, to_char(due_date,'YYYY-MM-DD') AS due_date, planned_amount, planned_mxn, status,
   actual_amount, actual_mxn, fx_rate, to_char(fx_date,'YYYY-MM-DD') AS fx_date, to_char(exec_date,'YYYY-MM-DD') AS exec_date,
-  pay_method, memo, exec_at, exec_by, skip_reason`;
+  pay_method, memo, exec_at, exec_by, skip_reason, (to_jsonb(approval_payments)->>'label') AS label`;   // 0397
 
 const LINE_COLS = 'id, document_id, step_order, step_type, user_id, status, acted_at, comment, pending_at';
 
@@ -268,12 +268,35 @@ function draftFields(body) {
 }
 // 임시저장 문서의 회차를 새 일정으로 교체(집행 전이라 안전)
 async function saveSchedule(q, docId, rows) {
+  // 0397 회차 이름 — 새 값이 없으면 같은 회차의 기존 이름 유지(임시저장 편집 화면은 이름을 보내지 않는다)
+  const hasLabel = (await q(`SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='approval_payments' AND column_name='label'`)).rows.length > 0;
+  const old = hasLabel ? new Map((await q(`SELECT seq, label FROM approval_payments WHERE document_id=$1`, [docId])).rows.map((r) => [Number(r.seq), r.label])) : new Map();
   await detachPlans(q, docId);   // 0287c 회차 교체 전 예정 행 정리(커미션 문서는 임시저장부터 예정이 있다)
   await q(`DELETE FROM approval_payments WHERE document_id=$1`, [docId]);
   for (const r of rows) {
-    await q(`INSERT INTO approval_payments(document_id, seq, due_date, planned_amount, planned_mxn) VALUES ($1,$2,$3,$4,$4)`,
-      [docId, r.seq, r.due_date, r.amount]);
+    if (hasLabel) {
+      await q(`INSERT INTO approval_payments(document_id, seq, due_date, planned_amount, planned_mxn, label) VALUES ($1,$2,$3,$4,$4,$5)`,
+        [docId, r.seq, r.due_date, r.amount, r.label || old.get(Number(r.seq)) || null]);
+    } else {
+      await q(`INSERT INTO approval_payments(document_id, seq, due_date, planned_amount, planned_mxn) VALUES ($1,$2,$3,$4,$4)`,
+        [docId, r.seq, r.due_date, r.amount]);
+    }
   }
+}
+// 0397 이미 만든 급여 지급승인 문서를 직원별 회차로 나눈다 — 아직 아무 회차도 집행·실적 연결이 없을 때만(합계가 같아야 함)
+export async function splitPaymentsByPerson(q, docId, rows) {
+  const d = (await q(`SELECT id, status, deleted_at, planned_total, payment_type FROM approval_documents WHERE id=$1 FOR UPDATE`, [docId])).rows[0];
+  if (!d || d.deleted_at || ['rejected'].includes(d.status)) return { skipped: 'state' };
+  const pays = await paymentLinkStates(q, docId);   // 거래 연결 상태는 approvalFinance 에서(라우트는 transactions 를 직접 안 봄)
+  if (pays.some((p) => p.status !== 'planned' || (p.txn_id && p.t_status === 'actual'))) return { skipped: 'executed' };
+  if (pays.length > 1 && pays.every((p) => p.label)) return { skipped: 'already' };
+  const sum = round2(rows.reduce((s2, r) => s2 + n(r.amount), 0));
+  if (rows.length < 2 || Math.abs(sum - n(d.planned_total)) > 0.01) return { skipped: 'sum' };
+  await q(`UPDATE approval_documents SET payment_type='installment', payment_plan=NULL WHERE id=$1`, [docId]);
+  await saveSchedule(q, docId, rows.map((r, i) => ({ seq: i + 1, due_date: r.due_date, amount: round2(r.amount), label: r.label })));
+  await syncApprovalDoc(q, docId, null);
+  await event(q, docId, null, 'auto_draft', null, `직원별 회차로 나눔(${rows.length}명) — 미래자금계획에 사람별 예정`);
+  return { ok: true };
 }
 // 0332 원가·운반비 연결 저장 — 잘못된 선택은 400
 async function saveCost(q, id, cost) {
