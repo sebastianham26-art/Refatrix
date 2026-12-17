@@ -44,8 +44,8 @@ const until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await sleep(40
 let pass = 0; const ok = (n, f) => { f(); pass++; console.log('  ✔', n); };
 await until(() => $('tth').querySelector('th'));
 
-ok('빌드 pm-1216adj · 탭 「⑤-3 경쟁사 BAW · GROB」가 ⑤-2 바로 뒤', () => {
-  assert.match(w.document.title, /pm-1216adj/);
+ok('빌드 pm-1217it · 탭 「⑤-3 경쟁사 BAW · GROB」가 ⑤-2 바로 뒤', () => {
+  assert.match(w.document.title, /pm-1217it/);
   const tabs = [...w.document.querySelectorAll('.tab')].map((t) => t.textContent);
   assert.equal(tabs[tabs.indexOf('⑤-2 SYD 가격표') + 1], '⑤-3 경쟁사 BAW · GROB');
   assert.equal($('compDate').value, '2026-12-16'); assert.equal($('compDate').max, '2026-12-16');

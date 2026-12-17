@@ -27,7 +27,7 @@ import { APPLIED_BATCH_COND } from '../flatAvgCost.js';   // 2026-11-23 · 가�
 import {
   priceMasterReady, mxToday, isYmd, latestFx, normType, PRICE_COL, ROUNDINGS, normalizeFilter, normalizeChange,
   nvSql, eligibleSql, calcNewPrice, roundTo, buildFilterWhere, buildTargetWhere, describeFilter, createBatch,
-  applyDue, revertBatch, MAX_SELECTED, sydNorm, SYD_NORM_SQL, parseSydRows, prevSydList, latestSydListId, currentSydListId, syncCurrentSyd,
+  applyDue, revertBatch, MAX_SELECTED, sydNorm, SYD_NORM_SQL, parseSydRows, prevSydList, latestSydListId, currentSydListId, syncCurrentSyd, isSydIT, SYD_NOT_IT_SQL,
   compareSydCounts, syncProductSydPrices, purchaseLinesWithFob, summarizeFob,
   REGIONS, regionOf, profitBase, filterProfitRows, getSga, setSga, settingsReady,
   costSim, COST_SIM_MAX, sydDescReady,
@@ -561,7 +561,7 @@ export default async function priceMasterRoutes(app) {
       `SELECT to_char(l.list_date,'YYYY-MM-DD') AS d, l.id, MAX(it.price) AS price,
               string_agg(DISTINCT it.syd_code, ', ') AS codes
          FROM product_syd_codes sc
-         JOIN syd_price_items it ON it.syd_norm = ${SYD_NORM_SQL('sc.syd_code')}
+         JOIN syd_price_items it ON it.syd_norm = ${SYD_NORM_SQL('sc.syd_code')} AND ${SYD_NOT_IT_SQL('it.syd_norm')}   -- 1217 IT 제외
          JOIN syd_price_lists l ON l.id = it.list_id
         WHERE sc.product_id = $1
         GROUP BY l.id, l.list_date ORDER BY l.list_date DESC, l.id DESC LIMIT 50`, [p.id])).rows;
@@ -669,7 +669,7 @@ export default async function priceMasterRoutes(app) {
                  string_agg(DISTINCT a.syd_code, ', ') AS codes,
                  MAX(a.familia) AS familia
             FROM product_syd_codes sc
-            JOIN syd_price_items a ON a.list_id = $1 AND a.syd_norm = ${SYD_NORM_SQL('sc.syd_code')}
+            JOIN syd_price_items a ON a.list_id = $1 AND a.syd_norm = ${SYD_NORM_SQL('sc.syd_code')} AND ${SYD_NOT_IT_SQL('a.syd_norm')}   -- 1217 IT 제외
             LEFT JOIN syd_price_items b ON b.list_id = $2 AND b.syd_norm = a.syd_norm
            GROUP BY sc.product_id)
        SELECT p.id, p.code, p.name, p.is_active, p.list_price, m.ref_new, m.ref_old, m.codes, m.familia
@@ -722,6 +722,7 @@ export default async function priceMasterRoutes(app) {
       SELECT ${SYD_NORM_SQL('sc.syd_code')} AS n, string_agg(DISTINCT p.code, ', ' ORDER BY p.code) AS ctr,
              MAX(p.list_price) AS list, COUNT(DISTINCT p.id)::int AS ctr_n
         FROM product_syd_codes sc JOIN products p ON p.id = sc.product_id AND p.deleted_at IS NULL
+       WHERE ${SYD_NOT_IT_SQL(SYD_NORM_SQL('sc.syd_code'))}   -- 1217 · IT 접미사 코드는 CTR 과 잇지 않는다(비교 · CTR÷SYD 제외)
        GROUP BY 1)`;
   app.get('/api/price-master/syd/items', READ, async (req, reply) => {
     if (!(await gate(reply))) return;
@@ -791,7 +792,7 @@ export default async function priceMasterRoutes(app) {
       total: k.n, offset, limit,
       rows: rows.map((r) => {
         const p = num(r.price); const pp = num(r.prev_price); const lst = num(r.list);
-        return { syd_code: r.syd_code, syd_norm: r.syd_norm, price: p, familia: r.familia || null, descripcion: r.descripcion || null,
+        return { syd_code: r.syd_code, syd_norm: r.syd_norm, is_it: isSydIT(r.syd_norm), price: p, familia: r.familia || null, descripcion: r.descripcion || null,
           prev_price: pp, change: pp > 0 ? Math.round((p - pp) / pp * 10000) / 10000 : null, is_new: !!prev && r.is_new === true,
           ctr_codes: r.ctr ? String(r.ctr).split(', ') : [], ctr_list: lst, ratio: lst > 0 && p > 0 ? Math.round(lst / p * 10000) / 10000 : null };
       }),

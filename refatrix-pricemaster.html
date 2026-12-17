@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 가격 마스터 · build pm-1216adj</title>
+<title>Refatrix ERP · 가격 마스터 · build pm-1217it</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -301,7 +301,7 @@
       <div class="card">
         <p class="ttl">SYD 가격표 — 올린 SYD 리스트의 List Price 를 코드별로 봅니다</p>
         <p class="sub2">리스트를 고르면(기본 = 가장 최신) SYD 코드마다 <b>List Price</b> · 품명 · Familia 와 <b>바로 앞 리스트 가격 · 변동률</b>을 보여 줍니다.
-          대응품번(제품 마스터 Clave SyD)으로 연결된 <b>CTR 코드 · 우리 List · CTR÷SYD</b> 도 함께 나옵니다. SYD 코드를 누르면 리스트별 가격 이력, CTR 코드를 누르면 ④ 제품별 이력으로 갑니다.
+          대응품번(제품 마스터 Clave SyD)으로 연결된 <b>CTR 코드 · 우리 List · CTR÷SYD</b> 도 함께 나옵니다. <b>IT 로 끝나는 SYD 코드</b>(중복 수입 SKU, 예 1003002IT · 12475475-LIT)는 「IT · 비교 제외」로 흐리게 표시되고 CTR 연결 · 제품 SYD List · 가격 비교에서 빠집니다(…KIT 는 제외 대상 아님). SYD 코드를 누르면 리스트별 가격 이력, CTR 코드를 누르면 ④ 제품별 이력으로 갑니다.
           리스트 올리기 · 비교 리포트는 ⑤ 경쟁사 SYD 에서 합니다.</p>
         <div class="row">
           <div class="f" style="max-width:240px"><label for="spList">SYD 리스트</label><select id="spList"></select></div>
@@ -504,7 +504,7 @@
 
 (function(){
   'use strict';
-  const BUILD='pm-1216adj';
+  const BUILD='pm-1217it';
   try{ console.log('[pricemaster] build '+BUILD); }catch(e){}
   const $=(id)=>document.getElementById(id);
   const esc=(s)=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -1328,7 +1328,7 @@
       +'<div class="kpi"><span>인상</span><b class="up">'+(d.list.prev_id?k.up:'—')+'</b></div>'
       +'<div class="kpi"><span>인하</span><b class="down">'+(d.list.prev_id?k.down:'—')+'</b></div>'
       +'<div class="kpi"><span>신규</span><b>'+(k.new==null?'—':k.new)+'</b></div>';
-    $('spTb').innerHTML=spRows.map(r=>'<tr><td><span class="spHist" data-code="'+esc(r.syd_code)+'">'+esc(r.syd_code)+'</span>'+(r.is_new?' <span class="badge b-in">신규</span>':'')+'</td>'
+    $('spTb').innerHTML=spRows.map(r=>'<tr'+(r.is_it?' style="opacity:.6"':'')+'><td><span class="spHist" data-code="'+esc(r.syd_code)+'">'+esc(r.syd_code)+'</span>'+(r.is_new?' <span class="badge b-in">신규</span>':'')+(r.is_it?' <span class="badge" title="IT 접미사(중복 수입 SKU) — CTR 연결 · 가격 비교에서 제외">IT · 비교 제외</span>':'')+'</td>'
       +'<td>'+esc(r.descripcion||'')+'</td><td class="mut">'+esc(r.familia||'')+'</td>'
       +'<td class="n"><b>'+fmt(r.price)+'</b></td><td class="n mut">'+fmt(r.prev_price)+'</td>'
       +'<td class="n '+(r.change>0?'up':r.change<0?'down':'')+'">'+spPct(r.change)+'</td>'

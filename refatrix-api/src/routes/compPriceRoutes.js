@@ -350,7 +350,8 @@ export default async function compPriceRoutes(app) {
     const ids = [...hits.keys()];
     const prods = (await query(
       `SELECT p.id, p.code, p.name, p.list_price, p.list_price_syd, p.is_active,
-              (SELECT string_agg(DISTINCT s.syd_code, ' / ') FROM product_syd_codes s WHERE s.product_id = p.id) AS syd_codes,
+              (SELECT string_agg(DISTINCT s.syd_code, ' / ') FROM product_syd_codes s WHERE s.product_id = p.id
+                  AND regexp_replace(upper(s.syd_code),'[^A-Z0-9]','','g') !~ '([^K]|^)IT$') AS syd_codes,   -- 1217 IT 접미사 코드는 표시 · 비교 제외
               (SELECT string_agg(a.app_text, ' // ' ORDER BY a.id) FROM (SELECT id, app_text FROM product_applications WHERE product_id = p.id ORDER BY id LIMIT 4) a) AS apps
          FROM products p WHERE p.id = ANY($1::bigint[])`, [ids])).rows;
     const ready = await compPriceReady();

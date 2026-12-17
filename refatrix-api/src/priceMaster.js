@@ -65,6 +65,10 @@ export async function latestFx(exec = query) {
 // ── SYD 코드 정규화 — 대응품번 표(product_syd_codes) 매칭과 같은 규칙 ─────
 export function sydNorm(s) { return String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 export const SYD_NORM_SQL = (col) => `regexp_replace(upper(${col}),'[^A-Z0-9]','','g')`;
+// 1217 · SYD 「IT」 접미사 코드(중복 수입 SKU — 예 1003002IT · 12475475-LIT) 는 가격 비교에서 뺀다. 「…KIT」(YS4Z-KIT)는 진짜 코드라 남긴다.
+export function isSydIT(norm) { const n = String(norm || ''); return /IT$/.test(n) && !/KIT$/.test(n); }
+export const SYD_IT_SQL = (normExpr) => `(${normExpr} ~ 'IT$' AND ${normExpr} !~ 'KIT$')`;
+export const SYD_NOT_IT_SQL = (normExpr) => `NOT ${SYD_IT_SQL(normExpr)}`;
 
 // ── 입력 정규화 ──────────────────────────────────────────────────────
 const NONE = '__none__';
@@ -587,9 +591,11 @@ export async function compareSydCounts(exec, listId, prevId) {
  * 최신 리스트에 없는 제품은 건드리지 않는다. 반환: 바뀐 제품 수
  */
 export async function syncProductSydPrices(exec, listId) {
+  // 1217 · IT 접미사 SYD 코드는 기준가에서 뺀다. 이 리스트에서 IT 코드로만 이어진 제품은 SYD List 를 비운다(비교에서 제외).
   const r = await exec(
     `WITH ref AS (
-        SELECT sc.product_id, MAX(it.price) AS ref
+        SELECT sc.product_id,
+               MAX(CASE WHEN ${SYD_NOT_IT_SQL('it.syd_norm')} THEN it.price END) AS ref
           FROM product_syd_codes sc
           JOIN syd_price_items it ON it.list_id = $1 AND it.syd_norm = ${SYD_NORM_SQL('sc.syd_code')}
          GROUP BY sc.product_id

@@ -9,6 +9,7 @@ const ITEMS = { list: { id: 2, date: '2026-11-01', file_name: 'syd.xlsx', prev_i
   rows: [
     { syd_code: '1026018', syd_norm: '1026018', price: 225, familia: 'ROTULAS', descripcion: 'ROTULA DODGE', prev_price: 250, change: -0.1, is_new: false, ctr_codes: ['CB0011', 'CB0012'], ctr_list: 400, ratio: 1.7778 },
     { syd_code: 'GY-421', syd_norm: 'GY421', price: 1500, familia: null, descripcion: 'AMORTIGUADOR', prev_price: null, change: null, is_new: true, ctr_codes: [], ctr_list: null, ratio: null },
+    { syd_code: '1003002IT', syd_norm: '1003002IT', is_it: true, price: 150, familia: 'ROTULAS', descripcion: 'ROTULA (IT)', prev_price: 150, change: 0, is_new: false, ctr_codes: [], ctr_list: null, ratio: null },
   ] };
 const calls = []; let saved = null;
 const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://erp.refatrix.com/refatrix-pricemaster.html',
@@ -31,8 +32,8 @@ const w = dom.window; const $ = (id) => w.document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0; const ok = (n, f) => { f(); pass++; console.log('  ✔', n); };
 for (let i = 0; i < 40 && !$('tth').querySelector('th'); i++) await sleep(50);
-ok('빌드 pm-1216adj · 탭 「⑤-2 SYD 가격표」가 ⑤ 바로 뒤', () => {
-  assert.match(w.document.title, /pm-1216adj/);
+ok('빌드 pm-1217it · 탭 「⑤-2 SYD 가격표」가 ⑤ 바로 뒤', () => {
+  assert.match(w.document.title, /pm-1217it/);
   const tabs = [...w.document.querySelectorAll('.tab')].map((t) => t.textContent);
   assert.equal(tabs[tabs.indexOf('⑤ 경쟁사 SYD') + 1], '⑤-2 SYD 가격표');
 });
@@ -42,6 +43,11 @@ ok('탭 열면 리스트 선택(최신 표시) + 최신 리스트 조회', () =>
   assert.ok(!$('t-sydp').classList.contains('hidden'));
   assert.equal($('spList').options[0].textContent, '2026-11-01 (최신) · 2개'); assert.equal($('spList').options.length, 2);
   assert.ok(calls.some((u) => /\/syd\/items\?list_id=2&sort=code&dir=asc&offset=0&limit=200/.test(u)), calls.join('\n'));
+});
+ok('IT 접미사 코드: 흐리게 · 「IT · 비교 제외」 배지 · CTR 없음', () => {
+  const tr = [...w.document.querySelectorAll('#spTb tr')].find((x) => x.textContent.includes('1003002IT'));
+  assert.ok(tr, 'IT 줄'); assert.equal(tr.style.opacity, '0.6'); assert.match(tr.children[0].textContent, /1003002IT IT · 비교 제외/);
+  const ok2 = [...w.document.querySelectorAll('#spTb tr')].find((x) => x.textContent.includes('1026018')); assert.ok(!/비교 제외/.test(ok2.textContent));
 });
 ok('표: 9열 · SYD List · 앞 리스트 · 변동 · CTR 여러 개 · 신규 배지 · 비율', () => {
   const tr = [...$('spTb').querySelectorAll('tr')]; assert.equal(tr[0].children.length, 9);
