@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261217c</title>
+<title>Refatrix ERP · RH · build hr20261217d</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -386,11 +386,13 @@
     const b=await r.blob();const u=URL.createObjectURL(b);window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),60000);
   }
   // 파일 저장(다운로드) — XML 은 새 창으로 열면 브라우저가 보여주기만 하거나 빈 창이 되므로 바로 내려받기
+  // 수령증 파일 이름 — PDF·XML 같은 이름(서버 fileBase 와 같음): NOMINA_N-12_005_<UUID>
+  const cfdiBase=(doc,x)=>('NOMINA_'+(doc.serie||'N')+'-'+(doc.folio||doc.id)+'_'+String(x.staff_no||x.name||'').replace(/[^\w\-]+/g,'_')+'_'+(doc.uuid||doc.id)).replace(/[^\w\-]+/g,'_');
   async function blobSave(path,name){
     const r=await fetch(session.api+path,{headers:{'Authorization':'Bearer '+session.token}});
     if(!r.ok){let m='파일을 내려받을 수 없습니다.';try{const j=await r.json();if(j&&j.note)m+=' '+j.note;}catch(_){ }say(false,m);return;}
     const cd=r.headers.get('Content-Disposition')||'';const mm=cd.match(/filename="?([^";]+)"?/);
-    const b=await r.blob();const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=(mm&&mm[1])||name||'archivo';
+    const b=await r.blob();const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name||(mm&&mm[1])||'archivo';
     document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
   }
   const fileToDataUrl=(f)=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f);});
@@ -1568,13 +1570,13 @@
           '<td><b style="color:'+st[1]+'">'+st[0]+'</b>'+(doc&&doc.status==='stamped'?'<div style="font-size:11px">'+esc((doc.serie||'')+'-'+(doc.folio||''))+' · '+esc(doc.stamped||'')+'<br><span class="muted">'+esc(doc.uuid||'')+'</span></div>':'')+
             (doc&&doc.status==='error'?'<div style="font-size:11px;color:var(--bad);max-width:320px">'+esc(String(doc.error_msg||'').slice(0,300))+'</div>':'')+'</td>'+
           '<td style="font-size:11px;max-width:300px">'+(x.checks.errors.length?x.checks.errors.map(m=>'<div style="color:var(--bad)">✖ '+esc(m)+'</div>').join(''):(doc&&doc.status==='stamped'?'':'<div style="color:var(--ok,#1a7f37)">✔ 발행 가능</div>'))+x.checks.warnings.filter(m=>!/시험\(test\)/.test(m)).map(m=>'<div class="muted">⚠ '+esc(m)+'</div>').join('')+'</td>'+
-          '<td style="white-space:nowrap">'+(doc&&doc.status==='stamped'?'<button type="button" class="btn ghost sm" data-cpdf="'+doc.id+'">PDF</button> <button type="button" class="btn ghost sm" data-cxml="'+doc.id+'" data-cxname="'+esc('NOMINA_'+(doc.serie||'')+'-'+(doc.folio||'')+(x.staff_no?'_'+x.staff_no:'')+'.xml')+'">XML</button>':'')+
+          '<td style="white-space:nowrap">'+(doc&&doc.status==='stamped'?'<button type="button" class="btn ghost sm" data-cpdf="'+doc.id+'" data-cxname="'+esc(cfdiBase(doc,x))+'">PDF</button> <button type="button" class="btn ghost sm" data-cxml="'+doc.id+'" data-cxname="'+esc(cfdiBase(doc,x))+'">XML</button>':'')+
             (doc&&['error','pending'].includes(doc.status)?'<button type="button" class="btn ghost sm" data-cretry="'+doc.id+'">다시 발행</button>':'')+'</td></tr>';}).join('')+'</tbody></table></div>';
     h+='<div class="row" style="margin-top:8px"><span class="sp"></span>'+(done?'<button type="button" class="btn ghost sm" id="cAllPdf">📄 전체 PDF ('+done+'명)</button>':'')+
       (d.eligible&&todo.length?'<button type="button" class="btn sm" id="cStamp">지금 발행 ('+todo.length+'명)</button>':'')+'</div>';
     box.innerHTML=h;
-    box.querySelectorAll('[data-cpdf]').forEach(b=>b.addEventListener('click',()=>blobOpen('/api/hr/cfdi/'+b.dataset.cpdf+'/file/pdf')));
-    box.querySelectorAll('[data-cxml]').forEach(b=>b.addEventListener('click',()=>blobSave('/api/hr/cfdi/'+b.dataset.cxml+'/file/xml',b.dataset.cxname)));
+    box.querySelectorAll('[data-cpdf]').forEach(b=>b.addEventListener('click',()=>blobSave('/api/hr/cfdi/'+b.dataset.cpdf+'/file/pdf',b.dataset.cxname+'.pdf')));
+    box.querySelectorAll('[data-cxml]').forEach(b=>b.addEventListener('click',()=>blobSave('/api/hr/cfdi/'+b.dataset.cxml+'/file/xml',b.dataset.cxname+'.xml')));
     box.querySelectorAll('[data-cretry]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;try{const r=await api('POST','/api/hr/cfdi/'+b.dataset.cretry+'/retry');say(!r.error,r.error?'발행 실패: '+(r.note||r.error)+(r.hints&&r.hints.length?' → '+r.hints.join(' / '):''):'✔ 발행했습니다');}catch(e){say(false,errText(e));}loadRunCfdi(runId);}));
     if($('cAllPdf'))$('cAllPdf').addEventListener('click',()=>blobOpen('/api/hr/payroll/runs/'+runId+'/cfdi/pdf'));
     if($('cStamp'))$('cStamp').addEventListener('click',async()=>{
