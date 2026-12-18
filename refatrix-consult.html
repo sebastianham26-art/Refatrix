@@ -1096,7 +1096,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
     ['🎙 새 미팅 녹음','🎙 Nueva grabación'],['● 미팅 녹음','● Grabar reunión'],['⏸ 일시정지','⏸ Pausa'],['▶ 계속','▶ Continuar'],['⏹ 녹음 종료','⏹ Terminar grabación'],
     ['🎙 미팅 녹음 · AI 요약','🎙 Grabación · resumen IA'],['— 빠른 녹음','— grabación rápida'],
     ['↻ 다시 업로드','↻ Volver a subir'],['⬇ 녹음파일 저장','⬇ Guardar archivo'],['버리고 다시 녹음','Descartar y volver a grabar'],
-    ['● 녹음 중 ','● Grabando '],['🌙 화면 어둡게','🌙 Oscurecer pantalla'],[' · 화면꺼짐방지 ON',' · pantalla siempre encendida'],['미팅이 끝나면 아래 [⏹ 녹음 종료] — 자동으로 올라가 AI 요약됩니다 · 화면을 끄지 말고 필요하면 「🌙 화면 어둡게」','Al terminar, toque [⏹ Terminar grabación] — se sube solo y la IA hace el resumen · no apague la pantalla; si quiere use «🌙 Oscurecer pantalla»'],['미팅이 끝나면 아래 [⏹ 녹음 종료] — 자동으로 올라가 AI 요약됩니다','Al terminar, toque [⏹ Terminar grabación] — se sube sola y la IA la resume'],
+    ['● 녹음 중 ','● Grabando '],['🌙 화면 어둡게','🌙 Oscurecer pantalla'],[' · 화면꺼짐방지 ON',' · pantalla siempre encendida'],[' · ⚠ 화면을 한 번 만져 주세요(화면꺼짐방지)',' · ⚠ Toque la pantalla una vez (para que no se apague)'],['미팅이 끝나면 아래 [⏹ 녹음 종료] — 자동으로 올라가 AI 요약됩니다 · 화면을 끄지 말고 필요하면 「🌙 화면 어둡게」','Al terminar, toque [⏹ Terminar grabación] — se sube solo y la IA hace el resumen · no apague la pantalla; si quiere use «🌙 Oscurecer pantalla»'],['미팅이 끝나면 아래 [⏹ 녹음 종료] — 자동으로 올라가 AI 요약됩니다','Al terminar, toque [⏹ Terminar grabación] — se sube sola y la IA la resume'],
     ['⬆ 업로드 중…','⬆ Subiendo…'],['화면을 닫지 마세요 — 끊겨도 녹음은 이 기기에 남습니다','No cierre la pantalla — si se corta, la grabación queda en este teléfono'],
     ['✔ 업로드 완료 — AI 요약 중 (1~3분)','✔ Subida completa — la IA está resumiendo (1–3 min)'],
     ['업체 정보는 지금 아래에 넣거나, 나중에 고객상담 표에서 넣으세요. ','Llene los datos del negocio abajo ahora o después en la tabla de consultas. '],
@@ -1584,7 +1584,8 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
   function csNoSleep(on){
     try{
       if(!on){ if(csKaVideo){ csKaVideo.pause(); } return; }
-      if(csWakeLock) return;                                   // Wake Lock 이 잡혀 있으면 필요 없음
+      // 12-17 · Wake Lock 이 잡혀도 영상은 같이 돌린다 — iPhone 홈 화면 앱(iOS 18.4 전)은 Wake Lock 이 「성공」으로 답하고도
+      //   실제로는 화면을 끄게 둔다. 간편 모드(홈 화면에 추가해 쓰는 경우)에서 녹음이 끊기던 원인.
       if(!csKaVideo){
         const v=document.createElement('video');
         v.setAttribute('playsinline',''); v.setAttribute('webkit-playsinline',''); v.setAttribute('aria-hidden','true');
@@ -1600,7 +1601,13 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
       const pr=csKaVideo.play(); if(pr&&pr.catch) pr.catch(()=>{});
     }catch(e){}
   }
-  function csKeepAwake(){ csWakeAcquire().then(()=>{ if(!csWakeLock&&csRecActive) csNoSleep(true); }); }
+  function csKeepAwake(){ if(csRecActive) csNoSleep(true); csWakeAcquire().then(()=>{ if(csRecActive) csNoSleep(true); }); }
+  // 저전력 모드 iPhone 은 소리 없는 영상도 자동 재생을 막는다 → 녹음 중 화면을 한 번 만지면(어느 단추든) 그때 다시 튼다
+  ['touchstart','click'].forEach(ev=>document.addEventListener(ev,()=>{
+    if(csRecActive&&(!csKaVideo||csKaVideo.paused)) csNoSleep(true);
+    if(csRecActive&&!csWakeLock&&document.visibilityState==='visible') csWakeAcquire();
+  },{passive:true,capture:true}));
+  function csAwakeOk(){ return !!(csKaVideo&&!csKaVideo.paused) || (!!csWakeLock && !/iP(hone|ad|od)/.test(navigator.userAgent||'')); }
   // 🌙 화면 어둡게(주머니 모드)
   let csDimEl=null, csDimTap=0;
   function csDim(on){
@@ -1768,7 +1775,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
           csRecSec++;
           $('cs-recTimer').textContent='● '+csRecFmt(csRecSec)
             +(csRecSegs.length?(' · 구간 '+(csRecSegs.length+1)):'')
-            +(csWakeLock||(csKaVideo&&!csKaVideo.paused)?' · 화면꺼짐방지 ON':'');
+            +(csAwakeOk()?' · 화면꺼짐방지 ON':' · ⚠ 화면을 한 번 만져 주세요(화면꺼짐방지)');
           if(csDimEl){ const t=document.getElementById('cs-dimT'); if(t) t.textContent='● '+csRecFmt(csRecSec); }
         }else if(csRec&&csRec.state==='inactive'){ if(csRec._close) csRec._close(); }
         else if(!csRec&&!csRecResuming){ csRecAutoResume(); }
@@ -1791,7 +1798,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
   }
   document.addEventListener('visibilitychange',()=>{
     if(document.visibilityState!=='visible'||!csRecActive) return;
-    if(!csWakeLock) csKeepAwake();
+    csKeepAwake();
     setTimeout(()=>{ try{
       if(!csRecActive) return;
       if(csRec&&csRec.state==='inactive'){ if(csRec._close) csRec._close(); return; }
@@ -2557,7 +2564,7 @@ window.__qkLang=L;if(L==='es'){d.lang='es';d.setAttribute('data-ui-lang','es');}
   $('cs-recModeMemo').addEventListener('click',()=>csRecSetMode('memo'));
   $('cs-recModeFull').addEventListener('click',()=>csRecSetMode('full'));
   $('cs-recStart').addEventListener('click',csRecStart);
-  $('cs-recDim').addEventListener('click',()=>{ csNoSleep(!csWakeLock); csDim(true); });
+  $('cs-recDim').addEventListener('click',()=>{ csNoSleep(true); csDim(true); });
   $('cs-recPause').addEventListener('click',csRecPause);
   $('cs-recStop').addEventListener('click',csRecStop);
   $('cs-recUpload').addEventListener('click',csRecUpload);
