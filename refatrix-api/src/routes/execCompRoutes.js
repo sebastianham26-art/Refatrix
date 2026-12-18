@@ -5,6 +5,7 @@ import { query, withTx } from '../db.js';
 import { authGuard } from '../middleware/authGuard.js';
 import { logEvent } from '../audit.js';
 import { getUsdMxnRate, getUsdKrwRate } from '../fx.js';
+import { verifyPin } from '../auth.js';
 import { windowTable, defaultFrom, addMonths, toMxnRate, r2, FREQ_STEP, FREQ_LABEL, KIND_LABEL } from '../execComp.js';
 
 const KINDS = ['salary', 'tuition', 'housing', 'other'];
@@ -47,10 +48,27 @@ async function viewGuard(req, reply) {
   if (!a.can_view) return reply.code(403).send({ error: 'exec_comp_forbidden' });
   req.ecAccess = a;
 }
+// 0401 고치기 = 디렉터 + 매번 디렉터 PIN(body.pin) · 틀리면 기록 · 10분에 5번 틀리면 10분 잠금
+const pinFails = new Map();   // userId → [시각…]
 async function editGuard(req, reply) {
   if (!(req.ctx && req.ctx.perm && req.ctx.perm.role === 'director')) return reply.code(403).send({ error: 'director_only' });
+  const userId = Number(req.ctx.perm.userId), now = Date.now();
+  const recent = (pinFails.get(userId) || []).filter((t) => now - t < 600000);
+  if (recent.length >= 5) return reply.code(429).send({ error: 'pin_locked', note: 'PIN 을 여러 번 틀렸습니다. 10분 뒤 다시 하세요.' });
+  const pin = req.body && req.body.pin != null ? String(req.body.pin) : '';
+  const me = pin ? (await query(`SELECT pin_hash FROM users WHERE id=$1 AND deleted_at IS NULL`, [userId])).rows[0] : null;
+  if (!pin || !me || !verifyPin(pin, me.pin_hash)) {
+    if (pin) { recent.push(now); pinFails.set(userId, recent); await writeLog(userId, 'pin_fail', `${req.method} ${req.routeOptions && req.routeOptions.url}`, null, null).catch(() => {}); }
+    return reply.code(403).send({ error: pin ? 'bad_pin' : 'pin_required', note: pin ? '디렉터 PIN 이 올바르지 않습니다.' : '디렉터 PIN 을 넣으세요.' });
+  }
+  pinFails.delete(userId);
   req.ecAccess = { can_view: true, can_edit: true };
 }
+async function writeLog(userId, action, target, before, after, q = query) {
+  await q(`INSERT INTO hr_exec_comp_log (user_id, action, target, before, after) VALUES ($1,$2,$3,$4,$5)`,
+    [userId, action, target, before == null ? null : JSON.stringify(before), after == null ? null : JSON.stringify(after)]);
+}
+const strip = (o) => { if (!o) return o; const x = { ...o }; delete x.pin; return x; };
 const normItem = (r) => ({ id: Number(r.id), kind: r.kind, label: r.label, child_name: r.child_name || null, currency: r.currency, amount: Number(r.amount),
   freq: r.freq, start_month: r.start_month, end_month: r.end_month || null, note: r.note || null, deleted_at: r.deleted_at || null });
 async function loadItems(q = query) {
@@ -98,6 +116,9 @@ export default async function execCompRoutes(app) {
     const table = windowTable(from, items, pays, set, fx);
     const out = { from, access: req.ecAccess, settings: set, items, payments: pays, fx, rates: { MXN: 1, USD: toMxnRate('USD', fx), KRW: toMxnRate('KRW', fx) },
       table, freq_label: FREQ_LABEL, kind_label: KIND_LABEL };
+    out.log = (await query(`SELECT l.id, to_char(l.at AT TIME ZONE 'America/Monterrey','YYYY-MM-DD HH24:MI') AS at, l.action, l.target, l.before, l.after, u.name AS by_name
+                               FROM hr_exec_comp_log l LEFT JOIN users u ON u.id=l.user_id ORDER BY l.id DESC LIMIT 100`).catch(() => ({ rows: [] }))).rows
+      .map((r) => ({ id: Number(r.id), at: r.at, action: r.action, target: r.target, before: r.before, after: r.after, by_name: r.by_name || null }));
     if (req.ecAccess.can_edit) {
       out.users = (await query(`SELECT id, name, role FROM users WHERE deleted_at IS NULL ORDER BY name`)).rows.map((u) => ({ id: Number(u.id), name: u.name, role: u.role }));
     } else {
@@ -124,10 +145,12 @@ export default async function execCompRoutes(app) {
         viewers = viewers.filter((v) => ok.includes(v));
       }
     }
+    const newSet = { recipient_name: 'recipient_name' in b ? clean(b.recipient_name, 120) : cur.recipient_name, start_date: start, agui_days: days, agui_md: md, viewer_ids: viewers };
     await query(`INSERT INTO hr_exec_comp_settings (id, recipient_name, start_date, agui_days, agui_md, viewer_ids, updated_by, updated_at)
                  VALUES (1,$1,$2,$3,$4,$5,$6,now())
                  ON CONFLICT (id) DO UPDATE SET recipient_name=$1, start_date=$2, agui_days=$3, agui_md=$4, viewer_ids=$5, updated_by=$6, updated_at=now()`,
       ['recipient_name' in b ? clean(b.recipient_name, 120) : cur.recipient_name, start, days, md, viewers, uid(req)]);
+    await writeLog(uid(req), 'settings', 'settings', { recipient_name: cur.recipient_name, start_date: cur.start_date, agui_days: cur.agui_days, agui_md: cur.agui_md, viewer_ids: cur.viewer_ids }, newSet);
     await ecLog({ userId: uid(req), action: 'hr_exec_comp_settings', detail: { viewer_ids: viewers, agui_days: days, agui_md: md, start_date: start } });
     return { ok: true, viewer_ids: viewers };
   }));
@@ -138,22 +161,27 @@ export default async function execCompRoutes(app) {
     const id = Number((await query(`INSERT INTO hr_exec_comp_items (kind, label, child_name, currency, amount, freq, start_month, end_month, note, created_by)
                                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
       [it.kind, it.label, it.child_name, it.currency, it.amount, it.freq, it.start_month, it.end_month, it.note, uid(req)])).rows[0].id);
+    await writeLog(uid(req), 'item_add', `item:${id}`, null, it);
     await ecLog({ userId: uid(req), action: 'hr_exec_comp_item_add', target: `item:${id}`, detail: { kind: it.kind, label: it.label } });
     return { ok: true, id };
   }));
   app.put('/api/hr/exec-comp/items/:id', eg, async (req, reply) => run(reply, async () => {
     const id = Number(req.params.id);
     const it = readItem(req.body || {});
+    const before = (await query(`SELECT * FROM hr_exec_comp_items WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     const r = await query(`UPDATE hr_exec_comp_items SET kind=$2, label=$3, child_name=$4, currency=$5, amount=$6, freq=$7, start_month=$8, end_month=$9, note=$10, updated_at=now()
                             WHERE id=$1 AND deleted_at IS NULL`, [id, it.kind, it.label, it.child_name, it.currency, it.amount, it.freq, it.start_month, it.end_month, it.note]);
     if (!r.rowCount) stop(404, 'not_found');
+    await writeLog(uid(req), 'item_edit', `item:${id}`, before ? normItem(before) : null, it);
     await ecLog({ userId: uid(req), action: 'hr_exec_comp_item_edit', target: `item:${id}` });
     return { ok: true };
   }));
   app.delete('/api/hr/exec-comp/items/:id', eg, async (req, reply) => run(reply, async () => {
     const id = Number(req.params.id);
+    const before = (await query(`SELECT * FROM hr_exec_comp_items WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     const r = await query(`UPDATE hr_exec_comp_items SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL`, [id]);
     if (!r.rowCount) stop(404, 'not_found');
+    await writeLog(uid(req), 'item_del', `item:${id}`, before ? normItem(before) : null, null);
     await ecLog({ userId: uid(req), action: 'hr_exec_comp_item_del', target: `item:${id}` });
     return { ok: true };
   }));
@@ -188,12 +216,18 @@ export default async function execCompRoutes(app) {
                               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
         [itemId, agui ? 'aguinaldo' : 'item', b.period, r2(amount), currency, fx, r2(amount * fx), b.paid_date, clean(b.note, 300), uid(req), method])).rows[0].id);
     });
+    await writeLog(uid(req), 'pay_add', `pay:${res}`, null, { label: agui ? '아기날도' : ((await query(`SELECT label FROM hr_exec_comp_items WHERE id=$1`, [itemId])).rows[0] || {}).label,
+      period: b.period, amount: r2(amount), currency, method, paid_date: b.paid_date, note: clean(b.note, 300) });
     await ecLog({ userId: uid(req), action: 'hr_exec_comp_pay', target: `pay:${res}`, detail: { period: b.period, kind: agui ? 'aguinaldo' : 'item', item_id: itemId } });
     return { ok: true, id: res };
   }));
   app.delete('/api/hr/exec-comp/payments/:id', eg, async (req, reply) => run(reply, async () => {
+    const before = (await query(`SELECT p.period, p.amount, p.currency, (to_jsonb(p)->>'method') AS method, to_char(p.paid_date,'YYYY-MM-DD') AS paid_date, p.note,
+                                         COALESCE(i.label, CASE WHEN p.kind='aguinaldo' THEN '아기날도' END) AS label
+                                    FROM hr_exec_comp_payments p LEFT JOIN hr_exec_comp_items i ON i.id=p.item_id WHERE p.id=$1`, [Number(req.params.id)])).rows[0];
     const r = await query(`DELETE FROM hr_exec_comp_payments WHERE id=$1`, [Number(req.params.id)]);
     if (!r.rowCount) stop(404, 'not_found');
+    await writeLog(uid(req), 'pay_del', `pay:${req.params.id}`, before ? { ...before, amount: Number(before.amount) } : null, null);
     await ecLog({ userId: uid(req), action: 'hr_exec_comp_pay_del', target: `pay:${req.params.id}` });
     return { ok: true };
   }));

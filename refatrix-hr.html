@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261218d</title>
+<title>Refatrix ERP · RH · build hr20261218e</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -364,7 +364,7 @@
   const LPH={approved:['승인','b-ok'],pending:['결재 전/중','b-warn'],void:['무효(반려·취소)','b-mute']};
   // 휴가 일수 표시 — 음수 = 선사용(다음 발생분에서 빌려 씀)
   const VD=(x)=>{const v=Number(x)||0;return v<0?'<span style="color:var(--bad)">'+v+'일 <small>(선사용 '+(-v)+'일)</small></span>':v+'일';};
-  const ERR={exec_comp_forbidden:'볼 권한이 없습니다(디렉터가 지정한 사람만).',bad_kind:'종류를 고르세요.',bad_currency:'통화를 고르세요.',bad_freq:'주기를 고르세요.',bad_md:'지급일은 월-일(예: 12-17)로 넣으세요.',hr_only:'담당자(RH · Mauricio)·디렉터만 쓰는 화면입니다.',name_required:'이름을 입력하세요.',hire_date_required:'입사일을 입력하세요.',bad_rfc:'RFC 형식이 아닙니다(예: HEMA900101AB1).',bad_leave_date:'퇴사일이 입사일보다 빠릅니다.',
+  const ERR={pin_required:'디렉터 PIN 을 넣으세요.',bad_pin:'디렉터 PIN 이 올바르지 않습니다.',pin_locked:'PIN 을 여러 번 틀렸습니다. 10분 뒤 다시 하세요.',pin_cancel:'취소했습니다.',exec_comp_forbidden:'볼 권한이 없습니다(디렉터가 지정한 사람만).',bad_kind:'종류를 고르세요.',bad_currency:'통화를 고르세요.',bad_freq:'주기를 고르세요.',bad_md:'지급일은 월-일(예: 12-17)로 넣으세요.',hr_only:'담당자(RH · Mauricio)·디렉터만 쓰는 화면입니다.',name_required:'이름을 입력하세요.',hire_date_required:'입사일을 입력하세요.',bad_rfc:'RFC 형식이 아닙니다(예: HEMA900101AB1).',bad_leave_date:'퇴사일이 입사일보다 빠릅니다.',
     user_linked:'이 ERP 계정은 다른 직원에 이미 연결돼 있습니다.',emp_no_taken:'이 지문기 번호는 다른 직원이 쓰고 있습니다.',staff_no_taken:'이 직원번호는 다른 직원이 쓰고 있습니다.',has_payroll:'급여 이력이 있어 삭제할 수 없습니다. 퇴사일을 입력하세요.',
     period_locked:'이미 확정된 급여 주간에 걸려 있어 바꿀 수 없습니다.',bad_amount:'금액을 확인하세요.',bad_date:'날짜를 확인하세요.',bad_file:'파일을 올릴 수 없습니다(형식·20MB).',bad_type:'종류를 고르세요.',bad_start:'시작일을 입력하세요.',bad_end:'종료일을 확인하세요.',
     note_required:'사유를 입력하세요(원본 기록은 그대로 두고 보정만 남깁니다).',bad_times:'시각을 확인하세요(퇴근이 출근보다 늦어야 합니다).',no_employee:'직원 정보가 연결되지 않았습니다.',overlap:'겹치는 신청이 있습니다.',vac_insufficient:'남은 휴가가 부족합니다.',vac_advance_limit:'휴가 선사용 한도(10일)를 넘습니다.',
@@ -476,6 +476,18 @@
   const ECM=(v)=>CM(v,'MXN');
   const ymAdd=(m,k)=>{const i=Number(m.slice(0,4))*12+Number(m.slice(5,7))-1+k;return Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0');};
   const ymKo=(m)=>m.slice(0,4)+'.'+m.slice(5,7);
+  // 0401 임원 보수 수정 = 매번 디렉터 PIN
+  function askPin(text){return new Promise(res=>{const bg=document.createElement('div');bg.className='askbg';
+    bg.innerHTML='<div class="askbox"><div style="font-weight:700"></div><input type="password" inputmode="numeric" autocomplete="off" id="ecPinIn" placeholder="디렉터 PIN" style="width:100%;margin:10px 0"><div class="row"><button type="button" class="btn ghost" data-a="0">취소</button><button type="button" class="btn" data-a="1">확인</button></div></div>';
+    bg.querySelector('.askbox>div').textContent=text;const inp=bg.querySelector('#ecPinIn');
+    const done=(v)=>{bg.remove();document.removeEventListener('keydown',key);res(v);};
+    const key=(e)=>{if(e.key==='Escape')done(null);if(e.key==='Enter')done(inp.value||null);};
+    bg.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a)done(a.dataset.a==='1'?(inp.value||null):null);else if(e.target===bg)done(null);});
+    document.addEventListener('keydown',key);document.body.appendChild(bg);inp.focus();});}
+  async function ecApi(method,path,body,what){
+    const pin=await askPin('디렉터 PIN — '+(what||'임원 보수 수정'));if(!pin)throw Object.assign(new Error('pin_cancel'),{data:{note:'취소했습니다.'}});
+    return api(method,path,Object.assign({},body||{},{pin}));
+  }
   function ecEyeSet(on){EC.show=on;ecShow=on;$('ecEye').textContent=on?'🙈 금액 감추기':'👁 금액 보기';$('ecEye').classList.toggle('on',on);document.querySelectorAll('#t-ec .sens').forEach(el=>svPaint(el,on||showAll));}
   $('ecEye').addEventListener('click',()=>ecEyeSet(!EC.show));
   const EC_K={salary:'급여',tuition:'학비',housing:'주택보조',other:'기타',aguinaldo:'아기날도'};
@@ -534,6 +546,13 @@
         (d.users||[]).filter(u=>u.role!=='director').map(u=>'<label style="display:flex;gap:4px;align-items:center;font-weight:400"><input type="checkbox" data-ecv="'+u.id+'"'+(vs.has(u.id)?' checked':'')+'> '+esc(u.name)+' <span class="muted" style="font-size:11px">'+esc(u.role)+'</span></label>').join('')+
         '</div></div><div class="row" style="margin-top:8px"><button type="button" class="btn" id="ecSetSave">설정 저장</button><span class="hint">지정하지 않은 사람(인사 담당 포함)에게는 이 탭이 보이지 않고, 열면 거부됩니다. 열람·변경은 기록됩니다.</span></div>';
     }
+    // 0401 수정 기록
+    const LA={item_add:'항목 추가',item_edit:'항목 고치기',item_del:'항목 삭제',pay_add:'지급 기록',pay_del:'지급 기록 삭제',settings:'설정 변경',pin_fail:'PIN 틀림'};
+    const fmt=(o)=>{if(!o)return '';const k=['label','kind','child_name','currency','amount','freq','start_month','end_month','period','paid_date','method','note','recipient_name','start_date','agui_days','agui_md','viewer_ids'];
+      return k.filter(x=>o[x]!=null&&o[x]!==''&&!(Array.isArray(o[x])&&!o[x].length)).map(x=>x==='amount'?CM(o[x],o.currency):esc(x==='method'?(o[x]==='cash'?'현금':'송금'):x==='viewer_ids'?'열람자 '+o[x].length+'명':x==='freq'?(EC_F[o[x]]||o[x]):x==='kind'?(EC_K[o[x]]||o[x]):String(o[x]))).join(' · ');};
+    h+='<h3 style="margin:18px 0 6px">수정 기록 <span class="muted" style="font-size:12px;font-weight:400">— 최근 100건 · 모든 변경은 디렉터 PIN 확인 후 저장</span></h3>'+
+      '<div class="scrollbox" style="max-height:280px"><table><thead><tr><th>시각</th><th>누가</th><th>무엇</th><th>전</th><th>후</th></tr></thead><tbody>'+
+      ((d.log||[]).length?d.log.map(l=>'<tr><td style="white-space:nowrap">'+esc(l.at)+'</td><td>'+esc(l.by_name||'')+'</td><td>'+(LA[l.action]||esc(l.action))+'</td><td style="font-size:12px">'+fmt(l.before)+'</td><td style="font-size:12px">'+fmt(l.after)+'</td></tr>').join(''):'<tr><td colspan="5" class="muted">아직 수정 기록이 없습니다.</td></tr>')+'</tbody></table></div>';
     $('ecBody').innerHTML=h;
     const body=$('ecBody');
     body.querySelectorAll('[data-ecpay]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();const [key,period,amt]=a.dataset.ecpay.split('|');EC.pay={key,period,amount:amt};renderEc();const b=$('ecPayBox');if(b){b.scrollIntoView({block:'nearest'});$('ecPAmt').focus();}}));
@@ -542,20 +561,20 @@
       $('ecPSave').addEventListener('click',async()=>{const P=EC.pay,r=d.table.rows.find(x=>x.key===P.key);
         const amount=Number(String($('ecPAmt').value).replace(/,/g,'')),paid_date=$('ecPDate').value,method=$('ecPMeth').value,note=$('ecPNote').value.trim()||null;
         if(!(amount>=0)||!paid_date){say(false,'금액과 지급일을 넣으세요.');return;}
-        try{await api('POST','/api/hr/exec-comp/payments',P.key==='agui'?{kind:'aguinaldo',period:P.period,amount,paid_date,method,note,currency:r.currency}:{item_id:Number(P.key.slice(1)),period:P.period,amount,paid_date,method,note});
+        try{await ecApi('POST','/api/hr/exec-comp/payments',P.key==='agui'?{kind:'aguinaldo',period:P.period,amount,paid_date,method,note,currency:r.currency}:{item_id:Number(P.key.slice(1)),period:P.period,amount,paid_date,method,note},'지급 기록 저장');
           EC.pay=null;say(true,'지급을 기록했습니다.');await loadEc(true);}catch(e){say(false,errText(e));}});
     }
-    body.querySelectorAll('[data-ecundo]').forEach(a=>a.addEventListener('click',async ev=>{ev.preventDefault();if(!await askOk('이 지급 기록을 지울까요?'))return;try{await api('DELETE','/api/hr/exec-comp/payments/'+a.dataset.ecundo);await loadEc(true);}catch(e){say(false,errText(e));}}));
+    body.querySelectorAll('[data-ecundo]').forEach(a=>a.addEventListener('click',async ev=>{ev.preventDefault();try{await ecApi('DELETE','/api/hr/exec-comp/payments/'+a.dataset.ecundo,{},'이 지급 기록 지우기');await loadEc(true);}catch(e){say(false,errText(e));}}));
     if(!ed)return;
     body.querySelectorAll('[data-ecedit]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();EC.edit={...d.items.find(i=>i.id===Number(a.dataset.ecedit))};renderEc();}));
     if($('ecCancel'))$('ecCancel').addEventListener('click',()=>{EC.edit=null;renderEc();});
-    if($('ecDel'))$('ecDel').addEventListener('click',async()=>{if(!await askOk('이 항목을 지울까요? (지급 기록은 남습니다)'))return;try{await api('DELETE','/api/hr/exec-comp/items/'+EC.edit.id);EC.edit=null;await loadEc(true);}catch(e){say(false,errText(e));}});
+    if($('ecDel'))$('ecDel').addEventListener('click',async()=>{try{await ecApi('DELETE','/api/hr/exec-comp/items/'+EC.edit.id,{},'항목 「'+EC.edit.label+'」 지우기 (지급 기록은 남음)');EC.edit=null;await loadEc(true);}catch(e){say(false,errText(e));}});
     $('ecSave').addEventListener('click',async()=>{
       const b={kind:$('ecKind').value,label:$('ecLabel').value,child_name:$('ecChild').value,currency:$('ecCur').value,amount:Number(String($('ecAmt').value).replace(/,/g,'')),freq:$('ecFreq').value,start_month:$('ecStart').value,end_month:$('ecEnd').value||null,note:$('ecNote').value};
-      try{if(EC.edit&&EC.edit.id)await api('PUT','/api/hr/exec-comp/items/'+EC.edit.id,b);else await api('POST','/api/hr/exec-comp/items',b);EC.edit=null;say(true,'저장했습니다.');await loadEc(true);}catch(e){say(false,errText(e));}});
+      try{if(EC.edit&&EC.edit.id)await ecApi('PUT','/api/hr/exec-comp/items/'+EC.edit.id,b,'항목 고치기');else await ecApi('POST','/api/hr/exec-comp/items',b,'항목 추가');EC.edit=null;say(true,'저장했습니다.');await loadEc(true);}catch(e){say(false,errText(e));}});
     $('ecSetSave').addEventListener('click',async()=>{
       const v=[...body.querySelectorAll('[data-ecv]')].filter(x=>x.checked).map(x=>Number(x.dataset.ecv));
-      try{await api('PUT','/api/hr/exec-comp/settings',{recipient_name:$('ecName').value,start_date:$('ecSd').value||null,agui_days:Number($('ecAd').value),agui_md:$('ecMd').value,viewer_ids:v});say(true,'설정을 저장했습니다.');await loadEc(true);}catch(e){say(false,errText(e));}});
+      try{await ecApi('PUT','/api/hr/exec-comp/settings',{recipient_name:$('ecName').value,start_date:$('ecSd').value||null,agui_days:Number($('ecAd').value),agui_md:$('ecMd').value,viewer_ids:v},'설정 저장');say(true,'설정을 저장했습니다.');await loadEc(true);}catch(e){say(false,errText(e));}});
   }
 
   // ═════ 💰 급여 시뮬레이션 (디렉터 전용) ═════
