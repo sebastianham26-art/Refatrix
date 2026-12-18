@@ -28,3 +28,14 @@ test('한 해 표 — 주기·환산·지급 기록', () => {
   assert.deepEqual(t27.rows.find((r) => r.key === 'i3').cells.filter((c) => c.due).map((c) => c.period), ['2027-02', '2027-08']);
   assert.equal(t27.aguinaldo.days, 365);
 });
+test('12개월 창 — 2026-04 ~ 2027-03 · 항목별 합계', () => {
+  const t = E.windowTable('2026-04', items, [{ key: 'i1', period: '2026-04', amount: 140000, amount_mxn: 140000 }], { start_date: '2026-04-01', agui_days: 15 }, fx);
+  assert.equal(t.to, '2027-03');
+  const row = (k) => t.rows.find((r) => r.key === k);
+  assert.equal(row('i1').total, 140000 * 12); assert.equal(row('i1').paid_total, 140000);
+  assert.equal(row('i3').total, 12000);   // 2026-08, 2027-02
+  assert.equal(row('agui').total, 52045.75); assert.equal(row('agui').cells[8].period, '2026-12');
+  assert.equal(E.defaultFrom({ start_date: '2026-04-01' }, items, '2026-12-18'), '2026-04');
+  assert.equal(E.defaultFrom({ start_date: '2026-04-01' }, items, '2027-05-02'), '2027-04');
+  assert.equal(E.defaultFrom({ start_date: '2026-04-01' }, items, '2026-01-02'), '2026-04');
+});

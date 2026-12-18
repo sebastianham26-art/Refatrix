@@ -41,9 +41,10 @@ export function aguinaldoFor(year, items, set) {
   const factor = n(set.agui_days) || 15;
   return { currency: cur, monthly, daily, days, factor, amount: r2(factor * daily * days / 365), period: dec, pay_date: `${year}-${set.agui_md || '12-17'}` };
 }
-// 한 해 표 — rows: 항목(+아기날도) × 12개월, 지급 기록 반영
-export function yearTable(year, items, payments, set, fx) {
-  const months = Array.from({ length: 12 }, (_, i) => ym(year, i + 1));
+// 12개월 표 — from(YYYY-MM)부터 12개월(예: 2026-04 ~ 2027-03) · rows: 항목(+아기날도) × 12개월, 지급 기록 반영
+export function addMonths(ymStr, k) { const i = mIdx(ymStr) + k; return ym(Math.floor(i / 12), (i % 12) + 1); }
+export function windowTable(from, items, payments, set, fx) {
+  const months = Array.from({ length: 12 }, (_, i) => addMonths(from, i));
   const payOf = (key, period) => payments.find((p) => p.key === key && p.period === period) || null;
   const rows = items.filter((i) => !i.deleted_at).map((it) => {
     const rate = toMxnRate(it.currency, fx);
@@ -54,17 +55,36 @@ export function yearTable(year, items, payments, set, fx) {
     });
     return { key: 'i' + it.id, item: it, kind: it.kind, label: it.label, currency: it.currency, cells };
   });
-  const ag = aguinaldoFor(year, items, set);
-  if (ag) {
-    const rate = toMxnRate(ag.currency, fx);
-    rows.push({ key: 'agui', kind: 'aguinaldo', label: `아기날도 ${year} (${ag.factor}일 · 재직 ${ag.days}일)`, currency: ag.currency, agui: ag,
-      cells: months.map((p) => ({ period: p, due: p === ag.period, amount: p === ag.period ? ag.amount : 0, mxn: p === ag.period ? r2(ag.amount * rate) : 0, paid: payOf('agui', p) })) });
+  // 아기날도 — 창 안에 드는 12월마다
+  const ags = [];
+  for (const y of [...new Set(months.map((p) => Number(p.slice(0, 4))))]) {
+    const ag = aguinaldoFor(y, items, set);
+    if (ag && months.includes(ag.period)) ags.push(ag);
+  }
+  if (ags.length) {
+    const cur = ags[0].currency, rate = toMxnRate(cur, fx);
+    rows.push({ key: 'agui', kind: 'aguinaldo', label: ags.map((a) => `아기날도 ${a.period.slice(0, 4)} (${a.factor}일 · 재직 ${a.days}일)`).join(' · '), currency: cur, agui: ags[ags.length - 1], aguis: ags,
+      cells: months.map((p) => { const a = ags.find((x) => x.period === p); return { period: p, due: !!a, amount: a ? a.amount : 0, mxn: a ? r2(a.amount * rate) : 0, paid: payOf('agui', p) }; }) });
+  }
+  for (const r of rows) {
+    r.total = r2(r.cells.reduce((s, c) => s + c.amount, 0));
+    r.total_mxn = r2(r.cells.reduce((s, c) => s + c.mxn, 0));
+    r.paid_total = r2(r.cells.reduce((s, c) => s + (c.paid ? n(c.paid.amount) : 0), 0));
+    r.paid_mxn = r2(r.cells.reduce((s, c) => s + (c.paid ? n(c.paid.amount_mxn) : 0), 0));
   }
   const monthTot = months.map((p, i) => ({ period: p,
     plan_mxn: r2(rows.reduce((s, r) => s + r.cells[i].mxn, 0)),
     paid_mxn: r2(rows.reduce((s, r) => s + (r.cells[i].paid ? n(r.cells[i].paid.amount_mxn) : 0), 0)) }));
   const byCur = {};
   for (const r of rows) for (const c of r.cells) if (c.due) byCur[r.currency] = r2((byCur[r.currency] || 0) + c.amount);
-  return { year, months, rows, month_totals: monthTot, plan_mxn: r2(monthTot.reduce((s, m) => s + m.plan_mxn, 0)),
-    paid_mxn: r2(monthTot.reduce((s, m) => s + m.paid_mxn, 0)), by_currency: byCur, aguinaldo: ag };
+  return { from, to: months[11], months, rows, month_totals: monthTot, plan_mxn: r2(monthTot.reduce((s, m) => s + m.plan_mxn, 0)),
+    paid_mxn: r2(monthTot.reduce((s, m) => s + m.paid_mxn, 0)), by_currency: byCur, aguinaldo: ags.length ? ags[ags.length - 1] : null };
+}
+// 기존 호출 호환 — 1~12월
+export function yearTable(year, items, payments, set, fx) { return { year, ...windowTable(`${year}-01`, items, payments, set, fx) }; }
+// 기본 창 시작 — 입사월(또는 첫 항목 시작월)부터 12개월 단위로, 오늘이 든 창
+export function defaultFrom(set, items, today) {
+  const base = (set.start_date && set.start_date.slice(0, 7)) || items.map((i) => i.start_month).sort()[0] || today.slice(0, 7);
+  const diff = mIdx(today.slice(0, 7)) - mIdx(base);
+  return diff <= 0 ? base : addMonths(base, Math.floor(diff / 12) * 12);
 }

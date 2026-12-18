@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261218a</title>
+<title>Refatrix ERP · RH · build hr20261218b</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -241,8 +241,9 @@
     <section class="hidden" id="t-ec">
       <div class="card" style="margin-top:0">
         <div class="row" style="align-items:center"><h2 style="margin:0">🔒 임원 보수 <span class="badge b-bad" style="vertical-align:middle">디렉터 · 지정한 사람만</span></h2><span class="sp"></span>
-          <button type="button" class="btn ghost sm" id="ecPrev">◀</button><b id="ecYear" style="min-width:48px;text-align:center"></b><button type="button" class="btn ghost sm" id="ecNext">▶</button></div>
-        <div class="hint" style="margin-top:6px">급여(월 실수령 고정액)·주택보조·자녀별 학비·아기날도를 항목마다 통화·주기대로 계산합니다. 세금·IMSS 없음 · 미래자금계획에는 올리지 않습니다 · 금액은 눌러야 보입니다(위 「👁 금액 보기」 = 3분).</div>
+          <button type="button" class="btn ghost sm" id="ecEye" title="이 화면 금액 보기/감추기 — 기본은 감추기">👁 금액 보기</button>
+          <button type="button" class="btn ghost sm" id="ecPrev" title="앞 12개월">◀</button><b id="ecYear" style="min-width:150px;text-align:center"></b><button type="button" class="btn ghost sm" id="ecNext" title="다음 12개월">▶</button></div>
+        <div class="hint" style="margin-top:6px">급여(월 실수령 고정액)·주택보조·자녀별 학비·아기날도를 항목마다 통화·주기대로 계산합니다. 세금·IMSS 없음 · 미래자금계획에는 올리지 않습니다 · 금액은 기본으로 감춰져 있고, 「👁 금액 보기」를 누르면 이 화면의 금액이 보입니다(다시 누르면 감추기 · 다른 탭으로 가면 다시 감춤).</div>
         <div id="ecBody" style="margin-top:10px"><div class="muted">불러오는 중…</div></div>
       </div>
     </section>
@@ -409,7 +410,8 @@
   function modal(html){$('mbox').innerHTML=html;$('modal').classList.add('on');}
   function closeModal(){$('modal').classList.remove('on');$('mbox').innerHTML='';}
   $('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal();});
-  function svPaint(el,on){const v=SV.get(el.dataset.s);if(v==null)return;el.textContent=on?v:'••••';el.classList.toggle('on',on);clearTimeout(el.__t);if(on&&!showAll)el.__t=setTimeout(()=>svPaint(el,false),20000);}
+  let ecShow=false;   // 0398 임원 보수 화면 「금액 보기」(탭 안에서만 · 기본 감추기)
+  function svPaint(el,on){const v=SV.get(el.dataset.s);if(v==null)return;const ecOn=ecShow&&el.closest&&el.closest('#t-ec');if(!on&&ecOn)on=true;el.textContent=on?v:'••••';el.classList.toggle('on',on);clearTimeout(el.__t);if(on&&!showAll&&!ecOn)el.__t=setTimeout(()=>svPaint(el,false),20000);}
   document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('.sens');if(!el)return;e.stopPropagation();e.preventDefault();svPaint(el,!el.classList.contains('on'));},true);
   // 「금액 보기」 = 3분 동안 모두 보임 → 자동으로 다시 가림(남은 시간 버튼에 표시)
   const SHOW_MS=180000;let showAllEnd=0,showAllTick=null;
@@ -462,34 +464,45 @@
   }
   $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)show(b.dataset.t);});
   function show(t){
-    S.tab=t;
+    S.tab=t;if(t!=='ec'&&typeof ecEyeSet==='function'&&ecShow)ecEyeSet(false);
     document.querySelectorAll('#tabs .tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
     TABS.forEach(x=>$('t-'+x[0]).classList.toggle('hidden',x[0]!==t));
     ({emp:loadEmps,att:loadAtt,leave:loadLeave,pay:loadRuns,set:loadSet,sim:loadSim,ec:loadEc,me:loadMe})[t]().catch(e=>say(false,errText(e)));
   }
 
   // ═════ 0398 🔒 임원 보수 (디렉터 + 지정한 사람만 · 고치기는 디렉터) ═════
-  const EC={year:null,d:null,edit:null};
-  const CM=(v,cur)=>{const id='s'+(++svSeq);const t=(cur&&cur!=='MXN'?cur+' ':'')+money(v);SV.set(id,t);return '<span class="sens'+(showAll?' on':'')+'" data-s="'+id+'" title="눌러서 보기">'+(showAll?t:'••••')+'</span>';};
+  const EC={from:null,d:null,edit:null,show:false,pay:null};
+  const CM=(v,cur)=>{const id='s'+(++svSeq);const t=(cur&&cur!=='MXN'?cur+' ':'')+money(v);SV.set(id,t);const on=showAll||EC.show;return '<span class="sens'+(on?' on':'')+'" data-s="'+id+'" title="눌러서 보기">'+(on?t:'••••')+'</span>';};
+  const ECM=(v)=>CM(v,'MXN');
+  const ymAdd=(m,k)=>{const i=Number(m.slice(0,4))*12+Number(m.slice(5,7))-1+k;return Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0');};
+  const ymKo=(m)=>m.slice(0,4)+'.'+m.slice(5,7);
+  function ecEyeSet(on){EC.show=on;ecShow=on;$('ecEye').textContent=on?'🙈 금액 감추기':'👁 금액 보기';$('ecEye').classList.toggle('on',on);document.querySelectorAll('#t-ec .sens').forEach(el=>svPaint(el,on||showAll));}
+  $('ecEye').addEventListener('click',()=>ecEyeSet(!EC.show));
   const EC_K={salary:'급여',tuition:'학비',housing:'주택보조',other:'기타',aguinaldo:'아기날도'};
   const EC_F={monthly:'매월',bimonthly:'2개월마다',quarterly:'3개월마다',semiannual:'6개월마다',annual:'매년',once:'1회'};
-  async function loadEc(){EC.year=EC.year||Number(B.today.slice(0,4));$('ecYear').textContent=EC.year;EC.d=await api('GET','/api/hr/exec-comp?year='+EC.year);renderEc();}
-  $('ecPrev').addEventListener('click',()=>{EC.year--;loadEc().catch(e=>say(false,errText(e)));});
-  $('ecNext').addEventListener('click',()=>{EC.year++;loadEc().catch(e=>say(false,errText(e)));});
+  async function loadEc(keepEye){if(!keepEye)ecEyeSet(false);EC.d=await api('GET','/api/hr/exec-comp'+(EC.from?'?from='+EC.from:''));EC.from=EC.d.from;$('ecYear').textContent=ymKo(EC.d.table.from)+' ~ '+ymKo(EC.d.table.to);renderEc();}
+  $('ecPrev').addEventListener('click',()=>{EC.from=ymAdd(EC.from,-12);EC.pay=null;loadEc(true).catch(e=>say(false,errText(e)));});
+  $('ecNext').addEventListener('click',()=>{EC.from=ymAdd(EC.from,12);EC.pay=null;loadEc(true).catch(e=>say(false,errText(e)));});
   function renderEc(){
     const d=EC.d,T=d.table,ed=d.access.can_edit,set=d.settings;
-    const mm=T.months.map(p=>Number(p.slice(5))+'월');
-    let h='<div class="kpis"><div class="kpi"><div class="l">'+EC.year+'년 예정 합계 (MXN 환산)</div><b>'+M(T.plan_mxn)+'</b></div><div class="kpi"><div class="l">지급 기록 합계 (MXN)</div><b>'+M(T.paid_mxn)+'</b></div>'+
-      Object.keys(T.by_currency).map(c=>'<div class="kpi"><div class="l">예정 · '+c+'</div><b>'+CM(T.by_currency[c],c)+'</b></div>').join('')+
+    const mm=T.months.map((p,i)=>(i===0||p.slice(5)==='01'?'<span class="muted" style="font-size:10px">'+p.slice(0,4)+'</span><br>':'')+Number(p.slice(5))+'월');
+    let h='<div class="kpis"><div class="kpi"><div class="l">'+ymKo(T.from)+' ~ '+ymKo(T.to)+' 예정 합계 (MXN 환산)</div><b>'+ECM(T.plan_mxn)+'</b></div><div class="kpi"><div class="l">지급 기록 합계 (MXN)</div><b>'+ECM(T.paid_mxn)+'</b></div>'+
+      Object.keys(T.by_currency).map(c=>'<div class="kpi"><div class="l">12개월 예정 · '+c+'</div><b>'+CM(T.by_currency[c],c)+'</b></div>').join('')+
       '<div class="kpi"><div class="l">환율(오늘)</div><b style="font-size:13px">USD '+n(d.rates.USD).toFixed(4)+' · KRW '+n(d.rates.KRW).toFixed(6)+' MXN</b></div></div>';
-    h+='<div class="scrollbox" style="margin-top:12px"><table><thead><tr><th class="stk1">항목</th><th>통화·주기</th>'+mm.map(x=>'<th class="n">'+x+'</th>').join('')+'<th class="n">합계</th></tr></thead><tbody>'+
-      (T.rows.length?T.rows.map(r=>{const tot=r.cells.reduce((a,c)=>a+c.amount,0),it=r.item;
+    h+='<div class="scrollbox" style="margin-top:12px"><table><thead><tr><th class="stk1">항목</th><th>통화·주기</th>'+mm.map(x=>'<th class="n">'+x+'</th>').join('')+'<th class="n">12개월 합계</th></tr></thead><tbody>'+
+      (T.rows.length?T.rows.map(r=>{const it=r.item;
         return '<tr><td class="stk1"><b>'+esc(r.label)+'</b><div class="muted" style="font-size:11px">'+EC_K[r.kind]+(it&&it.child_name?' · '+esc(it.child_name):'')+(it&&it.note?' · '+esc(it.note):'')+'</div></td>'+
           '<td style="font-size:12px">'+r.currency+'<br>'+(it?EC_F[it.freq]+'<br><span class="muted">'+it.start_month+(it.end_month?'~'+it.end_month:'~')+'</span>':'<span class="muted">지급일 '+esc(r.agui.pay_date)+'</span>')+'</td>'+
           r.cells.map(c=>'<td class="n" style="font-size:12px'+(c.due?'':';color:var(--muted)')+'">'+(c.due?CM(c.amount,r.currency):'')+
-            (c.paid?'<div style="font-size:11px;color:var(--ok,#1a7f37)">✔ '+esc(c.paid.paid_date.slice(5))+(ed?' <a href="#" data-ecundo="'+c.paid.id+'" title="기록 지우기">✕</a>':'')+'</div>':(c.due&&ed?'<div><a href="#" style="font-size:11px" data-ecpay="'+r.key+'|'+c.period+'|'+c.amount+'">지급 기록</a></div>':''))+'</td>').join('')+
-          '<td class="n"><b>'+CM(tot,r.currency)+'</b></td></tr>';}).join(''):'<tr><td colspan="15" class="muted">항목이 없습니다.'+(ed?' 아래에서 급여·주택보조·학비를 추가하세요.':'')+'</td></tr>')+
-      '<tr class="tot"><td class="stk1">합계 (MXN 환산)</td><td></td>'+T.month_totals.map(m=>'<td class="n">'+M(m.plan_mxn)+(m.paid_mxn?'<div style="font-size:11px">지급 '+M(m.paid_mxn)+'</div>':'')+'</td>').join('')+'<td class="n"><b>'+M(T.plan_mxn)+'</b></td></tr></tbody></table></div>';
+            (c.paid?'<div style="font-size:11px;color:var(--ok,#1a7f37)" title="'+esc((c.paid.method==='cash'?'현금':'은행송금')+' · '+c.paid.paid_date)+'">✔ '+esc(c.paid.paid_date.slice(5))+' · '+(c.paid.method==='cash'?'현금':'송금')+(c.paid.amount!==c.amount?'<br>'+CM(c.paid.amount,r.currency):'')+(ed?' <a href="#" data-ecundo="'+c.paid.id+'" title="기록 지우기">✕</a>':'')+'</div>':(c.due&&ed?'<div><a href="#" style="font-size:11px" data-ecpay="'+r.key+'|'+c.period+'|'+c.amount+'">지급 기록</a></div>':''))+'</td>').join('')+
+          '<td class="n"><b>'+CM(r.total,r.currency)+'</b>'+(r.currency!=='MXN'?'<div style="font-size:11px">≈ '+ECM(r.total_mxn)+'</div>':'')+(r.paid_total?'<div style="font-size:11px;color:var(--ok,#1a7f37)">지급 '+CM(r.paid_total,r.currency)+'</div>':'')+'</td></tr>';}).join(''):'<tr><td colspan="15" class="muted">항목이 없습니다.'+(ed?' 아래에서 급여·주택보조·학비를 추가하세요.':'')+'</td></tr>')+
+      '<tr class="tot"><td class="stk1">합계 (MXN 환산)</td><td></td>'+T.month_totals.map(m=>'<td class="n">'+ECM(m.plan_mxn)+(m.paid_mxn?'<div style="font-size:11px">지급 '+ECM(m.paid_mxn)+'</div>':'')+'</td>').join('')+'<td class="n"><b>'+ECM(T.plan_mxn)+'</b>'+(T.paid_mxn?'<div style="font-size:11px">지급 '+ECM(T.paid_mxn)+'</div>':'')+'</td></tr></tbody></table></div>';
+    // 지급 기록 입력(칸의 「지급 기록」을 누르면 표 아래에 열림)
+    if(EC.pay&&ed){const P=EC.pay,r=T.rows.find(x=>x.key===P.key);if(r)h+='<div class="card" id="ecPayBox" style="margin-top:10px;border:2px solid var(--brand)"><b>지급 기록 — '+esc(r.label)+' · '+ymKo(P.period)+'</b>'+
+      '<div class="row" style="align-items:end;margin-top:8px;flex-wrap:wrap"><div><label>금액 ('+r.currency+')</label><input id="ecPAmt" type="text" inputmode="decimal" value="'+P.amount+'" style="width:140px"></div>'+
+      '<div><label>지급일</label><input id="ecPDate" type="date" value="'+esc(P.date||B.today)+'"></div>'+
+      '<div><label>지급 방식</label><select id="ecPMeth"><option value="transfer">은행송금</option><option value="cash">현금</option></select></div>'+
+      '<button type="button" class="btn" id="ecPSave">저장</button><button type="button" class="btn ghost sm" id="ecPCancel">취소</button></div></div>';}
     if(T.aguinaldo){const a=T.aguinaldo;h+='<div class="hint" style="margin-top:6px">• 아기날도 = '+a.factor+'일 × 일급('+CM(a.monthly,a.currency)+' ÷ 30.4 = '+CM(a.daily,a.currency)+') × 재직 '+a.days+'일 ÷ 365 = <b>'+CM(a.amount,a.currency)+'</b> · 세금 없음 · 재직일은 설정의 입사일 기준</div>';}
     if(ed){
       const it=EC.edit||{kind:'salary',currency:'MXN',freq:'monthly',start_month:B.today.slice(0,7)};
@@ -518,22 +531,26 @@
     }
     $('ecBody').innerHTML=h;
     const body=$('ecBody');
-    body.querySelectorAll('[data-ecpay]').forEach(a=>a.addEventListener('click',async ev=>{ev.preventDefault();const [key,period,amt]=a.dataset.ecpay.split('|');
-      const r=d.table.rows.find(x=>x.key===key);
-      const v=prompt('지급 기록 — '+r.label+' · '+period+'\n실제 지급 금액('+r.currency+')',amt);if(v===null)return;
-      const dt=prompt('지급일 (YYYY-MM-DD)',B.today);if(!dt)return;
-      try{await api('POST','/api/hr/exec-comp/payments',key==='agui'?{kind:'aguinaldo',period,amount:Number(v),paid_date:dt,currency:r.currency}:{item_id:Number(key.slice(1)),period,amount:Number(v),paid_date:dt});say(true,'지급을 기록했습니다.');await loadEc();}catch(e){say(false,errText(e));}}));
-    body.querySelectorAll('[data-ecundo]').forEach(a=>a.addEventListener('click',async ev=>{ev.preventDefault();if(!await askOk('이 지급 기록을 지울까요?'))return;try{await api('DELETE','/api/hr/exec-comp/payments/'+a.dataset.ecundo);await loadEc();}catch(e){say(false,errText(e));}}));
+    body.querySelectorAll('[data-ecpay]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();const [key,period,amt]=a.dataset.ecpay.split('|');EC.pay={key,period,amount:amt};renderEc();const b=$('ecPayBox');if(b){b.scrollIntoView({block:'nearest'});$('ecPAmt').focus();}}));
+    if($('ecPSave')){
+      $('ecPCancel').addEventListener('click',()=>{EC.pay=null;renderEc();});
+      $('ecPSave').addEventListener('click',async()=>{const P=EC.pay,r=d.table.rows.find(x=>x.key===P.key);
+        const amount=Number(String($('ecPAmt').value).replace(/,/g,'')),paid_date=$('ecPDate').value,method=$('ecPMeth').value;
+        if(!(amount>=0)||!paid_date){say(false,'금액과 지급일을 넣으세요.');return;}
+        try{await api('POST','/api/hr/exec-comp/payments',P.key==='agui'?{kind:'aguinaldo',period:P.period,amount,paid_date,method,currency:r.currency}:{item_id:Number(P.key.slice(1)),period:P.period,amount,paid_date,method});
+          EC.pay=null;say(true,'지급을 기록했습니다.');await loadEc(true);}catch(e){say(false,errText(e));}});
+    }
+    body.querySelectorAll('[data-ecundo]').forEach(a=>a.addEventListener('click',async ev=>{ev.preventDefault();if(!await askOk('이 지급 기록을 지울까요?'))return;try{await api('DELETE','/api/hr/exec-comp/payments/'+a.dataset.ecundo);await loadEc(true);}catch(e){say(false,errText(e));}}));
     if(!ed)return;
     body.querySelectorAll('[data-ecedit]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();EC.edit={...d.items.find(i=>i.id===Number(a.dataset.ecedit))};renderEc();}));
     if($('ecCancel'))$('ecCancel').addEventListener('click',()=>{EC.edit=null;renderEc();});
-    if($('ecDel'))$('ecDel').addEventListener('click',async()=>{if(!await askOk('이 항목을 지울까요? (지급 기록은 남습니다)'))return;try{await api('DELETE','/api/hr/exec-comp/items/'+EC.edit.id);EC.edit=null;await loadEc();}catch(e){say(false,errText(e));}});
+    if($('ecDel'))$('ecDel').addEventListener('click',async()=>{if(!await askOk('이 항목을 지울까요? (지급 기록은 남습니다)'))return;try{await api('DELETE','/api/hr/exec-comp/items/'+EC.edit.id);EC.edit=null;await loadEc(true);}catch(e){say(false,errText(e));}});
     $('ecSave').addEventListener('click',async()=>{
       const b={kind:$('ecKind').value,label:$('ecLabel').value,child_name:$('ecChild').value,currency:$('ecCur').value,amount:Number(String($('ecAmt').value).replace(/,/g,'')),freq:$('ecFreq').value,start_month:$('ecStart').value,end_month:$('ecEnd').value||null,note:$('ecNote').value};
-      try{if(EC.edit&&EC.edit.id)await api('PUT','/api/hr/exec-comp/items/'+EC.edit.id,b);else await api('POST','/api/hr/exec-comp/items',b);EC.edit=null;say(true,'저장했습니다.');await loadEc();}catch(e){say(false,errText(e));}});
+      try{if(EC.edit&&EC.edit.id)await api('PUT','/api/hr/exec-comp/items/'+EC.edit.id,b);else await api('POST','/api/hr/exec-comp/items',b);EC.edit=null;say(true,'저장했습니다.');await loadEc(true);}catch(e){say(false,errText(e));}});
     $('ecSetSave').addEventListener('click',async()=>{
       const v=[...body.querySelectorAll('[data-ecv]')].filter(x=>x.checked).map(x=>Number(x.dataset.ecv));
-      try{await api('PUT','/api/hr/exec-comp/settings',{recipient_name:$('ecName').value,start_date:$('ecSd').value||null,agui_days:Number($('ecAd').value),agui_md:$('ecMd').value,viewer_ids:v});say(true,'설정을 저장했습니다.');await loadEc();}catch(e){say(false,errText(e));}});
+      try{await api('PUT','/api/hr/exec-comp/settings',{recipient_name:$('ecName').value,start_date:$('ecSd').value||null,agui_days:Number($('ecAd').value),agui_md:$('ecMd').value,viewer_ids:v});say(true,'설정을 저장했습니다.');await loadEc(true);}catch(e){say(false,errText(e));}});
   }
 
   // ═════ 💰 급여 시뮬레이션 (디렉터 전용) ═════

@@ -5,7 +5,7 @@ import { query, withTx } from '../db.js';
 import { authGuard } from '../middleware/authGuard.js';
 import { logEvent } from '../audit.js';
 import { getUsdMxnRate, getUsdKrwRate } from '../fx.js';
-import { yearTable, toMxnRate, r2, FREQ_STEP, FREQ_LABEL, KIND_LABEL } from '../execComp.js';
+import { windowTable, defaultFrom, addMonths, toMxnRate, r2, FREQ_STEP, FREQ_LABEL, KIND_LABEL } from '../execComp.js';
 
 const KINDS = ['salary', 'tuition', 'housing', 'other'];
 const CURS = ['MXN', 'USD', 'KRW'];
@@ -56,11 +56,11 @@ const normItem = (r) => ({ id: Number(r.id), kind: r.kind, label: r.label, child
 async function loadItems(q = query) {
   return (await q(`SELECT * FROM hr_exec_comp_items WHERE deleted_at IS NULL ORDER BY CASE kind WHEN 'salary' THEN 1 WHEN 'housing' THEN 2 WHEN 'tuition' THEN 3 ELSE 4 END, id`)).rows.map(normItem);
 }
-async function loadPays(year, q = query) {
-  return (await q(`SELECT p.*, to_char(p.paid_date,'YYYY-MM-DD') AS paid_date, u.name AS by_name FROM hr_exec_comp_payments p LEFT JOIN users u ON u.id=p.created_by
-                    WHERE p.period LIKE $1 ORDER BY p.period, p.id`, [`${year}-%`])).rows
+async function loadPays(from, to, q = query) {
+  return (await q(`SELECT p.*, to_char(p.paid_date,'YYYY-MM-DD') AS paid_date, (to_jsonb(p)->>'method') AS method, u.name AS by_name FROM hr_exec_comp_payments p LEFT JOIN users u ON u.id=p.created_by
+                    WHERE p.period BETWEEN $1 AND $2 ORDER BY p.period, p.id`, [from, to])).rows
     .map((p) => ({ id: Number(p.id), key: p.kind === 'aguinaldo' ? 'agui' : 'i' + p.item_id, item_id: p.item_id == null ? null : Number(p.item_id), kind: p.kind,
-      period: p.period, amount: Number(p.amount), currency: p.currency, fx_mxn: Number(p.fx_mxn), amount_mxn: Number(p.amount_mxn), paid_date: p.paid_date, note: p.note || null, by_name: p.by_name || null }));
+      period: p.period, amount: Number(p.amount), currency: p.currency, fx_mxn: Number(p.fx_mxn), amount_mxn: Number(p.amount_mxn), paid_date: p.paid_date, method: p.method || 'transfer', note: p.note || null, by_name: p.by_name || null }));
 }
 async function fxNow() {
   const [m, k] = await Promise.all([getUsdMxnRate().catch(() => null), getUsdKrwRate().catch(() => null)]);
@@ -89,18 +89,21 @@ export default async function execCompRoutes(app) {
 
   // 한 해 표 + 항목 + 설정(열람자 이름)
   app.get('/api/hr/exec-comp', vg, async (req, reply) => run(reply, async () => {
-    const year = Number(req.query.year) || Number(new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 4));
-    if (!(year >= 2020 && year <= 2100)) stop(400, 'bad_year');
-    const [set, items, pays, fx] = [await loadSet(), await loadItems(), await loadPays(year), await fxNow()];
-    const table = yearTable(year, items, pays, set, fx);
-    const out = { access: req.ecAccess, settings: set, items, payments: pays, fx, rates: { MXN: 1, USD: toMxnRate('USD', fx), KRW: toMxnRate('KRW', fx) },
+    // 12개월 창 — from=YYYY-MM(없으면 입사월부터 12개월 단위로 오늘이 든 창, 예: 2026-04 ~ 2027-03)
+    const today = new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
+    const [set, items, fx] = [await loadSet(), await loadItems(), await fxNow()];
+    const from = isYm(req.query.from) ? req.query.from : defaultFrom(set, items, today);
+    if (!(from >= '2020-01' && from <= '2100-12')) stop(400, 'bad_month');
+    const pays = await loadPays(from, addMonths(from, 11));
+    const table = windowTable(from, items, pays, set, fx);
+    const out = { from, access: req.ecAccess, settings: set, items, payments: pays, fx, rates: { MXN: 1, USD: toMxnRate('USD', fx), KRW: toMxnRate('KRW', fx) },
       table, freq_label: FREQ_LABEL, kind_label: KIND_LABEL };
     if (req.ecAccess.can_edit) {
       out.users = (await query(`SELECT id, name, role FROM users WHERE deleted_at IS NULL ORDER BY name`)).rows.map((u) => ({ id: Number(u.id), name: u.name, role: u.role }));
     } else {
       out.settings = { ...set, viewer_ids: undefined };
     }
-    await ecLog({ userId: uid(req), action: 'hr_exec_comp_view', target: `year:${year}` });
+    await ecLog({ userId: uid(req), action: 'hr_exec_comp_view', target: `from:${from}` });
     return out;
   }));
 
@@ -162,6 +165,7 @@ export default async function execCompRoutes(app) {
     if (!isYmd(b.paid_date)) stop(400, 'bad_date');
     const amount = Number(b.amount);
     if (!(amount >= 0) || amount > 1e11) stop(400, 'bad_amount');
+    const method = b.method === 'cash' ? 'cash' : b.method === 'transfer' || b.method == null ? 'transfer' : stop(400, 'bad_method');
     const agui = b.kind === 'aguinaldo';
     let currency = 'MXN', itemId = null;
     if (agui) {
@@ -180,9 +184,9 @@ export default async function execCompRoutes(app) {
     const res = await withTx(async (c) => {
       const q = c.query.bind(c);
       await q(`DELETE FROM hr_exec_comp_payments WHERE COALESCE(item_id,0)=$1 AND kind=$2 AND period=$3`, [itemId || 0, agui ? 'aguinaldo' : 'item', b.period]);
-      return Number((await q(`INSERT INTO hr_exec_comp_payments (item_id, kind, period, amount, currency, fx_mxn, amount_mxn, paid_date, note, created_by)
-                              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-        [itemId, agui ? 'aguinaldo' : 'item', b.period, r2(amount), currency, fx, r2(amount * fx), b.paid_date, clean(b.note, 300), uid(req)])).rows[0].id);
+      return Number((await q(`INSERT INTO hr_exec_comp_payments (item_id, kind, period, amount, currency, fx_mxn, amount_mxn, paid_date, note, created_by, method)
+                              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [itemId, agui ? 'aguinaldo' : 'item', b.period, r2(amount), currency, fx, r2(amount * fx), b.paid_date, clean(b.note, 300), uid(req), method])).rows[0].id);
     });
     await ecLog({ userId: uid(req), action: 'hr_exec_comp_pay', target: `pay:${res}`, detail: { period: b.period, kind: agui ? 'aguinaldo' : 'item', item_id: itemId } });
     return { ok: true, id: res };
