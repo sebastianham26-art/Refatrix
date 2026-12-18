@@ -1,0 +1,54 @@
+const { JSDOM } = require('jsdom'); const fs = require('fs');
+const html = fs.readFileSync(process.argv[2], 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '');
+const calls = [];
+const cats = [{ code: '6010', name: '임차료', group_name: '판관비' }, { code: '4010', name: '매출', group_name: '수익' }, { code: '2050', name: 'SAT 세금 납부', group_name: '세금납부' }, { code: '6160', name: '운반비', group_name: '판관비' }];
+const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://erp.refatrix.com/refatrix-finance.html', pretendToBeVisual: true,
+  beforeParse(w) {
+    w.sessionStorage.setItem('refatrix_session', JSON.stringify({ token: 't', api: 'https://x', user: { name: 'S', role: 'director' } }));
+    w.alert = () => {}; w.scrollTo = () => {};
+    w.fetch = async (u) => { calls.push(String(u)); const U = String(u);
+      let body = {};
+      if (U.includes('/api/categories')) body = { items: cats };
+      else if (U.includes('/api/accounts')) body = { items: [{ id: 1, name: 'BBVA', currency: 'MXN', balance: 0, open_balance: 0 }] };
+      else if (U.includes('/api/transactions?')) body = { items: [{ id: 9, account_id: 1, account_name: 'BBVA', txn_date: '2026-12-10', direction: 'out', amount: 100, amount_mxn: 100, fx_rate: 1, currency: 'MXN', status: 'actual', approved: true, category_code: '6010', category_name: '임차료', memo: 'm', kind: 'general' }], has_more: false, balance_after: true };
+      else if (U.includes('fx') || U.includes('rate')) body = { rate: 18, items: [] };
+      else body = { items: [] };
+      return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) }; };
+  } });
+const w = dom.window, $ = (id) => w.document.getElementById(id);
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+w.addEventListener('error', (e) => console.log('PAGE ERROR', e.message));
+(async () => {
+  await sleep(300);
+  $('go').click(); await sleep(800);
+  ok(!$('app').classList.contains('hidden'), 'logged in (portal session)');
+  const fc = $('f-cat');
+  ok(fc && fc.querySelectorAll('optgroup').length === 3, '계정과목 드롭다운: 그룹별 optgroup 3개');
+  ok(fc.querySelector('option[value="none"]') && fc.querySelector('option[value="2050"]'), '(계정과목 없음) + SAT 2050 포함 (등록 제외 과목도 필터엔 노출)');
+  ok($('f-sat') && $('f-sat').closest('div').querySelector('label').textContent === 'SAT 번호', 'SAT 번호 찾기 칸 표시');
+  $('tabTxn').click(); await sleep(300);
+  calls.length = 0;
+  fc.value = '6010'; fc.dispatchEvent(new w.Event('change')); await sleep(200);
+  const c1 = calls.find((u) => u.includes('/api/transactions?'));
+  ok(c1 && c1.includes('category_code=6010'), 'change → 조회에 category_code=6010');
+  ok($('txnSummary').innerHTML.includes('6010 · 임차료'), '요약줄에 계정과목 표시');
+  calls.length = 0;
+  $('f-sat').value = 'A-12'; $('f-sat').dispatchEvent(new w.Event('input'));
+  await sleep(150); ok(!calls.some((u) => u.includes('/api/transactions?')), '입력 중엔 조회 안 함(디바운스)');
+  await sleep(450);
+  const c2 = calls.filter((u) => u.includes('/api/transactions?'));
+  ok(c2.length === 1 && c2[0].includes('sat_q=A-12') && c2[0].includes('category_code=6010'), '0.4초 후 1회 조회, sat_q + category 함께');
+  calls.length = 0;
+  $('f-sat').value = 'B9'; $('f-sat').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' })); await sleep(100);
+  ok(calls.some((u) => u.includes('sat_q=B9')), 'Enter → 즉시 조회');
+  ok($('txnSummary').innerHTML.includes('SAT 번호 「<b>B9</b>」'), '요약줄에 SAT 검색어 표시');
+  $('f-sat').value = '<img src=x onerror=1>'; $('f-sat').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' })); await sleep(100);
+  ok(!$('txnSummary').querySelector('img'), '검색어 HTML 이스케이프');
+  // excel QS / label
+  ok(/category_code=6010/.test(w.eval("txnFilterQS().toString()")), '엑셀 내보내기도 같은 필터 사용');
+  $('txnBackAcc').click(); await sleep(50);
+  ok(fc.value === '' && $('f-sat').value === '', '← 계좌 목록: 필터 초기화');
+  fc.value = 'none'; ok(/category_code=none/.test(w.eval("txnFilterQS().toString()")), '(계정과목 없음) → category_code=none');
+  console.log(fails ? `\n${fails} FAILED` : '\nALL PASS'); process.exit(fails ? 1 : 0);
+})();

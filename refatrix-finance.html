@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 재무 · build fin-1215loan</title>
+<title>Refatrix ERP · 재무 · build fin-1218catsat</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -451,6 +451,8 @@
         <div><label>상태</label><select id="f-status"><option value="">전체</option><option value="actual">실제</option><option value="plan">예정</option></select></div>
         <div><label>구분</label><select id="f-dir"><option value="">전체</option><option value="in">수입</option><option value="out">지출</option></select></div>
         <div style="flex:2"><label>계좌</label><select id="f-acc"><option value="">전체 계좌</option></select></div>
+        <div style="flex:2"><label>계정과목</label><select id="f-cat" title="계정과목별로 걸러 봅니다"><option value="">전체 계정과목</option></select></div>
+        <div style="flex:2"><label>SAT 번호</label><input id="f-sat" type="search" placeholder="🔍 SAT 번호 찾기" title="SAT 번호(폴리오) 일부만 넣어도 찾습니다 — SAT 번호 열의 인보이스 번호·메모, 수금 배분된 인보이스까지 검색"></div>
         <div><label>시작일</label><input id="f-from" type="date"></div>
         <div><label>종료일</label><input id="f-to" type="date"></div>
         <div style="display:flex;align-items:flex-end"><button class="btn ghost sm" id="f-go">조회</button></div>
@@ -1000,6 +1002,19 @@
   async function loadCats(){
     try{cats=(await fetch(session.api+'/api/categories',{headers:auth()}).then(r=>r.json())).items||[];}catch(e){cats=[];}
     refreshCatOptions();
+    fillTxnCatFilter();
+  }
+  // 거래목록 계정과목 필터 (fin-1218catsat) — 그룹별 optgroup, 등록 화면 제외 규칙과 무관하게 전 과목(이체·SAT·부채 포함)
+  function fillTxnCatFilter(){
+    const sel=$('f-cat'); if(!sel)return;
+    const keep=sel.value;
+    const esc=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+    const groups=[];const by={};
+    cats.forEach(c=>{const g=c.group_name||'기타';if(!by[g]){by[g]=[];groups.push(g);}by[g].push(c);});
+    sel.innerHTML='<option value="">전체 계정과목</option><option value="none">(계정과목 없음)</option>'
+      +groups.map(g=>`<optgroup label="${esc(g)}">${by[g].slice().sort((a,z)=>String(a.code).localeCompare(String(z.code),'ko',{numeric:true}))
+        .map(c=>`<option value="${esc(c.code)}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('');
+    sel.value=keep; if(sel.value!==keep)sel.value='';
   }
   // 계정과목 수동선택 규칙: 수입 = 수익∪비손익(차입금·자본금) / 지출 = 그 외(매출원가·판관비·영업외·자산).
   // 부채(2030 선수금)는 수금/정산 화면에서 자동 부여 전용 — 수동 드롭다운 양쪽에서 제외
@@ -1351,7 +1366,7 @@
       [...b.querySelectorAll('.acc-row')].forEach(row=>row.onclick=()=>{
         if(accEditId!=null){ return; }
         if(row.dataset.detail==='0'){ return; }
-        $('f-acc').value=row.dataset.id;$('f-status').value='';$('f-dir').value='';
+        $('f-acc').value=row.dataset.id;$('f-status').value='';$('f-dir').value='';$('f-cat').value='';$('f-sat').value='';
         showTab('txn');
       });
     }catch(e){b.innerHTML='<div class="hint">계좌를 불러오지 못했습니다.</div>';}
@@ -2639,7 +2654,8 @@
       :(txnPage.hasMore
         ? ` · <span style="color:var(--expense)"><b>${txnItems.length}건</b> 표시 — 더 있습니다(아래 [더 보기])</span>`
         : ` · <b>${txnItems.length}건</b> 전부 표시`);
-    $('txnSummary').innerHTML=`<b>${accName}</b>${curBal} · 실적 수입 <span style="color:var(--income)">${fmt(t.ain)}</span> / 지출 <span style="color:var(--expense)">${fmt(t.aout)}</span> · 예정 수입 <span style="color:var(--income)">${fmt(t.pin)}</span> / 지출 <span style="color:var(--expense)">${fmt(t.pout)}</span> (MXN)${more}`;
+    const fc=txnFilterLabel(); const fx=(fc.cat!=='전체'?' · 계정과목 <b>'+mvEsc(fc.cat)+'</b>':'')+(fc.sat?' · SAT 번호 「<b>'+mvEsc(fc.sat)+'</b>」':'');
+    $('txnSummary').innerHTML=`<b>${accName}</b>${fx}${curBal} · 실적 수입 <span style="color:var(--income)">${fmt(t.ain)}</span> / 지출 <span style="color:var(--expense)">${fmt(t.aout)}</span> · 예정 수입 <span style="color:var(--income)">${fmt(t.pin)}</span> / 지출 <span style="color:var(--expense)">${fmt(t.pout)}</span> (MXN)${more}`;
   }
 
   function txnRenderMore(){
@@ -2863,6 +2879,8 @@
     if($('f-status').value)p.set('status',$('f-status').value);
     if($('f-dir').value)p.set('direction',$('f-dir').value);
     if($('f-acc').value)p.set('account_id',$('f-acc').value);
+    if($('f-cat')&&$('f-cat').value)p.set('category_code',$('f-cat').value);
+    if($('f-sat')&&$('f-sat').value.trim())p.set('sat_q',$('f-sat').value.trim());
     if($('f-from').value)p.set('from',$('f-from').value);
     if($('f-to').value)p.set('to',$('f-to').value);
     return p;
@@ -2874,7 +2892,10 @@
     const st=$('f-status').value==='actual'?'실제':($('f-status').value==='plan'?'예정':'전체');
     const dir=$('f-dir').value==='in'?'수입':($('f-dir').value==='out'?'지출':'전체');
     const from=$('f-from').value||'처음', to=$('f-to').value||'전체';
-    return {acc,st,dir,period:from+' ~ '+to};
+    const cv=$('f-cat')?$('f-cat').value:'';
+    const cat=!cv?'전체':(cv==='none'?'계정과목 없음':(()=>{const c=cats.find(x=>String(x.code)===cv);return c?c.code+' · '+c.name:cv;})());
+    const sat=$('f-sat')?$('f-sat').value.trim():'';
+    return {acc,st,dir,cat,sat,period:from+' ~ '+to};
   }
   async function downloadTxnExcel(){
     const btn=$('txn-xls'); const old=btn?btn.textContent:'';
@@ -2908,7 +2929,7 @@
       t1.value='재무 · 거래 목록 / Finanzas · Transacciones';t1.font={bold:true,size:13};
       ws.getCell(2,1).value='조건 / Filtro';ws.getCell(2,1).font={bold:true};
       ws.mergeCells(2,2,2,N);
-      ws.getCell(2,2).value='계좌 '+f.acc+'  ·  상태 '+f.st+'  ·  구분 '+f.dir+'  ·  기간 '+f.period;
+      ws.getCell(2,2).value='계좌 '+f.acc+'  ·  상태 '+f.st+'  ·  구분 '+f.dir+'  ·  계정과목 '+f.cat+(f.sat?'  ·  SAT 번호 「'+f.sat+'」':'')+'  ·  기간 '+f.period;
       ws.getCell(3,1).value='내려받음 / Generado';ws.getCell(3,1).font={bold:true};
       ws.mergeCells(3,2,3,N);
       ws.getCell(3,2).value=mxHora(new Date().toISOString())+'  ·  '+items.length+'건'
@@ -6387,7 +6408,7 @@
   $('go').addEventListener('click',login);
   $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
   $('tabAcc').addEventListener('click',()=>showTab('acc'));
-  $('txnBackAcc').addEventListener('click',()=>{ $('f-acc').value=''; $('f-status').value=''; $('f-dir').value=''; showTab('acc'); });
+  $('txnBackAcc').addEventListener('click',()=>{ $('f-acc').value=''; $('f-status').value=''; $('f-dir').value=''; $('f-cat').value=''; $('f-sat').value=''; showTab('acc'); });
   $('cashDueBtn').addEventListener('click',()=>{ const box=$('cashDueBox'); if(box.classList.contains('hidden'))loadCashDue(true); else box.classList.add('hidden'); });
   $('t-ap-btn').addEventListener('click',()=>openApPicker(applyTxnAp));
   $('t-dir').addEventListener('change',()=>{ $('t-cashdue-row').style.display = $('t-dir').value==='out' ? '' : 'none'; if($('t-dir').value!=='out')$('t-cashdue').checked=false; });
@@ -6577,6 +6598,11 @@
   $('f-acc').addEventListener('change',()=>loadTxns());
   $('f-status').addEventListener('change',()=>loadTxns());
   $('f-dir').addEventListener('change',()=>loadTxns());
+  // fin-1218catsat — 계정과목 드롭다운 · SAT 번호 찾기(입력 멈춘 뒤 0.4초, Enter 즉시)
+  $('f-cat').addEventListener('change',()=>loadTxns());
+  { let satT=null;
+    $('f-sat').addEventListener('input',()=>{ clearTimeout(satT); satT=setTimeout(()=>loadTxns(),400); });
+    $('f-sat').addEventListener('keydown',(e)=>{ if(e.key==='Enter'){ e.preventDefault(); clearTimeout(satT); loadTxns(); } }); }
   ['t-cur','t-amt','t-fx','t-status'].forEach(id=>$(id).addEventListener('input',previewTxn));
   $('t-dir').addEventListener('change',refreshCatOptions);
   $('t-cat').addEventListener('change',updateTxCustRow);

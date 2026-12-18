@@ -650,7 +650,29 @@ export default async function financeRoutes(app) {
     return { ok: true, inserted: ids.length, pending_approval: pendingCount };
   });
 
-  // 거래 목록(필터: status, direction, account_id, from, to)
+  // ===== 거래목록 추가 필터 (2026-12-18 fin-1218catsat) =====
+  //  · category_code : 계정과목 코드 정확히 일치. 'none' = 계정과목 없는 거래만.
+  //  · sat_q         : SAT 번호 찾기(부분일치·대소문자 무시). 거래목록 「SAT 번호」 열에 보이는 값과 같은 범위 —
+  //                    연결 인보이스의 SAT 번호·폴리오 + 메모(비매출 행은 그 열에 메모가 표시됨)
+  //                    + 이 입금 거래로 수금 배분된 인보이스(sales_payment_allocations.txn_id)
+  //                    + 운반비 배분 인보이스(transaction_freight_allocations).
+  //  목록(/api/transactions)과 엑셀(/api/transactions/export)이 같은 함수를 써서 두 결과가 항상 일치한다.
+  function txnExtraFilters(q, cond, args) {
+    const cc = q.category_code == null ? '' : String(q.category_code).trim();
+    if (cc === 'none') cond.push('t.category_code IS NULL');
+    else if (cc) { args.push(cc.slice(0, 20)); cond.push(`t.category_code=$${args.length}`); }
+    const sq = q.sat_q == null ? '' : String(q.sat_q).trim().slice(0, 60);
+    if (sq) {
+      args.push('%' + sq.replace(/[\\%_]/g, (m) => '\\' + m) + '%'); const k = args.length;
+      cond.push(`(si.sat_no ILIKE $${k} ESCAPE '\\' OR si.folio_no ILIKE $${k} ESCAPE '\\' OR t.memo ILIKE $${k} ESCAPE '\\'
+        OR t.id IN (SELECT spa.txn_id FROM sales_payment_allocations spa JOIN sales_invoices s2 ON s2.id=spa.invoice_id
+                     WHERE spa.txn_id IS NOT NULL AND (s2.sat_no ILIKE $${k} ESCAPE '\\' OR s2.folio_no ILIKE $${k} ESCAPE '\\'))
+        OR t.id IN (SELECT tfa.transaction_id FROM transaction_freight_allocations tfa JOIN sales_invoices s3 ON s3.id=tfa.sales_invoice_id
+                     WHERE s3.sat_no ILIKE $${k} ESCAPE '\\' OR s3.folio_no ILIKE $${k} ESCAPE '\\'))`);
+    }
+  }
+
+  // 거래 목록(필터: status, direction, account_id, from, to, category_code, sat_q)
   app.get('/api/transactions', { preHandler: [authGuard, requirePage('transactions')] }, async (req) => {
     const q = req.query || {};
     const cond = ['t.deleted_at IS NULL']; const args = [];
@@ -679,6 +701,7 @@ export default async function financeRoutes(app) {
     else if (q.account_id) { args.push(Number(q.account_id)); cond.push(`t.account_id=$${args.length}`); }
     if (q.from) { args.push(q.from); cond.push(`t.txn_date>=$${args.length}`); }
     if (q.to) { args.push(q.to); cond.push(`t.txn_date<=$${args.length}`); }
+    txnExtraFilters(q, cond, args);   // 계정과목·SAT 번호 (fin-1218catsat)
     // ===== 페이지네이션 (2026-09-02 도입 → 같은 날 옛 사본 push(c398078)로 유실 → 2026-09-30 복원) =====
     // 예전엔 LIMIT 200 고정이라, 건수가 많은 조건(예: 전체 계좌)에서 최신 200건에 밀려
     // 과거 거래가 **화면에서 통째로 사라진 것처럼** 보였다. 프런트의 [더 보기]가 offset 을 올려 이어받는다.
@@ -750,6 +773,7 @@ export default async function financeRoutes(app) {
     else if (q.account_id) { args.push(Number(q.account_id)); cond.push(`t.account_id=$${args.length}`); }
     if (q.from) { args.push(q.from); cond.push(`t.txn_date>=$${args.length}`); }
     if (q.to) { args.push(q.to); cond.push(`t.txn_date<=$${args.length}`); }
+    txnExtraFilters(q, cond, args);   // 계정과목·SAT 번호 (fin-1218catsat)
     const CAP = 20000;
     const rows = (await query(
       `SELECT t.id, t.account_id, a.name AS account_name, to_char(t.txn_date,'YYYY-MM-DD') AS txn_date,
@@ -785,7 +809,8 @@ export default async function financeRoutes(app) {
     }));
     await logEvent({ userId: req.ctx.perm.userId, action: 'export', target: 'transactions:export',
       detail: { count: items.length, truncated, filter: { status: q.status || null, direction: q.direction || null,
-        account_id: q.account_id || null, from: q.from || null, to: q.to || null } } });
+        account_id: q.account_id || null, from: q.from || null, to: q.to || null,
+        category_code: q.category_code || null, sat_q: q.sat_q || null } } });
     return { count: items.length, truncated, cap: CAP, generated_at: new Date().toISOString(), items };
   });
 
