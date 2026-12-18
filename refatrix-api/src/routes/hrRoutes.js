@@ -12,7 +12,8 @@ import { syncApprovalDoc } from '../approvalFinance.js';
 import { resolveCurrentDoc } from '../commissionApproval.js';
 import { hrLinkForDoc } from '../hrApprovalLink.js';
 import { runCfdiState, stampRun, retryNomina, nominaFile, runPdfAll, loadNomSettings, saveNomSettings, ensureEmployer, nextAutoSlot } from '../cfdiNomina.js';   // 0386 주급 CFDI
-import { calcAguinaldo } from '../aguinaldo.js';   // 0392 WEEK AGUINALDO
+import { calcAguinaldo } from '../aguinaldo.js';
+import { execCompAccess } from './execCompRoutes.js';   // 0398 🔒 임원 보수 탭   // 0392 WEEK AGUINALDO
 import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdFromNetWeek, salaryMatrix, simCost, infonavitCredit, apoyosFor } from '../nomina.js';
 import {
   forcedPresentApplies, weekHoursOf, scheduleSpanHours,
@@ -846,6 +847,7 @@ export default async function hrRoutes(app) {
     const settings = await loadSettings(query);
     const out = { me: { user_id: uidOf(req), name: perm.name, role: perm.role, is_hr: hr, is_director: perm.role === 'director', employee: me ? { id: me.id, name: me.name } : null },
       settings, today: mxToday(), week: weekOf(mxToday(), settings.week_start_dow), leave_types: LEAVE_LABEL, contract_types: CONTRACT_LABEL, out_cats: OUT_CATS };
+    out.exec_comp = await execCompAccess(perm);   // 0398
     if (hr) out.users = (await query(`SELECT id, name, login_id, role FROM users WHERE deleted_at IS NULL ORDER BY name`)).rows.map((u) => ({ id: Number(u.id), name: u.name, login_id: u.login_id || null, role: u.role }));
     return out;
   });
