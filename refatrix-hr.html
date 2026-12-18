@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261218c</title>
+<title>Refatrix ERP · RH · build hr20261218d</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -494,7 +494,11 @@
         return '<tr><td class="stk1"><b>'+esc(r.label)+'</b><div class="muted" style="font-size:11px">'+EC_K[r.kind]+(it&&it.child_name?' · '+esc(it.child_name):'')+(it&&it.note?' · '+esc(it.note):'')+'</div></td>'+
           '<td style="font-size:12px">'+r.currency+'<br>'+(it?EC_F[it.freq]+'<br><span class="muted">'+it.start_month+(it.end_month?'~'+it.end_month:'~')+'</span>':'<span class="muted">지급일 '+esc(r.agui.pay_date)+'</span>')+'</td>'+
           r.cells.map(c=>'<td class="n" style="font-size:12px'+(c.due?'':';color:var(--muted)')+'">'+(c.due?CM(c.amount,r.currency):'')+
-            (c.paid?'<div style="font-size:11px;color:var(--ok,#1a7f37)" title="'+esc((c.paid.method==='cash'?'현금':'은행송금')+' · '+c.paid.paid_date+(c.paid.note?' · '+c.paid.note:''))+'">✔ '+esc(c.paid.paid_date.slice(5))+' · '+(c.paid.method==='cash'?'현금':'송금')+(c.paid.note?'<div class="muted" style="font-size:10px;max-width:120px;white-space:normal">📝 '+esc(c.paid.note)+'</div>':'')+(c.paid.amount!==c.amount?'<br>'+CM(c.paid.amount,r.currency):'')+(ed?' <a href="#" data-ecundo="'+c.paid.id+'" title="기록 지우기">✕</a>':'')+'</div>':(c.due&&ed?'<div><a href="#" style="font-size:11px" data-ecpay="'+r.key+'|'+c.period+'|'+c.amount+'">지급 기록</a></div>':''))+'</td>').join('')+
+            ((c.pays||[]).map(pp=>'<div style="font-size:11px;color:var(--ok,#1a7f37);border-top:1px dotted var(--line);margin-top:2px" title="'+esc((pp.method==='cash'?'현금':'은행송금')+' · '+pp.paid_date+(pp.note?' · '+pp.note:''))+'">✔ '+esc(pp.paid_date.slice(5))+' · '+(pp.method==='cash'?'현금':'송금')+
+              ((c.pays.length>1||pp.amount!==c.amount)?'<br>'+CM(pp.amount,r.currency):'')+(ed?' <a href="#" data-ecundo="'+pp.id+'" title="이 기록 지우기">✕</a>':'')+
+              (pp.note?'<div class="muted" style="font-size:10px;max-width:120px;white-space:normal">📝 '+esc(pp.note)+'</div>':'')+'</div>').join(''))+
+            (c.pays&&c.pays.length>1?'<div style="font-size:11px"><b>계 '+CM(c.paid.amount,r.currency)+'</b> ('+c.pays.length+'건)</div>':'')+
+            ((c.due||(c.pays&&c.pays.length))&&ed?'<div><a href="#" style="font-size:11px" data-ecpay="'+r.key+'|'+c.period+'|'+Math.max(0,Math.round((c.amount-(c.paid?c.paid.amount:0))*100)/100)+'">'+(c.pays&&c.pays.length?'+ 추가 지급':'지급 기록')+'</a></div>':'')+'</td>').join('')+
           '<td class="n"><b>'+CM(r.total,r.currency)+'</b>'+(r.currency!=='MXN'?'<div style="font-size:11px">≈ '+ECM(r.total_mxn)+'</div>':'')+(r.paid_total?'<div style="font-size:11px;color:var(--ok,#1a7f37)">지급 '+CM(r.paid_total,r.currency)+'</div>':'')+'</td></tr>';}).join(''):'<tr><td colspan="15" class="muted">항목이 없습니다.'+(ed?' 아래에서 급여·주택보조·학비를 추가하세요.':'')+'</td></tr>')+
       '<tr class="tot"><td class="stk1">합계 (MXN 환산)</td><td></td>'+T.month_totals.map(m=>'<td class="n">'+ECM(m.plan_mxn)+(m.paid_mxn?'<div style="font-size:11px">지급 '+ECM(m.paid_mxn)+'</div>':'')+'</td>').join('')+'<td class="n"><b>'+ECM(T.plan_mxn)+'</b>'+(T.paid_mxn?'<div style="font-size:11px">지급 '+ECM(T.paid_mxn)+'</div>':'')+'</td></tr></tbody></table></div>';
     // 지급 기록 입력(칸의 「지급 기록」을 누르면 표 아래에 열림)

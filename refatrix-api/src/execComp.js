@@ -45,13 +45,15 @@ export function aguinaldoFor(year, items, set) {
 export function addMonths(ymStr, k) { const i = mIdx(ymStr) + k; return ym(Math.floor(i / 12), (i % 12) + 1); }
 export function windowTable(from, items, payments, set, fx) {
   const months = Array.from({ length: 12 }, (_, i) => addMonths(from, i));
-  const payOf = (key, period) => payments.find((p) => p.key === key && p.period === period) || null;
+  // 0400 같은 달 여러 건 — pays(목록) · paid(합계: amount·amount_mxn · 건수)
+  const paysOf = (key, period) => payments.filter((p) => p.key === key && p.period === period);
+  const sumPaid = (list) => (list.length ? { amount: r2(list.reduce((s, p) => s + n(p.amount), 0)), amount_mxn: r2(list.reduce((s, p) => s + n(p.amount_mxn), 0)), count: list.length } : null);
   const rows = items.filter((i) => !i.deleted_at).map((it) => {
     const rate = toMxnRate(it.currency, fx);
     const cells = months.map((p) => {
       const due = dueIn(it, p);
-      const paid = payOf('i' + it.id, p);
-      return { period: p, due, amount: due ? r2(it.amount) : 0, mxn: due ? r2(n(it.amount) * rate) : 0, paid };
+      const pays = paysOf('i' + it.id, p);
+      return { period: p, due, amount: due ? r2(it.amount) : 0, mxn: due ? r2(n(it.amount) * rate) : 0, pays, paid: sumPaid(pays) };
     });
     return { key: 'i' + it.id, item: it, kind: it.kind, label: it.label, currency: it.currency, cells };
   });
@@ -64,7 +66,7 @@ export function windowTable(from, items, payments, set, fx) {
   if (ags.length) {
     const cur = ags[0].currency, rate = toMxnRate(cur, fx);
     rows.push({ key: 'agui', kind: 'aguinaldo', label: ags.map((a) => `아기날도 ${a.period.slice(0, 4)} (${a.factor}일 · 재직 ${a.days}일)`).join(' · '), currency: cur, agui: ags[ags.length - 1], aguis: ags,
-      cells: months.map((p) => { const a = ags.find((x) => x.period === p); return { period: p, due: !!a, amount: a ? a.amount : 0, mxn: a ? r2(a.amount * rate) : 0, paid: payOf('agui', p) }; }) });
+      cells: months.map((p) => { const a = ags.find((x) => x.period === p); const pays = paysOf('agui', p); return { period: p, due: !!a, amount: a ? a.amount : 0, mxn: a ? r2(a.amount * rate) : 0, pays, paid: sumPaid(pays) }; }) });
   }
   for (const r of rows) {
     r.total = r2(r.cells.reduce((s, c) => s + c.amount, 0));

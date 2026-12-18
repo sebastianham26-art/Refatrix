@@ -158,7 +158,7 @@ export default async function execCompRoutes(app) {
     return { ok: true };
   }));
 
-  // 지급 기록(디렉터만) — 항목 × 월 하나 · 같은 칸이면 바꿔 씀 · 기록 당시 환율로 MXN 저장
+  // 지급 기록(디렉터만) — 항목 × 월에 여러 건(나눠 지급) · 기록 당시 환율로 MXN 저장
   app.post('/api/hr/exec-comp/payments', eg, async (req, reply) => run(reply, async () => {
     const b = req.body || {};
     if (!isYm(b.period)) stop(400, 'bad_month');
@@ -183,7 +183,7 @@ export default async function execCompRoutes(app) {
     if (!(fx > 0)) stop(409, 'no_fx', { note: '환율을 가져오지 못했습니다 — 환율을 직접 넣으세요' });
     const res = await withTx(async (c) => {
       const q = c.query.bind(c);
-      await q(`DELETE FROM hr_exec_comp_payments WHERE COALESCE(item_id,0)=$1 AND kind=$2 AND period=$3`, [itemId || 0, agui ? 'aguinaldo' : 'item', b.period]);
+      // 0400 같은 달 여러 건 — 덮어쓰지 않고 한 건 더
       return Number((await q(`INSERT INTO hr_exec_comp_payments (item_id, kind, period, amount, currency, fx_mxn, amount_mxn, paid_date, note, created_by, method)
                               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
         [itemId, agui ? 'aguinaldo' : 'item', b.period, r2(amount), currency, fx, r2(amount * fx), b.paid_date, clean(b.note, 300), uid(req), method])).rows[0].id);
