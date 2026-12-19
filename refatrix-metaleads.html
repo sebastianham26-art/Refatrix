@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · Meta 광고 문의 · build mtl-1216</title>
+<title>Refatrix ERP · Meta 광고 문의 · build mtl-1219</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
@@ -401,6 +401,20 @@
         <span class="hint">이름을 눌러 고르세요(여러 명이면 유형마다 비율(%)을 정함 — 기본 똑같이). 이 유형으로 들어온 문의는 비율 · 하루 목표와 관계없이 고른 사람에게 갑니다(그 사람의 목표 · 비율 계산에는 넣지 않음). 자동으로 다른 사람에게 갔지만 아직 대화 전인 신규 문의도 유형이 확인되면 옮깁니다. 직접 맡긴 문의는 그대로.</span>
         <div class="tgt" id="aTypes"></div>
       </div>
+      <!-- 1219 · 모델만 말한 손님에게 부품 · 연식 자동 질문 -->
+      <div id="askBox" class="hidden" style="margin-top:14px;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;background:#f6fbff">
+        <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:13px">🤖 부품 · 연식 자동 질문 (Facebook)</b>
+          <span class="hint" id="askToday"></span><span style="margin-left:auto"></span>
+          <label style="display:flex;align-items:center;gap:5px;margin:0;font-weight:700;color:var(--ink)"><input type="checkbox" id="askOn"> 켜기</label>
+          <label class="hint" style="display:inline-flex;align-items:center;gap:4px;margin:0">손님 마지막 메시지 뒤 <input id="askDelay" type="number" min="1" max="120" style="width:60px">분</label>
+          <label class="hint" style="display:inline-flex;align-items:center;gap:4px;margin:0">하루 최대 <input id="askCap" type="number" min="0" max="2000" style="width:70px">건</label>
+          <button type="button" class="btn ghost sm" id="askRun" title="조건 맞는 문의에 지금 보냄">⚡ 지금 확인</button>
+          <button type="button" class="btn sm" id="askSave">저장</button></div>
+        <div class="hint" style="margin-top:4px">손님이 <b>차종(모델)만</b> 말하고 <b>부품을 말하지 않은</b> Facebook 문의에, 직원 답장이 아직 없으면 ERP 가 한 번만 물어봅니다(문의마다 1번 · 24시간 안 · 사진을 보낸 손님 · 댓글 대화 · 신규가 아닌 문의는 제외). 자동 질문은 사람 답장으로 치지 않아 「💬 답장 필요」는 그대로입니다.</div>
+        <div id="askSamples" style="margin-top:6px;font-size:12.5px"></div>
+        <div class="msg" id="askMsg"></div>
+        <details style="margin-top:6px"><summary class="hint" style="cursor:pointer">최근 자동 질문 보기</summary><div class="tblwrap" id="askRecent"></div></details>
+      </div>
       <div class="row" style="margin-top:12px">
         <div><label>새로 고른 사람 하루 목표(건)</label><input id="aDef" type="number" min="0" max="500" style="width:110px"></div>
         <div><label>나눌 문의(최근 며칠)</label><input id="aDays" type="number" min="1" max="90" style="width:110px"></div>
@@ -494,7 +508,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script>
-  const MTL_BUILD='mtl-1216';
+  const MTL_BUILD='mtl-1219';
   try{ console.log('[metaleads] build '+MTL_BUILD); }catch(e){}
   let session={token:null,user:null,api:''};
   const S={items:[],status:null,cur:null,poll:null,tab:'list'};
@@ -682,7 +696,7 @@
   // 1105 · 대화 그리기 + Facebook 이면 아래에 답장 칸(이 화면 접근 권한이 있으면 누구나)
   function renderChat(d){
     $('oChat').innerHTML=(d.messages||[]).map(m=>m.kind==='event'?'<div class="mevt"><span>⚙️ Meta 기록: '+esc(m.text)+' · '+fmtT(m.at)+'</span></div>'
-      :m.kind==='auto'?'<div class="bub mauto"><div class="tag">🤖 '+(d.platform==='whatsapp'?'자동 응답(ERP 봇)':'광고 자동 응답(Meta)')+'</div>'+esc(m.text||'')+'<div class="t">'+fmtT(m.at)+'</div></div>'
+      :m.kind==='auto'?'<div class="bub mauto"><div class="tag">🤖 '+(m.src==='bot'||/^Gracias por escribirnos 🙌 Para cotizarle/.test(m.text||'')?'자동 질문(ERP · 부품 · 연식)':d.platform==='whatsapp'?'자동 응답(ERP 봇)':'광고 자동 응답(Meta)')+'</div>'+esc(m.text||'')+'<div class="t">'+fmtT(m.at)+'</div></div>'
       :'<div class="bub '+(m.me?'me':'in')+'">'+(m.mid?waMediaHTML(m):'')+esc(m.mid?(WA_PH.test(m.text||'')||m.mk==='document'?'':m.text):(m.text||'(첨부/스티커)'))+'<div class="t">'+(m.src==='portal'?'🔑 '+esc(m.shop||'포털')+' · ':(m.src==='staff'?'직원'+(m.by?' '+esc(m.by):'')+' · ':''))+fmtT(m.at)+(m.live?' · 실시간':'')+'</div></div>').join('')||'<div class="hint">메시지 없음</div>';
     const comp=$('oComp'); if(!comp) return;
     loadWaMedia(d);
@@ -996,7 +1010,31 @@
     }
     paintMineBadge();
     if(S.tab==='asg') renderAsg();
+    if(S.cfg.is_admin) loadAskCfg();   // 1219
   }
+  // ───── 1219 · 🤖 부품 · 연식 자동 질문 설정 ─────
+  async function loadAskCfg(){
+    let c; try{ c=await api('GET','/api/meta-ask/config'); }catch(e){ return; }
+    if(!c||!c.ready){ $('askBox').classList.add('hidden'); return; }
+    $('askBox').classList.remove('hidden'); S.ask=c;
+    $('askOn').checked=!!c.settings.enabled; $('askDelay').value=c.settings.delay_min; $('askCap').value=c.settings.daily_cap;
+    ['askOn','askDelay','askCap','askSave','askRun'].forEach(id=>{ $(id).disabled=!c.can_manage; });
+    $('askToday').textContent='오늘 보냄 '+(c.today.sent||0)+(c.today.failed?' · 실패 '+c.today.failed:'');
+    $('askSamples').innerHTML=(c.samples||[]).map((t,i)=>'<div style="background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 9px;margin-top:4px"><span class="hint">'+(i===0?'연식도 없을 때':'연식은 있을 때')+'</span><br>'+esc(t)+'</div>').join('');
+    $('askRecent').innerHTML=(c.recent||[]).length?'<table><thead><tr><th>보낸 시각</th><th>손님</th><th>보낸 글</th><th>손님 답</th><th>상태</th></tr></thead><tbody>'
+      +c.recent.map(r=>'<tr class="click" data-askopen="'+r.id+'"><td>'+esc(fmtT(r.ask_info_at))+'</td><td>'+esc(r.name||('#'+r.id))+'</td><td><div class="sum">'+esc(r.ask_info_text||'')+'</div></td>'
+        +'<td>'+(r.ask_info_error?'<span class="bad-t">실패: '+esc(r.ask_info_error)+'</span>':(r.answered?'<span class="ok-t">✅ 답함 '+r.answered+'</span>':'<span class="hint">아직</span>'))+'</td><td>'+esc(ST[r.status]||r.status||'')+'</td></tr>').join('')+'</tbody></table>'
+      :'<div class="hint" style="padding:6px">아직 보낸 자동 질문이 없습니다.</div>';
+  }
+  $('askSave').addEventListener('click',async()=>{ const m=$('askMsg'); m.className='msg'; m.textContent='';
+    try{ await api('PUT','/api/meta-ask/config',{enabled:$('askOn').checked,delay_min:Number($('askDelay').value),daily_cap:Number($('askCap').value)}); m.className='msg ok'; m.textContent='저장했습니다.'; loadAskCfg(); }
+    catch(e){ m.className='msg err'; m.textContent=errText(e); } });
+  $('askRun').addEventListener('click',async()=>{ const m=$('askMsg'); m.className='msg'; m.textContent='⏳ 확인 중…';
+    try{ const r=await api('POST','/api/meta-ask/run',{}); m.className='msg ok';
+      m.textContent=r.skipped==='off'?'꺼져 있습니다 — 「켜기」를 체크하고 저장하세요.':r.skipped==='daily_cap'?'오늘 하루 최대치에 닿았습니다.':r.skipped==='running'?'다른 확인이 돌고 있습니다 — 잠시 뒤 다시.'
+        :'확인 '+(r.checked||0)+'건 · 보냄 '+(r.sent||0)+(r.failed?' · 실패 '+r.failed:'')+(r.skipped&&r.skipped.waiting?' · 손님이 아직 쓰는 중(기다림) '+r.skipped.waiting:'');
+      loadAskCfg(); }catch(e){ m.className='msg err'; m.textContent=errText(e); } });
+  $('askRecent').addEventListener('click',e=>{ const tr=e.target.closest('[data-askopen]'); if(tr) openOne(Number(tr.dataset.askopen)); });
   // 0331 · 1분마다 — 탭 숫자 · 내 할당 · 문의 목록(대화창이 열려 있지 않을 때)
   function startPoll(){ if(S.replyPoll) return; S.replyPoll=setInterval(async()=>{ if(document.hidden) return;
     await loadAssignCfg().catch(()=>{}); if($('mOne').classList.contains('on')) return;

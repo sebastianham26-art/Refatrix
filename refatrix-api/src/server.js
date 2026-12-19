@@ -113,6 +113,7 @@ import sampleTrackRoutes from './routes/sampleTrackRoutes.js';   // 0383 · 창�
 import { startSampleTrackWorker } from './sampleTrack.js';          // 0383 · 샘플 기록 재시도 큐(3분)
 import uiI18nRoutes from './routes/uiI18nRoutes.js';       // 0361 · 2026-12-01 관리 › 화면 번역(한국어→스페인어 사전)
 import { startMetaAssignWorker } from './metaAssign.js';
+import { startAskInfoWorker } from './metaAskInfo.js';   // 1219 · 모델만 말한 손님에게 부품 · 연식 자동 질문(1분)
 import { startReplyWorker } from './metaReply.js';   // 0331 · 답장 필요 표시(1분)   // 0329 · 광고 문의 영업사원 배분(5분)
 import { startMetaLeadsWorker } from './metaLeads.js';       // 0270 · 30분마다 새 대화               // 0260 · 예약 발송·동의 요청 대기열(60초)
 import { startPriceMasterWorker } from './priceMaster.js';     // 0229 · 가격 예약 적용 감시
@@ -250,6 +251,7 @@ export function buildApp() {
   startOrderStatusWorker(app);      // ERP → CRM 오더상태 — 놓친 단계 줍기(90초)
   startPromoWorker(app);            // 0237 · 종료일 지난 프로모션을 CRM 에서 자동으로 내리기(10분)
   startPriceMasterWorker(app);      // 가격 예약 — 적용일(멕시코 00:00)이 된 묶음 적용(5분)
+  startAskInfoWorker(app);         // 1219 · 「모델만」 문의 자동 질문 — 1분마다(설정 meta_ask_settings)
   startReplyWorker(app);           // 0331 · 「💬 답장 필요」 · 「● 새 메시지」 — 바뀐 대화 1분마다
   startMetaAssignWorker(app);       // 0329 · 광고 문의 배분 — 대화함 확인 + 하루 목표까지 자동 분배(5분 · 근무 시간)
   startMetaLeadsWorker(app);        // 0270 · Meta 광고 문의 — 30분마다 새로 바뀐 대화만

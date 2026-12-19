@@ -106,7 +106,7 @@ test('C. 화면 — Facebook 답장 칸 📎 (jsdom)', { skip: (!JSDOM || !exist
   });
   const w = dom.window, d = w.document;
   await new Promise((r) => { if (d.readyState === 'complete') r(); else w.addEventListener('load', r); }); await tick(600);
-  assert.match(d.title, /mtl-1216/);
+  assert.match(d.title, /mtl-1219/);
   d.querySelector('#lTable tr[data-id="5"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await tick(400);
   assert.ok(d.getElementById('oFbAttach'), '📎 단추'); assert.equal(d.getElementById('oFbFile').getAttribute('accept'), 'image/jpeg,image/png,application/pdf');
   d.getElementById('oText').value = 'Esta es';

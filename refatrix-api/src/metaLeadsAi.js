@@ -57,6 +57,7 @@ export async function callClaude(prompt) {
 const BOT_RE = [
   /^Hola\b[^\n]{0,60}?qu[eé] gusto saludarte/i, /^Para comprar con tu descuento autom[aá]tico/i, /^Para empezar, platícanos/i, /^Claro, te comparto el link de nuestra pagina/i,
   /^En un momento un agente se comunicará/i, /^Puedes enviarnos un WhatsApp directo/i, /^Sí! Hacemos envíos a todo México/i,
+  /^Gracias por escribirnos 🙌 Para cotizarle/i,   // 1219 · ERP 자동 질문(metaAskInfo.js) — 사람 답장 아님
 ];
 export function isBotText(text) { const t = String(text || '').replace(/\s+/g, ' ').trim(); return !!t && BOT_RE.some((re) => re.test(t)); }
 export function conversationText(messages, max = 1800) {

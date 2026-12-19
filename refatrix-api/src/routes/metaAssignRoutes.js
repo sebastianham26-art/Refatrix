@@ -27,7 +27,8 @@ import {
   assignReady, getSettings, getMembers, assignThread, autoDistribute, refreshDone, markCalled, performance, poolCandidates, cleanTypeRules,
 } from '../metaAssign.js';
 import { INFO_TIPOS } from '../leadPortal.js';
-import { funnel, funnelList, BASELINES } from '../metaFunnel.js';   // 1209 · 매출 전환 개선 추적
+import { funnel, funnelList, BASELINES } from '../metaFunnel.js';
+import { askReady, getAskSettings, runAskInfo, askText, askState } from '../metaAskInfo.js';   // 1219 · 자동 질문   // 1209 · 매출 전환 개선 추적
 
 const idOf = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
 const ymd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? s : null;
@@ -168,6 +169,35 @@ export default async function metaAssignRoutes(app, { R, pmKeys = [] }) {
   // 1209 · 매출 전환 개선 추적 — 기준선(리포트) vs 캠페인(여러 개) · 항목을 누르면 그 대화 목록
   //   GET /api/meta-funnel?keys=ad:123,month:2026-12&base=2026-11
   //   GET /api/meta-funnel/list?key=ad:123&item=price   (item = recv·reply·parts·code·stock·price·sale | cat·nostock·set·noprice·nosale)
+  // 1219 · 「모델만 말한 손님」 부품 · 연식 자동 질문 — 설정 · 오늘 보낸 것 · 지금 한 번 돌리기
+  app.get('/api/meta-ask/config', R, async (req, reply) => {
+    if (!admin(req, reply, false)) return reply;
+    if (!(await askReady())) return { ready: false };
+    const s = await getAskSettings();
+    const recent = (await query(`SELECT t.id, COALESCE(t.m_name, t.name) AS name, t.ask_info_at, t.ask_info_text, t.ask_info_error, t.status,
+                                        (SELECT count(*)::int FROM meta_page_messages p WHERE p.psid = t.user_id AND p.direction='in' AND p.at > t.ask_info_at) AS answered
+                                   FROM meta_threads t WHERE t.ask_info_at IS NOT NULL ORDER BY t.ask_info_at DESC LIMIT 30`)).rows;
+    const today = (await query(`SELECT count(*) FILTER (WHERE ask_info_error IS NULL)::int AS sent, count(*) FILTER (WHERE ask_info_error IS NOT NULL)::int AS failed
+                                  FROM meta_threads WHERE ask_info_at IS NOT NULL AND (ask_info_at AT TIME ZONE 'America/Mexico_City')::date = (now() AT TIME ZONE 'America/Mexico_City')::date`)).rows[0];
+    return { ready: true, can_manage: canManage(req), settings: s, today, recent: recent.map((r) => ({ ...r, id: Number(r.id) })), last: askState.last, last_run: askState.last_run,
+      samples: [askText({ vehicle: 'Nissan March', year_missing: true }), askText({ vehicle: 'Nissan March 2019', year_missing: false })] };
+  });
+  app.put('/api/meta-ask/config', R, async (req, reply) => {
+    if (!admin(req, reply)) return reply;
+    if (!(await askReady())) return reply.code(503).send({ error: 'migration_required' });
+    const b = req.body || {}; const cur = await getAskSettings();
+    const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+    const enabled = b.enabled === undefined ? cur.enabled : !!b.enabled;
+    const delay = b.delay_min === undefined ? cur.delay_min : int(b.delay_min, 1, 120, cur.delay_min);
+    const cap = b.daily_cap === undefined ? cur.daily_cap : int(b.daily_cap, 0, 2000, cur.daily_cap);
+    await query(`UPDATE meta_ask_settings SET enabled=$1, delay_min=$2, daily_cap=$3, updated_at=now(), updated_by=$4 WHERE id=1`, [enabled, delay, cap, req.ctx.perm.userId || null]);
+    return { ok: true, settings: await getAskSettings() };
+  });
+  app.post('/api/meta-ask/run', R, async (req, reply) => {
+    if (!admin(req, reply)) return reply;
+    return runAskInfo({ log: req.log });
+  });
+
   app.get('/api/meta-funnel', R, async (req, reply) => {
     if (!admin(req, reply, false)) return reply;
     const keys = String(req.query.keys || '').split(',').map((s) => s.trim()).filter((s) => /^(ad:\d{5,25}|month:\d{4}-\d{2}|ads)$/.test(s));
