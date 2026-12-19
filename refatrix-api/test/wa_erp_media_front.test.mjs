@@ -63,7 +63,7 @@ test('WhatsApp 마케팅 › 받은 메시지 (jsdom)', { skip: SKIP && 'jsdom �
 
   await t.test('사진 · 음성 · PDF 말풍선 · 지워진 파일 · 바로 열기(#tab=inbox&phone) · 📎 보내기', async () => {
     const c = boot(WAP, 'https://example.test/refatrix-wapromo.html#tab=inbox&phone=528112345601', route); await c.ready; await tick(600);
-    assert.match(c.d.title, /wap-1111a/);
+    assert.match(c.d.title, /wap-1219/);
     const chat = c.d.getElementById('vChat'); assert.ok(chat, '링크로 대화가 바로 열림');
     assert.equal(chat.querySelectorAll('img.wm').length, 2, '받은 사진 1 + 보낸 사진 1(지워진 1 은 안내로)');
     assert.equal(chat.querySelector('img.wm').getAttribute('src'), 'blob:media');
@@ -131,7 +131,7 @@ test('Meta 광고 문의 — ERP 번호 WhatsApp 대화 (jsdom)', { skip: SKIP &
   };
   await t.test('사진 · PDF · 답장 · 받은 메시지 링크 · 창 닫힘 = 전화', async () => {
     const c = boot(MTL, 'https://example.test/refatrix-metaleads.html', route); await c.ready; await tick(600);
-    assert.match(c.d.title, /mtl-1219/);
+    assert.match(c.d.title, /mtl-1219c/);
     c.d.querySelector('#lTable tr[data-id="77"]').dispatchEvent(new c.w.MouseEvent('click', { bubbles: true })); await tick(400);
     const chat = c.d.getElementById('oChat');
     assert.equal(chat.querySelector('img.wm').getAttribute('src'), 'blob:media');

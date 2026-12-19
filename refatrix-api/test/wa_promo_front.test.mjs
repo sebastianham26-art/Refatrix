@@ -75,6 +75,7 @@ function boot() {
         if (u.includes('/api/wa-promo/campaigns/7/test')) return json({ ok: true, kind: 'template' });
         if (u.includes('/api/wa-promo/campaigns/recent-images')) return json({ items: [{ id: 7, caption: 'Amortiguadores', image_name: 'a.png', send_at_mx: '2026-10-14T10:00' }] });
         if (u.endsWith('/api/wa-promo/campaigns') && method === 'POST') return json({ id: 8, past: !!body.send_now, audience: (body.contact_ids || [1]).length });
+        if (u.includes('/api/wa-promo/followups')) return json(FOLLOW(u));
         if (u.includes('/api/wa-promo/conversations?')) return json({ items: [
           { phone: '528110000002', phone_masked: '528****0002', contact_id: 2, name: 'María', inbox_state: 'open', lead: true, reply_state: 'needs_reply', waiting_since: new Date(Date.now() - 3 * 3600000).toISOString(), last: { direction: 'out', source: 'autoreply', body: 'Gracias', at: '2026-10-14T16:20:00Z' }, window_open: true },
           { phone: '528110000003', phone_masked: '528****0003', contact_id: 3, name: 'Pedro', inbox_state: 'open', reply_state: 'handling', replied_by_name: 'Gabriel', last: { direction: 'out', source: 'manual', body: 'Claro', at: '2026-10-14T16:25:00Z' }, window_open: true }] });
@@ -94,6 +95,13 @@ function boot() {
   const w = dom.window;
   return { w, d: w.document, calls, close: () => w.close(), ready: new Promise((r) => { if (w.document.readyState === 'complete') r(); else w.addEventListener('load', r); }) };
 }
+// 1219b · 발송 후 답장
+const FOLLOW = (u) => ({ groups: [{ id: 11, name: 'Talleres MTY', color: '#2a7' }, { id: 12, name: 'Refaccionarias', color: '#a72' }],
+  campaigns: [{ id: 7, at: '2026-12-18T16:00:00Z', status: 'done', caption: 'Horquillas Versa', created_by_name: 'Palomino', groups: [{ id: 11, name: 'Talleres MTY', color: '#2a7' }], sent_n: 40, replied_n: 3, need_n: 2, handling_n: 1, done_n: 0 },
+    { id: 8, at: '2026-12-17T16:00:00Z', status: 'done', caption: 'Amortiguadores', created_by_name: 'Maria', groups: [{ id: 11, name: 'Talleres MTY', color: '#2a7' }, { id: 12, name: 'Refaccionarias', color: '#a72' }], sent_n: 25, replied_n: 1, need_n: 0, handling_n: 0, done_n: 1 },
+    { id: 9, at: '2026-12-16T16:00:00Z', status: 'done', caption: 'Promo', created_by_name: 'Maria', groups: [], sent_n: 5, replied_n: 0, need_n: 0, handling_n: 0, done_n: 0 }],
+  replies: u.includes('campaign=8') ? [] : [{ campaign_id: 7, contact_id: 2, phone: '528110000002', phone_masked: '528****0002', name: 'María', reply_at: '2026-12-18T17:00:00Z', reply_body: '¿Precio?', reply_kind: 'text', reply_state: 'needs_reply', waiting_since: new Date(Date.now() - 2 * 3600000).toISOString(), assigned_name: 'Palomino' },
+    { campaign_id: 7, contact_id: 3, phone: '528110000003', phone_masked: '528****0003', name: 'Pedro', reply_at: '2026-12-18T18:00:00Z', reply_body: '[image]', reply_kind: 'image', reply_state: 'needs_reply', waiting_since: new Date(Date.now() - 3600000).toISOString(), assigned_name: null }] });
 const BANK = [
   { id: 31, name: 'versa_horquilla.jpg', mime: 'image/jpeg', size: 204800, width: 1080, height: 1080, folder: '2026-11 Versa', created_mx: '2026-10-15T09:00', uses: 2, last_used_mx: '2026-10-14T10:00', created_by_name: 'Sebastian' },
   { id: 32, name: 'amortiguador_aveo.png', mime: 'image/png', size: 1048576, width: 1200, height: 628, folder: null, created_mx: '2026-10-16T08:00', uses: 0, last_used_mx: null, created_by_name: 'Maria' }];
@@ -103,7 +111,7 @@ const tab = async (c, p) => { c.d.querySelector(`#tabs .tab[data-p="${p}"]`).cli
 test('WhatsApp 마케팅 화면 (jsdom)', { skip: SKIP && 'jsdom 또는 HTML 없음' }, async (t) => {
   await t.test('① 연락처 — 숫자 · 상태 · 버튼 · 추가 · 동의 요청 · 영업 확인 · 엑셀 미리보기→저장', async () => {
     const c = boot(); await c.ready; await tick(400);
-    assert.match(c.d.title, /wap-1208a/);
+    assert.match(c.d.title, /wap-1219/);
     assert.match(c.d.getElementById('cKpis').textContent, /✅ 동의1/);
     assert.equal(c.d.getElementById('inboxN').textContent, '2');
     const tbl = c.d.getElementById('cList').textContent;
@@ -213,6 +221,41 @@ test('WhatsApp 마케팅 화면 (jsdom)', { skip: SKIP && 'jsdom 또는 HTML 없
     assert.deepEqual(c.calls.filter((x) => x.method === 'PATCH').pop().body, { inbox_state: 'done', lead: false });
     click(c, 'xExport'); await tick();
     assert.ok(c.calls.some((x) => x.u.startsWith('XLSX:refatrix_whatsapp_mensajes_')));
+    c.close();
+  });
+
+  await t.test('③-2 1219b 발송 후 답장 — 그룹별 발송 · 답장해야 할 것만 · 거르기 · 발송 고르기 · 대화 열기', async () => {
+    const c = boot(); await c.ready; await tick(400);
+    await tab(c, 'inbox'); await tick(200);
+    assert.ok(c.calls.some((x) => x.u.includes('/api/wa-promo/followups?state=needs_reply&days=30')), '기본 = 답장해야 할 것만 · 30일');
+    assert.equal(c.d.getElementById('fuState').value, 'needs_reply');
+    assert.match(c.d.getElementById('fuNeedN').textContent, /🔴 2/);
+    const gs = [...c.d.querySelectorAll('#fuCamps .fu-g')].map((g) => g.textContent);
+    assert.equal(gs.length, 3); assert.match(gs[0], /Refaccionarias/); assert.match(gs[1], /Talleres MTY.*발송 2.*🔴 2/); assert.match(gs[2], /그룹 없이 보낸 발송/);
+    assert.equal(c.d.querySelectorAll('#fuCamps [data-fcamp="8"]').length, 2, '두 그룹에 보낸 발송은 그룹마다');
+    const camp = c.d.querySelector('#fuCamps [data-fcamp="7"]').textContent;
+    assert.match(camp, /Horquillas Versa/); assert.match(camp, /Palomino/); assert.match(camp, /보냄 40/); assert.match(camp, /답 3/); assert.match(camp, /🔴 2/); assert.match(camp, /🟡 1/);
+    const rows = [...c.d.querySelectorAll('#fuReplies tr[data-fphone]')];
+    assert.equal(rows.length, 2); assert.match(rows[0].textContent, /María.*🔴 응답 필요 · 2시간.*¿Precio\?/); assert.match(rows[1].textContent, /📷 사진/);
+    // 거르기
+    c.d.getElementById('fuGroup').value = '12'; c.d.getElementById('fuGroup').dispatchEvent(new c.w.Event('change')); await tick(150);
+    assert.ok(c.calls.some((x) => x.u.includes('/api/wa-promo/followups?') && x.u.includes('group=12')));
+    assert.equal(c.d.querySelectorAll('#fuCamps .fu-g').length, 1, '고른 그룹만');
+    c.d.getElementById('fuGroup').value = ''; c.d.getElementById('fuGroup').dispatchEvent(new c.w.Event('change')); await tick(150);
+    c.d.getElementById('fuMine').checked = true; c.d.getElementById('fuMine').dispatchEvent(new c.w.Event('change')); await tick(150);
+    c.d.getElementById('fuAssigned').checked = true; c.d.getElementById('fuAssigned').dispatchEvent(new c.w.Event('change')); await tick(150);
+    const last = c.calls.filter((x) => x.u.includes('/followups?')).pop().u;
+    assert.match(last, /mine=1/); assert.match(last, /assigned=me/);
+    // 발송 고르기 → 그 발송만 · 전체로
+    c.d.querySelector('#fuCamps [data-fcamp="8"]').click(); await tick(150);
+    assert.match(c.calls.filter((x) => x.u.includes('/followups?')).pop().u, /campaign=8/);
+    assert.match(c.d.getElementById('fuReplies').textContent, /Amortiguadores/); assert.match(c.d.getElementById('fuReplies').textContent, /답장해야 할 손님이 없습니다/);
+    c.d.getElementById('fuAll').click(); await tick(150);
+    assert.doesNotMatch(c.calls.filter((x) => x.u.includes('/followups?')).pop().u, /campaign=/);
+    // 줄 → 위 대화창에서 열기
+    c.d.querySelector('#fuReplies tr[data-fphone="528110000002"]').click(); await tick(300);
+    assert.ok(c.calls.some((x) => x.u.endsWith('/api/wa-promo/conversations/528110000002')));
+    assert.ok(c.d.getElementById('vChat'), '대화창');
     c.close();
   });
 

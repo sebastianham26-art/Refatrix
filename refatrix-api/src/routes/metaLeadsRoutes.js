@@ -42,6 +42,7 @@ import metaAssignRoutes, { assignInfoFor, assignMap, assigneeCond, kickDone } fr
 import { assignReady } from '../metaAssign.js';
 import { NEED_SQL, unreadSql, replyReady, markSeen, kickReplyForPsid } from '../metaReply.js';   // 0331
 import { offerScan } from '../metaOffer.js';   // 1210 · 부품번호 찾기 · 재고 · 오퍼
+import { azReady, fillRegions, AZ_TIPO } from '../metaAutozone.js';   // 1219c · AutoZone 매장(이름 숫자 4자리)
 
 // 제품·마케팅 그룹 화면들이 쓰는 권한키 — refatrix-nav.js 의 metaleads 와 같은 목록(제품 · 마케팅 · 가격 마스터 · 개발 요청(견적 · 영업 포함))
 export const PM_KEYS = ['products', 'marketing', 'pricemaster', 'devrequest', 'quote', 'sales', 'leadassign'];
@@ -147,7 +148,7 @@ export default async function metaLeadsRoutes(app) {
     const hi = await portalHideInfo();   // 1105e · 플랫폼 숨김 · 사내 번호
     if (req.query.hidden === '1') conds.push(hi.col ? 't.portal_hidden' : 'false');
     if (req.query.mkt === '1') conds.push(mktExpr(hi));   // 1106d · WhatsApp 마케팅 회신만
-    const rows = (await query(`SELECT ${COLS}, ${hi.col ? 't.portal_hidden' : 'false AS portal_hidden'}, ${mktExpr(hi)} AS mkt, ${hi.show ? 't.portal_show' : 'false AS portal_show'}, left(t.customer_text, 600) AS customer_text, ${LAST_REPLY}${rr ? `, ${NEED_SQL} AS need_reply, t.reply_last_in, t.reply_pending_n, ${unreadSql(add(Number(req.ctx.perm.userId) || 0))} AS unread` : ''} FROM meta_threads t WHERE ${conds.join(' AND ')}
+    const rows = (await query(`SELECT ${COLS}, ${hi.col ? 't.portal_hidden' : 'false AS portal_hidden'}, ${mktExpr(hi)} AS mkt, ${hi.show ? 't.portal_show' : 'false AS portal_show'}, left(t.customer_text, 600) AS customer_text, ${(await azReady()) ? 't.az_store, ' : 'NULL::text AS az_store, '}${LAST_REPLY}${rr ? `, ${NEED_SQL} AS need_reply, t.reply_last_in, t.reply_pending_n, ${unreadSql(add(Number(req.ctx.perm.userId) || 0))} AS unread` : ''} FROM meta_threads t WHERE ${conds.join(' AND ')}
                                ORDER BY t.last_at DESC NULLS LAST LIMIT ${limit}`, args)).rows;
     // 0272 · 나온 부품번호의 현재고(요약 · 엑셀의 「재고」)
     const codes = [...new Set(rows.flatMap((r) => (Array.isArray(r.items) ? r.items : []).map((i) => i && i.code).filter(Boolean)))];
@@ -382,6 +383,30 @@ export default async function metaLeadsRoutes(app) {
     const all = !!(req.body && req.body.all); const id = idOf(req.body && req.body.id);
     analyzeThreads({ all, ids: id ? [id] : null }).catch((e) => app.log.warn({ err: String(e && e.message) }, '[meta-leads] ai failed'));
     return { started: true };
+  });
+
+  // 1219c · AutoZone 매장 번호 — 대화에 나온 번호 · 대화 수 · 지역(확인된 것 + 직원 입력)
+  app.get('/api/meta-leads/autozone/stores', R, async (req, reply) => {
+    if (!(await azReady())) return { ready: false, items: [] };
+    const rows = (await query(
+      `WITH n AS (SELECT az_store, count(*)::int AS n, max(last_at) AS last_at FROM meta_threads WHERE az_store IS NOT NULL GROUP BY az_store)
+       SELECT COALESCE(n.az_store, s.store_no) AS store_no, COALESCE(n.n, 0) AS n, n.last_at, s.city, s.state, s.address, s.source, s.updated_at, u.name AS updated_by_name
+         FROM n FULL JOIN autozone_stores s ON s.store_no = n.az_store LEFT JOIN users u ON u.id = s.updated_by
+        ORDER BY (s.state IS NULL AND n.n > 0) DESC, COALESCE(n.n, 0) DESC, 1`)).rows;
+    return { ready: true, tipo: AZ_TIPO, states: META_STATES, items: rows };
+  });
+  app.put('/api/meta-leads/autozone/stores/:no', W, async (req, reply) => {
+    if (!(await azReady())) return reply.code(503).send({ error: 'migration_required' });
+    const no = String(req.params.no || ''); if (!/^\d{4}$/.test(no)) return reply.code(400).send({ error: 'bad_store' });
+    const b = req.body || {}; const t = (v, n) => { const x = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n); return x || null; };
+    const state = t(b.state, 40); if (state && !META_STATES.includes(state)) return reply.code(400).send({ error: 'bad_state' });
+    const prev = (await query(`SELECT state, city FROM autozone_stores WHERE store_no=$1`, [no])).rows[0] || null;
+    await query(`INSERT INTO autozone_stores (store_no, city, state, address, source, updated_by, updated_at) VALUES ($1,$2,$3,$4,'manual',$5,now())
+                 ON CONFLICT (store_no) DO UPDATE SET city=EXCLUDED.city, state=EXCLUDED.state, address=EXCLUDED.address, source='manual', updated_by=EXCLUDED.updated_by, updated_at=now()`,
+      [no, t(b.city, 60), state, t(b.address, 200), req.ctx.perm.userId || null]);
+    const located = state ? await fillRegions(query, no, prev) : 0;
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `autozone_store:${no}`, detail: { state, city: t(b.city, 60) } });
+    return { ok: true, store_no: no, located };
   });
 
   // 1210 · 🔎 부품번호 찾기 · 재고 · 오퍼 — ① 차종 · 부품 카탈로그 매칭(이 문의만 다시) ② 대화 전체에 적힌 번호(CTR · SYD · 경쟁사 · OE) ③ 가용재고 · 입고 예정 · 가격

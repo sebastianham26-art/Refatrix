@@ -70,7 +70,7 @@ export const CONSENT_TEXT = [
 const consentHash = () => crypto.createHash('sha256').update(CONSENT_VERSION + '\n' + CONSENT_TEXT).digest('hex');
 // 1105c · 포털에서 입력하는 문의 정보 — ERP 「Meta 광고 문의」 칸과 같은 것(m_*)
 export const INFO_FIELDS = { name: ['m_name', 120], tipo: ['m_tipo', 60], state: ['m_state', 60], city: ['m_city', 80], phone: ['m_phone', 40], vehicles: ['m_vehicles', 300], parts: ['m_parts', 300] };
-export const INFO_TIPOS = ['Refaccionaria', 'Mayorista', 'Taller mecánico', 'Flotilla', 'Taxi / app', 'Particular'];
+export const INFO_TIPOS = ['Refaccionaria', 'Mayorista', 'Taller mecánico', 'Flotilla', 'Taxi / app', 'Particular', 'Autozone'];   // 1219c · Autozone(이름 숫자 4자리 = 매장)
 export const INFO_RESULTS = ['contactado', 'cotizado', 'vendido', 'no_interesa'];
 const TOKEN_TTL = '7d';
 const ALPHA = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';           // 0 · O · 1 · I · L 없음(전화로 불러도 헷갈리지 않게)

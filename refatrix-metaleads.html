@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · Meta 광고 문의 · build mtl-1219</title>
+<title>Refatrix ERP · Meta 광고 문의 · build mtl-1219c</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
@@ -147,6 +147,12 @@
   .notes .n{padding:5px 0;border-bottom:1px dashed var(--line)}.notes .n:last-child{border-bottom:none}
   .notes .n .w{font-size:11px;color:var(--muted)}
   .notes .n button{border:none;background:none;color:var(--bad);cursor:pointer;font-size:11px;float:right}
+  /* 1219c · AutoZone */
+  .az{display:inline-block;background:#fff1e6;color:#b4500f;border:1px solid #f5c9a8;border-radius:6px;padding:0 6px;font-weight:700;font-size:12px;white-space:nowrap}
+  .azm{position:fixed;inset:0;background:rgba(20,20,20,.45);z-index:9000;display:flex;align-items:flex-start;justify-content:center;padding:4vh 16px}
+  .azm .box{background:#fff;border-radius:14px;width:min(1000px,100%);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+  .azm .mh{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}.azm .mb{padding:8px 16px 16px;overflow:auto}
+  .azm td input,.azm td select{width:100%;min-width:90px}
 </style>
 
 <!-- __rfxTheme 20261127k · 공통 디자인(차종으로 제품찾기 기준) — 화면 자체 스타일 뒤에 로드 -->
@@ -202,7 +208,7 @@
         <div><label>채널</label><select id="fCh"><option value="">전체</option><option value="messenger">Messenger</option><option value="instagram">Instagram</option><option value="whatsapp">WhatsApp</option></select></div>
         <div><label>주(지역)</label><select id="fState"><option value="">전체</option><option value="__none">— 지역 모름</option></select></div>
         <div><label>광고</label><select id="fAd" style="max-width:220px"><option value="">전체</option><option value="__none">— 광고 외 / 직접</option></select></div>
-        <div><label>고객 유형</label><select id="fTipo"><option value="">전체</option><option>Particular</option><option value="Taller">Taller mecánico</option><option>Refaccionaria</option><option>Mayorista</option><option>Flotilla</option><option value="Taxi">Taxi / app</option></select></div>
+        <div><label>고객 유형</label><select id="fTipo"><option value="">전체</option><option>Particular</option><option value="Taller">Taller mecánico</option><option>Refaccionaria</option><option>Mayorista</option><option>Flotilla</option><option value="Taxi">Taxi / app</option><option value="Autozone">🏪 Autozone</option></select></div>
         <div><label>상태</label><select id="fStatus"><option value="">전체</option><option value="nuevo">신규</option><option value="contactado">연락함</option><option value="derivado">refaccionaria 연결</option><option value="venta">판매</option><option value="descartado">제외</option></select></div>
         <div><label>마지막 대화</label><div class="row" style="gap:4px"><input id="fFrom" type="date"><input id="fTo" type="date"></div></div>
         <div class="hidden" id="fAsgBox"><label>담당</label><select id="fAsg"><option value="">전체</option><option value="__me">🙋 내 할당</option><option value="__none">— 담당 없음</option></select></div>
@@ -211,6 +217,7 @@
         <label style="display:flex;align-items:center;gap:5px;margin:0 0 9px;font-weight:700;color:#B23A2E" title="손님이 마지막으로 말해 우리 대답이 필요한 대화(최근 30일 · 판매/제외 아님)"><input type="checkbox" id="fNeed"> 💬 답장 필요만</label>
         <button type="button" class="btn ghost" id="bSearch">조회</button>
         <button type="button" class="btn" id="bXls">📥 엑셀</button>
+        <button type="button" class="btn ghost" id="bAz" title="이름이 숫자 4자리인 대화 = AutoZone 매장 번호 — 매장별 지역 정리">🏪 AutoZone 매장</button>
       </div>
       <div class="hint" id="lCount" style="margin-top:8px"></div>
       <div class="tblwrap" id="lTable"></div>
@@ -507,8 +514,13 @@
 </div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<!-- 1219c · AutoZone 매장 번호 정리 -->
+<div class="azm hidden" id="azModal" role="dialog" aria-modal="true"><div class="box">
+  <div class="mh"><b>🏪 AutoZone 매장 — 이름이 숫자 4자리인 대화</b><span style="margin-left:auto"></span><button type="button" class="btn ghost sm" id="azOnly">Autozone 대화만 보기</button><button type="button" class="btn sm" id="azClose">✕ 닫기</button></div>
+  <div class="mb"><div class="hint">숫자 4자리는 AutoZone 멕시코 매장 번호입니다(autozone.com.mx 매장 페이지 「Tienda #」). 확인된 매장은 지역이 들어 있고, <b>지역 미확인</b> 매장은 🔍 로 찾아 주 · 도시를 넣고 저장하면 그 번호의 모든 대화에 들어갑니다. 이 대화들은 처음 잡힐 때 플랫폼에서 자동으로 숨깁니다.</div>
+  <div class="msg" id="azMsg"></div><div class="tblwrap" id="azList"></div></div></div></div>
 <script>
-  const MTL_BUILD='mtl-1219';
+  const MTL_BUILD='mtl-1219c';
   try{ console.log('[metaleads] build '+MTL_BUILD); }catch(e){}
   let session={token:null,user:null,api:''};
   const S={items:[],status:null,cur:null,poll:null,tab:'list'};
@@ -652,6 +664,7 @@
   }
   const CH={messenger:['FB','Messenger'],instagram:['IG','Instagram'],whatsapp:['WA','WhatsApp']};
   const tipoOf=(x)=>{
+    if(x.az_store) return '<span class="az" title="AutoZone 매장 번호(이름) — 지역은 「🏪 AutoZone 매장」에서">🏪 Autozone #'+esc(x.az_store)+'</span>'+(x.tipo&&x.tipo!=='Autozone'?' <span class="muted">('+esc(x.tipo)+')</span>':'')+(x.state?'':' <span class="warn-t" style="font-size:11px">지역 미확인</span>');   // 1219c
     if(x.tipo&&x.tipo_src==='boton') return '<span class="auto" title="광고 버튼으로만 고름">'+esc(x.tipo)+' (버튼)</span>';
     if(x.tipo) return esc(x.tipo)+(x.tipo_src==='inferido'?' <span class="muted" title="대화 문맥으로 추정">(추정)</span>':'');
     return x.tipo_btn?'<span class="auto" title="광고 버튼으로만 고름">'+esc(x.tipo_btn)+' (버튼)</span>':'<span class="muted">—</span>'; };
@@ -1012,6 +1025,29 @@
     if(S.tab==='asg') renderAsg();
     if(S.cfg.is_admin) loadAskCfg();   // 1219
   }
+  // ───── 1219c · 🏪 AutoZone 매장 정리 ─────
+  async function loadAz(keep){
+    const m=$('azMsg'); if(!keep){ m.className='msg'; m.textContent=''; }
+    let d; try{ d=await api('GET','/api/meta-leads/autozone/stores'); }catch(e){ m.className='msg err'; m.textContent=errText(e); return; }
+    if(!d.ready){ m.className='msg err'; m.textContent='0403 마이그레이션이 필요합니다.'; return; }
+    S.azStates=d.states||[];
+    const opt=(v)=>'<option value="">— 주</option>'+S.azStates.map(s=>'<option'+(s===v?' selected':'')+'>'+esc(s)+'</option>').join('');
+    $('azList').innerHTML=(d.items||[]).length?'<table><thead><tr><th>매장 #</th><th>대화</th><th>주</th><th>도시</th><th>주소</th><th>출처</th><th></th></tr></thead><tbody>'
+      +d.items.map(x=>'<tr data-azno="'+esc(x.store_no)+'"><td><b>#'+esc(x.store_no)+'</b>'+(x.state?'':' <span class="warn-t" style="font-size:11px">지역 미확인</span>')+'</td><td class="num">'+(x.n||0)+'</td>'
+        +'<td><select data-az="state">'+opt(x.state)+'</select></td><td><input data-az="city" value="'+esc(x.city||'')+'"></td><td><input data-az="address" value="'+esc(x.address||'')+'"></td>'
+        +'<td class="hint">'+(x.source==='autozone.com.mx'?'✅ autozone.com.mx':x.source==='manual'?'✏ '+esc(x.updated_by_name||'직원'):'—')+'</td>'
+        +'<td style="white-space:nowrap"><a class="btn ghost sm" target="_blank" rel="noopener" href="https://www.google.com/search?q='+encodeURIComponent('AutoZone tienda #'+x.store_no+' site:autozone.com.mx')+'" title="AutoZone 매장 페이지 찾기">🔍</a> <button type="button" class="btn sm" data-azsave="'+esc(x.store_no)+'">저장</button></td></tr>').join('')+'</tbody></table>'
+      :'<div class="hint" style="padding:10px">이름이 숫자 4자리인 대화가 아직 없습니다.</div>';
+  }
+  $('bAz').addEventListener('click',()=>{ $('azModal').classList.remove('hidden'); loadAz(); });
+  $('azClose').addEventListener('click',()=>$('azModal').classList.add('hidden'));
+  $('azModal').addEventListener('click',e=>{ if(e.target===$('azModal')) $('azModal').classList.add('hidden'); });
+  $('azOnly').addEventListener('click',()=>{ $('fTipo').value='Autozone'; $('azModal').classList.add('hidden'); loadList(); });
+  $('azList').addEventListener('click',async e=>{ const b=e.target.closest('[data-azsave]'); if(!b) return; const tr=b.closest('tr'); const m=$('azMsg');
+    const v=k=>tr.querySelector('[data-az="'+k+'"]').value;
+    try{ const r=await api('PUT','/api/meta-leads/autozone/stores/'+b.dataset.azsave,{state:v('state'),city:v('city'),address:v('address')});
+      m.className='msg ok'; m.textContent='#'+r.store_no+' 저장 — 대화 '+r.located+'건에 지역을 넣었습니다.'; loadAz(true); loadList(); }
+    catch(e){ m.className='msg err'; m.textContent=errText(e); } });
   // ───── 1219 · 🤖 부품 · 연식 자동 질문 설정 ─────
   async function loadAskCfg(){
     let c; try{ c=await api('GET','/api/meta-ask/config'); }catch(e){ return; }
@@ -1266,7 +1302,7 @@
   const YEAR_RE=/\s+((?:19|20)\d\d(?:-(?:19|20)\d\d)?)$/;
   const modelOf=(v)=>String(v||'').replace(YEAR_RE,'').trim();
   const yearOf=(v)=>{ const m=String(v||'').match(YEAR_RE); return m?m[1]:null; };
-  const TIPO_SHORT={'Particular':'P','Taller mecánico':'T','Refaccionaria':'R','Mayorista':'M','Flotilla':'F','Taxi / app':'Taxi'};
+  const TIPO_SHORT={'Particular':'P','Taller mecánico':'T','Refaccionaria':'R','Mayorista':'M','Flotilla':'F','Taxi / app':'Taxi','Autozone':'AZ'};
   function counter(items,fn){ const m=new Map(); for(const x of items) for(const k of fn(x)) m.set(k,(m.get(k)||0)+1); return [...m.entries()].sort((a,b)=>b[1]-a[1]); }
   function bars(rows,el,max){ const top=rows.slice(0,max||15); const mx=top.length?top[0][1]:1;
     $(el).innerHTML=top.length?top.map(([k,n])=>'<div class="b"><div class="l" title="'+esc(k)+'">'+esc(k)+'</div><div class="t"><div class="f" style="width:'+Math.max(3,Math.round(n/mx*100))+'%"></div></div><div class="n">'+n+'</div></div>').join(''):'<div class="hint">—</div>'; }
@@ -1313,7 +1349,7 @@
     code:{label:'부품번호',es:'Código CTR',icon:'📦'},   // 2026-10-14 · 수량 많은 순 · 고객 유형별 수량
   };
   // 부품번호 × 고객 유형 — 수량 많은 순(tipo 를 고르면 그 유형 수량 순)
-  const TIPO_ORDER=['Particular','Taller mecánico','Refaccionaria','Mayorista','Flotilla','Taxi / app','(유형 모름)'];
+  const TIPO_ORDER=['Particular','Taller mecánico','Refaccionaria','Mayorista','Flotilla','Taxi / app','Autozone','(유형 모름)'];
   const tipoOf2=(x)=>tipoKey(x)||'(유형 모름)';
   function codeByTipo(items,tipo){
     const by=new Map();

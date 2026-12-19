@@ -816,6 +816,79 @@ export default async function waPromoRoutes(app) {
     return { items: rows.map((r) => ({ ...r, id: Number(r.id), image_id: Number(r.image_id), image_bytes: Number(r.image_bytes), target_sel: Number(r.target_sel), stats: st.get(Number(r.id)) || null })) };
   });
 
+  // ───────── 1219b · 📣 발송 후 답장 — 그룹별 발송 내역 · 답이 온 손님 · 답장해야 할 것만 ─────────
+  //   디렉터: 「그룹에 보낸 뒤 답이 오면 Meta 광고 문의(대화가 아주 많음)로 들어가 후속조치가 안 된다 — 받은 메시지 아래에
+  //          발행 내역을 그룹별로 보고, 답이 온 것을 분류해 영업사원이 답장해야 하는 것만 보이게」
+  //   답의 귀속: 그 번호에 보낸 발송 뒤의 첫 손님 메시지 — 그 번호에 다음 발송이 나가기 전까지(가장 가까운 발송 하나)
+  //   상태는 받은 메시지와 같은 규칙(REPLY_STATE_SQL): 🔴 응답 필요 · 🟡 대응중 · ✔ 처리 완료
+  //   ?group=ID · ?mine=1(내가 만든 발송) · ?assigned=me(내 담당 연락처) · ?state=needs_reply|handling|done|replied · ?campaign=ID · ?days=30
+  app.get('/api/wa-promo/followups', R, async (req) => {
+    const uid = req.ctx.perm.userId || null;
+    const days = Math.max(1, Math.min(180, Number(req.query.days) || 30));
+    const args = [days]; const cc = [`c.status IN ('sending','done')`, `COALESCE(c.started_at, c.send_at) > now() - ($1::int * interval '1 day')`];
+    const gid = req.query.group ? Number(req.query.group) : null;
+    if (gid) { args.push(gid); cc.push(`$${args.length} = ANY(c.target_groups)`); }
+    if (req.query.mine === '1' && uid) { args.push(uid); cc.push(`c.created_by = $${args.length}`); }
+    const cid = req.query.campaign ? Number(req.query.campaign) : null;
+    const camps = (await query(
+      `SELECT c.id, c.send_at, c.started_at, c.finished_at, c.status, left(c.caption, 140) AS caption, c.target_groups, c.created_by, u.name AS created_by_name
+         FROM wa_campaigns c LEFT JOIN users u ON u.id = c.created_by
+        WHERE ${cc.join(' AND ')} ORDER BY COALESCE(c.started_at, c.send_at) DESC LIMIT 200`, args)).rows;
+    const ids = camps.map((c) => Number(c.id));
+    const groups = (await query(`SELECT id, name, color FROM wa_groups WHERE deleted_at IS NULL ORDER BY name`)).rows.map((g) => ({ ...g, id: Number(g.id) }));
+    const gname = new Map(groups.map((g) => [g.id, g]));
+    if (!ids.length) return { groups, campaigns: [], replies: [] };
+    const rows = (await query(
+      `WITH s AS (
+         SELECT s.campaign_id, s.contact_id, s.sent_at, w.phone
+           FROM wa_campaign_sends s JOIN wa_contacts w ON w.id = s.contact_id
+          WHERE s.campaign_id = ANY($1::bigint[]) AND s.status IN ('sent_image','sent_template') AND s.sent_at IS NOT NULL
+       ), r AS (
+         SELECT s.*, (SELECT min(m.at) FROM wa_messages m WHERE m.phone = s.phone AND m.direction = 'in' AND m.at > s.sent_at
+                        AND m.at < COALESCE((SELECT min(s2.sent_at) FROM wa_campaign_sends s2 WHERE s2.contact_id = s.contact_id AND s2.sent_at > s.sent_at
+                                               AND s2.status IN ('sent_image','sent_template')), 'infinity'::timestamptz)) AS reply_at
+           FROM s
+       ), ${HUMAN_LAST_CTE}
+       SELECT r.campaign_id, r.contact_id, r.phone, r.sent_at, r.reply_at, w.name, w.assigned_to, au.name AS assigned_name,
+              (${REPLY_STATE_SQL}) AS reply_state, hl.last_in_at, hu.name AS replied_by_name,
+              (SELECT m.body FROM wa_messages m WHERE m.phone = r.phone AND m.direction = 'in' AND m.at = r.reply_at ORDER BY m.id LIMIT 1) AS reply_body,
+              (SELECT m.kind FROM wa_messages m WHERE m.phone = r.phone AND m.direction = 'in' AND m.at = r.reply_at ORDER BY m.id LIMIT 1) AS reply_kind
+         FROM r JOIN wa_contacts w ON w.id = r.contact_id
+         LEFT JOIN users au ON au.id = w.assigned_to
+         LEFT JOIN hl ON hl.phone = r.phone
+         LEFT JOIN users hu ON hu.id = hl.sent_by AND hl.direction = 'out'`, [ids])).rows;
+    const internal = await internalWaPhones().catch(() => new Set());
+    const by = new Map(ids.map((i) => [i, { sent_n: 0, replied_n: 0, need_n: 0, handling_n: 0, done_n: 0 }]));
+    const replies = [];
+    const stF = String(req.query.state || '');
+    for (const x of rows) {
+      const b = by.get(Number(x.campaign_id)); b.sent_n++;
+      if (!x.reply_at) continue;
+      if (internal.has(x.phone)) continue;
+      b.replied_n++;
+      const state = x.reply_state || null;
+      if (state === 'needs_reply') b.need_n++; else if (state === 'handling') b.handling_n++; else if (state === 'done') b.done_n++;
+      if (cid && Number(x.campaign_id) !== cid) continue;
+      if (stF && stF !== 'replied' && state !== stF) continue;
+      if (req.query.assigned === 'me' && Number(x.assigned_to) !== Number(uid)) continue;
+      replies.push({ campaign_id: Number(x.campaign_id), contact_id: Number(x.contact_id), phone: x.phone, phone_masked: maskPhone(x.phone), name: x.name || null,
+        assigned_to: x.assigned_to != null ? Number(x.assigned_to) : null, assigned_name: x.assigned_name || null,
+        sent_at: x.sent_at, reply_at: x.reply_at, reply_body: x.reply_body || null, reply_kind: x.reply_kind || null,
+        reply_state: state, replied_by_name: x.replied_by_name || null, waiting_since: state === 'needs_reply' ? (x.last_in_at || null) : null });
+    }
+    // 응답 필요 먼저 · 오래 기다린 손님부터
+    const rank = { needs_reply: 0, handling: 1, done: 2 };
+    replies.sort((a, b) => (rank[a.reply_state] ?? 3) - (rank[b.reply_state] ?? 3)
+      || new Date(a.waiting_since || a.reply_at) - new Date(b.waiting_since || b.reply_at));
+    return {
+      groups,
+      campaigns: camps.map((c) => ({ id: Number(c.id), at: c.started_at || c.send_at, finished_at: c.finished_at, status: c.status, caption: c.caption,
+        created_by: c.created_by != null ? Number(c.created_by) : null, created_by_name: c.created_by_name || null,
+        groups: (c.target_groups || []).map((g) => gname.get(Number(g))).filter(Boolean), ...by.get(Number(c.id)) })),
+      replies,
+    };
+  });
+
   // ───────── 받은 메시지 ─────────
   app.get('/api/wa-promo/conversations', R, async (req) => {
     const args = []; const conds = [];

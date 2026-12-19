@@ -104,7 +104,7 @@ test('C. 화면 — 🔎 부품번호 찾기 · 재고 · 오퍼 (jsdom)', { ski
   });
   const w = dom.window, d = w.document;
   await new Promise((r) => { if (d.readyState === 'complete') r(); else w.addEventListener('load', r); }); await tick(600);
-  assert.match(d.title, /mtl-1219/);
+  assert.match(d.title, /mtl-1219c/);
   d.querySelector('#lTable tr[data-id="5"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await tick(400);
   assert.ok(d.getElementById('oScan'), '단추'); assert.ok(d.getElementById('oText'), 'Facebook 답장 칸');
   d.getElementById('oScan').click(); await tick(300);

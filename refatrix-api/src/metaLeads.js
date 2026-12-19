@@ -19,6 +19,7 @@ import { query } from './db.js';
 import { extractLead } from './metaLeadExtract.js';
 import { normalizeWaNumber } from './waSend.js';
 import { kickAnalyze } from './metaLeadsAi.js';
+import { kickAutozone } from './metaAutozone.js';   // 1219c
 
 export const metaPageId = () => process.env.META_PAGE_ID || '1338649012669713';
 const apiVer = () => process.env.META_GRAPH_VERSION || process.env.WHATSAPP_API_VERSION || 'v20.0';
@@ -312,7 +313,7 @@ export async function syncMetaLeads({ full = false, trigger = 'manual', userId =
       [runId, out.threads, out.inserted, out.error, JSON.stringify(out.by_platform)]).catch(() => {});
   } finally {
     syncState.running = false; syncState.last = { ...out, finished_at: new Date().toISOString() };
-    if (out.threads) kickAnalyze();   // 0271 · 바뀐 대화만 AI 분석(기다리지 않음)
+    if (out.threads) { kickAnalyze(); kickAutozone(); }   // 0271 · 바뀐 대화만 AI 분석(기다리지 않음) · 1219c AutoZone 매장 표시
   }
   return out;
 }

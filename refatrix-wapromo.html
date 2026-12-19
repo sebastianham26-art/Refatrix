@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · WhatsApp 마케팅 · build wap-1208a</title>
+<title>Refatrix ERP · WhatsApp 마케팅 · build wap-1219</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
@@ -222,6 +222,17 @@
   .kbank{display:flex;align-items:center;gap:6px;font-size:12px}
   .kbank img{width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
   @media (max-width:820px){ .split{grid-template-columns:1fr} .chat{height:360px} .bgrid.v-xl{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))} }
+  /* 1219b · 발송 후 답장 */
+  .fu-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:12px;align-items:start}
+  .fu-camps{border:1px solid var(--line);border-radius:10px;max-height:560px;overflow:auto;background:#fff}
+  .fu-g{padding:7px 10px;font-size:12.5px;font-weight:800;background:#f6f5f1;border-bottom:1px solid var(--line);position:sticky;top:0;display:flex;align-items:center;gap:6px}
+  .fu-g .sw{width:10px;height:10px;border-radius:3px;flex:none}
+  .fu-c{padding:8px 10px;border-bottom:1px solid #f0eee8;cursor:pointer;font-size:12.5px}.fu-c:hover{background:#faf9f6}.fu-c.on{background:#eef6ee;box-shadow:inset 3px 0 0 var(--ok)}
+  .fu-c .cap{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fu-c .nums{display:flex;gap:6px;flex-wrap:wrap;margin-top:3px;font-size:11.5px;color:var(--muted)}
+  .fu-reps table{width:100%;border-collapse:collapse;font-size:12.5px}.fu-reps th,.fu-reps td{padding:6px 7px;border-bottom:1px solid #f0eee8;text-align:left;vertical-align:top}
+  .fu-reps th{font-size:11px;color:var(--muted);font-weight:600}.fu-reps tr[data-fphone]{cursor:pointer}.fu-reps tr[data-fphone]:hover{background:#faf9f6}
+  @media(max-width:900px){.fu-split{grid-template-columns:1fr}}
 </style>
 
 <!-- __rfxTheme 20261127k · 공통 디자인(차종으로 제품찾기 기준) — 화면 자체 스타일 뒤에 로드 -->
@@ -387,6 +398,24 @@
         <div class="split">
           <div class="list" id="iList"><div class="hint" style="padding:10px">불러오는 중…</div></div>
           <div id="iView"><div class="hint" style="padding:10px">왼쪽에서 대화를 고르세요.</div></div>
+        </div>
+      </div>
+      <!-- 1219b · 📣 발송 후 답장 — 그룹별 발송 내역 · 답장해야 할 것만 -->
+      <div class="card" id="fuCard">
+        <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
+          <h2 style="margin:0">📣 발송 후 답장 <span class="st st-need hidden" id="fuNeedN"></span></h2>
+          <span style="margin-left:auto"></span>
+          <select id="fuGroup" title="발송 대상 그룹"><option value="">그룹 전체</option></select>
+          <select id="fuState"><option value="needs_reply">🔴 답장해야 할 것만</option><option value="replied">💬 답이 온 것 전체</option><option value="handling">🟡 대응중</option><option value="done">✔ 처리 완료</option></select>
+          <select id="fuDays"><option value="7">최근 7일</option><option value="30" selected>최근 30일</option><option value="90">최근 90일</option></select>
+          <label style="margin:0;display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink)"><input type="checkbox" id="fuMine">내가 보낸 발송만</label>
+          <label style="margin:0;display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--ink)"><input type="checkbox" id="fuAssigned">내 담당 연락처만</label>
+          <button type="button" class="btn ghost sm" id="fuReload">⟳</button>
+        </div>
+        <div class="hint" style="margin:6px 0">그룹에 보낸 정기 발송(📣) 뒤에 손님이 보낸 답을 그 발송에 묶어 보여 줍니다(다음 발송이 나가기 전의 첫 답). 상태는 받은 메시지와 같습니다 — 🔴 손님이 마지막으로 말했고 직원이 아직 답하지 않음 · 🟡 직원이 답함 · ✔ 처리 완료. 줄을 누르면 위 대화창에서 열립니다.</div>
+        <div class="fu-split">
+          <div id="fuCamps" class="fu-camps"><div class="hint" style="padding:10px">불러오는 중…</div></div>
+          <div id="fuReplies" class="fu-reps"></div>
         </div>
       </div>
     </section>
@@ -684,7 +713,7 @@
     if(t==='contacts') loadContacts();
     if(t==='camps'){ loadGroups().then(loadCamps); loadStrip(); }
     if(t==='bank') loadBank();
-    if(t==='inbox'){ loadConvs(); S.unseen=0; paintTitle(); }
+    if(t==='inbox'){ loadConvs(); loadFollowups(); S.unseen=0; paintTitle(); }   // 1219b · 발송 후 답장
     if(t==='rules') loadRules();
     if(t==='setup') loadSetup();
   }
@@ -1531,6 +1560,55 @@
   $('hNext').addEventListener('click',()=>{ S.hMonth=addMonths(S.hMonth,1); loadHist(); });
   $('hNow').addEventListener('click',()=>{ S.hMonth=mxToday().slice(0,7); loadHist(); });
 
+  // ───── 1219b · 📣 발송 후 답장 — 그룹별 발송 내역 · 답장해야 할 것만 ─────
+  S.fu={camp:null,data:null};
+  async function loadFollowups(){
+    const qs=new URLSearchParams({state:$('fuState').value,days:$('fuDays').value});
+    if($('fuGroup').value) qs.set('group',$('fuGroup').value);
+    if($('fuMine').checked) qs.set('mine','1'); if($('fuAssigned').checked) qs.set('assigned','me');
+    if(S.fu.camp) qs.set('campaign',S.fu.camp);
+    try{ S.fu.data=await api('GET','/api/wa-promo/followups?'+qs); renderFollowups(); }
+    catch(e){ $('fuCamps').innerHTML='<div class="hint" style="padding:10px">'+esc(errText(e))+'</div>'; $('fuReplies').innerHTML=''; }
+  }
+  function renderFollowups(){
+    const d=S.fu.data; if(!d) return;
+    const gsel=$('fuGroup'), cur=gsel.value;
+    gsel.innerHTML='<option value="">그룹 전체</option>'+(d.groups||[]).map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join(''); gsel.value=cur;
+    const C=d.campaigns||[];
+    const need=C.reduce((a,c)=>a+(c.need_n||0),0);
+    $('fuNeedN').textContent='🔴 '+need; $('fuNeedN').classList.toggle('hidden',!need);
+    // 그룹별로 묶기 — 여러 그룹에 보낸 발송은 그룹마다 보임 · 그룹 없이 보낸 것은 맨 아래
+    const sel=$('fuGroup').value?Number($('fuGroup').value):null;
+    const buckets=new Map();
+    for(const c of C){ const all=c.groups||[]; const gs=all.filter(g=>!sel||g.id===sel); if(sel&&!gs.length) continue; const keys=gs.length?gs:[{id:0,name:'그룹 없이 보낸 발송(전체 · 직접 선택)',color:'#bbb'}];
+      for(const g of keys){ if(!buckets.has(g.id)) buckets.set(g.id,{g,list:[]}); buckets.get(g.id).list.push(c); } }
+    const order=[...buckets.values()].sort((a,b)=>(a.g.id===0)-(b.g.id===0)||a.g.name.localeCompare(b.g.name));
+    const camp=c=>'<div class="fu-c'+(S.fu.camp===c.id?' on':'')+'" data-fcamp="'+c.id+'"><div class="cap">'+esc(c.caption||'(사진만)')+'</div>'
+      +'<div class="nums"><span>'+esc(fmtT(c.at))+'</span>'+(c.created_by_name?'<span>· '+esc(c.created_by_name)+'</span>':'')
+      +'<span>· 보냄 '+c.sent_n+'</span><span>· 💬 답 '+c.replied_n+'</span>'
+      +(c.need_n?'<span class="st st-need">🔴 '+c.need_n+'</span>':'')+(c.handling_n?'<span class="st st-hand">🟡 '+c.handling_n+'</span>':'')+(c.done_n?'<span class="st st-done">✔ '+c.done_n+'</span>':'')+'</div></div>';
+    $('fuCamps').innerHTML=order.length?order.map(b=>{ const n=b.list.reduce((a,c)=>a+(c.need_n||0),0);
+        return '<div class="fu-g"><span class="sw" style="background:'+esc(b.g.color||'#8a8')+'"></span>'+esc(b.g.name)+'<span class="hint" style="font-weight:500">발송 '+b.list.length+'</span>'+(n?'<span class="st st-need" style="margin-left:auto">🔴 '+n+'</span>':'')+'</div>'+b.list.map(camp).join(''); }).join('')
+      :'<div class="hint" style="padding:10px">이 기간에 보낸 정기 발송이 없습니다.</div>';
+    const R=d.replies||[]; const st=$('fuState').value;
+    const cName=new Map(C.map(c=>[c.id,c]));
+    const head=S.fu.camp?'<div class="row" style="align-items:center;margin-bottom:6px"><b>'+esc((cName.get(S.fu.camp)||{}).caption||'발송')+'</b><button type="button" class="btn ghost sm" id="fuAll" style="margin-left:auto">✕ 발송 전체 보기</button></div>':'';
+    $('fuReplies').innerHTML=head+(R.length?'<table><thead><tr><th>손님</th><th>상태</th><th>손님 답</th><th>답 온 시각</th><th>발송</th><th>담당</th></tr></thead><tbody>'
+      +R.map(x=>{ const c=cName.get(x.campaign_id)||{};
+        return '<tr data-fphone="'+esc(x.phone)+'"><td><b>'+esc(x.name||x.phone_masked)+'</b></td><td>'+stateBadge(x)+'</td>'
+          +'<td><div class="pv">'+esc(PLACE.test(x.reply_body||'')?(KIND_IC[x.reply_kind]||x.reply_body):(x.reply_body||KIND_IC[x.reply_kind]||''))+'</div></td>'
+          +'<td>'+esc(fmtT(x.reply_at))+'</td><td><div class="pv" style="max-width:180px">'+esc((c.groups||[]).map(g=>g.name).join(' · ')||'—')+'<br><span class="hint">'+esc(fmtT(c.at))+'</span></div></td><td>'+esc(x.assigned_name||'—')+'</td></tr>'; }).join('')+'</tbody></table>'
+      :'<div class="hint" style="padding:10px">'+(st==='needs_reply'?'✅ 답장해야 할 손님이 없습니다.':'해당하는 답이 없습니다.')+'</div>');
+  }
+  ['fuGroup','fuState','fuDays','fuMine','fuAssigned'].forEach(id=>$(id).addEventListener('change',()=>{ if(id==='fuGroup') S.fu.camp=null; loadFollowups(); }));
+  $('fuReload').addEventListener('click',loadFollowups);
+  $('fuCamps').addEventListener('click',e=>{ const c=e.target.closest('[data-fcamp]'); if(!c) return; const id=Number(c.dataset.fcamp); S.fu.camp=S.fu.camp===id?null:id; loadFollowups(); });
+  $('fuReplies').addEventListener('click',e=>{
+    if(e.target.closest('#fuAll')){ S.fu.camp=null; loadFollowups(); return; }
+    const tr=e.target.closest('[data-fphone]'); if(!tr) return;
+    S.cur=tr.dataset.fphone; renderConvs(); openConv(S.cur);
+    const v=$('iView'); if(v&&v.scrollIntoView) v.scrollIntoView({behavior:'smooth',block:'start'});
+  });
   // ───── ③ 받은 메시지 ─────
   async function loadConvs(){
     const qs=new URLSearchParams(); if($('iState').value) qs.set('state',$('iState').value); if($('iAssignee').value) qs.set('assignee',$('iAssignee').value); if($('iLead').checked) qs.set('lead','1');
@@ -1619,7 +1697,7 @@
       if($('iSound').checked) beep();
       const l=d.latest&&d.latest[0];
       try{ if(document.hidden&&window.Notification&&Notification.permission==='granted'&&l) new Notification('💬 '+l.name,{body:l.body||l.kind,tag:'wap'}); }catch(e){}
-      if(S.tab==='inbox'){ const cur=S.cur; loadConvs(); if(cur&&d.latest.some(x=>x.phone===cur)) openConv(cur); }
+      if(S.tab==='inbox'){ const cur=S.cur; loadConvs(); loadFollowups(); if(cur&&d.latest.some(x=>x.phone===cur)) openConv(cur); }
     }
     S.pulseId=Math.max(Number(d.last_id)||0,S.pulseId||0);
   }
