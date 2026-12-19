@@ -169,7 +169,7 @@ test('C. 화면 — 자동 질문 설정 · 대화 표시 (jsdom)', { skip: (!JS
   });
   const w = dom.window, d = w.document;
   await new Promise((r) => { if (d.readyState === 'complete') r(); else w.addEventListener('load', r); }); await tick(800);
-  assert.match(d.title, /mtl-1219c/);
+  assert.match(d.title, /mtl-1219d/);
   assert.ok(!d.getElementById('askBox').classList.contains('hidden'), '디렉터에게 설정 칸');
   assert.equal(d.getElementById('askOn').checked, true); assert.equal(d.getElementById('askDelay').value, '3'); assert.equal(d.getElementById('askCap').value, '150');
   assert.match(d.getElementById('askToday').textContent, /오늘 보냄 4 · 실패 1/);

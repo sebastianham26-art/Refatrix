@@ -34,6 +34,7 @@ const TIMEOUT_MS = 30000;
 let fetchOverride = null;                 // 시험용 — (url) => {ok,status,json}
 export function setMetaFetch(fn) { fetchOverride = fn || null; tokenCache = null; }
 
+export const metaGraphGet = (url) => graphGet(url);   // 1219d · metaMsgrMedia.js
 async function graphGet(url) {
   if (fetchOverride) return fetchOverride(url);
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -99,7 +100,7 @@ export function shapeThread(conv, platform, me) {
   const parts = ((conv.participants && conv.participants.data) || []);
   const cust = parts.find((p) => !mine.has(String(p.id))) || parts[0] || {};
   const msgs = (((conv.messages && conv.messages.data) || []))
-    .map((m) => ({ at: m.created_time, me: mine.has(String((m.from || {}).id)) || (cust.id && String((m.from || {}).id) !== String(cust.id) && !!(m.from || {}).id), text: String(m.message || '').trim() }))
+    .map((m) => ({ at: m.created_time, me: mine.has(String((m.from || {}).id)) || (cust.id && String((m.from || {}).id) !== String(cust.id) && !!(m.from || {}).id), text: String(m.message || '').trim(), ...(!String(m.message || '').trim() && m.id ? { fmid: String(m.id) } : {}) }))   // 1219d · 글 없는 메시지(사진 · 스티커 · 파일) — 화면에서 Graph 로 불러 보기
     .filter((m) => m.at)
     .sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const inMsgs = msgs.filter((m) => !m.me && m.text);

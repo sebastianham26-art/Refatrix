@@ -42,7 +42,8 @@ import metaAssignRoutes, { assignInfoFor, assignMap, assigneeCond, kickDone } fr
 import { assignReady } from '../metaAssign.js';
 import { NEED_SQL, unreadSql, replyReady, markSeen, kickReplyForPsid } from '../metaReply.js';   // 0331
 import { offerScan } from '../metaOffer.js';   // 1210 · 부품번호 찾기 · 재고 · 오퍼
-import { azReady, fillRegions, AZ_TIPO } from '../metaAutozone.js';   // 1219c · AutoZone 매장(이름 숫자 4자리)
+import { azReady, fillRegions, AZ_TIPO } from '../metaAutozone.js';
+import { msgrAttachments, msgrMediaBytes, MSGR_MID_RE } from '../metaMsgrMedia.js';   // 1219d · 대화 사진 보기   // 1219c · AutoZone 매장(이름 숫자 4자리)
 
 // 제품·마케팅 그룹 화면들이 쓰는 권한키 — refatrix-nav.js 의 metaleads 와 같은 목록(제품 · 마케팅 · 가격 마스터 · 개발 요청(견적 · 영업 포함))
 export const PM_KEYS = ['products', 'marketing', 'pricemaster', 'devrequest', 'quote', 'sales', 'leadassign'];
@@ -257,7 +258,7 @@ export default async function metaLeadsRoutes(app) {
     await save(s0.mid, label);
     const by = uid ? ((await query(`SELECT name FROM users WHERE id=$1`, [uid])).rows[0] || {}).name || null : null;
     const now = new Date().toISOString();
-    const out = [{ at: now, me: true, text: label, src: 'staff', by, live: true }];
+    const out = [{ at: now, me: true, text: label, src: 'staff', by, live: true, fmid: s0.mid }];   // 1219d · fmid — 화면에서 사진으로
     let caption_error = null;
     if (caption) {
       const s1 = await sendMessengerSmart(t.psid, caption, req.log);
@@ -268,6 +269,33 @@ export default async function metaLeadsRoutes(app) {
     await logEvent({ userId: uid, action: 'update', target: `meta_thread:${id}`, detail: { op: 'erp_messenger_media', mime, size: buf.length } });
     kickDone(id); kickReplyForPsid(t.psid);
     return { ok: true, messages: out, caption_error };
+  });
+
+  // 1219d · Facebook · Instagram 대화의 사진 · 스티커 · 파일 보기 — 그 대화의 메시지일 때만(ERP 는 저장하지 않음 · Graph 로 그때그때)
+  async function fbMediaThread(req, reply) {
+    const id = idOf(req.params.id); if (!id) { reply.code(400).send({ error: 'bad_id' }); return null; }
+    const mid = String(req.params.mid || '');
+    if (!MSGR_MID_RE.test(mid)) { reply.code(400).send({ error: 'bad_mid' }); return null; }
+    const t = (await query(`SELECT id, platform, user_id, messages FROM meta_threads WHERE id=$1`, [id])).rows[0];
+    if (!t) { reply.code(404).send({ error: 'not_found' }); return null; }
+    if (t.platform !== 'messenger' && t.platform !== 'instagram') { reply.code(409).send({ error: 'not_meta_chat' }); return null; }
+    let mine = (Array.isArray(t.messages) ? t.messages : []).some((m) => m && m.fmid === mid);
+    if (!mine && t.user_id && (await chatReady())) mine = (await query(`SELECT 1 FROM meta_page_messages WHERE psid=$1 AND mid=$2`, [String(t.user_id), mid])).rows.length > 0;
+    if (!mine) { reply.code(404).send({ error: 'not_in_thread' }); return null; }
+    return { id, mid };
+  }
+  app.get('/api/meta-leads/:id/fb-media/:mid', R, async (req, reply) => {
+    const t = await fbMediaThread(req, reply); if (!t) return reply;
+    const a = await msgrAttachments(t.mid);
+    if (!a.ok) return reply.code(a.status || 502).send({ error: a.error, detail: a.detail });
+    return { items: a.items.map(({ i, kind, mime, name }) => ({ i, kind, mime, name })) };
+  });
+  app.get('/api/meta-leads/:id/fb-media/:mid/:i', R, async (req, reply) => {
+    const t = await fbMediaThread(req, reply); if (!t) return reply;
+    const i = Number(req.params.i); if (!Number.isInteger(i) || i < 0 || i > 20) return reply.code(400).send({ error: 'bad_index' });
+    const r = await msgrMediaBytes(t.mid, i);
+    if (!r.ok) return reply.code(r.status || 502).send({ error: r.error });
+    return reply.type(r.mime).header('cache-control', 'private, max-age=86400').header('content-disposition', contentDisposition(r.name || (r.kind === 'image' ? 'foto' : 'archivo'), true)).send(r.bytes);
   });
 
   // ───── 1111 · ERP 번호 WhatsApp(wa:) — 사진 · PDF 보기 · 답장 · 이 화면 접근 권한이면 누구나(Facebook 답장과 같음) ─────

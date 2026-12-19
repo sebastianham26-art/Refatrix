@@ -104,7 +104,7 @@ test('C. 화면 — AutoZone (jsdom)', { skip: (!JSDOM || !existsSync(MTL)) && '
   });
   const w = dom.window, d = w.document;
   await new Promise((r) => { if (d.readyState === 'complete') r(); else w.addEventListener('load', r); }); await tick(800);
-  assert.match(d.title, /mtl-1219c/);
+  assert.match(d.title, /mtl-1219d/);
   assert.ok([...d.querySelectorAll('#fTipo option')].some((o) => o.value === 'Autozone'));
   const lt = d.getElementById('lTable').textContent;
   assert.match(lt, /🏪 Autozone #7179/); assert.match(lt, /🏪 Autozone #9001\s*지역 미확인/);

@@ -405,7 +405,7 @@ export async function liveMessages(psid) {
   try {
     const su = await staffUserReady();
     return (await query(
-      `SELECT m.direction, m.source, m.text, m.at, m.customer_id, c.name AS shop${su ? ', u.name AS staff' : ''} FROM meta_page_messages m LEFT JOIN customers c ON c.id = m.customer_id
+      `SELECT m.direction, m.source, m.text, m.at, m.customer_id, m.mid, c.name AS shop${su ? ', u.name AS staff' : ''} FROM meta_page_messages m LEFT JOIN customers c ON c.id = m.customer_id
          ${su ? 'LEFT JOIN users u ON u.id = m.user_id' : ''}
         WHERE m.psid = $1 ORDER BY m.at, m.id LIMIT 500`, [String(psid)])).rows;
   } catch (_) { return []; }
@@ -415,12 +415,16 @@ export function mergeConversation(graph, live) {
   const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim();
   for (const l of live || []) {
     const me = l.direction === 'out'; const at = new Date(l.at).getTime(); const tx = norm(l.text);
-    const hit = out.find((g) => !!g.me === me && norm(g.text) === tx && Math.abs(new Date(g.at).getTime() - at) <= 120000);
+    // 1219d · 사진 · 파일 — 같은 Meta 메시지 id 면 같은 메시지(글이 없어 글로는 못 맞춤)
+    const media = !!l.mid && (tx === '[adjunto]' || /^(📷|📄) /u.test(tx));
+    const hit = (l.mid && out.find((g) => g.fmid && g.fmid === String(l.mid)))
+      || out.find((g) => !!g.me === me && norm(g.text) === tx && Math.abs(new Date(g.at).getTime() - at) <= 120000);
+    if (hit && media) { if (!hit.fmid) hit.fmid = String(l.mid); if (!norm(hit.text) && tx !== '[adjunto]') hit.text = l.text; }
     const tag = l.source === 'portal' ? { src: 'portal', shop: l.shop || null, customer_id: l.customer_id == null ? null : Number(l.customer_id) }
       : l.source === 'staff' ? { src: 'staff', ...(l.staff ? { by: String(l.staff) } : {}) }
       : l.source === 'bot' ? { src: 'bot', bot: true } : {};   // 1219 · ERP 자동 질문(사람 답장 아님)
     if (hit) Object.assign(hit, tag);
-    else out.push({ at: new Date(l.at).toISOString(), me, text: l.text || '', live: true, ...tag });
+    else out.push({ at: new Date(l.at).toISOString(), me, text: l.text || '', live: true, ...(media ? { fmid: String(l.mid) } : {}), ...tag });
   }
   out.sort((a, b) => new Date(a.at) - new Date(b.at));
   return markMetaKinds(out);

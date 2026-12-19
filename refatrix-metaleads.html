@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · Meta 광고 문의 · build mtl-1219c</title>
+<title>Refatrix ERP · Meta 광고 문의 · build mtl-1219d</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
@@ -104,6 +104,9 @@
   .bub .wm{display:block;max-width:240px;max-height:260px;border-radius:7px;margin-bottom:4px;cursor:zoom-in;background:#e5e5e5;min-width:110px;min-height:50px;object-fit:contain}
   .bub audio.wm,.bub video.wm{cursor:auto;min-height:0;background:none}
   .bub .wdoc{display:inline-flex;gap:6px;padding:6px 9px;border-radius:7px;background:rgba(0,0,0,.05);color:inherit;text-decoration:none;font-weight:600;margin-bottom:3px}
+  .bub .fbm{display:flex;flex-wrap:wrap;gap:4px}.bub .fbm .wm{margin-bottom:0}
+  .mpaste{display:flex;align-items:center;gap:10px;margin-top:6px;padding:8px 10px;border:1px dashed #8aa;border-radius:10px;background:#f4fbff}.mpaste img{max-height:90px;max-width:160px;border-radius:6px;border:1px solid var(--line)}.mpaste .nm{flex:1;font-size:12px;color:var(--muted)}
+  .mcomp.drop textarea{outline:2px dashed #0b5cad;background:#eef6ff}
   .bub .wgone{display:block;font-size:11px;color:var(--muted);font-style:italic}
   .callbar{margin-top:8px;padding:9px 11px;border-radius:10px;background:#fff7e6;border:1px solid #f1d9a6;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px}
   .callbar a.btn{text-decoration:none}
@@ -520,7 +523,7 @@
   <div class="mb"><div class="hint">숫자 4자리는 AutoZone 멕시코 매장 번호입니다(autozone.com.mx 매장 페이지 「Tienda #」). 확인된 매장은 지역이 들어 있고, <b>지역 미확인</b> 매장은 🔍 로 찾아 주 · 도시를 넣고 저장하면 그 번호의 모든 대화에 들어갑니다. 이 대화들은 처음 잡힐 때 플랫폼에서 자동으로 숨깁니다.</div>
   <div class="msg" id="azMsg"></div><div class="tblwrap" id="azList"></div></div></div></div>
 <script>
-  const MTL_BUILD='mtl-1219c';
+  const MTL_BUILD='mtl-1219d';
   try{ console.log('[metaleads] build '+MTL_BUILD); }catch(e){}
   let session={token:null,user:null,api:''};
   const S={items:[],status:null,cur:null,poll:null,tab:'list'};
@@ -710,12 +713,12 @@
   function renderChat(d){
     $('oChat').innerHTML=(d.messages||[]).map(m=>m.kind==='event'?'<div class="mevt"><span>⚙️ Meta 기록: '+esc(m.text)+' · '+fmtT(m.at)+'</span></div>'
       :m.kind==='auto'?'<div class="bub mauto"><div class="tag">🤖 '+(m.src==='bot'||/^Gracias por escribirnos 🙌 Para cotizarle/.test(m.text||'')?'자동 질문(ERP · 부품 · 연식)':d.platform==='whatsapp'?'자동 응답(ERP 봇)':'광고 자동 응답(Meta)')+'</div>'+esc(m.text||'')+'<div class="t">'+fmtT(m.at)+'</div></div>'
-      :'<div class="bub '+(m.me?'me':'in')+'">'+(m.mid?waMediaHTML(m):'')+esc(m.mid?(WA_PH.test(m.text||'')||m.mk==='document'?'':m.text):(m.text||'(첨부/스티커)'))+'<div class="t">'+(m.src==='portal'?'🔑 '+esc(m.shop||'포털')+' · ':(m.src==='staff'?'직원'+(m.by?' '+esc(m.by):'')+' · ':''))+fmtT(m.at)+(m.live?' · 실시간':'')+'</div></div>').join('')||'<div class="hint">메시지 없음</div>';
+      :'<div class="bub '+(m.me?'me':'in')+'">'+(m.mid?waMediaHTML(m):'')+(m.fmid&&!m.mid?fbMediaHTML(m):'')+esc(m.mid?(WA_PH.test(m.text||'')||m.mk==='document'?'':m.text):m.fmid?fbMediaText(m):(m.text||'(첨부/스티커)'))+'<div class="t">'+(m.src==='portal'?'🔑 '+esc(m.shop||'포털')+' · ':(m.src==='staff'?'직원'+(m.by?' '+esc(m.by):'')+' · ':''))+fmtT(m.at)+(m.live?' · 실시간':'')+'</div></div>').join('')||'<div class="hint">메시지 없음</div>';
     const comp=$('oComp'); if(!comp) return;
-    loadWaMedia(d);
+    loadWaMedia(d); loadFbMedia(d);   // 1219d
     if(d.platform==='whatsapp'&&d.wa){ renderWaComp(d,comp); return; }
     if(d.platform!=='messenger'){ comp.innerHTML=''; return; }
-    comp.innerHTML='<div class="mcomp"><textarea id="oText" rows="2" maxlength="2000" placeholder="Facebook 으로 손님에게 답장 (Refatrix 페이지 이름으로 나갑니다) · 📎 사진 · PDF 도 보낼 수 있음"></textarea><input type="file" id="oFbFile" accept="image/jpeg,image/png,application/pdf" style="display:none"><button type="button" class="btn ghost" id="oFbAttach" title="사진(JPG · PNG 8MB) · PDF(16MB) — 답장 칸의 글은 사진 뒤에 함께 나갑니다">📎</button><button type="button" class="btn" id="oSend">보내기</button></div><div class="msg" id="oSendMsg"></div>';
+    comp.innerHTML='<div class="mcomp"><textarea id="oText" rows="2" maxlength="2000" placeholder="Facebook 으로 손님에게 답장 (Refatrix 페이지 이름으로 나갑니다) · 📎 또는 Ctrl+V 로 사진(화면 캡처) · PDF"></textarea><input type="file" id="oFbFile" accept="image/jpeg,image/png,application/pdf" style="display:none"><button type="button" class="btn ghost" id="oFbAttach" title="사진(JPG · PNG 8MB) · PDF(16MB) — 답장 칸의 글은 사진 뒤에 함께 나갑니다">📎</button><button type="button" class="btn" id="oSend">보내기</button></div><div class="msg" id="oSendMsg"></div>';
   }
   // ───── 1210 · 🔎 부품번호 찾기 · 재고 · 오퍼 — 단추 하나로: 차종 매칭 다시 + 대화 전체의 번호(CTR · SYD · 경쟁사 · OE) + 가용재고 · 입고 예정 · 가격 → 스페인어 오퍼 문구 → 답장 칸 ─────
   const OF={res:null,sel:new Set(),qty:{},disc:0,iva:true};
@@ -833,7 +836,7 @@
       return;
     }
     const left=w.last_in_at?Math.max(0,24*3600000-(Date.now()-new Date(w.last_in_at).getTime())):0;
-    comp.innerHTML='<div class="mcomp"><textarea id="oWaText" rows="2" maxlength="4096" placeholder="WhatsApp 으로 손님에게 답장 (ERP 번호 81 2880 6680)'+(left?' · 창 '+Math.floor(left/3600000)+'시간 '+Math.floor(left%3600000/60000)+'분 남음':'')+' · 📎 사진·PDF 는 이 글을 설명으로 붙여 보냄"></textarea>'
+    comp.innerHTML='<div class="mcomp"><textarea id="oWaText" rows="2" maxlength="4096" placeholder="WhatsApp 으로 손님에게 답장 (ERP 번호 81 2880 6680)'+(left?' · 창 '+Math.floor(left/3600000)+'시간 '+Math.floor(left%3600000/60000)+'분 남음':'')+' · 📎 또는 Ctrl+V 로 사진 · PDF — 이 글은 설명으로 붙음"></textarea>'
       +'<input type="file" id="oWaFile" accept="image/jpeg,image/png,application/pdf" style="display:none"><button type="button" class="btn ghost" id="oWaAttach" title="사진(JPG · PNG 5MB) · PDF(16MB)">📎</button><button type="button" class="btn" id="oWaSend">보내기</button></div>'
       +'<div class="row" style="margin-top:4px;gap:6px"><a class="btn ghost sm" href="tel:+'+esc(ph)+'">📞 전화</a>'+wapLink+'</div><div class="msg" id="oSendMsg"></div>';
   }
@@ -913,6 +916,75 @@
     }
   }
   document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('#oSend')) sendFb(); });
+  // ───── 1219d · Facebook · Instagram 대화의 사진 · 스티커 · 파일 보기(Graph 로 그때그때 · ERP 저장 없음) ─────
+  function fbMediaHTML(m){ return '<div class="fbm" data-fbmid="'+esc(m.fmid)+'"><span class="wgone">⏳ 사진 불러오는 중…</span></div>'; }
+  function fbMediaText(m){ const t=String(m.text||''); if(!t||t==='[adjunto]') return ''; if(/^(📷|📄) /u.test(t)) return t.replace(/^📷 /u,'').replace(/^📄 /u,'📄 '); return t; }
+  const FBM={};   // id:mid → [{i,kind,name,url}]
+  async function fbMediaList(id,mid){
+    const k=id+':'+mid; if(FBM[k]) return FBM[k];
+    const info=await api('GET','/api/meta-leads/'+id+'/fb-media/'+encodeURIComponent(mid));
+    const out=[];
+    for(const it of (info.items||[])){
+      try{ const r=await fetch(session.api+'/api/meta-leads/'+id+'/fb-media/'+encodeURIComponent(mid)+'/'+it.i,{headers:{'Authorization':'Bearer '+session.token}});
+        if(!r.ok) throw new Error('http_'+r.status); out.push(Object.assign({},it,{url:URL.createObjectURL(await r.blob())})); }
+      catch(_){ out.push(Object.assign({},it,{url:null})); }
+    }
+    FBM[k]=out; return out;
+  }
+  function loadFbMedia(d){
+    document.querySelectorAll('#oChat [data-fbmid]').forEach(async el=>{
+      const ch=$('oChat'); const stick=()=>{ if(ch.scrollHeight-ch.scrollTop-ch.clientHeight<400) ch.scrollTop=ch.scrollHeight; };
+      let list; try{ list=await fbMediaList(d.id,el.dataset.fbmid); }catch(e){ list=null; }
+      if(!list||!list.length){ el.innerHTML='<span class="wgone">'+(list?'(첨부/스티커)':'(사진을 불러오지 못함 — Meta 에서 지워졌거나 권한 없음)')+'</span>'; return; }
+      el.innerHTML=list.map(it=>!it.url?'<span class="wgone">(파일을 불러오지 못함)</span>'
+        :it.kind==='image'?'<img class="wm" src="'+it.url+'" data-fbopen="'+it.url+'" alt="foto" title="크게 보기">'
+        :it.kind==='video'?'<video class="wm" src="'+it.url+'" controls preload="metadata"></video>'
+        :it.kind==='audio'?'<audio class="wm" src="'+it.url+'" controls preload="none"></audio>'
+        :'<a class="wdoc" href="'+it.url+'" target="_blank" rel="noopener">📄 '+esc(it.name||'archivo')+'</a>').join('');
+      el.querySelectorAll('img,video').forEach(x=>{ x.addEventListener('load',stick,{once:true}); x.addEventListener('loadedmetadata',stick,{once:true}); });
+    });
+  }
+  document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('#oChat [data-fbopen]'); if(el){ e.preventDefault(); window.open(el.dataset.fbopen,'_blank'); } });
+  // ───── 1219d · Ctrl+V(화면 캡처 붙여넣기) · 끌어 놓기 → 미리보기 → 보내기 ─────
+  const PST={file:null,url:null,target:null};
+  function clearPaste(){ if(PST.url) URL.revokeObjectURL(PST.url); PST.file=null; PST.url=null; PST.target=null; const b=$('oPaste'); if(b) b.remove(); }
+  const stamp=()=>{ const d=new Date(),p=n=>String(n).padStart(2,'0'); return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds()); };
+  // JPG · PNG 가 아니거나 너무 크면 JPG 로 바꿈(Facebook 8MB · WhatsApp 5MB)
+  async function normImage(f,maxMB){
+    const okType=f.type==='image/jpeg'||f.type==='image/png';
+    if(okType&&f.size<=maxMB*1048576) return f;
+    let bmp; try{ bmp=await createImageBitmap(f); }catch(_){ return f; }
+    const sc=Math.min(1,2400/Math.max(bmp.width,bmp.height)); const cv=document.createElement('canvas'); cv.width=Math.round(bmp.width*sc); cv.height=Math.round(bmp.height*sc);
+    cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.85)); if(!blob) return f;
+    return new File([blob],String(f.name||'captura').replace(/\.[a-z0-9]+$/i,'')+'.jpg',{type:'image/jpeg'});
+  }
+  async function stagePaste(f,target){
+    const wa=target==='wa'; const comp=$(wa?'oWaText':'oText'); if(!comp) return;
+    if(!/^image\//.test(f.type)&&f.type!=='application/pdf'){ const m=$('oSendMsg'); if(m){ m.className='msg err'; m.textContent='사진(JPG · PNG)이나 PDF 만 보낼 수 있습니다.'; } return; }
+    if(/^image\//.test(f.type)){ if(!f.name||/^image\.(png|jpe?g)$/i.test(f.name)) f=new File([f],'captura-'+stamp()+(f.type==='image/jpeg'?'.jpg':'.png'),{type:f.type}); f=await normImage(f,wa?5:8); }
+    clearPaste(); PST.file=f; PST.target=target; try{ PST.url=/^image\//.test(f.type)?URL.createObjectURL(f):null; }catch(_){ PST.url=null; }
+    const box=document.createElement('div'); box.className='mpaste'; box.id='oPaste';
+    box.innerHTML=(PST.url?'<img src="'+PST.url+'" alt="미리보기">':'<span style="font-size:28px">📄</span>')+'<span class="nm"><b>'+esc(f.name)+'</b> · '+Math.max(1,Math.round(f.size/1024))+'KB<br>보내기를 누르면 '+(wa?'WhatsApp':'Facebook')+' 으로 나갑니다 · 답장 칸의 글도 함께</span>'
+      +'<button type="button" class="btn" id="oPasteSend">📤 보내기</button><button type="button" class="btn ghost" id="oPasteCancel">취소</button>';
+    comp.closest('.mcomp').after(box);
+  }
+  const compTarget=el=>el&&el.id==='oText'?'fb':el&&el.id==='oWaText'?'wa':null;
+  document.addEventListener('paste',e=>{
+    const tg=compTarget(e.target); if(!tg) return;
+    const items=[...((e.clipboardData&&e.clipboardData.items)||[])].filter(i=>i.kind==='file');
+    const f=items.map(i=>i.getAsFile()).find(Boolean); if(!f) return;   // 글만 붙여넣기는 그대로
+    e.preventDefault(); stagePaste(f,tg);
+  });
+  document.addEventListener('dragover',e=>{ const c=e.target.closest&&e.target.closest('#oComp .mcomp'); if(c){ e.preventDefault(); c.classList.add('drop'); } });
+  document.addEventListener('dragleave',e=>{ const c=e.target.closest&&e.target.closest('#oComp .mcomp'); if(c) c.classList.remove('drop'); });
+  document.addEventListener('drop',e=>{ const c=e.target.closest&&e.target.closest('#oComp .mcomp'); if(!c) return; e.preventDefault(); c.classList.remove('drop');
+    const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0]; if(f) stagePaste(f,c.querySelector('#oWaText')?'wa':'fb'); });
+  document.addEventListener('click',e=>{
+    if(e.target.closest&&e.target.closest('#oPasteCancel')){ clearPaste(); return; }
+    if(e.target.closest&&e.target.closest('#oPasteSend')){ const f=PST.file; if(!f) return; const tg=PST.target; $('oPasteSend').disabled=true;
+      if(tg==='wa'){ clearPaste(); waSend(f); } else sendFbMedia(f).then(()=>{ if($('oPasteSend')) $('oPasteSend').disabled=false; }); }
+  });
   // 1216 · Facebook 사진 · PDF 보내기 — 답장 칸 📎(답장 칸 글은 사진 뒤 글로 함께)
   async function sendFbMedia(f){
     const d=S.cur; if(!d||!f) return; const m=$('oSendMsg'); m.className='msg'; m.textContent='';
@@ -924,8 +996,10 @@
     ['oSend','oFbAttach'].forEach(id=>{ if($(id)) $(id).disabled=true; }); m.textContent='📤 보내는 중… '+f.name;
     try{
       const r=await api('POST','/api/meta-leads/'+d.id+'/messenger-media',{mime:f.type,name:f.name,caption,data_b64:b64});
+      let lu=null; try{ if(f.type.startsWith('image/')) lu=URL.createObjectURL(f); }catch(_){}   // 1219d · 보낸 사진은 바로 화면에
+      (r.messages||[]).forEach((x,k)=>{ if(k===0&&x.fmid&&lu) FBM[d.id+':'+x.fmid]=[{i:0,kind:'image',url:lu}]; });
       d.messages=(d.messages||[]).concat(r.messages||[]); if(d.status==='nuevo') d.status='contactado'; renderChat(d);
-      const c=$('oChat'); c.scrollTop=c.scrollHeight;
+      const c=$('oChat'); c.scrollTop=c.scrollHeight; clearPaste();
       if(r.caption_error){ const m2=$('oSendMsg'); m2.className='msg err'; m2.textContent='사진은 보냈지만 글은 못 보냈습니다: '+r.caption_error; const t2=$('oText'); if(t2) t2.value=caption; }
       else { const m2=$('oSendMsg'); m2.className='msg ok'; m2.textContent='보냈습니다: '+f.name; }
     }catch(e){
