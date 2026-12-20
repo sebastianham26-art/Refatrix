@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1219live3</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1219ko</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -825,5 +825,205 @@ function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clear
 </script>
 
 <script src="refatrix-nav.js?v=20261219a"></script>
+<style id="bp-i18n-css">
+.bp-lang{display:inline-flex;border:2px solid #fff;border-radius:999px;overflow:hidden;background:transparent}
+header .bp-lang button{font:inherit;font-size:14px;font-weight:700;border:0;border-radius:0;margin:0;box-shadow:none;background:transparent;color:#fff;padding:6px 16px;cursor:pointer;min-height:36px}
+header .bp-lang button+button{border-left:2px solid #fff}
+header .bp-lang button[aria-pressed=true]{background:#ffdb00;color:#111}
+header .bp-lang button:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+</style>
+<script id="bp-i18n">
+/* bizplan · 한국어/Español 화면 전환 (1219ko) — 화면 글자만 바꾸고 데이터·입력값은 그대로 */
+(function(){
+const KEY='rfx_bizplan_lang';
+const MES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+const MESL=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const mi=s=>{const i=MES.indexOf(s[0].toUpperCase()+s.slice(1,3).toLowerCase());return i+1};
+/* 문장 전체 */
+const EX={
+'Plan de negocio':'사업계획','Metas de venta':'매출 목표',
+'Cada vendedor captura sus clientes y piezas por mes; todo se guarda solo y la meta de la empresa se suma en vivo.':'영업사원별로 고객과 월별 수량을 입력합니다. 자동 저장되고 회사 목표가 실시간으로 합산됩니다.',
+'Cada vendedor captura sus clientes y piezas por mes; la meta de la empresa se suma en vivo.':'영업사원별로 고객과 월별 수량을 입력하면 회사 목표가 실시간으로 합산됩니다.',
+'Busca productos por código CTR/SYD o por vehículo y año. Descuento y crédito cambiados aquí valen solo para el plan, no cambian el maestro del ERP. Montos en MXN sin IVA.':'제품은 CTR/SYD 코드나 차종+연식으로 찾습니다. 여기서 바꾼 할인율·외상일은 계획에만 적용되고 ERP 마스터는 바뀌지 않습니다. 금액은 MXN, IVA 제외.',
+'Maqueta: busca productos por código o por vehículo y año. Clientes, códigos CTR/SYD, precios y la meta de $6,000,000 son de ejemplo. Descuento y crédito cambiados aquí valen solo para el plan, no cambian el maestro del ERP. Montos en MXN sin IVA.':'목업: 제품은 코드나 차종+연식으로 찾습니다. 고객, CTR/SYD 코드, 가격, 목표 $6,000,000은 예시입니다. 여기서 바꾼 할인율·외상일은 계획에만 적용되고 ERP 마스터는 바뀌지 않습니다. 금액은 MXN, IVA 제외.',
+'Cada vendedor ve la meta de la empresa, su meta asignada (este % de la meta mensual) y su propio plan.':'영업사원은 회사 목표, 본인 할당 목표(월 목표의 이 %), 본인 계획을 봅니다.',
+'Escribe la meta anual y ajusta el % de cada mes.':'연간 목표를 넣고 월별 %를 조정하세요.',
+'Escribe la meta anual y ajusta el % de cada mes. Se guarda solo.':'연간 목표를 넣고 월별 %를 조정하세요. 자동 저장됩니다.',
+'Solo el director puede cambiar esta meta.':'이 목표는 디렉터만 바꿀 수 있습니다.',
+'Calendario 2027: llegadas, ferias y meses para empujar la venta':'2027 캘린더: 입고, 전시회, 매출 집중 월',
+'Semana Santa (21–27 mar): mantenimiento antes de viajar':'세마나 산타 (3/21–27): 여행 전 정비 수요',
+'Vacaciones de verano: viajes en carretera':'여름 휴가: 장거리 운전 수요',
+'Buen Fin y Black Friday (26 nov; Buen Fin por confirmar)':'부엔 핀·블랙프라이데이 (11/26, 부엔 핀 날짜 미확정)',
+'Vacaciones decembrinas y aguinaldo':'연말 휴가·아기날도(보너스) 시즌',
+'Expo Manufactura · 23–25 feb · Cintermex, Monterrey':'Expo Manufactura · 2/23–25 · Cintermex, 몬테레이',
+'INA PAACE Automechanika · 7–9 jul · Centro Banamex, CDMX':'INA PAACE Automechanika · 7/7–9 · Centro Banamex, 멕시코시티',
+'RUJAC · mediados de sep · aftermarket nacional':'RUJAC · 9월 중순 · 전국 애프터마켓',
+'Ene–mar 2027 solo se vende con stock actual y lo que ya viene en tránsito.':'2027년 1–3월은 현재 재고와 이미 운송 중인 물량으로만 판매됩니다.',
+'Cantidad a pedir cada día 19 para cubrir la venta del mes M+4 más el stock de seguridad.':'매월 19일 주문 수량 = M+4월 판매량 + 안전재고.',
+'Se calcula con lo que captura el equipo. Al confirmar, las metas pasan al ERP como metas 2027 y la lista de compra queda como borrador en Compras.':'팀 입력값으로 계산합니다. 확정하면 ERP 2027 목표로 넘어가고, 구매 리스트는 구매 메뉴에 초안으로 남습니다.',
+'Plan en captura. Cuando el equipo termine, confírmalo para bloquear la captura.':'입력 중인 계획입니다. 팀 입력이 끝나면 확정해서 입력을 잠그세요.',
+'Plan en captura. Cuando el equipo termine, confírmalo para enviarlo al ERP.':'입력 중인 계획입니다. 팀 입력이 끝나면 확정해서 ERP로 보내세요.',
+'Plan en captura. Solo el director puede confirmarlo.':'입력 중인 계획입니다. 확정은 디렉터만 할 수 있습니다.',
+'Tu usuario no captura plan de venta. Puedes ver el plan de todo el equipo.':'이 사용자는 매출 계획을 입력하지 않습니다. 팀 전체 계획은 볼 수 있습니다.',
+'Agrega a los vendedores en «Meta del director › Vendedores del plan» para empezar.':'「디렉터 목표 › 계획 참여 영업사원」에서 영업사원을 추가하면 시작됩니다.',
+'Agrega a los vendedores que van a capturar su plan.':'계획을 입력할 영업사원을 추가하세요.',
+'Agrega tu primer cliente para empezar tu plan.':'첫 고객을 추가해서 계획을 시작하세요.',
+'Aún no hay vendedores en el plan.':'아직 계획에 영업사원이 없습니다.',
+'El director aún no agrega vendedores al plan.':'디렉터가 아직 영업사원을 추가하지 않았습니다.',
+'El plan está confirmado: ya no se puede cambiar':'계획이 확정되어 더 이상 바꿀 수 없습니다',
+'Entra al ERP para usar el plan.':'계획을 쓰려면 ERP에 로그인하세요.',
+'Tu sesión terminó: vuelve a entrar al ERP':'세션이 끝났습니다. ERP에 다시 로그인하세요',
+'Sin clientes capturados todavía.':'아직 입력된 고객이 없습니다.',
+'Todavía no hay piezas que pedir con el plan capturado.':'입력된 계획으로는 아직 주문할 부품이 없습니다.',
+'Sin resultados. Escribe modelo y año, p. ej. «versa 2016» o «jetta horquilla»':'결과 없음. 차종과 연식을 입력하세요. 예: «versa 2016», «jetta horquilla»',
+'Stock real del ERP al 19 de diciembre de 2026. Las 10 horquillas con más juegos en almacén y sus piezas del mismo vehículo. 1 kit = juego delantero: 2 horquillas + 2 de cada pieza. Usa el código KIT-01… en la tabla de cada cliente.':'2026-12-19 기준 ERP 실재고. 재고 세트가 가장 많은 컨트롤암 10종과 같은 차종 부품. 1키트 = 앞 세트: 컨트롤암 2 + 각 부품 2. 고객 표에서 KIT-01… 코드를 쓰세요.',
+'Stock y precio en vivo del ERP. Las 10 horquillas con más juegos (corte 19-dic-2026) y sus piezas del mismo vehículo. 1 kit = juego delantero: 2 horquillas + 2 de cada pieza. Usa el código KIT-01… en la tabla de cada cliente.':'ERP 실시간 재고·가격. 재고 세트가 가장 많은 컨트롤암 10종(2026-12-19 기준)과 같은 차종 부품. 1키트 = 앞 세트: 컨트롤암 2 + 각 부품 2. 고객 표에서 KIT-01… 코드를 쓰세요.',
+'Stock y precios de lista de los kits KIT-01…10: ERP al 19-dic-2026 (precio R igual a L cuando no se consultó). Los demás códigos, su stock y el tránsito (supuesto: llega en enero) son de ejemplo. Montos sin IVA. Sin MOQ ni redondeo por caja.':'KIT-01…10 재고·리스트가: 2026-12-19 ERP 기준(R 가격 미조회 시 L과 동일). 나머지 코드·재고·운송분(1월 도착 가정)은 예시. IVA 제외. MOQ·박스 단위 반올림 없음.',
+'Stock, tránsito, lista y costo promedio en vivo del ERP (si un código no tiene costo promedio se usa el % de lista). Montos sin IVA. Sin MOQ ni redondeo por caja.':'ERP 실시간 재고·운송분·리스트가·평균원가(평균원가가 없으면 리스트가 %를 사용). IVA 제외. MOQ·박스 단위 반올림 없음.',
+'Las barras son la meta mensual de la empresa (arriba).':'막대 = 위에서 정한 회사 월 목표.',
+'Simular que otros vendedores capturan al mismo tiempo (solo maqueta)':'다른 영업사원 동시 입력 시뮬레이션 (목업 전용)',
+'Llega al almacén y se puede vender':'창고 도착 후 판매 가능',
+'Se cobra según los días de crédito de cada cliente':'고객별 외상일에 따라 입금',
+'¿Cuándo llegamos al punto de equilibrio?':'언제 손익분기에 도달하나?',
+'Qué hace falta para lograrlo':'달성하려면 필요한 것',
+'Modificado solo en el plan':'계획에서만 수정됨',
+'Volver a los valores del ERP':'ERP 값으로 되돌리기',
+'Código CTR o SYD, o vehículo y año':'CTR·SYD 코드 또는 차종+연식',
+'Juego delantero completo':'앞 세트 전체',
+'Meta del mes debajo del equilibrio':'월 목표 < 손익분기','Meta del mes sobre el equilibrio':'월 목표 ≥ 손익분기',
+'Meta del mes (según el % asignado)':'월 목표 (할당 %)','Tu meta del mes (según el % asignado)':'내 월 목표 (할당 %)',
+'Suma capturada por todo el equipo de ventas':'영업팀 전체 입력 합계',
+'Surtido para venta adicional (estimado en $)':'추가 판매분 구매 (금액 추정)',
+'Venta en riesgo enero–marzo (sin stock suficiente)':'1–3월 재고 부족으로 위험한 매출',
+'Hoy, 19 de diciembre, cierra el pedido que llega en abril.':'오늘 12월 19일은 4월 도착분 주문 마감일입니다.',
+'O fija la meta: llegar al equilibrio en':'또는 목표를 정하기: 손익분기 도달 월',
+'Flujo de caja positivo desde':'현금흐름 흑자 전환',
+'Volver':'돌아가기','Sin faltantes: el stock actual cubre enero–marzo.':'부족 없음: 현재 재고로 1–3월을 충당합니다.','Escribe modelo y año, p. ej. «versa 2016» o «jetta horquilla»':'차종과 연식을 입력하세요. 예: «versa 2016», «jetta horquilla»','Quitar cliente':'고객 삭제','Quitar ítem':'품목 삭제','% asignado':'% 할당','(ejemplo)':'(예시)','Venta 2027 del escenario':'시나리오 2027 매출'
+};
+/* 조각(단어·구) — 긴 것부터 맞춘다 */
+const FR={
+'Plan de negocio':'사업계획','Meta de la empresa':'회사 목표','Meta mensual de la empresa':'회사 월 목표','Meta anual de la empresa':'회사 연간 목표',
+'Meta anual del director':'디렉터 연간 목표','Meta del director':'디렉터 목표','Meta director':'디렉터 목표','Meta asignada':'할당 목표','Tu meta asignada':'내 할당 목표',
+'Tu plan capturado':'내 입력 계획','Plan capturado':'입력된 계획','Capturado por el equipo':'팀 입력','Asignación por vendedor':'영업사원별 할당',
+'Vendedores del plan':'계획 참여 영업사원','Agregar vendedor':'영업사원 추가','Elige un usuario':'사용자를 고르세요','— Elegir usuario del ERP —':'— ERP 사용자 선택 —',
+'— Elegir cliente —':'— 고객 선택 —','— libre —':'— 없음 —','+ Agregar cliente':'+ 고객 추가','+ Cliente nuevo (temporal)':'+ 신규 고객 (임시)','+ Ítem clave':'+ 핵심 품목',
+'Cliente nuevo':'신규 고객','Quitar cliente':'고객 삭제','Quitar ítem':'품목 삭제','Quitar':'삭제','Ver como':'보기:','Capturo como':'입력자','Director (todos)':'디렉터 (전체)',
+'Repartir igual':'균등 배분','Crecimiento +10% por mes':'월 +10% 성장','Ajustar a 100%':'100%로 맞추기',
+'Confirmar plan 2027':'2027 계획 확정','Confirmar plan':'계획 확정','Reabrir plan':'계획 다시 열기','Plan 2027 confirmado':'2027 계획 확정됨','Plan confirmado: la captura quedó bloqueada':'계획 확정: 입력이 잠겼습니다','Plan reabierto':'계획을 다시 열었습니다',
+'captura bloqueada':'입력 잠김','Se cargará al ERP':'ERP에 반영 예정','metas por vendedor, cliente y mes':'영업사원·고객·월별 목표','líneas de borrador de compra':'줄 구매 초안','líneas de compra':'줄 구매',
+'Kits de promoción con horquilla':'컨트롤암 중심 프로모션 키트','Kit promoción':'프로모션 키트','Kits armables hoy':'오늘 조립 가능 키트','Lista del kit':'키트 구성',
+'Borrador de compra a fábrica':'공장 구매 초안','Compra a fábrica (borrador)':'공장 구매 (초안)','Pedido a fábrica':'공장 주문','Pago a fábrica':'공장 대금 지급','Por pagar a fábrica en':'공장 미지급액',
+'Total a pagar por pedido':'주문별 지급 총액','Al hacer el pedido':'주문 시','Al embarque':'선적 시','A la llegada':'도착 시','Inicia producción':'생산 시작','Embarque':'선적','Día 1 de':'1일,','Día 19 del mes M':'M월 19일',
+'Stock de seguridad (meses de venta)':'안전재고 (판매 개월수)','Stock + tránsito':'재고 + 운송중','Stock hoy':'현재 재고','En tránsito':'운송 중','en tránsito':'운송 중','Llega al almacén':'창고 도착','Llega':'도착','llega':'도착',
+'Flujo de caja':'현금흐름','Caja acumulada':'누적 현금','Caja al cierre':'기말 현금','Caja inicial':'기초 현금','Caja más baja':'최저 현금','Capital necesario (caja más baja)':'필요 자금 (최저 현금)',
+'Cuentas por cobrar de':'매출채권','Por cobrar al cierre':'기말 미수금','Cobranza (según crédito)':'수금 (외상일 기준)','Cobranza en':'수금','Cobranza':'수금',
+'Gasto fijo + variable':'고정비 + 변동비','Gasto fijo mensual':'월 고정비','Gasto variable mensual':'월 변동비','Gasto mensual':'월 지출',
+'Costo de venta, % de venta neta':'매출원가, 순매출 대비 %','Costo puesto en almacén, % de lista':'창고 도착 원가, 리스트가 대비 %','Margen bruto':'매출총이익률','Utilidad operativa':'영업이익','Flujo neto':'순현금흐름',
+'Punto de equilibrio (venta mensual)':'손익분기점 (월 매출)','Punto de equilibrio':'손익분기점','Equilibrio contable':'회계상 손익분기','Equilibrio':'손익분기','el equilibrio de':'손익분기','equilibrio':'손익분기',
+'Venta de enero':'1월 매출','Crecimiento mensual:':'월 성장률:','Clientes nuevos por mes':'월 신규 고객','Compra mensual promedio por cliente activo':'활성 고객 1곳당 월 평균 구매',
+'Crédito promedio del plan':'계획 평균 외상일','Venta del escenario':'시나리오 매출','Venta plan':'계획 매출','Venta del mes':'월 매출','Venta adicional (otros productos)':'추가 판매 (기타 제품)','Venta real en el ERP':'ERP 실제 매출',
+'Total cliente':'고객 합계','Total por mes':'월 합계','Total faltante':'부족 합계','Total pzas':'총 수량','Diferencia':'차이','Avance':'달성률','avance':'달성률',
+'Mes de impulso:':'매출 집중 월:','Feria:':'전시회:','Llegada':'입고','LLEGADA':'입고',
+'Cliente':'고객','Clientes':'고객','clientes activos comprando':'활성 고객, 월 구매','clientes nuevos':'신규 고객','clientes':'고객','Vendedor':'영업사원','Usuario':'사용자','otro vendedor':'다른 영업사원',
+'Código':'코드','Descripción':'설명','Nivel':'등급','Desc.':'할인','Crédito':'외상','Días de crédito':'외상일','Precio lista':'리스트가','Lista':'리스트','Neto':'순가','Costo':'원가','Piezas':'수량','Venta':'매출','Total':'합계','Otro':'기타',
+'Oro':'골드','Plata':'실버','Bronce':'브론즈','Platino':'플래티넘',
+'Código no encontrado':'코드 없음','Código o vehículo + año':'코드 또는 차종+연식','CTR, SYD o vehículo + año':'CTR·SYD 또는 차종+연식','Buscando…':'검색 중…','Cargando el plan…':'계획 불러오는 중…','Cargando…':'불러오는 중…',
+'Sin guardar · reintentando…':'저장 안 됨 · 다시 시도 중…','Guardado':'저장됨','Guardando…':'저장 중…','Al día':'최신','Sin conexión':'연결 안 됨','en línea':'명 접속','Recarga la página.':'페이지를 새로고침하세요.',
+'No se pudo cargar el plan':'계획을 불러오지 못했습니다','No se pudo quitar:':'삭제하지 못했습니다:','Ese cliente ya está en el plan de':'이 고객은 이미 다음 영업사원 계획에 있습니다:',
+'Meta de la empresa actualizada con el escenario':'시나리오로 회사 목표를 갱신했습니다','Solo lectura: lo captura':'읽기 전용 · 입력자:','asignado a':'담당:',
+'Hola,':'안녕하세요,','tu meta':'내 목표','tu plan':'내 계획','escenario':'시나리오','equipo':'팀','capturado':'입력','meta':'목표','Meta de':'목표:','Plan de':'계획:','por mes':'월별',
+'Limita:':'제한:','También:':'호환:','Faltan':'부족','Juego delantero completo':'앞 세트 전체','stock':'재고',
+'Horquilla der.':'컨트롤암 우','Horquilla izq.':'컨트롤암 좌','Horquilla':'컨트롤암','horquilla':'컨트롤암','Rótula inferior':'로어 볼조인트','Rótula superior':'어퍼 볼조인트','Rótula':'볼조인트',
+'Terminal exterior der.':'타이로드 엔드 우','Terminal exterior izq.':'타이로드 엔드 좌','Terminal exterior':'타이로드 엔드','Terminal Exterior':'타이로드 엔드','Terminal interior':'이너 타이로드','Barra axial':'액시얼 로드',
+'Tornillo estabilizador':'스태빌라이저 링크','Base de amortiguador':'쇼크 마운트','Buje':'부싱','kit':'키트',
+'Enero':'1월','Febrero':'2월','Marzo':'3월','Abril':'4월','Mayo':'5월','Junio':'6월','Julio':'7월','Agosto':'8월','Septiembre':'9월','Octubre':'10월','Noviembre':'11월','Diciembre':'12월',
+'después de':'이후','después de 2029':'2029년 이후','al mes':'/월','días':'일','juegos':'세트','pzas':'개','viewer':'조회',
+'piezas':'수량','de la meta:':'목표 기준:','y buje':'및 부싱','4X2 y 4X4':'4X2·4X4','porcentaje':'비율','venta adicional':'추가 판매','PICO':'성수기','EXPO':'전시회'
+};
+const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const keys=Object.keys(FR).sort((a,b)=>b.length-a.length);
+const RX=new RegExp('(?<![\\p{L}\\d])(?:'+keys.map(esc).join('|')+')(?![\\p{L}])','gu');
+const MRX=new RegExp('(?<![\\p{L}])('+MES.join('|')+'|'+MES.map(m=>m.toLowerCase()).join('|')+')(?:\\s+(\\d{2,4}))?(?![\\p{L}])','gu');
+const RULES=[
+ [/^Brecha contra lo capturado: (\S+) ≈ (\d+) kits al mes o (\d+) clientes nuevos\.$/,(m,a,b,c)=>`입력 대비 부족분: ${a} ≈ 월 키트 ${b}개 또는 신규 고객 ${c}곳.`],
+ [/^Para pasar de (\d+) a (\d+) clientes activos en el año: (\S+) altas netas al mes\.$/,(m,a,b,c)=>`올해 활성 고객 ${a}곳 → ${b}곳: 월 순증 ${c}곳 필요.`],
+ [/^(\d+) clientes activos comprando (\S+) al mes\.$/,(m,a,b)=>`활성 고객 ${a}곳이 월 ${b}씩 구매.`],
+ [/^Con la meta de (\S+) en enero y ([+−-]?[\d.]+%) al mes, el equilibrio de$/,(m,a,b)=>`1월 목표 ${a}, 월 ${b} 성장이면 손익분기`],
+ [/^Si cambias la venta de enero, el crecimiento o el mes de equilibrio, la meta de arriba se recalcula: (\S+) en el año\.$/,(m,a)=>`1월 매출·성장률·손익분기 월을 바꾸면 위 목표가 다시 계산됩니다: 연 ${a}.`],
+ [/^Las barras son la meta mensual de la empresa \(arriba\)\. Si cambias la venta de enero, el crecimiento o el mes de equilibrio, la meta de arriba se recalcula: (\S+) en el año\.$/,(m,a)=>`막대 = 위에서 정한 회사 월 목표. 1월 매출·성장률·손익분기 월을 바꾸면 위 목표가 다시 계산됩니다: 연 ${a}.`],
+ [/^Venta real en el ERP: (.*)\. Margen bruto = 100% − costo de venta\. El pago a fábrica se toma 4 meses después de la venta \(embarque \+ 150 días, vendiendo al llegar\); no incluye compras para stock de seguridad ni saldos que ya se deban a fábrica\.$/,(m,a)=>`ERP 실제 매출: ${a}. 매출총이익률 = 100% − 매출원가. 공장 대금은 판매 4개월 후로 계산(선적 + 150일, 도착 즉시 판매 가정). 안전재고 구매와 기존 공장 미지급액은 포함하지 않습니다.`],
+ [/^el (\d+) de diciembre de (\d+)/,(m,d,y)=>`${y}년 12월 ${d}일`],
+ [/^al mes llega en$/,()=>'(월)에 도달:'],
+ [/^(\d+) productos para «(.+)» · ↑↓ y Enter para elegir$/,(m,n,q)=>`«${q}» 제품 ${n}개 · ↑↓ 후 Enter로 선택`],
+ [/^llega (Ene|Feb|Mar|Abr|May|Jun|Jul|Ago|Sep|Oct|Nov|Dic)$/,(m,a)=>MESL[MES.indexOf(a)]+' 도착'],
+ [/^Hola, (.+): tu meta (\d{4})$/,(m,n,y)=>`${n}님의 ${y} 목표`],
+ [/^Solo lectura: lo captura (.+)$/,(m,n)=>`읽기 전용 · 입력자: ${n}`],
+ [/^Plan de (.+) por mes · (\S+)$/,(m,n,a)=>`${n} 월별 계획 · ${a}`],
+ [/^Meta de (.+) por mes · (\S+)$/,(m,n,a)=>`${n} 월별 목표 · ${a}`],
+ [/^Quitar (.+)$/,(m,n)=>`${n} 삭제`],
+ [/^Ver como (.+)$/,(m,n)=>`${n}(으)로 보기`],
+ [/^Guardado (.+)$/,(m,t)=>`저장됨 ${t}`],
+ [/^Caja al cierre dic (\d+)$/,(m,y)=>`기말 현금 (20${y}년 12월)`],
+ [/^Caja inicial \(dic (\d+)\) \$$/,(m,y)=>`기초 현금 (${y}년 12월) $`],
+ [/^Cuentas por cobrar de dic (\d+) \$$/,(m,y)=>`${y}년 12월 매출채권 $`],
+];
+function tr(t){
+  if(EX[t]!=null) return EX[t];
+  for(const [re,f] of RULES){ if(re.test(t)) { t=t.replace(re,f); break; } }
+  t=t.replace(/(\d[\d,]*) (días|juegos|pzas)(?![\p{L}])/gu,(m,n,u)=>n+({días:'일',juegos:'세트',pzas:'개'})[u]).replace(/(\d+) clientes(?![\p{L}])/gu,'고객 $1곳').replace(/\(al (\d+)\)/g,'($1일까지)');
+  t=t.replace(RX,m=>FR[m]);
+  t=t.replace(MRX,(m,mo,y)=>{const n=mi(mo); if(!y) return n+'월'; return (y.length===2?y:y)+'년'+' '+n+'월';});
+  return t;
+}
+let L='es';
+try{ L=localStorage.getItem(KEY)||''; }catch(e){}
+if(L!=='ko'&&L!=='es'){ L='es'; try{ const U=localStorage.getItem('rfx_ui_lang'); if(U==='ko') L='ko'; else if(!U){ const S=JSON.parse(sessionStorage.getItem('refatrix_session')||localStorage.getItem('refatrix_session')||'null'); if(S&&S.user&&S.user.lang==='ko') L='ko'; } }catch(e){} }
+const SKIP='script,style,template,textarea,#rnav,#rmtab,#rmdrawer,.bp-lang,[data-noi18n]';
+const ATTRS=['placeholder','title','aria-label'];
+function doText(n){
+  const p=n.parentNode; if(!p||p.nodeType!==1||p.closest(SKIP)) return;
+  if(p.tagName==='OPTION') p.setAttribute('data-i18n','1');   // nav.js 드롭다운 한→스 병기가 덧붙이지 않도록
+  const v=n.nodeValue;
+  if(L==='ko'){
+    if(n.__ko!==undefined&&v===n.__ko) return;
+    const t=v.trim(); if(!t||!/[A-Za-zÁÉÍÓÚÑáéíóúñ]{2}/.test(t)) return;
+    const k=tr(t); n.__es=v; n.__ko=k===t?v:v.replace(t,()=>k); if(n.__ko!==v) n.nodeValue=n.__ko;
+  }else if(n.__ko!==undefined&&v===n.__ko&&n.__es!==undefined&&n.__es!==v){ n.nodeValue=n.__es; }
+}
+function doAttr(el){
+  if(el.closest(SKIP)) return; el.__a=el.__a||{};
+  for(const a of ATTRS){ const v=el.getAttribute(a); if(v==null) continue; const s=el.__a[a];
+    if(L==='ko'){ if(s&&v===s.ko) continue; const k=tr(v.trim()); el.__a[a]={es:v,ko:k}; if(k!==v) el.setAttribute(a,k); }
+    else if(s&&v===s.ko&&s.es!==v) el.setAttribute(a,s.es); }
+}
+function scan(root){
+  if(root.nodeType===3) return doText(root);
+  if(root.nodeType!==1) return;
+  if(root.hasAttribute&&ATTRS.some(a=>root.hasAttribute(a))) doAttr(root);
+  const w=document.createTreeWalker(root,5); let n;
+  while((n=w.nextNode())){ if(n.nodeType===3) doText(n); else if(ATTRS.some(a=>n.hasAttribute(a))) doAttr(n); }
+}
+let busy=false;
+const mo=new MutationObserver(rs=>{ if(busy) return; busy=true; try{
+  for(const r of rs){ if(r.type==='characterData') doText(r.target); else if(r.type==='attributes') doAttr(r.target); else r.addedNodes.forEach(scan); }
+ }finally{ busy=false; } });
+function paintBtns(){ document.querySelectorAll('.bp-lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===L?'true':'false')); document.documentElement.setAttribute('data-bp-lang',L); }
+function set(l){ L=l; try{ localStorage.setItem(KEY,l); }catch(e){} busy=true; try{ scan(document.body); }finally{ busy=false; } paintBtns(); }
+window.__bpLang=set; window.__bpTr=t=>L==='ko'?tr(t):t;
+function start(){
+  document.querySelectorAll('body > *:not(#rnav):not(#rmtab):not(#rmdrawer):not(script):not(style)').forEach(e=>e.setAttribute('data-i18n-skip',''));
+  const host=document.querySelector('header .live')||document.querySelector('header .top');
+  if(host&&!host.querySelector('.bp-lang')){
+    const d=document.createElement('div'); d.className='bp-lang notranslate'; d.setAttribute('translate','no'); d.setAttribute('role','group'); d.setAttribute('aria-label','Idioma / 언어');
+    d.innerHTML='<button type="button" data-lang="ko">한국어</button><button type="button" data-lang="es">Español</button>';
+    d.addEventListener('click',e=>{const b=e.target.closest('button[data-lang]'); if(b) set(b.dataset.lang);});
+    host.insertBefore(d,host.firstChild);
+  }
+  set(L);
+  mo.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
+})();
+</script>
 </body>
 </html>
