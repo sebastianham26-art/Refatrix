@@ -25,7 +25,7 @@ API
 | PUT/DELETE | /api/bizplan/customers/:id | 본인 행 · 디렉터 |
 
 ## 프론트 (백엔드 Success + migrate 후)
-- `refatrix-bizplan.html` (build `bizplan-1219live`), `refatrix-nav.js` (v20261219a, 일정 › 사업계획, 전 직원 메뉴)
+- `refatrix-bizplan.html` (build `bizplan-1219live2`), `refatrix-nav.js` (v20261219a, 일정 › 사업계획, 전 직원 메뉴)
 - HTML 70개 nav 캐시 토큰 20261219a
 
 ## 배포 순서

@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1219live</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1219live2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -50,6 +50,16 @@ input:disabled,select:disabled{background:#f5f5f5!important}
 .chip b{width:10px;height:10px;border-radius:3px;display:inline-block}.chip small{font-weight:400;color:var(--mut)}
 .addrep{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.addrep select{min-height:44px;padding:0 10px;min-width:260px}
 button.arm{color:#fff!important;background:var(--r)!important;border-color:var(--r)!important;font-size:13px}
+
+.chart{padding-top:20px}
+.chart .col2{display:flex;gap:3px;align-items:flex-end;height:100%;position:relative;border-radius:6px 6px 0 0}
+.col2.cpk{background:rgba(255,219,0,.3)}
+.col2 .tb{flex:1;background:#cfe0f1;border:2px solid var(--hi);border-bottom:0;border-radius:4px 4px 0 0;position:relative;display:block;min-height:2px}
+.col2 .tb em{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;color:var(--hi);white-space:nowrap}
+.col2 .st2{flex:1;display:flex;flex-direction:column-reverse;height:100%}
+.col2 .st2 span{display:block;width:100%}
+.col2 .st2 span:last-child{border-radius:4px 4px 0 0}
+.mval .mv{color:var(--hi)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -115,7 +125,7 @@ header p{margin:6px 0 0;color:var(--mut)}
   <div class="kp3" id="shK" style="margin-top:12px"></div>
   <div class="chart" id="shChart"></div>
   <div class="mlab" id="shL"></div>
-  <div class="legend"><span><b style="background:var(--b)"></b>Tu plan capturado</span><span><b style="background:transparent;border-top:3px dashed #111;border-radius:0;height:0;width:16px"></b>Tu meta asignada</span></div>
+  <div class="legend"><span><b style="background:#cfe0f1;border:2px solid var(--hi)"></b>Tu meta del mes (según el % asignado)</span><span><b style="background:var(--t)"></b>Tu plan capturado</span></div>
   <div class="scroll" style="margin-top:12px"><table id="shT"></table></div>
  </div>
 </section>
@@ -539,10 +549,10 @@ function drawTop(){
  const dT=sum(dAmt);$('annualSub').textContent='Meta de la empresa '+fmt(dT)+' · avance '+(dT?Math.round(total/dT*100):0)+'% · '+per.reduce((n,p)=>n+(S.data[p.id]||[]).length,0)+' clientes';
  const topRep=Math.max(...per.map(p=>sum(p.m)),1);
  $('repBars').innerHTML=per.length?per.map(p=>`<div class="rp"><span>${esc(p.n)}</span><span class="bar"><i style="width:${sum(p.m)/topRep*100}%;background:${p.c}"></i></span><span class="num">${fmt(sum(p.m))}</span></div>`).join(''):'<p class="note">Aún no hay vendedores en el plan.</p>';
- $('chart').innerHTML=M.map((_,i)=>`<div class="col${PEAK[i]?' cpk':''}" title="${M[i]}: equipo ${fmt(months[i])} · meta ${fmt(dAmt[i])}">${per.map(p=>`<span style="height:${p.m[i]/max*100}%;background:${p.c}"></span>`).join('')}<div class="mk" style="bottom:${dAmt[i]/max*100}%"></div></div>`).join('');
+ $('chart').innerHTML=M.map((_,i)=>`<div class="col2${PEAK[i]?' cpk':''}" title="${M[i]}: meta ${fmt(dAmt[i])} (${r2(S.dir.pct[i])}%) · capturado ${fmt(months[i])}"><i class="tb" style="height:${dAmt[i]/max*100}%"><em>${r2(S.dir.pct[i])}%</em></i><span class="st2">${per.map(p=>`<span style="height:${p.m[i]/max*100}%;background:${p.c}"></span>`).join('')}</span></div>`).join('');
  $('mlab').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}${EXPO[i]?`<b class="dotx" title="${EXPO[i]}"></b>`:''}${ARR[i]?`<b class="dotx" style="background:var(--o)" title="Llega ${ARR[i].t} · ${ARR[i].d}"></b>`:''}</span>`).join('');
- $('mval').innerHTML=months.map(v=>`<span>${v>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v/1000)+'k'}</span>`).join('');
- $('legend').innerHTML=per.map(p=>`<span><b style="background:${p.c}"></b>${esc(p.n)}</span>`).join('')+'<span><b style="background:transparent;border-top:3px dashed #111;border-radius:0;height:0;width:16px"></b>Meta de la empresa</span>';
+ const kk=v=>v>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v/1000)+'k';$('mval').innerHTML=months.map((v,i)=>`<span><b class="mv">${kk(dAmt[i])}</b><br>${kk(v)}</span>`).join('');
+ $('legend').innerHTML=per.map(p=>`<span><b style="background:${p.c}"></b>${esc(p.n)}</span>`).join('');$('legend').innerHTML='<span><b style="background:#cfe0f1;border:2px solid var(--hi)"></b>Meta del mes (según el % asignado)</span>'+$('legend').innerHTML;
  drawDirNums();if(isDirV()){drawPlan();drawScen();drawAlloc()}drawStaff();
  $('tabs').querySelectorAll('[data-rep]').forEach(b=>{b.querySelector('small').textContent=fmt(sum(repMonths(b.dataset.rep)))})}
 function drawAlloc(){const t=$('allocTbl');if(!t)return;
@@ -564,7 +574,7 @@ function drawStaff(){const dir=isDirV();['dirBox','scBox','plan'].forEach(id=>{c
   <div class="k3"><span class="lbl">Tu meta asignada${S.dir.rep[r.id]!=null?' ('+r2(+S.dir.rep[r.id])+'%)':''}</span><b class="num">${S.dir.rep[r.id]!=null?fmt(T):'Pendiente'}</b></div>
   <div class="k3 me"><span class="lbl">Tu plan capturado${T?' · avance '+av+'%':''}</span><b class="num">${fmt(P)}</b><div class="bar"><i style="width:${Math.min(100,av)}%"></i></div></div>`;
  const mx=Math.max(...tg,...pl,1)*1.08;
- $('shChart').innerHTML=M.map((_,i)=>`<div class="col${PEAK[i]?' cpk':''}" title="${M[i]}: plan ${fmt(pl[i])} · meta ${fmt(tg[i])}"><span style="height:${pl[i]/mx*100}%;background:var(--b)"></span><div class="mk" style="bottom:${tg[i]/mx*100}%"></div></div>`).join('');
+ $('shChart').innerHTML=M.map((_,i)=>`<div class="col2${PEAK[i]?' cpk':''}" title="${M[i]}: tu meta ${fmt(tg[i])} · tu plan ${fmt(pl[i])}"><i class="tb" style="height:${tg[i]/mx*100}%"><em>${r2(S.dir.pct[i])}%</em></i><span class="st2"><span style="height:${pl[i]/mx*100}%;background:var(--t)"></span></span></div>`).join('');
  $('shL').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}</span>`).join('');
  const row=(l,a,cls='')=>`<tr class="${cls}"><td>${l}</td>${a.map(v=>`<td class="num">${fmt(v)}</td>`).join('')}<td class="num">${fmt(sum(a))}</td></tr>`;
  const df=pl.map((v,i)=>v-tg[i]);
