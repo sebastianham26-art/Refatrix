@@ -7,8 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1219c</title>
-<meta name="claude:search" content="Formulario de taller para fijar metas de venta anuales por vendedor. Cada vendedor captura sus clientes, los códigos de producto clave con piezas por mes y un monto adicional mensual; la página calcula la venta neta con descuento y suma la meta mensual de la empresa. Tablero oscuro tipo hoja de cálculo con barras por mes y por vendedor.">
+<title>Refatrix ERP · 사업계획 · build bizplan-1219live</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -44,6 +43,13 @@ input:disabled,select:disabled{background:#f5f5f5!important}
 .mst .mod{background:var(--y)!important}
 .tg.pk{background:var(--y);color:#111}
 .col span:last-child{border-radius:4px 4px 0 0}
+
+.sync{font-weight:700}.sync.err{color:#ffdb00}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 12px;font-weight:700}
+.chip b{width:10px;height:10px;border-radius:3px;display:inline-block}.chip small{font-weight:400;color:var(--mut)}
+.addrep{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.addrep select{min-height:44px;padding:0 10px;min-width:260px}
+button.arm{color:#fff!important;background:var(--r)!important;border-color:var(--r)!important;font-size:13px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -64,16 +70,16 @@ header p{margin:6px 0 0;color:var(--mut)}
  <div class="top">
   <div>
    <h1>Plan de negocio <span>2027</span></h1>
-   <p>Cada vendedor captura sus clientes y piezas por mes; la meta de la empresa se suma en vivo.</p>
+   <p>Cada vendedor captura sus clientes y piezas por mes; todo se guarda solo y la meta de la empresa se suma en vivo.</p>
   </div>
   <div class="live">
-   <span class="dot"></span><span id="online" class="num">5 en línea</span>
+   <span class="dot"></span><span id="sync" class="num sync">Cargando…</span>
    <label class="who">Capturo como
     <select id="me"></select>
    </label>
   </div>
  </div>
- <p class="note">Maqueta: busca productos por código o por vehículo y año. Clientes, códigos CTR/SYD, precios y la meta de $6,000,000 son de ejemplo. Descuento y crédito cambiados aquí valen solo para el plan, no cambian el maestro del ERP. Montos en MXN sin IVA.</p>
+ <p class="note">Busca productos por código CTR/SYD o por vehículo y año. Descuento y crédito cambiados aquí valen solo para el plan, no cambian el maestro del ERP. Montos en MXN sin IVA.</p>
 </header></div><div class="ikea-strip"></div><div style="height:18px"></div>
 
 <style>
@@ -170,7 +176,7 @@ select.name{flex:1 1 260px;min-height:44px;border-radius:10px;border:1px solid v
 </style>
 <section class="wrap">
  <h2 style="font-size:22px;margin:4px 0 4px">Kits de promoción con horquilla</h2>
- <p class="note" style="margin:0 0 10px">Stock real del ERP al 19 de diciembre de 2026. Las 10 horquillas con más juegos en almacén y sus piezas del mismo vehículo. 1 kit = juego delantero: 2 horquillas + 2 de cada pieza. Usa el código KIT-01… en la tabla de cada cliente.</p>
+ <p class="note" style="margin:0 0 10px">Stock y precio en vivo del ERP. Las 10 horquillas con más juegos (corte 19-dic-2026) y sus piezas del mismo vehículo. 1 kit = juego delantero: 2 horquillas + 2 de cada pieza. Usa el código KIT-01… en la tabla de cada cliente.</p>
  <div class="kits" id="kits"></div>
 </section>
 
@@ -199,6 +205,8 @@ select.name{flex:1 1 260px;min-height:44px;border-radius:10px;border:1px solid v
    <label class="dt"><span class="lbl">Meta anual de la empresa $</span><input id="dirTotal" type="text" inputmode="numeric" aria-label="Meta anual del director"></label>
   </div>
   <div class="scroll"><table id="dirTbl"></table></div>
+  <h3 class="sub2" style="margin-top:20px">Vendedores del plan</h3>
+  <div id="repSetup"></div>
   <h3 class="sub2" style="margin-top:20px">Asignación por vendedor</h3>
   <p class="note" style="margin:0 0 6px">Cada vendedor ve la meta de la empresa, su meta asignada (este % de la meta mensual) y su propio plan.</p>
   <div class="scroll"><table id="allocTbl"></table></div>
@@ -349,13 +357,11 @@ td.neg{color:var(--r)}
 
   <h3 class="sub2">Venta en riesgo enero–marzo (sin stock suficiente)</h3>
   <div class="scroll"><table id="risk" class="risk"></table></div>
-  <p class="note" style="margin-top:8px">Stock y precios de lista de los kits KIT-01…10: ERP al 19-dic-2026 (precio R igual a L cuando no se consultó). Los demás códigos, su stock y el tránsito (supuesto: llega en enero) son de ejemplo. Montos sin IVA. Sin MOQ ni redondeo por caja.</p>
+  <p class="note" style="margin-top:8px">Stock, tránsito, lista y costo promedio en vivo del ERP (si un código no tiene costo promedio se usa el % de lista). Montos sin IVA. Sin MOQ ni redondeo por caja.</p>
  </div>
 </section>
 
-<div class="sim wrap">
- <label><input type="checkbox" id="simOn" checked> Simular que otros vendedores capturan al mismo tiempo (solo maqueta)</label>
-</div>
+
 <style>
 #sug{position:fixed;z-index:50;width:min(560px,94vw);max-height:360px;overflow:auto;background:#fff;border:1px solid var(--t);border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.5);display:none}
 #sug .sh{padding:8px 12px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff}
@@ -373,182 +379,190 @@ td.neg{color:var(--r)}
 
 <script>
 {
+// ===== Refatrix ERP · 일정 › 사업계획 (live · 2026-12-19) — 저장: /api/bizplan/* =====
+const YEAR=2027;
 const M=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-const REPS=[{id:'oscar',n:'Oscar',c:'#0058a3'},{id:'palomino',n:'Palomino',c:'#ffdb00'},{id:'gabriel',n:'Gabriel',c:'#0a8a00'},{id:'emmanuel',n:'Emmanuel',c:'#cc0008'},{id:'maria',n:'Maria',c:'#8c8c8c'}];
 const LEVELS={Platino:55,Oro:47,Plata:40,Bronce:10};
-// catálogo de ejemplo (en la versión real viene del maestro de precios del ERP: CTR, SYD, categoría, aplicación, lista)
-const CAT={
- 'CB0101':{syd:'1510101',cat:'Rótula inferior',veh:'Nissan Versa 12-19',list:780},
- 'CB0102':{syd:'1510102',cat:'Rótula inferior',veh:'Chevrolet Aveo 08-17',list:690},
- 'CE0201L':{syd:'1520201',cat:'Terminal exterior izq.',veh:'VW Jetta A4 99-15',list:540},
- 'CE0201R':{syd:'1520202',cat:'Terminal exterior der.',veh:'VW Jetta A4 99-15',list:540},
- 'CR0301':{syd:'1530301',cat:'Barra axial',veh:'Nissan Tsuru 92-17',list:620},
- 'CQ0401':{syd:'1540401',cat:'Horquilla',veh:'Nissan Versa 12-19',list:1650},
- 'CQ0402':{syd:'1540402',cat:'Horquilla',veh:'Nissan March 11-20',list:1480},
- 'CL0501':{syd:'1550501',cat:'Tornillo estabilizador',veh:'Chevrolet Aveo 08-17',list:310},
- 'CQ0403':{syd:'1540403',cat:'Horquilla',veh:'Nissan Sentra 13-19',list:1890},
- 'CB0103':{syd:'1510103',cat:'Rótula superior',veh:'Toyota Tacoma 05-15',list:980}};
-// kits de promoción: stock real del ERP al 19-dic-2026 (1 kit = juego delantero de un vehículo: 2 horquillas + 2 de cada pieza)
+const PALETTE=['#0058a3','#ffdb00','#0a8a00','#cc0008','#8c8c8c','#7a3fd1','#f28c00','#00a3a3'];
+// kits de promoción (composición definida 19-dic-2026 · stock y precio en vivo del ERP)
 const KITS=[
- {k:'KIT-01',v:'Nissan March 2011-2025',alt:'V-Drive 2020-25, Versa Note 2012-19',h:'CQ0280L/R',hs:114,inc:'1,050 en tránsito',p:[['Rótula','CB0336',32],['Terminal exterior','CE0536L/R',9],['Tornillo estabilizador','CL0477',125]],kit:9,neck:'Terminal exterior CE0536R (9 pzas)',list:4622},
- {k:'KIT-02',v:'Chevrolet Spark 2011-2017',alt:'Beat 2018-20',h:'CQ0099L/R',hs:73,p:[['Rótula','CB0165',18],['Terminal exterior','CE0290',13],['Tornillo estabilizador','CL0248',81],['Terminal interior','CR0243',10],['Base de amortiguador','GA0032',14]],kit:10,neck:'Terminal interior CR0243 (21 pzas)',list:7626},
- {k:'KIT-03',v:'Nissan NP300 4X2 2009-2015',alt:'Frontier 4X2 98-04, D21, Pickup 94-08, Urvan',h:'CQ0798L/R',hs:48,inc:'10 en tránsito',p:[['Rótula','CB0315',56],['Terminal exterior','CE0601',29],['Buje','GV1325',20]],kit:20,neck:'Buje GV1325 (40 pzas)',list:4874},
- {k:'KIT-04',v:'Ford Fiesta 2011-2019',alt:'Figo 2016-21, Mazda 2 2011-15, Transit Courier',h:'CQ0736L/R',hs:40,inc:'10 en tránsito',p:[['Rótula','CB0293',11],['Terminal exterior','CE0107L/R',38],['Tornillo estabilizador','CL0430',34],['Terminal interior','CR0077',17]],kit:11,neck:'Rótula CB0293 (22 pzas)',list:6894},
- {k:'KIT-05',v:'Chevrolet Aveo 2008-2018',alt:'Pontiac G3 2006-09',h:'CQ0096L/R',hs:36,p:[['Rótula','CB0161',29],['Terminal exterior','CE0287L/R',33],['Tornillo estabilizador','CL0240',14],['Base de amortiguador','GA0035',21],['Buje','GV0130',69]],kit:14,neck:'Tornillo estabilizador CL0240 (28 pzas)',list:7178},
- {k:'KIT-06',v:'Toyota Hilux 2006-2020',alt:'4X2 y 4X4, Frison T8 2020-25',h:'CQ0464L/R',hs:28,p:[['Rótula','CB0408',14],['Terminal exterior','CE0917',18],['Terminal interior','CR0659',16],['Buje','GV0471',14]],kit:14,neck:'Rótula CB0408 y buje GV0471 (28 pzas)',list:6960},
- {k:'KIT-07',v:'Dodge Attitude 2006-2011',alt:'Hyundai Accent 06-10, Kia Rio 06-11, Sei3 19-23',h:'CQ0129L/R',hs:24,inc:'10 en tránsito',p:[['Rótula','CB0220',18],['Terminal interior','CR0272',112],['Buje','GV0041',14]],kit:14,neck:'Buje GV0041 (28 pzas)',list:4796},
- {k:'KIT-08',v:'Kia Rio 2012-2017',alt:'',h:'CQ0213L/R',hs:24,inc:'10 en tránsito',p:[['Rótula','CB0226',14],['Terminal exterior','CE0337L/R',20],['Tornillo estabilizador','CL0291',13],['Terminal interior','CR0282',16],['Buje','GV0041',14]],kit:13,neck:'Tornillo estabilizador CL0291 (27 pzas)',list:6026},
- {k:'KIT-09',v:'Nissan Sentra 2013-2019',alt:'',h:'CQ0285L/R',hs:23,p:[['Rótula','CB0331',46],['Terminal exterior','CE0544L/R',34],['Tornillo estabilizador','CL0462',65],['Terminal interior','CR0506',7],['Base de amortiguador','GA0111L/R',20],['Buje','GV0758',32]],kit:7,neck:'Terminal interior CR0506 (15 pzas)',list:10094},
- {k:'KIT-10',v:'VW Jetta VII 2015-2018',alt:'Jetta VI 10-14, Golf, Bora, Beetle, Seat León, Audi A3',h:'CQ0341L/R',hs:22,p:[['Rótula','CB0452L/R',27],['Terminal exterior','CE0838L/R',40],['Tornillo estabilizador','CL0645',14],['Terminal interior','CR0713',16]],kit:14,neck:'Tornillo estabilizador CL0645 (28 pzas)',list:4498}];
-KITS.forEach(x=>{CAT[x.k]={syd:null,cat:'Kit promoción',veh:x.v,list:x.list}});
-// piezas de los kits: [lista, stock, en tránsito] — ERP 19-dic-2026
-const KC={'CQ0280L':[1229,114,1050],'CQ0280R':[1229,114,1050],'CB0336':[291,64,0],'CE0536L':[448,38,0],'CE0536R':[448,9,0],'CL0477':[343,250,0],
-'CQ0099L':[1931,73,0],'CQ0099R':[1931,73,0],'CB0165':[339,36,0],'CE0290':[419,26,0],'CL0248':[340,163,0],'CR0243':[347,21,0],'GA0032':[437,28,0],
-'CQ0798L':[1519,48,10],'CQ0798R':[1519,48,10],'CB0315':[333,112,0],'CE0601':[314,59,0],'GV1325':[270.9,40,0],
-'CQ0736L':[1817,40,10],'CQ0736R':[1817,40,10],'CB0293':[364,22,0],'CE0107L':[328,38,0],'CE0107R':[328,38,0],'CL0430':[574,69,0],'CR0077':[364,34,0],
-'CQ0096L':[1474,57,0],'CQ0096R':[1474,36,0],'CB0161':[322,58,0],'CE0287L':[503,35,0],'CE0287R':[503,33,0],'CL0240':[434,28,0],'GA0035':[587,42,0],'GV0130':[269,139,0],
-'CQ0464L':[1791,28,0],'CQ0464R':[1791,34,0],'CB0408':[689,29,0],'CE0917':[287,36,0],'CR0659':[413,32,0],'GV0471':[300,28,0],
-'CQ0129L':[1504,24,10],'CQ0129R':[1504,24,10],'CB0220':[421,36,0],'CR0272':[343,225,0],'GV0041':[130,28,0],
-'CQ0213L':[1414,24,10],'CQ0213R':[1414,24,10],'CB0226':[343,29,0],'CE0337L':[420,20,0],'CE0337R':[420,20,0],'CL0291':[353,27,0],'CR0282':[353,32,0],
-'CQ0285L':[2199,23,0],'CQ0285R':[2199,23,0],'CB0331':[322,92,0],'CE0544L':[412,34,0],'CE0544R':[412,34,0],'CL0462':[479,130,0],'CR0506':[385,15,0],'GA0111L':[959,20,0],'GA0111R':[959,20,0],'GV0758':[291,64,0],
-'CQ0341L':[798,22,0],'CQ0341R':[798,22,0],'CB0452L':[377,27,0],'CB0452R':[377,27,0],'CE0838L':[494,40,0],'CE0838R':[494,41,0],'CL0645':[332,28,0],'CR0713':[248,32,0]};
-const KTYPE={};KITS.forEach(x=>{KTYPE[x.h.replace('/R','').replace(/L$/,'')]='Horquilla';x.p.forEach(([t,c])=>KTYPE[c.replace('/R','').replace(/L$/,'')]=t)});
+ {k:'KIT-01',v:'Nissan March 2011-2025',alt:'V-Drive 2020-25, Versa Note 2012-19',h:'CQ0280L/R',p:[['Rótula','CB0336'],['Terminal exterior','CE0536L/R'],['Tornillo estabilizador','CL0477']]},
+ {k:'KIT-02',v:'Chevrolet Spark 2011-2017',alt:'Beat 2018-20',h:'CQ0099L/R',p:[['Rótula','CB0165'],['Terminal exterior','CE0290'],['Tornillo estabilizador','CL0248'],['Terminal interior','CR0243'],['Base de amortiguador','GA0032']]},
+ {k:'KIT-03',v:'Nissan NP300 4X2 2009-2015',alt:'Frontier 4X2 98-04, D21, Pickup 94-08, Urvan',h:'CQ0798L/R',p:[['Rótula','CB0315'],['Terminal exterior','CE0601'],['Buje','GV1325']]},
+ {k:'KIT-04',v:'Ford Fiesta 2011-2019',alt:'Figo 2016-21, Mazda 2 2011-15, Transit Courier',h:'CQ0736L/R',p:[['Rótula','CB0293'],['Terminal exterior','CE0107L/R'],['Tornillo estabilizador','CL0430'],['Terminal interior','CR0077']]},
+ {k:'KIT-05',v:'Chevrolet Aveo 2008-2018',alt:'Pontiac G3 2006-09',h:'CQ0096L/R',p:[['Rótula','CB0161'],['Terminal exterior','CE0287L/R'],['Tornillo estabilizador','CL0240'],['Base de amortiguador','GA0035'],['Buje','GV0130']]},
+ {k:'KIT-06',v:'Toyota Hilux 2006-2020',alt:'4X2 y 4X4, Frison T8 2020-25',h:'CQ0464L/R',p:[['Rótula','CB0408'],['Terminal exterior','CE0917'],['Terminal interior','CR0659'],['Buje','GV0471']]},
+ {k:'KIT-07',v:'Dodge Attitude 2006-2011',alt:'Hyundai Accent 06-10, Kia Rio 06-11, Sei3 19-23',h:'CQ0129L/R',p:[['Rótula','CB0220'],['Terminal interior','CR0272'],['Buje','GV0041']]},
+ {k:'KIT-08',v:'Kia Rio 2012-2017',alt:'',h:'CQ0213L/R',p:[['Rótula','CB0226'],['Terminal exterior','CE0337L/R'],['Tornillo estabilizador','CL0291'],['Terminal interior','CR0282'],['Buje','GV0041']]},
+ {k:'KIT-09',v:'Nissan Sentra 2013-2019',alt:'',h:'CQ0285L/R',p:[['Rótula','CB0331'],['Terminal exterior','CE0544L/R'],['Tornillo estabilizador','CL0462'],['Terminal interior','CR0506'],['Base de amortiguador','GA0111L/R'],['Buje','GV0758']]},
+ {k:'KIT-10',v:'VW Jetta VII 2015-2018',alt:'Jetta VI 10-14, Golf, Bora, Beetle, Seat León, Audi A3',h:'CQ0341L/R',p:[['Rótula','CB0452L/R'],['Terminal exterior','CE0838L/R'],['Tornillo estabilizador','CL0645'],['Terminal interior','CR0713']]}];
 const expand=code=>code.endsWith('L/R')?[[code.slice(0,-2),1],[code.slice(0,-3)+'R',1]]:[[code,2]];
-KITS.forEach(x=>{x.comp=[...expand(x.h),...x.p.flatMap(([t,c])=>expand(c))]});
-// stock de ejemplo para el catálogo de ejemplo: [stock, en tránsito]
-const SSTK={CB0101:[120,0],CB0102:[60,40],CE0201L:[80,0],CE0201R:[70,0],CR0301:[90,0],CQ0401:[45,60],CQ0402:[150,0],CL0501:[200,0],CQ0403:[30,0],CB0103:[25,20]};
-
-// aplicaciones de las piezas de los kits (ERP 19-dic-2026)
-const KAPP={
- CQ0280:['Nissan March 2011-2025','Nissan V-Drive 2020-2025','Nissan Versa Note 2012-2019'],CQ0099:['Chevrolet Spark 2011-2017','Chevrolet Beat 2018-2020'],
- CQ0798:['Nissan NP300 Pickup 4X2 2009-2015','Nissan Frontier 4X2 1998-2004','Nissan Pickup 4X2 1994-2008','Nissan D21 4X2 1986-1994','Nissan Urvan 2000-2001'],
- CQ0736:['Ford Fiesta 2011-2019','Ford Figo 2016-2021','Ford Transit Courier 2021-2023','Mazda 2 2011-2015'],CQ0096:['Chevrolet Aveo 2008-2018','Pontiac G3 2006-2009'],
- CQ0464:['Toyota Hilux 4X2 2006-2020','Toyota Hilux 4X4 2006-2020','Frison T8 2020-2025'],CQ0129:['Dodge Attitude 2006-2011','Hyundai Accent 2006-2010','Kia Rio 2006-2011','Sei3 2019-2023'],
- CQ0213:['Kia Rio 2012-2017'],CQ0285:['Nissan Sentra 2013-2019'],
- CQ0341:['VW Jetta VII 2015-2018','VW Jetta VI 2010-2014','VW Jetta V 2006-2010','VW Golf VI 2010-2012','VW Golf V 2006-2009','VW Bora 2006-2010','VW Beetle 2012-2019','VW Passat 2012-2015','Seat Leon 2006-2013','Seat Altea 2006-2015','Seat Toledo 2006-2012','Audi A3 2004-2012','Audi A1 2011-2018','Audi TT 2007-2014']};
-const KSYD={CQ0280L:'1516049',CQ0280R:'1516050',CQ0099L:'1503051',CQ0099R:'1503052',CQ0096L:'1503023'};
-const parseApp=t=>{const m=t.match(/^(.*?)\s+(\d{4})-(\d{4})$/);return m?{v:m[1],y1:+m[2],y2:+m[3],t}:null};
-const vehApps=k=>{const x=KITS.find(z=>z.k===k);const m=x.v.match(/^(.*?)\s+(\d{4})-(\d{4})$/);const a=[x.v];if(k==='KIT-10')a.push('VW Jetta VI 2010-2014');if(k==='KIT-03')a.push('Nissan Frontier 4X2 1998-2004');return a};
-KITS.forEach(x=>{CAT[x.k].apps=vehApps(x.k).map(parseApp).filter(Boolean);
- x.comp.forEach(([c])=>{const b=c.replace(/[LR]$/,'');const isH=b===x.h.replace('L/R','');const apps=(isH?KAPP[b]:vehApps(x.k)).map(parseApp).filter(Boolean);
-  if(CAT[c]){apps.forEach(a=>{if(!CAT[c].apps.some(y=>y.t===a.t))CAT[c].apps.push(a)});return}
-  CAT[c]={syd:KSYD[c]||null,cat:isH?'Horquilla':KTYPE[b]||'',veh:apps[0]?.t||'',list:KC[c][0],apps,pos:/L$/.test(c)?'izq.':/R$/.test(c)?'der.':''}})});
-// aplicaciones del catálogo de ejemplo
-Object.entries(CAT).forEach(([k,v])=>{if(v.apps)return;const m=v.veh.match(/^(.*?)\s+(\d{2})-(\d{2})$/);v.apps=m?[{v:m[1],y1:2000+ +m[2],y2:2000+ +m[3],t:m[1]+' 20'+m[2]+'-20'+m[3]}]:[]});
-const norm=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[-_]/g,' ');
-const CATORD=['Kit promoción','Horquilla','Rótula','Rótula inferior','Rótula superior','Terminal exterior','Terminal exterior izq.','Terminal exterior der.','Terminal interior','Barra axial','Tornillo estabilizador','Base de amortiguador','Buje'];
-function search(q){const tk=norm(q).split(/\s+/).filter(Boolean);let yr=null;const tx=[];
- tk.forEach(t=>{if(/^\d{4}$/.test(t)&&+t>1980&&+t<2035)yr=+t;else if(/^\d{2}$/.test(t)&&tx.length)yr=+t>40?1900+ +t:2000+ +t;else tx.push(t)});
- if(!tx.length&&!yr)return[];const out=[];
- for(const [code,v] of Object.entries(CAT)){const apps=v.apps.length?v.apps:[{v:v.veh,y1:0,y2:9999,t:v.veh}];
-  for(const a of apps){const hay=norm(a.v+' '+v.cat+' '+code+' '+(v.syd||'')+' '+(v.pos||''));if(tx.every(t=>hay.includes(t))&&(!yr||(yr>=a.y1&&yr<=a.y2))){out.push({code,v,a});break}}}
- const stk=c=>KC[c]?KC[c][1]:(SSTK[c]||[0])[0];
- out.sort((x,y)=>{const ox=CATORD.findIndex(c=>x.v.cat.startsWith(c)),oy=CATORD.findIndex(c=>y.v.cat.startsWith(c));return (ox<0?99:ox)-(oy<0?99:oy)||stk(y.code)-stk(x.code)});
- return out.slice(0,40).map(o=>({...o,stk:stk(o.code)}))}
-const BYSYD=Object.fromEntries(Object.entries(CAT).filter(([k,v])=>v.syd).map(([k,v])=>[v.syd,k]));
-const resolve=code=>{const c=String(code||'').trim().toUpperCase();return CAT[c]?{ctr:c,via:'CTR'}:BYSYD[c]?{ctr:BYSYD[c],via:'SYD'}:null};
-// clientes del ERP (ejemplo)
-const CUSTS=[
- {id:'C-0012',n:'Refaccionaria del Sureste',lvl:'Oro',disc:47,days:30},{id:'C-0018',n:'Autopartes Yucatán',lvl:'Plata',disc:40,days:30},
- {id:'C-0021',n:'Taller Suspensiones Apodaca',lvl:'Bronce',disc:10,days:0},{id:'C-0027',n:'Distribuidora Nacional',lvl:'Platino',disc:55,days:60},
- {id:'C-0033',n:'Refacciones La Silla',lvl:'Oro',disc:47,days:30},{id:'C-0036',n:'Autopartes Cumbres',lvl:'Oro',disc:45,days:15},
- {id:'C-0041',n:'Refaccionaria Tampico Norte',lvl:'Oro',disc:49,days:45},{id:'C-0045',n:'Servicio Automotriz Linda Vista',lvl:'Plata',disc:40,days:0},
- {id:'C-0050',n:'Mayoreo del Bajío',lvl:'Platino',disc:55,days:60},{id:'C-0053',n:'Refacciones San Nicolás',lvl:'Plata',disc:42,days:30}];
-const CBY=Object.fromEntries(CUSTS.map(c=>[c.id,c]));
-// temporadas pico y ferias 2027
+KITS.forEach(x=>{x.parts=[['Horquilla',x.h],...x.p];x.comp=x.parts.flatMap(([t,c])=>expand(c))});
 const PEAK={2:'Semana Santa (21–27 mar): mantenimiento antes de viajar',6:'Vacaciones de verano: viajes en carretera',10:'Buen Fin y Black Friday (26 nov; Buen Fin por confirmar)',11:'Vacaciones decembrinas y aguinaldo'};
 const ARR={0:{t:'TR Premium',d:'Versa 4,000 pzas'},2:{t:'TR Premium',d:'Versa 6,000 pzas'}};
 const EXPO={1:'Expo Manufactura · 23–25 feb · Cintermex, Monterrey',6:'INA PAACE Automechanika · 7–9 jul · Centro Banamex, CDMX',8:'RUJAC · mediados de sep · aftermarket nacional'};
-const fmt=n=>(n<-0.5?'−$':'$')+Math.abs(Math.round(n)).toLocaleString('es-MX');
+const fmt=n=>(n<-0.5?'−$':'$')+Math.abs(Math.round(n||0)).toLocaleString('es-MX');
 const z=()=>Array(12).fill(0);
-const q=a=>a.map(Number);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sum=a=>a.reduce((x,y)=>x+(+y||0),0);
+const $=id=>document.getElementById(id);
+const r2=n=>Math.round(n*100)/100;
+const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[-_]/g,' ');
+const tcase=t=>String(t||'').toLowerCase().replace(/(^|\s)\S/g,x=>x.toUpperCase());
 let uid=1;const nid=()=>'k'+(uid++);
-function cust(cid,items,extra){const m=CBY[cid];return{id:nid(),kind:'exist',cid,lvl:m.lvl,disc:m.disc,days:m.days,items:items.map(([code,qty])=>({id:nid(),code,qty:q(qty)})),extra:q(extra)}}
-const seed={
- oscar:[cust('C-0012',[['KIT-05',[4,4,6,6,6,8,8,8,8,10,10,12]],['CB0101',[40,40,45,45,50,50,50,55,55,60,60,70]],['1540401',[20,20,20,25,25,25,30,30,30,30,35,40]]],[15000,15000,15000,20000,20000,20000,20000,25000,25000,25000,30000,30000]),
-        cust('C-0018',[['CE0201L',[15,15,15,15,20,20,20,20,20,25,25,25]],['CE0201R',[15,15,15,15,20,20,20,20,20,25,25,25]]],[8000,8000,8000,8000,10000,10000,10000,10000,12000,12000,12000,12000])],
- palomino:[cust('C-0021',[['CB0102',[10,10,12,12,12,14,14,14,16,16,16,18]]],[5000,5000,5000,6000,6000,6000,7000,7000,7000,8000,8000,8000])],
- gabriel:[cust('C-0027',[['KIT-01',[10,10,10,15,15,15,20,20,20,20,25,25]],['CQ0402',[60,60,60,70,70,70,80,80,80,90,90,100]],['CR0301',[40,40,40,40,50,50,50,50,60,60,60,60]]],[50000,50000,50000,60000,60000,60000,70000,70000,70000,80000,80000,80000])],
- emmanuel:[{id:nid(),kind:'new',tmp:1,note:'Lead de Meta, taller en Escobedo',lvl:'Bronce',disc:10,days:0,items:[{id:nid(),code:'1550501',qty:q([30,35,40,45,50,55,60,65,70,75,80,90])}],extra:q([10000,12000,14000,16000,18000,20000,22000,24000,26000,28000,30000,32000])}],
- maria:[cust('C-0033',[['CQ0403',[10,10,12,12,14,14,16,16,18,18,20,20]],['CB0103',[8,8,8,10,10,10,12,12,12,14,14,14]]],[12000,12000,12000,12000,14000,14000,14000,14000,16000,16000,16000,16000])]};
-let S={me:'oscar',tab:'oscar',data:seed,newSeq:2,conf:null,P:{fijo:800000,vr:300000,cost:14.6,costx:26.5,ss:1,pay:8,caja:0,ar:0},E:{s0:250000,g:20,tm:''},dir:{total:6000000,pct:Array(12).fill(100/12),rep:{oscar:25,palomino:10,gabriel:35,emmanuel:15,maria:15}}};
-const tmpName=n=>'Nuevo #'+String(n).padStart(3,'0');
-const cname=c=>c.kind==='new'?tmpName(c.tmp)+(c.note?' · '+c.note:''):c.kind==='exist'?CBY[c.cid].n:'(sin cliente)';
+
+// ---------- API ----------
+const SESS=(()=>{try{return JSON.parse(sessionStorage.getItem('refatrix_session')||localStorage.getItem('refatrix_session')||'null')||{}}catch(e){return{}}})();
+const API=String(SESS.api||'').replace(/\/+$/,'');
+function hdr(){const h={'Content-Type':'application/json',Authorization:'Bearer '+(SESS.token||'')};try{const d=localStorage.getItem('refatrix_device_key');if(d)h['x-device-key']=d}catch(e){}return h}
+async function api(method,path,body){const r=await fetch(API+path,{method,headers:hdr(),body:body===undefined?undefined:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error(j.error||('HTTP '+r.status));e.status=r.status;e.body=j;throw e}return j}
+
+// ---------- estado ----------
+let REPS=[],CUSTS=[],CBY={},USERS=[];
+const CAT={},SYD={};          // CAT[código CTR] = producto · SYD[código SYD] = código CTR
+let S={me:'',tab:'',data:{},dir:{total:0,pct:Array(12).fill(100/12),rep:{}},P:{fijo:800000,vr:300000,cost:14.6,costx:26.5,ss:1,pay:8,caja:0,ar:0},E:{s0:250000,g:20,tm:''},conf:null,ver:'',my:{},company:z(),myPct:null};
+const isDirUser=()=>!!S.my.is_director;
+const isDirV=()=>S.me==='dir';
+const repKey=id=>'u'+id;
+
+function putProduct(p){if(!p||!p.code)return;const code=String(p.code).toUpperCase();const apps=String(p.app||'').split('//').map(s=>s.trim()).filter(Boolean);
+ CAT[code]={cat:tcase(p.name||''),veh:p.match_app||apps[0]||'',apps,list:+p.list||0,stk:+p.stock||0,inc:+p.incoming||0,cost:+p.cost||0,syd:p.syd||'',pos:/L$/.test(code)?'izq.':/R$/.test(code)?'der.':''};
+ String(p.syd||'').split('·').map(s=>s.trim().toUpperCase()).filter(Boolean).forEach(s=>{if(!SYD[s])SYD[s]=code})}
+function kitInfo(x){const parts=x.parts.map(([t,c])=>{const ex=expand(c);const ps=ex.map(([cc,n])=>({cc,n,p:CAT[cc]}));const sets=Math.min(...ps.map(o=>o.p?Math.floor(o.p.stk/o.n):0));return{t,c,sets,inc:Math.max(0,...ps.map(o=>o.p?o.p.inc:0))}});
+ const list=sum(x.comp.map(([cc,n])=>(CAT[cc]?.list||0)*n)),kit=Math.min(...parts.map(p=>p.sets)),nk=parts.find(p=>p.sets===kit);return{parts,list,kit,neck:nk}}
+function refreshKitsCat(){KITS.forEach(x=>{const ki=kitInfo(x);CAT[x.k]={cat:'Kit promoción',veh:x.v,apps:[x.v],list:ki.list,stk:ki.kit,inc:0,cost:0,syd:'',pos:'',kit:true}})}
+const resolve=code=>{const c=String(code||'').trim().toUpperCase();return CAT[c]?{ctr:c,via:CAT[c].kit?'KIT':'CTR'}:SYD[c]?{ctr:SYD[c],via:'SYD'}:null};
+let pendingCodes=new Set(),resTimer=null;
+function needCode(code){const c=String(code||'').trim().toUpperCase();if(!c||resolve(c)||c.includes(' ')||c.length<4)return;pendingCodes.add(c);clearTimeout(resTimer);resTimer=setTimeout(flushResolve,350)}
+async function flushResolve(){const codes=[...pendingCodes];pendingCodes.clear();if(!codes.length)return;try{const r=await api('POST','/api/bizplan/products/resolve',{codes});
+  let hit=false;for(const [q,p] of Object.entries(r.items||{})){putProduct(p);if(p.via==='SYD')SYD[q]=String(p.code).toUpperCase();hit=true}
+  if(hit){refreshKitsCat();const f=document.activeElement,fi=f&&f.closest&&f.closest('tr')?.dataset.i;drawRep();drawTop();if(fi){const n=$('rep').querySelector(`tr[data-i="${fi}"] [data-f=code]`);if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}}}}catch(e){}}
+
+// ---------- servidor → estado ----------
+function fromRow(r){return{id:'b'+r.id,rowId:r.id,rep:repKey(r.rep_id),kind:r.customer_id?'exist':(r.tmp_no?'new':''),cid:r.customer_id,tmp:r.tmp_no,note:r.note||'',lvl:r.level||'',disc:+r.discount||0,days:+r.pay_days||0,
+ items:(r.items||[]).map(i=>({id:nid(),code:i.code||'',qty:(i.qty||z()).map(Number),list:i.list})),extra:(r.extra||z()).map(Number)}}
+function toBody(c){return{mode:c.kind||'none',customer_id:c.cid,note:c.note,level:c.lvl,discount:c.disc,pay_days:c.days,items:c.items.map(i=>({code:i.code,qty:i.qty,list:i.list})),extra:c.extra}}
+function applyState(st){S.my=st.me;S.ver=st.version;
+ REPS=st.reps.map((r,i)=>({id:repKey(r.user_id),uid:r.user_id,n:r.name,c:r.color||PALETTE[i%PALETTE.length]}));
+ const data={};REPS.forEach(r=>data[r.id]=[]);
+ st.customers.forEach(row=>{const c=fromRow(row);(data[c.rep]=data[c.rep]||[]).push(c)});
+ // conservar ediciones locales que aún no se guardan
+ for(const r in S.data)S.data[r].forEach(c=>{if(c._dirty||c._saving){const L=data[c.rep]||[];const i=L.findIndex(x=>x.rowId===c.rowId);if(i>=0)L[i]=c}});
+ S.data=data;
+ const pl=st.plan;S.conf=pl.confirmed_at?new Date(pl.confirmed_at).toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):null;
+ S.company=(pl.company_monthly||z()).map(Number);
+ if(st.me.is_director&&!S._dirDirty){S.dir.total=+pl.dir_total||0;S.dir.pct=(pl.dir_pct&&pl.dir_pct.length===12)?pl.dir_pct.map(Number):Array(12).fill(100/12);
+  S.dir.rep={};for(const [k,v] of Object.entries(pl.rep_alloc||{}))S.dir.rep[repKey(k)]=+v||0;
+  S.P={...S.P,...(pl.params||{})};S.E={...S.E,...(pl.scenario||{})}}
+ if(!st.me.is_director){S.dir.total=sum(S.company);S.dir.pct=S.company.map(v=>S.dir.total?v/S.dir.total*100:100/12);S.dir.rep={};if(pl.my_pct!=null)S.dir.rep[repKey(st.me.user_id)]=+pl.my_pct}
+ if(!S.me)S.me=st.me.is_director?'dir':(st.me.is_rep?repKey(st.me.user_id):'__none');
+ if(!REPS.some(x=>x.id===S.tab))S.tab=REPS.some(x=>x.id===S.me)?S.me:(REPS[0]?.id||'')}
+async function loadAll(){const st=await api('GET','/api/bizplan/'+YEAR);
+ const codes=new Set();KITS.forEach(x=>x.comp.forEach(([c])=>codes.add(c)));st.customers.forEach(r=>(r.items||[]).forEach(i=>{if(i.code&&!/^KIT-/.test(i.code))codes.add(String(i.code).toUpperCase())}));
+ const missing=[...codes].filter(c=>!resolve(c));
+ if(missing.length){for(let i=0;i<missing.length;i+=900){const r=await api('POST','/api/bizplan/products/resolve',{codes:missing.slice(i,i+900)});for(const [q,p] of Object.entries(r.items||{})){putProduct(p);if(p.via==='SYD')SYD[q]=String(p.code).toUpperCase()}}}
+ refreshKitsCat();applyState(st)}
+
+// ---------- guardar ----------
+let saveTimers={},inflight=0,lastSaved=null,lastErr=null;
+function setSync(){const e=$('sync');if(!e)return;const dirty=Object.values(S.data).flat().some(c=>c._dirty)||S._dirDirty;
+ e.textContent=lastErr?'Sin guardar · reintentando…':(inflight||dirty)?'Guardando…':lastSaved?'Guardado '+lastSaved.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}):'Al día';
+ e.className='num sync'+(lastErr?' err':'')}
+function markDirty(c){c._dirty=true;setSync();clearTimeout(saveTimers[c.id]);saveTimers[c.id]=setTimeout(()=>saveRow(c),700)}
+async function saveRow(c){if(!c._dirty)return;c._dirty=false;c._saving=true;inflight++;setSync();
+ try{const r=await api('PUT','/api/bizplan/customers/'+c.rowId,toBody(c));S.ver=r.version;lastSaved=new Date();lastErr=null;
+  const tmpWas=c.tmp;c.tmp=r.customer.tmp_no;if(c.tmp!==tmpWas&&!c._dirty)drawRep()}
+ catch(e){if(e.status===409&&e.body?.error==='customer_taken'){toast('Ese cliente ya está en el plan de '+(e.body.rep_name||'otro vendedor'));c.kind='';c.cid=null;drawRep();markDirty(c)}
+  else if(e.status===409&&e.body?.error==='plan_confirmed'){toast('El plan está confirmado: ya no se puede cambiar');await reload(true)}
+  else if(e.status===401){toast('Tu sesión terminó: vuelve a entrar al ERP')}
+  else{lastErr=e;c._dirty=true;clearTimeout(saveTimers[c.id]);saveTimers[c.id]=setTimeout(()=>saveRow(c),5000)}}
+ finally{c._saving=false;inflight--;setSync()}}
+let dirTimer=null;
+function markDir(){if(!isDirUser())return;S._dirDirty=true;setSync();clearTimeout(dirTimer);dirTimer=setTimeout(saveDir,800)}
+async function saveDir(){if(!S._dirDirty)return;S._dirDirty=false;inflight++;setSync();
+ const rep_alloc={};REPS.forEach(r=>{if(S.dir.rep[r.id]!=null)rep_alloc[r.uid]=+S.dir.rep[r.id]||0});
+ try{const r=await api('PUT','/api/bizplan/'+YEAR+'/plan',{dir_total:S.dir.total,dir_pct:S.dir.pct,rep_alloc,params:S.P,scenario:S.E});S.ver=r.version;lastSaved=new Date();lastErr=null}
+ catch(e){lastErr=e;S._dirDirty=true;clearTimeout(dirTimer);dirTimer=setTimeout(saveDir,5000)}
+ finally{inflight--;setSync()}}
+async function reload(force){try{if(!force){const v=(await api('GET','/api/bizplan/'+YEAR+'/version')).version;if(v===S.ver)return}
+  const a=document.activeElement;if(!force&&a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&a.closest('#rep,#dirBox,#scBox,#plan'))return;   // no interrumpir mientras escribe
+  await loadAll();all()}catch(e){}}
+setInterval(()=>{if(!document.hidden)reload(false)},15000);
+addEventListener('beforeunload',e=>{if(Object.values(S.data).flat().some(c=>c._dirty)||S._dirDirty||inflight){e.preventDefault();e.returnValue=''}});
+
+// ---------- cálculos (mismos que la maqueta) ----------
+const tmpName=n=>'Nuevo #'+String(n||0).padStart(3,'0');
+const cname=c=>c.kind==='new'?tmpName(c.tmp)+(c.note?' · '+c.note:''):c.kind==='exist'?(CBY[c.cid]?.n||'Cliente '+c.cid):'(sin cliente)';
 function ownerOf(cid){for(const r in S.data)if(S.data[r].some(c=>c.kind==='exist'&&c.cid===cid))return r}
 const MH=()=>M.map((m,i)=>`<th data-m="${i}">${m}${PEAK[i]?'<span class="tg pk">PICO</span>':''}${EXPO[i]?'<span class="tg ex">EXPO</span>':''}${ARR[i]?`<span class="tg ar" title="Llega: ${ARR[i].t} · ${ARR[i].d}">${ARR[i].t}<br>${ARR[i].d.replace(' pzas','')}</span>`:''}</th>`).join('');
 function shade(root){root.querySelectorAll('table').forEach(t=>{const h=t.rows[0];if(!h)return;const map={};let x=0;for(const c of h.cells){if(c.dataset.m!=null)map[x]=+c.dataset.m;x+=c.colSpan}for(const r of t.rows){let k=0;for(const c of r.cells){const m=map[k];if(m!=null){c.classList.toggle('cpk',!!PEAK[m]);c.classList.toggle('cex',!!EXPO[m]&&!PEAK[m])}k+=c.colSpan}}})}
-const r2=n=>Math.round(n*100)/100;
 function growthPct(){const w=M.map((_,i)=>1.1**i),t=sum(w);return w.map(v=>v/t*100)}
+const price=it=>{const r=resolve(it.code);return r?CAT[r.ctr].list:(+it.list||0)};
+const net=(c,it)=>price(it)*(1-(+c.disc||0)/100);
+function custMonths(c){const m=z();c.items.forEach(it=>{const p=net(c,it);it.qty.forEach((v,i)=>m[i]+=(+v||0)*p)});c.extra.forEach((v,i)=>m[i]+=+v||0);return m}
+function repMonths(r){const m=z();(S.data[r]||[]).forEach(c=>custMonths(c).forEach((v,i)=>m[i]+=v));return m}
 function teamMonths(){const m=z();REPS.forEach(r=>repMonths(r.id).forEach((v,i)=>m[i]+=v));return m}
+const dirMonths=()=>S.dir.pct.map(p=>S.dir.total*p/100);
+const repTarget=id=>dirMonths().map(v=>v*(+S.dir.rep[id]||0)/100);
+function spread(arr,days,N){const out=Array(N).fill(0),k=Math.floor(days/30),f=(days%30)/30;arr.forEach((v,m)=>{if(m+k<N)out[m+k]+=v*(1-f);if(m+k+1<N)out[m+k+1]+=v*f});return out}
+function avgDays(){let w=0,t=0;for(const r in S.data)S.data[r].forEach(c=>{const v=sum(custMonths(c));w+=v*(+c.days||0);t+=v});return t?w/t:30}
+function mst(c,own){if(c.kind==='exist'){const m=CBY[c.cid];if(!m)return '';const ch=+c.disc!==m.disc||+(c.days??0)!==m.days;
+  return `<span class="erp">ERP: ${m.disc}% · ${m.days?m.days+' días':'contado'}</span>${ch?`<span class="mod">Modificado solo en el plan</span>${own?'<button class="x" data-act="resetM" title="Volver a los valores del ERP">↺ ERP</button>':''}`:''}`}
+ if(c.kind==='new')return '<span class="erp">Cliente nuevo: escribe descuento y crédito</span>';return ''}
+function rowCells(c,it){const p=price(it),n=net(c,it),pz=sum(it.qty);return{p,n,pz,v:pz*n}}
+function findC(id){for(const r in S.data){const c=S.data[r].find(x=>x.id===id);if(c)return c}}
+// ---------- dibujo ----------
 function drawDirTable(){
  const d=S.dir,isDir=S.me==='dir'&&!S.conf,dis=isDir?'':'disabled';
- $('dirTotal').value=Math.round(d.total).toLocaleString('es-MX');$('dirTotal').disabled=!isDir;
+ if(document.activeElement!==$('dirTotal'))$('dirTotal').value=Math.round(d.total).toLocaleString('es-MX');$('dirTotal').disabled=!isDir;
  $('presets').style.display=isDir?'':'none';
- $('dirNote').textContent=isDir?'Escribe la meta anual y ajusta el % de cada mes.':'Solo el director puede cambiar esta meta.';
+ $('dirNote').textContent=isDir?'Escribe la meta anual y ajusta el % de cada mes. Se guarda solo.':S.conf?'Plan confirmado.':'Solo el director puede cambiar esta meta.';
  $('dirTbl').innerHTML=`<thead><tr><th></th>${MH()}<th>Total</th></tr></thead><tbody>
   <tr><td>% asignado</td>${d.pct.map((p,i)=>`<td><input type="number" min="0" max="100" step="0.1" value="${r2(p)}" data-dp="${i}" aria-label="${M[i]} porcentaje" ${dis}></td>`).join('')}<td class="num pctsum" id="pctSum"></td></tr>
   <tr class="amt"><td>Meta director</td>${M.map((_,i)=>`<td class="num" id="da${i}"></td>`).join('')}<td class="num" id="daT"></td></tr>
   <tr><td>Capturado por el equipo</td>${M.map((_,i)=>`<td class="num" id="dc${i}"></td>`).join('')}<td class="num" id="dcT"></td></tr>
   <tr class="sum"><td>Diferencia</td>${M.map((_,i)=>`<td class="num gap" id="dg${i}"></td>`).join('')}<td class="num gap" id="dgT"></td></tr>
   <tr><td>Avance</td>${M.map((_,i)=>`<td class="num" id="dv${i}"></td>`).join('')}<td class="num" id="dvT"></td></tr></tbody>`;
- shade($('dirTbl'));drawDirNums();
-}
+ shade($('dirTbl'));drawDirNums()}
 function drawDirNums(){
- const d=S.dir,team=teamMonths(),ps=sum(d.pct);
- const amt=d.pct.map(p=>d.total*p/100);
+ const d=S.dir,team=teamMonths(),ps=sum(d.pct),amt=d.pct.map(p=>d.total*p/100);
  const set=(id,t,cls)=>{const e=$(id);if(!e)return;e.textContent=t;if(cls!=null){e.classList.toggle('pos',cls==='pos');e.classList.toggle('neg',cls==='neg')}};
- amt.forEach((a,i)=>{set('da'+i,fmt(a));set('dc'+i,fmt(team[i]));const g=team[i]-a;set('dg'+i,(g>=0?'+':'−')+fmt(Math.abs(g)).slice(0),g>=0?'pos':'neg');set('dv'+i,a?Math.round(team[i]/a*100)+'%':'–')});
+ amt.forEach((a,i)=>{set('da'+i,fmt(a));set('dc'+i,fmt(team[i]));const g=team[i]-a;set('dg'+i,(g>=0?'+':'')+fmt(g),g>=0?'pos':'neg');set('dv'+i,a?Math.round(team[i]/a*100)+'%':'–')});
  const ta=sum(amt),tt=sum(team),g=tt-ta;
- set('daT',fmt(ta));set('dcT',fmt(tt));set('dgT',(g>=0?'+':'−')+fmt(Math.abs(g)),g>=0?'pos':'neg');set('dvT',ta?Math.round(tt/ta*100)+'%':'–');
- const e=$('pctSum');if(e){e.textContent=r2(ps)+'%';e.className='num pctsum'+(Math.abs(ps-100)>0.05?' bad':'')}
-}
-
-const price=it=>{const r=resolve(it.code);return r?CAT[r.ctr].list:(+it.list||0)};
-const net=(c,it)=>price(it)*(1-(+c.disc||0)/100);
-function mst(c,own){if(c.kind==='exist'){const m=CBY[c.cid],ch=+c.disc!==m.disc||+(c.days??0)!==m.days;
-  return `<span class="erp">ERP: ${m.disc}% · ${m.days?m.days+' días':'contado'}</span>${ch?`<span class="mod">Modificado solo en el plan</span>${own?'<button class="x" data-act="resetM" title="Volver a los valores del ERP">↺ ERP</button>':''}`:''}`}
- if(c.kind==='new')return '<span class="erp">Cliente nuevo: escribe descuento y crédito</span>';return ''}
-function spread(arr,days,N){const out=Array(N).fill(0),k=Math.floor(days/30),f=(days%30)/30;arr.forEach((v,m)=>{if(m+k<N)out[m+k]+=v*(1-f);if(m+k+1<N)out[m+k+1]+=v*f});return out}
-function avgDays(){let w=0,t=0;for(const r in S.data)S.data[r].forEach(c=>{const v=sum(custMonths(c));w+=v*(+c.days||0);t+=v});return t?w/t:30}
-function custMonths(c){const m=z();c.items.forEach(it=>{const p=net(c,it);it.qty.forEach((v,i)=>m[i]+=(+v||0)*p)});c.extra.forEach((v,i)=>m[i]+=+v||0);return m}
-function repMonths(r){const m=z();(S.data[r]||[]).forEach(c=>custMonths(c).forEach((v,i)=>m[i]+=v));return m}
-const sum=a=>a.reduce((x,y)=>x+y,0);
-const $=id=>document.getElementById(id);
-
+ set('daT',fmt(ta));set('dcT',fmt(tt));set('dgT',(g>=0?'+':'')+fmt(g),g>=0?'pos':'neg');set('dvT',ta?Math.round(tt/ta*100)+'%':'–');
+ const e=$('pctSum');if(e){e.textContent=r2(ps)+'%';e.className='num pctsum'+(Math.abs(ps-100)>0.05?' bad':'')}}
 function drawTop(){
  const per=REPS.map(r=>({...r,m:repMonths(r.id)}));
  const months=z();per.forEach(p=>p.m.forEach((v,i)=>months[i]+=v));
- const dAmt=S.dir.pct.map(p=>S.dir.total*p/100);
- const total=sum(months),max=Math.max(...months,...dAmt,1);
+ const dAmt=dirMonths(),total=sum(months),max=Math.max(...months,...dAmt,1);
  $('annual').textContent=fmt(total);
- const dT=sum(dAmt);$('annualSub').textContent='Meta del director '+fmt(dT)+' · avance '+(dT?Math.round(total/dT*100):0)+'% · '+per.reduce((n,p)=>n+(S.data[p.id]||[]).length,0)+' clientes';
+ const dT=sum(dAmt);$('annualSub').textContent='Meta de la empresa '+fmt(dT)+' · avance '+(dT?Math.round(total/dT*100):0)+'% · '+per.reduce((n,p)=>n+(S.data[p.id]||[]).length,0)+' clientes';
  const topRep=Math.max(...per.map(p=>sum(p.m)),1);
- $('repBars').innerHTML=per.map(p=>`<div class="rp"><span>${p.n}</span><span class="bar"><i style="width:${sum(p.m)/topRep*100}%;background:${p.c}"></i></span><span class="num">${fmt(sum(p.m))}</span></div>`).join('');
+ $('repBars').innerHTML=per.length?per.map(p=>`<div class="rp"><span>${esc(p.n)}</span><span class="bar"><i style="width:${sum(p.m)/topRep*100}%;background:${p.c}"></i></span><span class="num">${fmt(sum(p.m))}</span></div>`).join(''):'<p class="note">Aún no hay vendedores en el plan.</p>';
  $('chart').innerHTML=M.map((_,i)=>`<div class="col${PEAK[i]?' cpk':''}" title="${M[i]}: equipo ${fmt(months[i])} · meta ${fmt(dAmt[i])}">${per.map(p=>`<span style="height:${p.m[i]/max*100}%;background:${p.c}"></span>`).join('')}<div class="mk" style="bottom:${dAmt[i]/max*100}%"></div></div>`).join('');
- $('mlab').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}${EXPO[i]?'<b class="dotx" title="${EXPO[i]}"></b>':''}${ARR[i]?`<b class="dotx" style="background:var(--o)" title="Llega ${ARR[i].t} · ${ARR[i].d}"></b>`:''}</span>`).join('');
+ $('mlab').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}${EXPO[i]?`<b class="dotx" title="${EXPO[i]}"></b>`:''}${ARR[i]?`<b class="dotx" style="background:var(--o)" title="Llega ${ARR[i].t} · ${ARR[i].d}"></b>`:''}</span>`).join('');
  $('mval').innerHTML=months.map(v=>`<span>${v>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v/1000)+'k'}</span>`).join('');
- $('legend').innerHTML=per.map(p=>`<span><b style="background:${p.c}"></b>${p.n}</span>`).join('')+'<span><b style="background:transparent;border-top:3px dashed #111;border-radius:0;height:0;width:16px"></b>Meta del director</span>';
- drawDirNums();drawPlan();drawScen();drawAlloc();drawStaff();
- $('tabs').querySelectorAll('[data-rep]').forEach(b=>{b.querySelector('small').textContent=fmt(sum(repMonths(b.dataset.rep)))});
-}
-
-
-const isDirV=()=>S.me==='dir';
-const dirMonths=()=>S.dir.pct.map(p=>S.dir.total*p/100);
-const repTarget=id=>dirMonths().map(v=>v*(+S.dir.rep[id]||0)/100);
-function drawAlloc(){const t=$('allocTbl');if(!t)return;if(t.contains(document.activeElement)){REPS.forEach(r=>{const tg=sum(repTarget(r.id)),cp=sum(repMonths(r.id)),tr=t.querySelector(`[data-ra=${r.id}]`).closest('tr');tr.cells[2].textContent=fmt(tg);tr.cells[3].textContent=fmt(cp);tr.cells[4].textContent=tg?Math.round(cp/tg*100)+'%':'–';tr.cells[4].className='num '+(tg&&cp>=tg?'pos':'neg')});const ps=sum(REPS.map(r=>+S.dir.rep[r.id]||0)),lr=t.rows[t.rows.length-1];lr.cells[1].textContent=r2(ps)+'%';lr.cells[1].className='num '+(Math.abs(ps-100)>0.05?'neg':'');lr.cells[2].textContent=fmt(S.dir.total*ps/100);return}const ed=S.me==='dir'&&!S.conf,ps=sum(REPS.map(r=>+S.dir.rep[r.id]||0));
- t.innerHTML=`<thead><tr><th>Vendedor</th><th>% asignado</th><th>Meta asignada 2027</th><th>Plan capturado</th><th>Avance</th></tr></thead><tbody>${REPS.map(r=>{const tg=sum(repTarget(r.id)),cp=sum(repMonths(r.id));return `<tr><td><b style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.c};margin-right:6px"></b>${r.n}</td><td><input type="number" min="0" max="100" step="0.5" value="${+S.dir.rep[r.id]||0}" data-ra="${r.id}" aria-label="% ${r.n}" ${ed?'':'disabled'}></td><td class="num">${fmt(tg)}</td><td class="num">${fmt(cp)}</td><td class="num ${tg&&cp>=tg?'pos':'neg'}">${tg?Math.round(cp/tg*100)+'%':'–'}</td></tr>`}).join('')}
+ $('legend').innerHTML=per.map(p=>`<span><b style="background:${p.c}"></b>${esc(p.n)}</span>`).join('')+'<span><b style="background:transparent;border-top:3px dashed #111;border-radius:0;height:0;width:16px"></b>Meta de la empresa</span>';
+ drawDirNums();if(isDirV()){drawPlan();drawScen();drawAlloc()}drawStaff();
+ $('tabs').querySelectorAll('[data-rep]').forEach(b=>{b.querySelector('small').textContent=fmt(sum(repMonths(b.dataset.rep)))})}
+function drawAlloc(){const t=$('allocTbl');if(!t)return;
+ if(t.contains(document.activeElement)){REPS.forEach(r=>{const f=t.querySelector(`[data-ra=${r.id}]`);if(!f)return;const tg=sum(repTarget(r.id)),cp=sum(repMonths(r.id)),tr=f.closest('tr');tr.cells[2].textContent=fmt(tg);tr.cells[3].textContent=fmt(cp);tr.cells[4].textContent=tg?Math.round(cp/tg*100)+'%':'–';tr.cells[4].className='num '+(tg&&cp>=tg?'pos':'neg')});const ps=sum(REPS.map(r=>+S.dir.rep[r.id]||0)),lr=t.rows[t.rows.length-1];lr.cells[1].textContent=r2(ps)+'%';lr.cells[1].className='num '+(Math.abs(ps-100)>0.05?'neg':'');lr.cells[2].textContent=fmt(S.dir.total*ps/100);return}
+ const ed=S.me==='dir'&&!S.conf,ps=sum(REPS.map(r=>+S.dir.rep[r.id]||0));
+ t.innerHTML=`<thead><tr><th>Vendedor</th><th>% asignado</th><th>Meta asignada ${YEAR}</th><th>Plan capturado</th><th>Avance</th></tr></thead><tbody>${REPS.map(r=>{const tg=sum(repTarget(r.id)),cp=sum(repMonths(r.id));return `<tr><td><b style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.c};margin-right:6px"></b>${esc(r.n)}</td><td><input type="number" min="0" max="100" step="0.5" value="${+S.dir.rep[r.id]||0}" data-ra="${r.id}" aria-label="% ${esc(r.n)}" ${ed?'':'disabled'}></td><td class="num">${fmt(tg)}</td><td class="num">${fmt(cp)}</td><td class="num ${tg&&cp>=tg?'pos':'neg'}">${tg?Math.round(cp/tg*100)+'%':'–'}</td></tr>`}).join('')}
  <tr class="sum"><td>Total</td><td class="num ${Math.abs(ps-100)>0.05?'neg':''}">${r2(ps)}%</td><td class="num">${fmt(S.dir.total*ps/100)}</td><td class="num">${fmt(sum(teamMonths()))}</td><td></td></tr></tbody>`}
+function drawRepSetup(){const box=$('repSetup');if(!box)return;const ed=isDirUser()&&!S.conf;
+ const inPlan=new Set(REPS.map(r=>r.uid));
+ box.innerHTML=`<div class="chips">${REPS.map(r=>`<span class="chip"><b style="background:${r.c}"></b>${esc(r.n)} <small>${(S.data[r.id]||[]).length} clientes</small>${ed?`<button class="x" data-rm="${r.uid}" aria-label="Quitar ${esc(r.n)}">✕</button>`:''}</span>`).join('')||'<span class="note">Agrega a los vendedores que van a capturar su plan.</span>'}</div>
+  ${ed?`<div class="addrep"><select id="repAdd" aria-label="Usuario"><option value="">— Elegir usuario del ERP —</option>${USERS.filter(u=>!inPlan.has(u.id)).map(u=>`<option value="${u.id}">${esc(u.name)}${u.role?' · '+esc(u.role):''}</option>`).join('')}</select><button class="primary" data-addrep="1">Agregar vendedor</button></div>`:''}`}
 function drawStaff(){const dir=isDirV();['dirBox','scBox','plan'].forEach(id=>{const e=$(id);if(e)e.style.display=dir?'':'none'});$('staffHero').style.display=dir?'none':'';
  if(dir)return;const r=REPS.find(x=>x.id===S.me),co=dirMonths();
- if(!r){$('shTitle').textContent='Meta de la empresa 2027';$('shK').innerHTML=`<div class="k3"><span class="lbl">Meta de la empresa 2027</span><b class="num">${fmt(sum(co))}</b></div><div class="k3 me"><span class="lbl">Tu usuario aún no tiene meta de venta asignada.</span></div>`;$('shChart').innerHTML='';$('shL').innerHTML='';$('shT').innerHTML=`<thead><tr><th></th>${MH()}<th>Total</th></tr></thead><tbody><tr class="sum"><td>Meta de la empresa</td>${co.map(v=>`<td class="num">${fmt(v)}</td>`).join('')}<td class="num">${fmt(sum(co))}</td></tr></tbody>`;shade($('shT'));return}
+ if(!r){$('shTitle').textContent='Meta de la empresa '+YEAR;$('shK').innerHTML=`<div class="k3"><span class="lbl">Meta de la empresa ${YEAR}</span><b class="num">${fmt(sum(co))}</b></div><div class="k3 me"><span class="lbl">Tu usuario no captura plan de venta. Puedes ver el plan de todo el equipo.</span></div>`;$('shChart').innerHTML='';$('shL').innerHTML='';$('shT').innerHTML=`<thead><tr><th></th>${MH()}<th>Total</th></tr></thead><tbody><tr class="sum"><td>Meta de la empresa</td>${co.map(v=>`<td class="num">${fmt(v)}</td>`).join('')}<td class="num">${fmt(sum(co))}</td></tr></tbody>`;shade($('shT'));return}
  const tg=repTarget(r.id),pl=repMonths(r.id);
- $('shTitle').textContent='Hola, '+r.n+': tu meta 2027';
+ $('shTitle').textContent='Hola, '+r.n+': tu meta '+YEAR;
  const T=sum(tg),P=sum(pl),av=T?Math.round(P/T*100):0;
- $('shK').innerHTML=`<div class="k3"><span class="lbl">Meta de la empresa 2027</span><b class="num">${fmt(sum(co))}</b></div>
-  <div class="k3"><span class="lbl">Tu meta asignada (${r2(+S.dir.rep[r.id]||0)}%)</span><b class="num">${fmt(T)}</b></div>
-  <div class="k3 me"><span class="lbl">Tu plan capturado · avance ${av}%</span><b class="num">${fmt(P)}</b><div class="bar"><i style="width:${Math.min(100,av)}%"></i></div></div>`;
+ $('shK').innerHTML=`<div class="k3"><span class="lbl">Meta de la empresa ${YEAR}</span><b class="num">${fmt(sum(co))}</b></div>
+  <div class="k3"><span class="lbl">Tu meta asignada${S.dir.rep[r.id]!=null?' ('+r2(+S.dir.rep[r.id])+'%)':''}</span><b class="num">${S.dir.rep[r.id]!=null?fmt(T):'Pendiente'}</b></div>
+  <div class="k3 me"><span class="lbl">Tu plan capturado${T?' · avance '+av+'%':''}</span><b class="num">${fmt(P)}</b><div class="bar"><i style="width:${Math.min(100,av)}%"></i></div></div>`;
  const mx=Math.max(...tg,...pl,1)*1.08;
  $('shChart').innerHTML=M.map((_,i)=>`<div class="col${PEAK[i]?' cpk':''}" title="${M[i]}: plan ${fmt(pl[i])} · meta ${fmt(tg[i])}"><span style="height:${pl[i]/mx*100}%;background:var(--b)"></span><div class="mk" style="bottom:${tg[i]/mx*100}%"></div></div>`).join('');
  $('shL').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}</span>`).join('');
@@ -557,23 +571,18 @@ function drawStaff(){const dir=isDirV();['dirBox','scBox','plan'].forEach(id=>{c
  $('shT').innerHTML=`<thead><tr><th></th>${MH()}<th>Total</th></tr></thead><tbody>${row('Meta de la empresa',co)}${row('Tu meta asignada',tg,'sum')}${row('Tu plan capturado',pl)}
   <tr class="sum"><td>Diferencia</td>${df.map(v=>`<td class="num gap ${v>=0?'pos':'neg'}">${v>=0?'+':''}${fmt(v)}</td>`).join('')}<td class="num gap ${sum(df)>=0?'pos':'neg'}">${fmt(sum(df))}</td></tr></tbody>`;
  shade($('shT'))}
-function drawTabs(){
- $('tabs').innerHTML=REPS.map(r=>`<button class="tab" role="tab" data-rep="${r.id}" aria-selected="${S.tab===r.id}"><span style="width:10px;height:10px;border-radius:3px;background:${r.c}"></span>${r.n}<small class="num"></small></button>`).join('');
-}
-
-function rowCells(c,it){
- const p=price(it),n=net(c,it),pz=sum(it.qty.map(Number));
- return {p,n,pz,v:pz*n};
-}
+function drawTabs(){$('tabs').innerHTML=REPS.map(r=>`<button class="tab" role="tab" data-rep="${r.id}" aria-selected="${S.tab===r.id}"><span style="width:10px;height:10px;border-radius:3px;background:${r.c}"></span>${esc(r.n)}<small class="num"></small></button>`).join('')}
+const canEdit=r=>!S.conf&&(isDirUser()?(S.me==='dir'||S.me===r.id):S.my.user_id===r.uid);
 function drawRep(){
- const r=REPS.find(x=>x.id===S.tab),own=(S.me===r.id||S.me==='dir')&&!S.conf,dis=own?'':'disabled';
- const list=S.data[r.id]||[];
- let h=`<div class="rephead"><h2>${r.n}</h2>${own?'':`<span class="ro">Solo lectura: lo captura ${r.n}</span>`}</div>`;
+ const r=REPS.find(x=>x.id===S.tab);
+ if(!r){$('rep').innerHTML=`<div class="box"><p>${isDirUser()?'Agrega a los vendedores en «Meta del director › Vendedores del plan» para empezar.':'El director aún no agrega vendedores al plan.'}</p></div>`;return}
+ const own=canEdit(r),dis=own?'':'disabled',list=S.data[r.id]||[];
+ let h=`<div class="rephead"><h2>${esc(r.n)}</h2>${own?'':`<span class="ro">Solo lectura${S.conf?' · plan confirmado':': lo captura '+esc(r.n)}</span>`}</div>`;
  h+=list.map(c=>{
   const rows=c.items.map(it=>{const k=rowCells(c,it),rs=resolve(it.code),known=!!rs,P=rs&&CAT[rs.ctr];return `<tr data-c="${c.id}" data-i="${it.id}">
    <td><input class="code" value="${esc(it.code)}" data-f="code" aria-label="Código CTR o SYD, o vehículo y año" placeholder="Código o vehículo + año" autocomplete="off" ${dis}></td>
-   <td class="desc">${known?`<b>${esc(P.cat)}</b> · ${esc(P.veh)}<div class="via">${P.cat==='Kit promoción'?'Juego delantero completo':rs.via==='SYD'?'SYD '+esc(it.code.toUpperCase())+' → CTR '+esc(rs.ctr):'CTR · SYD '+esc(P.syd)}</div>`:(it.code?'<span style="color:var(--r)">Código no encontrado</span>':'<span class="via">CTR o SYD</span>')}</td>
-   <td>${known?fmt(k.p):`<input class="money" type="number" min="0" value="${it.list||''}" data-f="list" aria-label="Precio lista" ${dis}>`}</td>
+   <td class="desc">${known?`<b>${esc(P.cat)}${P.pos?' '+P.pos:''}</b> · ${esc(P.veh)}<div class="via">${P.kit?'Juego delantero completo':rs.via==='SYD'?'SYD '+esc(String(it.code).toUpperCase())+' → CTR '+esc(rs.ctr):'CTR '+esc(rs.ctr)+(P.syd?' · SYD '+esc(P.syd):'')} · stock ${P.stk}</div>`:(it.code?(pendingCodes.has(String(it.code).toUpperCase())?'<span class="via">Buscando…</span>':'<span style="color:var(--r)">Código no encontrado</span>'):'<span class="via">CTR, SYD o vehículo + año</span>')}</td>
+   <td>${known?fmt(k.p):`<input class="money" type="number" min="0" value="${it.list??''}" data-f="list" aria-label="Precio lista" ${dis}>`}</td>
    <td class="num" data-o="net">${fmt(k.n)}</td>
    ${it.qty.map((v,i)=>`<td><input type="number" min="0" inputmode="numeric" value="${v||''}" data-f="q" data-m="${i}" aria-label="${M[i]} piezas" ${dis}></td>`).join('')}
    <td class="num" data-o="pz">${k.pz.toLocaleString('es-MX')}</td><td class="num" data-o="v">${fmt(k.v)}</td>
@@ -583,14 +592,14 @@ function drawRep(){
    <div class="ch">
     <select class="name" data-f="pick" aria-label="Cliente" ${dis}>
      <option value="" ${!c.kind?'selected':''}>— Elegir cliente —</option>
-     <optgroup label="Clientes registrados">${CUSTS.map(m=>{const o=ownerOf(m.id),mine=c.kind==='exist'&&c.cid===m.id,taken=o&&!mine;return `<option value="${m.id}" ${mine?'selected':''} ${taken?'disabled':''}>${esc(m.n)} (${m.id})${taken?' · asignado a '+REPS.find(r=>r.id===o).n:''}</option>`}).join('')}</optgroup>
      <option value="new" ${c.kind==='new'?'selected':''}>${c.kind==='new'?tmpName(c.tmp)+' (cliente nuevo temporal)':'+ Cliente nuevo (temporal)'}</option>
+     <optgroup label="Clientes del ERP">${CUSTS.map(m=>{const o=ownerOf(m.id),mine=c.kind==='exist'&&c.cid===m.id,taken=o&&!mine;return `<option value="${m.id}" ${mine?'selected':''} ${taken?'disabled':''}>${esc(m.n)} (${esc(m.code)})${taken?' · asignado a '+esc(REPS.find(x=>x.id===o)?.n||''):''}</option>`}).join('')}</optgroup>
     </select>
     ${c.kind==='new'?`<input class="note2" value="${esc(c.note||'')}" data-f="note" placeholder="Referencia: nombre, zona…" aria-label="Referencia del cliente nuevo" ${dis}>`:''}
-    <select data-f="lvl" aria-label="Nivel" ${dis}>${Object.keys(LEVELS).map(l=>`<option ${c.lvl===l?'selected':''}>${l}</option>`).join('')}<option ${c.lvl==='Otro'?'selected':''}>Otro</option></select>
-    <label class="note">Desc. <input class="disc" type="number" min="0" max="80" step="0.5" value="${c.disc}" data-f="disc" ${dis}>%</label>
-    <label class="note">Crédito <input class="disc" type="number" min="0" max="180" step="1" value="${c.days??0}" data-f="days" aria-label="Días de crédito" ${dis}> días</label>
-    <div class="ct"><div class="note">Total cliente 2027</div><b class="num" data-o="ctot">${fmt(sum(cm))}</b></div>
+    <select data-f="lvl" aria-label="Nivel" ${dis}><option value="" ${!c.lvl?'selected':''}>Nivel</option>${Object.keys(LEVELS).map(l=>`<option ${c.lvl===l?'selected':''}>${l}</option>`).join('')}<option ${c.lvl==='Otro'?'selected':''}>Otro</option></select>
+    <label class="note">Desc. <input class="disc" type="number" min="0" max="90" step="0.5" value="${c.disc}" data-f="disc" ${dis}>%</label>
+    <label class="note">Crédito <input class="disc" type="number" min="0" max="365" step="1" value="${c.days??0}" data-f="days" aria-label="Días de crédito" ${dis}> días</label>
+    <div class="ct"><div class="note">Total cliente ${YEAR}</div><b class="num" data-o="ctot">${fmt(sum(cm))}</b></div>
     ${own?`<button class="x" data-act="delCust" aria-label="Quitar cliente">✕</button>`:''}
     <div class="mst" data-o="mst">${mst(c,own)}</div>
    </div>
@@ -599,18 +608,17 @@ function drawRep(){
     <tbody>${rows}
      <tr class="extra" data-c="${c.id}"><td colspan="4">Venta adicional (otros productos) $</td>
       ${c.extra.map((v,i)=>`<td><input class="money" type="number" min="0" step="1000" value="${v||''}" data-f="x" data-m="${i}" aria-label="${M[i]} venta adicional" ${dis}></td>`).join('')}
-      <td></td><td class="num" data-o="xt">${fmt(sum(c.extra.map(Number)))}</td><td></td></tr>
+      <td></td><td class="num" data-o="xt">${fmt(sum(c.extra))}</td><td></td></tr>
      <tr class="sum"><td colspan="4">Total por mes</td>${cm.map((v,i)=>`<td class="num" data-o="cm${i}">${fmt(v)}</td>`).join('')}<td></td><td class="num" data-o="ctot2">${fmt(sum(cm))}</td><td></td></tr>
     </tbody></table></div>
    ${own?`<div class="acts"><button class="add" data-act="addItem">+ Ítem clave</button></div>`:''}
   </div>`}).join('');
+ if(!list.length)h+=`<p class="note" style="margin:0 0 12px">${own?'Agrega tu primer cliente para empezar tu plan.':'Sin clientes capturados todavía.'}</p>`;
  const rm=repMonths(r.id);
  h+=own?`<div class="acts" style="padding:0 0 14px"><button class="primary" data-act="addCust">+ Agregar cliente</button></div>`:'';
- h+=`<div class="reptot"><h3>Meta de ${r.n} por mes · ${fmt(sum(rm))}</h3><div class="scroll"><table><thead><tr><th>Vendedor</th>${MH()}<th>Total</th></tr></thead>
-  <tbody><tr class="sum"><td>${r.n}</td>${rm.map((v,i)=>`<td class="num" data-o="rm${i}">${fmt(v)}</td>`).join('')}<td class="num" data-o="rmt">${fmt(sum(rm))}</td></tr></tbody></table></div></div>`;
- $('rep').innerHTML=h;shade($('rep'));
-}
-
+ h+=`<div class="reptot"><h3>Plan de ${esc(r.n)} por mes · ${fmt(sum(rm))}</h3><div class="scroll"><table><thead><tr><th>Vendedor</th>${MH()}<th>Total</th></tr></thead>
+  <tbody><tr class="sum"><td>${esc(r.n)}</td>${rm.map((v,i)=>`<td class="num" data-o="rm${i}">${fmt(v)}</td>`).join('')}<td class="num" data-o="rmt">${fmt(sum(rm))}</td></tr></tbody></table></div></div>`;
+ $('rep').innerHTML=h;shade($('rep'))}
 function refreshNumbers(){
  const box=$('rep');
  (S.data[S.tab]||[]).forEach(c=>{
@@ -619,40 +627,34 @@ function refreshNumbers(){
   const card=box.querySelector(`.cust[data-c="${c.id}"]`);if(!card)return;const cm=custMonths(c);
   cm.forEach((v,i)=>card.querySelector(`[data-o=cm${i}]`).textContent=fmt(v));
   card.querySelector('[data-o=ctot]').textContent=card.querySelector('[data-o=ctot2]').textContent=fmt(sum(cm));
-  card.querySelector('[data-o=xt]').textContent=fmt(sum(c.extra.map(Number)));
- });
+  card.querySelector('[data-o=xt]').textContent=fmt(sum(c.extra))});
  const rm=repMonths(S.tab);rm.forEach((v,i)=>{const e=box.querySelector(`[data-o=rm${i}]`);if(e)e.textContent=fmt(v)});
  const t=box.querySelector('[data-o=rmt]');if(t)t.textContent=fmt(sum(rm));
- const h3=box.querySelector('.reptot h3');if(h3)h3.textContent=`Meta de ${REPS.find(x=>x.id===S.tab).n} por mes · ${fmt(sum(rm))}`;
- drawTop();
-}
+ const h3=box.querySelector('.reptot h3'),r=REPS.find(x=>x.id===S.tab);if(h3&&r)h3.textContent=`Plan de ${r.n} por mes · ${fmt(sum(rm))}`;
+ drawTop()}
 
-function findC(id){for(const r in S.data){const c=S.data[r].find(x=>x.id===id);if(c)return c}}
-
+// ---------- plan de compra y caja (director) ----------
 const MO=['Dic 26',...M];
 function demand(){const d={};const add=(c,qa)=>{d[c]=d[c]||z();qa.forEach((v,i)=>d[c][i]+=v)};const xs=z();
  for(const r in S.data)S.data[r].forEach(c=>{c.items.forEach(it=>{const rs=resolve(it.code);if(!rs)return;const qa=it.qty.map(v=>+v||0);
   const k=KITS.find(x=>x.k===rs.ctr);if(k)k.comp.forEach(([cc,n])=>add(cc,qa.map(v=>v*n)));else add(rs.ctr,qa)});c.extra.forEach((v,i)=>xs[i]+=+v||0)});
  return{d,xs}}
-function skuInfo(c){if(KC[c])return{list:KC[c][0],stk:KC[c][1],inc:KC[c][2],desc:(KTYPE[c.replace(/[LR]$/,'')]||'')+' · kit',real:true};
- if(CAT[c])return{list:CAT[c].list,stk:(SSTK[c]||[0,0])[0],inc:(SSTK[c]||[0,0])[1],desc:CAT[c].cat+' · '+CAT[c].veh,real:false};return{list:0,stk:0,inc:0,desc:'',real:false}}
+function skuInfo(c){const p=CAT[c];if(!p)return{list:0,stk:0,inc:0,cost:0,desc:''};return{list:p.list,stk:p.stk,inc:p.inc,cost:p.cost>0?p.cost:p.list*S.P.cost/100,desc:p.cat+(p.pos?' '+p.pos:'')+' · '+p.veh}}
 function plan(){const P=S.P,{d,xs}=demand();const rows=[];
  for(const [c,dm] of Object.entries(d)){if(!sum(dm))continue;const inf=skuInfo(c);let st=inf.stk;const arr=z();arr[0]+=inf.inc;const ord=Array(9).fill(0);let short=0;const shortM=[0,0,0];
   for(let m=0;m<12;m++){if(m>=3){const need=dm[m]+P.ss*(dm[m+1]??dm[m]),pr=st+arr[m];if(pr<need&&m-4<=7){const qq=Math.ceil(need-pr);arr[m]+=qq;ord[m-3]+=qq}}
    st+=arr[m];const sv=Math.min(st,dm[m]);if(m<3){shortM[m]=dm[m]-sv;short+=dm[m]-sv}st-=sv}
-  const cost=inf.list*P.cost/100;rows.push({c,...inf,dem:sum(dm),ord,tot:sum(ord),cost,val:sum(ord)*cost,short,shortM,lostV:0})}
+  rows.push({c,...inf,dem:sum(dm),ord,tot:sum(ord),val:sum(ord)*inf.cost,short,shortM})}
  rows.sort((a,b)=>b.val-a.val);
- // venta adicional: surtido estimado, pedido 4 meses antes (desde la llegada de abril)
  const xo=Array(9).fill(0);for(let m=3;m<12;m++)xo[m-3]=xs[m]*P.costx/100;
- // pagos a fábrica por mes (índice -1 = dic 26)
- const pay=Array(13).fill(0);let pend=0;const put=(o,v)=>{const t=o-1+P.pay;if(t<=11)pay[t+1]+=v;else pend+=v};rows.forEach(r=>r.ord.forEach((q,o)=>put(o,q*r.cost)));xo.forEach((v,o)=>put(o,v));
- const sales=teamMonths();const coll=Array(13).fill(0);coll[1]+=P.ar;for(const r in S.data)S.data[r].forEach(c=>spread(custMonths(c),+c.days||0,13).forEach((v,i)=>{if(i<12)coll[i+1]+=v}));const exp=[0,...Array(12).fill(P.fijo+P.vr)];const sl=[0,...sales];
- const net=coll.map((v,i)=>v-exp[i]-pay[i]);let cum=P.caja;const bal=net.map(v=>cum+=v);
- return{rows,xo,pay,pend,sales:sl,coll,exp,net,bal,arEnd:sum(sales)+P.ar-sum(coll)}}
+ const pay=Array(13).fill(0);let pend=0;const put=(o,v)=>{const t=o-1+(+P.pay);if(t<=11)pay[t+1]+=v;else pend+=v};rows.forEach(r=>r.ord.forEach((q,o)=>put(o,q*r.cost)));xo.forEach((v,o)=>put(o,v));
+ const sales=teamMonths();const coll=Array(13).fill(0);coll[1]+=+P.ar||0;for(const r in S.data)S.data[r].forEach(c=>spread(custMonths(c),+c.days||0,13).forEach((v,i)=>{if(i<12)coll[i+1]+=v}));const exp=[0,...Array(12).fill((+P.fijo||0)+(+P.vr||0))];const sl=[0,...sales];
+ const netf=coll.map((v,i)=>v-exp[i]-pay[i]);let cum=+P.caja||0;const bal=netf.map(v=>cum+=v);
+ return{rows,xo,pay,pend,sales:sl,coll,exp,net:netf,bal,arEnd:sum(sales)+(+P.ar||0)-sum(coll)}}
 function drawPlan(){if(!$('cash'))return;const p=plan(),P=S.P;
  const minB=Math.min(...p.bal),minI=p.bal.indexOf(minB),poV=sum(p.rows.map(r=>r.val))+sum(p.xo);
- $('kpis').innerHTML=[['Venta plan 2027',fmt(sum(p.sales)),''],['Cobranza en 2027',fmt(sum(p.coll)),''],['Compra a fábrica (borrador)',fmt(poV),''],
-  ['Punto de equilibrio (venta mensual)',fmt((P.fijo+P.vr)/(1-P.costx/100)),''],['Por pagar a fábrica en 2028',fmt(p.pend),''],['Caja más baja',fmt(minB)+' · '+MO[minI],minB<0?'bad':'good'],['Caja al cierre dic 27',fmt(p.bal[12]),p.bal[12]<0?'bad':'good'],['Por cobrar al cierre',fmt(p.arEnd),'']]
+ $('kpis').innerHTML=[['Venta plan '+YEAR,fmt(sum(p.sales)),''],['Cobranza en '+YEAR,fmt(sum(p.coll)),''],['Compra a fábrica (borrador)',fmt(poV),''],
+  ['Punto de equilibrio (venta mensual)',fmt(((+P.fijo||0)+(+P.vr||0))/(1-P.costx/100)),''],['Por pagar a fábrica en '+(YEAR+1),fmt(p.pend),''],['Caja más baja',fmt(minB)+' · '+MO[minI],minB<0?'bad':'good'],['Caja al cierre dic '+String(YEAR).slice(2),fmt(p.bal[12]),p.bal[12]<0?'bad':'good'],['Por cobrar al cierre',fmt(p.arEnd),'']]
   .map(([a,b,c])=>`<div class="kpi ${c}"><span class="lbl">${a}</span><b class="num">${b}</b></div>`).join('');
  const row=(l,a,cls='')=>`<tr class="${cls}"><td>${l}</td>${a.map(v=>`<td class="num ${v<0?'neg':''}">${fmt(v)}</td>`).join('')}<td class="num">${fmt(sum(a))}</td></tr>`;
  $('cash').innerHTML=`<thead><tr><th></th><th>Dic 26</th>${MH()}<th>Total</th></tr></thead><tbody>
@@ -660,43 +662,42 @@ function drawPlan(){if(!$('cash'))return;const p=plan(),P=S.P;
   <tr class="sum"><td>Caja acumulada</td>${p.bal.map(v=>`<td class="num ${v<0?'neg':''}">${fmt(v)}</td>`).join('')}<td></td></tr></tbody>`;
  const oh=Array.from({length:9},(_,o)=>`<th>${MO[o]}<span class="tg ex">llega ${M[o+3]}</span></th>`).join('');
  const vis=p.rows.filter(r=>r.tot>0);
- $('po').innerHTML=`<thead><tr><th>Código</th><th style="text-align:left">Descripción</th><th>Stock hoy</th><th>En tránsito</th><th>Venta 2027</th>${oh}<th>Total pzas</th><th>Costo</th></tr></thead><tbody>
-  ${vis.map(r=>`<tr><td>${esc(r.c)}</td><td class="desc">${esc(r.desc)}${r.real?'':' <span class="via">(ejemplo)</span>'}</td><td class="num">${r.stk}</td><td class="num">${r.inc}</td><td class="num">${r.dem}</td>${r.ord.map(q=>`<td class="num ${q?'o':''}">${q||''}</td>`).join('')}<td class="num"><b>${r.tot}</b></td><td class="num">${fmt(r.val)}</td></tr>`).join('')}
+ $('po').innerHTML=`<thead><tr><th>Código</th><th style="text-align:left">Descripción</th><th>Stock hoy</th><th>En tránsito</th><th>Venta ${YEAR}</th>${oh}<th>Total pzas</th><th>Costo</th></tr></thead><tbody>
+  ${vis.map(r=>`<tr><td>${esc(r.c)}</td><td class="desc">${esc(r.desc)}</td><td class="num">${r.stk}</td><td class="num">${r.inc}</td><td class="num">${r.dem}</td>${r.ord.map(q=>`<td class="num ${q?'o':''}">${q||''}</td>`).join('')}<td class="num"><b>${r.tot}</b></td><td class="num">${fmt(r.val)}</td></tr>`).join('')||'<tr><td colspan="16" class="note">Todavía no hay piezas que pedir con el plan capturado.</td></tr>'}
   <tr><td colspan="5">Surtido para venta adicional (estimado en $)</td>${p.xo.map(v=>`<td class="num ${v?'o':''}">${v?fmt(v):''}</td>`).join('')}<td></td><td class="num">${fmt(sum(p.xo))}</td></tr>
   <tr class="sum"><td colspan="5">Total a pagar por pedido</td>${Array.from({length:9},(_,o)=>fmt(sum(p.rows.map(r=>r.ord[o]*r.cost))+p.xo[o])).map(v=>`<td class="num">${v}</td>`).join('')}<td></td><td class="num">${fmt(poV)}</td></tr></tbody>`;
  const rk=p.rows.filter(r=>r.short>0).sort((a,b)=>b.short-a.short);
  $('risk').innerHTML=rk.length?`<thead><tr><th>Código</th><th style="text-align:left">Descripción</th><th>Stock + tránsito</th><th>Faltan Ene</th><th>Faltan Feb</th><th>Faltan Mar</th><th>Total faltante</th></tr></thead><tbody>${rk.map(r=>`<tr><td>${esc(r.c)}</td><td class="desc">${esc(r.desc)}</td><td class="num">${r.stk+r.inc}</td>${r.shortM.map(v=>`<td class="num ${v?'n':''}">${v||''}</td>`).join('')}<td class="num n">${r.short}</td></tr>`).join('')}</tbody>`:'<tbody><tr><td>Sin faltantes: el stock actual cubre enero–marzo.</td></tr></tbody>';
  shade($('cash'));
- const isDir=S.me==='dir',nMet=Object.values(S.data).reduce((n,l)=>n+l.length,0);
+ const nMet=Object.values(S.data).reduce((n,l)=>n+l.length,0);
  $('cbar').className='cbar'+(S.conf?' ok':'');
- $('cbar').innerHTML=S.conf?`<span><b>Plan 2027 confirmado</b> el ${esc(S.conf)} · captura bloqueada. Se cargará al ERP: metas por vendedor, cliente y mes (${nMet} clientes) y ${vis.length} líneas de borrador de compra.</span>${isDir?'<button data-cf="open">Reabrir plan</button>':''}`
-  :`<span>Plan en captura. ${isDir?'Cuando el equipo termine, confírmalo para enviarlo al ERP.':'Solo el director puede confirmarlo.'}</span>${isDir?'<button class="primary" data-cf="ok">Confirmar plan 2027</button>':''}`;
-}
-function drawParams(){const P=S.P,m=v=>Math.round(v).toLocaleString('es-MX');$('pFijo').value=m(P.fijo);$('pVar').value=m(P.vr);$('pCost').value=P.cost;$('pCostX').value=P.costx;$('pSS').value=P.ss;$('pPay').value=P.pay;$('pCaja').value=m(P.caja);$('pAR').value=m(P.ar);
- const dis=S.me!=='dir';['pFijo','pVar','pCost','pCostX','pSS','pPay','pCaja','pAR'].forEach(i=>$(i).disabled=dis)}
-
+ $('cbar').innerHTML=S.conf?`<span><b>Plan ${YEAR} confirmado</b> el ${esc(S.conf)} · captura bloqueada (${nMet} clientes · ${vis.length} líneas de compra).</span><button data-cf="open">Reabrir plan</button>`
+  :`<span>Plan en captura. Cuando el equipo termine, confírmalo para bloquear la captura.</span><button class="primary" data-cf="ok">Confirmar plan ${YEAR}</button>`}
+function drawParams(){const P=S.P,m=v=>Math.round(+v||0).toLocaleString('es-MX'),a=document.activeElement;
+ [['pFijo',m(P.fijo)],['pVar',m(P.vr)],['pCost',P.cost],['pCostX',P.costx],['pSS',P.ss],['pPay',P.pay],['pCaja',m(P.caja)],['pAR',m(P.ar)]].forEach(([id,v])=>{if(a!==$(id))$(id).value=v});
+ const dis=S.me!=='dir'||!!S.conf;['pFijo','pVar','pCost','pCostX','pSS','pPay','pCaja','pAR'].forEach(i=>$(i).disabled=dis)}
 const MON=y=>m=>(['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][m%12])+' '+String(y+Math.floor(m/12)).slice(2);
-const mlab=MON(2027);
-function scen(){const P=S.P,E=S.E,c=P.costx/100,G=P.fijo+P.vr,BE=G/(1-c),g=E.g/100,N=36;
- const sal=Array.from({length:N},(_,m)=>E.s0*(1+g)**m);
+const mlab=MON(YEAR);
+function scen(){const P=S.P,E=S.E,c=P.costx/100,G=(+P.fijo||0)+(+P.vr||0),BE=G/(1-c),g=(+E.g||0)/100,N=36;
+ const sal=Array.from({length:N},(_,m)=>(+E.s0||0)*(1+g)**m);
  const op=sal.map(v=>v*(1-c)-G);const beM=sal.findIndex(v=>v>=BE);
- const ad=avgDays(),cl=spread(sal,ad,N);cl[0]+=P.ar;let cum=P.caja;const cash=sal.map((v,m)=>{const coll=cl[m],pay=m>=4?c*sal[m-4]:0,net=coll-G-pay;cum+=net;return{coll,pay,net,cum}});
- const minC=Math.min(P.caja,...cash.map(x=>x.cum)),minM=cash.findIndex(x=>x.cum===minC);
+ const ad=avgDays(),cl=spread(sal,ad,N);cl[0]+=+P.ar||0;let cum=+P.caja||0;const cash=sal.map((v,m)=>{const coll=cl[m],pay=m>=4?c*sal[m-4]:0,netf=coll-G-pay;cum+=netf;return{coll,pay,net:netf,cum}});
+ const minC=Math.min(+P.caja||0,...cash.map(x=>x.cum)),minM=cash.findIndex(x=>x.cum===minC);
  const posM=cash.findIndex((x,m)=>x.net>=0&&cash.slice(m).every(y=>y.net>=0));
- let acc=0;const opCum=op.map(v=>acc+=v);
- return{BE,G,c,sal,op,opCum,beM,cash,minC,minM,posM,ad}}
-function drawScen(){if(!$('sch'))return;const E=S.E,P=S.P,r=scen(),isDir=S.me==='dir';
- if(document.activeElement!==$('eS0'))$('eS0').value=Math.round(E.s0).toLocaleString('es-MX');$('eG').value=E.g;$('eGv').textContent=E.g.toFixed(1)+'%';
- const tms=Array.from({length:24},(_,m)=>m).filter(m=>m>=1);if(!$('eTm').options.length)$('eTm').innerHTML='<option value="">— libre —</option>'+tms.map(m=>`<option value="${m}">${mlab(m)}</option>`).join('');$('eTm').value=E.tm;
- const when=r.beM<0?'después de 2029':mlab(r.beM);
- $('scAns').innerHTML=`Con ${fmt(E.s0)} en enero y +${E.g.toFixed(1)}% al mes, el equilibrio de <em>${fmt(r.BE)}</em> al mes llega en <em>${when}</em>.`;
- const team=teamMonths(),dAmt=S.dir.pct.map(p=>S.dir.total*p/100),s12=r.sal.slice(0,12);
- const mx=Math.max(r.BE,...s12,...team,...dAmt)*1.08;
+ return{BE,G,c,sal,op,beM,cash,minC,minM,posM,ad}}
+function drawScen(){if(!$('sch'))return;const E=S.E,r=scen(),isDir=S.me==='dir';
+ if(document.activeElement!==$('eS0'))$('eS0').value=Math.round(+E.s0||0).toLocaleString('es-MX');$('eG').value=E.g;$('eGv').textContent=(+E.g||0).toFixed(1)+'%';
+ if(!$('eTm').options.length)$('eTm').innerHTML='<option value="">— libre —</option>'+Array.from({length:23},(_,i)=>i+1).map(m=>`<option value="${m}">${mlab(m)}</option>`).join('');$('eTm').value=E.tm||'';
+ ['eS0','eG','eTm','eTk'].forEach(i=>$(i).disabled=!!S.conf);
+ const when=r.beM<0?'después de '+(YEAR+2):mlab(r.beM);
+ $('scAns').innerHTML=`Con ${fmt(E.s0)} en enero y +${(+E.g||0).toFixed(1)}% al mes, el equilibrio de <em>${fmt(r.BE)}</em> al mes llega en <em>${when}</em>.`;
+ const team=teamMonths(),dAmt=dirMonths(),s12=r.sal.slice(0,12);
+ const mx=Math.max(r.BE,...s12,...team,...dAmt,1)*1.08;
  $('sch').innerHTML=s12.map((v,i)=>`<div class="b" title="${M[i]}: escenario ${fmt(v)} · equipo ${fmt(team[i])}"><i class="${v>=r.BE?'ok':''}" style="height:${v/mx*100}%"></i><span class="tm" style="bottom:${team[i]/mx*100}%"></span><span class="dm" style="bottom:${dAmt[i]/mx*100}%"></span></div>`).join('')+`<div class="be" style="bottom:${r.BE/mx*100}%"><span>Equilibrio ${fmt(r.BE)}</span></div>`;
  $('schL').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}</span>`).join('');
  const capNeed=r.minC<0?-r.minC:0;
- $('scK').innerHTML=[['Gasto mensual',fmt(r.G),''],['Crédito promedio del plan',Math.round(r.ad)+' días',''],['Margen bruto',Math.round((1-r.c)*100)+'%',''],['Venta 2027 del escenario',fmt(sum(s12)),''],
-  ['Equilibrio contable',when,r.beM>=0&&r.beM<12?'good':'bad'],['Flujo de caja positivo desde',r.posM<0?'después de 2029':mlab(r.posM),r.posM>=0&&r.posM<12?'good':'bad'],
+ $('scK').innerHTML=[['Gasto mensual',fmt(r.G),''],['Crédito promedio del plan',Math.round(r.ad)+' días',''],['Margen bruto',Math.round((1-r.c)*100)+'%',''],['Venta '+YEAR+' del escenario',fmt(sum(s12)),''],
+  ['Equilibrio contable',when,r.beM>=0&&r.beM<12?'good':'bad'],['Flujo de caja positivo desde',r.posM<0?'después de '+(YEAR+2):mlab(r.posM),r.posM>=0&&r.posM<12?'good':'bad'],
   ['Capital necesario (caja más baja)',fmt(capNeed)+(r.minM>=0?' · '+mlab(r.minM):''),capNeed?'bad':'good']]
   .map(([a,b,c])=>`<div class="kpi ${c}"><span class="lbl">${a}</span><b class="num">${b}</b></div>`).join('');
  const row=(l,a,cls='')=>`<tr class="${cls}"><td>${l}</td>${a.map(v=>`<td class="num ${v<0?'neg':''}">${fmt(v)}</td>`).join('')}<td class="num ${sum(a)<0?'neg':''}">${fmt(sum(a))}</td></tr>`;
@@ -704,107 +705,114 @@ function drawScen(){if(!$('sch'))return;const E=S.E,P=S.P,r=scen(),isDir=S.me===
  $('scT').innerHTML=`<thead><tr><th></th>${MH()}<th>Total</th></tr></thead><tbody>${row('Venta',s12)}${row('Margen bruto',s12.map(v=>v*(1-r.c)))}${row('Gasto fijo + variable',s12.map(()=>-r.G))}${row('Utilidad operativa',r.op.slice(0,12),'sum')}
   ${row('Cobranza',cs.map(x=>x.coll))}${row('Pago a fábrica',cs.map(x=>-x.pay))}${row('Flujo neto',cs.map(x=>x.net),'sum')}<tr class="sum"><td>Caja acumulada</td>${cs.map(x=>`<td class="num ${x.cum<0?'neg':''}">${fmt(x.cum)}</td>`).join('')}<td></td></tr></tbody>`;
  shade($('scT'));
- const nC=Object.values(S.data).reduce((n,l)=>n+l.length,0);if(!E.tk)E.tk=nC?Math.round(sum(team)/12/nC/1000)*1000||50000:50000;if(document.activeElement!==$('eTk'))$('eTk').value=Math.round(E.tk).toLocaleString('es-MX');
- const kitNet=sum(KITS.map(k=>k.list))/KITS.length*(1-LEVELS.Oro/100);
- const at=m=>({v:s12[m],gap:Math.max(0,s12[m]-team[m])});
- const pts=[0,5,11].map(m=>({m,...at(m)}));
- $('todo').innerHTML=pts.map(p=>`<div><b>${M[p.m]} 2027: ${fmt(p.v)}</b>${Math.ceil(p.v/E.tk)} clientes activos comprando ${fmt(E.tk)} al mes.<br>Brecha contra lo capturado: ${fmt(p.gap)} ≈ ${Math.ceil(p.gap/kitNet)} kits al mes o ${Math.ceil(p.gap/E.tk)} clientes nuevos.</div>`).join('')+
+ if(!E.tk){const nC=Object.values(S.data).reduce((n,l)=>n+l.length,0);E.tk=nC&&sum(team)?Math.max(1000,Math.round(sum(team)/12/nC/1000)*1000):50000}
+ if(document.activeElement!==$('eTk'))$('eTk').value=Math.round(E.tk).toLocaleString('es-MX');
+ const kl=KITS.map(k=>CAT[k.k]?.list||0).filter(Boolean),kitNet=(kl.length?sum(kl)/kl.length:6000)*(1-LEVELS.Oro/100);
+ const pts=[0,5,11].map(m=>({m,v:s12[m],gap:Math.max(0,s12[m]-team[m])}));
+ $('todo').innerHTML=pts.map(p=>`<div><b>${M[p.m]} ${YEAR}: ${fmt(p.v)}</b>${Math.ceil(p.v/E.tk)} clientes activos comprando ${fmt(E.tk)} al mes.<br>Brecha contra lo capturado: ${fmt(p.gap)} ≈ ${Math.ceil(p.gap/kitNet)} kits al mes o ${Math.ceil(p.gap/E.tk)} clientes nuevos.</div>`).join('')+
   `<div><b>Clientes nuevos por mes</b>Para pasar de ${Math.ceil(s12[0]/E.tk)} a ${Math.ceil(s12[11]/E.tk)} clientes activos en el año: ${Math.max(0,Math.ceil((s12[11]-s12[0])/E.tk/11))} altas netas al mes.</div>`;
- $('scApply').innerHTML=isDir&&!S.conf?`<span>¿Te sirve este escenario? Úsalo como meta mensual del director (${fmt(sum(s12))} en 2027).</span><button class="primary" data-ap="1">Usar como meta del director</button>`:`<span>${S.conf?'Plan confirmado.':'Solo el director puede pasar el escenario a la meta.'}</span>`;
-}
-function drawKits(){$('kits').innerHTML=KITS.map(x=>`<div class="kt"><div class="hd"><h3>${x.v}</h3><span class="code">${x.k}</span></div>${x.alt?`<div class="alt">También: ${x.alt}</div>`:''}
- <div class="hq"><span>Horquilla ${x.h}</span><span>${x.hs} juegos ${x.inc?`<small>· ${x.inc}</small>`:''}</span></div>
- <ul>${x.p.map(([t,c,n])=>`<li class="${n===x.kit?'n':''}"><span>${t} · ${c}</span><span class="num">${n} juegos</span></li>`).join('')}</ul>
- <div class="ft"><div><div class="lbl">Kits armables hoy</div><div class="big2 num">${x.kit}</div><div class="neck">Limita: ${x.neck}</div></div><div style="text-align:right"><div class="lbl">Lista del kit</div><b class="num">${fmt(x.list)}</b></div></div></div>`).join('')}
+ $('scApply').innerHTML=isDir&&!S.conf?`<span>¿Te sirve este escenario? Úsalo como meta mensual de la empresa (${fmt(sum(s12))} en ${YEAR}).</span><button class="primary" data-ap="1">Usar como meta del director</button>`:`<span>${S.conf?'Plan confirmado.':''}</span>`}
+function drawKits(){$('kits').innerHTML=KITS.map(x=>{const ki=kitInfo(x);return `<div class="kt"><div class="hd"><h3>${x.v}</h3><span class="code">${x.k}</span></div>${x.alt?`<div class="alt">También: ${x.alt}</div>`:''}
+ <div class="hq"><span>Horquilla ${x.h}</span><span>${ki.parts[0].sets} juegos ${ki.parts[0].inc?`<small>· ${ki.parts[0].inc.toLocaleString('es-MX')} en tránsito</small>`:''}</span></div>
+ <ul>${ki.parts.slice(1).map(p=>`<li class="${p.sets===ki.kit?'n':''}"><span>${p.t} · ${p.c}</span><span class="num">${p.sets} juegos</span></li>`).join('')}</ul>
+ <div class="ft"><div><div class="lbl">Kits armables hoy</div><div class="big2 num">${ki.kit}</div><div class="neck">Limita: ${ki.neck?ki.neck.t+' '+ki.neck.c:'—'}</div></div><div style="text-align:right"><div class="lbl">Lista del kit</div><b class="num">${fmt(ki.list)}</b></div></div></div>`}).join('')}
 function drawCal(){const ks=[...new Set([...Object.keys(PEAK),...Object.keys(EXPO),...Object.keys(ARR)].map(Number))].sort((a,b)=>a-b);
  $('cal').innerHTML=ks.map(i=>`<div class="cm ${PEAK[i]?'pk':''} ${EXPO[i]?'ex':''} ${ARR[i]&&!PEAK[i]&&!EXPO[i]?'ar':''}"><h3>${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][i]}${PEAK[i]?'<span class="tg pk" style="margin:0">PICO</span>':''}${EXPO[i]?'<span class="tg ex" style="margin:0">EXPO</span>':''}${ARR[i]?'<span class="tg ar" style="margin:0">LLEGADA</span>':''}</h3>${PEAK[i]?`<p><span class="k pk">Mes de impulso:</span> ${PEAK[i]}</p>`:''}${EXPO[i]?`<p><span class="k ex">Feria:</span> ${EXPO[i]}</p>`:''}${ARR[i]?`<p><span class="k ar">Llega al almacén:</span> ${ARR[i].t} · ${ARR[i].d}</p>`:''}</div>`).join('')}
-function all(){if(!REPS.some(x=>x.id===S.tab))S.tab=REPS.some(x=>x.id===S.me)?S.me:REPS[0].id;drawStaff();drawAlloc();drawScen();drawParams();drawKits();drawCal();drawTabs();drawDirTable();drawRep();drawTop()}
+function drawMe(){const sel=$('me');if(isDirUser()){sel.innerHTML='<option value="dir">Director (todos)</option>'+REPS.map(r=>`<option value="${r.id}">Ver como ${esc(r.n)}</option>`).join('');sel.disabled=false;sel.value=S.me}
+ else{const r=REPS.find(x=>x.id===S.me);sel.innerHTML=`<option>${esc(r?r.n:(SESS.user?.name||'—'))}</option>`;sel.disabled=true}}
+function all(){if(!REPS.some(x=>x.id===S.tab))S.tab=REPS.some(x=>x.id===S.me)?S.me:(REPS[0]?.id||'');
+ drawMe();drawStaff();if(isDirV()){drawRepSetup();drawAlloc();drawScen();drawParams();drawDirTable()}drawKits();drawCal();drawTabs();drawRep();drawTop();setSync()}
 
-document.body.insertAdjacentHTML('beforeend',`<datalist id="cat">${Object.entries(CAT).map(([k,v])=>`<option value="${k}">${v.cat} · ${v.veh}</option>${v.syd?`<option value="${v.syd}">SYD → ${k} · ${v.cat}</option>`:''}`).join('')}</datalist>`);
-$('me').innerHTML=REPS.map(r=>`<option value="${r.id}">${r.n}</option>`).join('')+'<option value="dir">Director (todos)</option>';
-
-const parseMoney=v=>+String(v).replace(/[^0-9.]/g,'')||0;
-$('dirTotal').addEventListener('input',e=>{S.dir.total=parseMoney(e.target.value);drawTop()});
-$('dirTotal').addEventListener('blur',e=>{e.target.value=Math.round(S.dir.total).toLocaleString('es-MX')});
-$('dirTbl').addEventListener('input',e=>{const i=e.target.dataset.dp;if(i==null)return;S.dir.pct[+i]=Math.max(0,+e.target.value||0);drawTop()});
-$('presets').addEventListener('click',e=>{const b=e.target.closest('[data-pre]');if(!b)return;const d=S.dir;
- if(b.dataset.pre==='eq')d.pct=Array(12).fill(100/12);
- if(b.dataset.pre==='gr')d.pct=growthPct();
- if(b.dataset.pre==='norm'){const t=sum(d.pct);d.pct=t?d.pct.map(p=>p/t*100):Array(12).fill(100/12)}
- drawDirTable();drawTop()});
+// ---------- eventos ----------
 const pm=v=>+String(v).replace(/[^0-9.]/g,'')||0;
-[['pFijo','fijo',1],['pVar','vr',1],['pCost','cost'],['pCostX','costx'],['pSS','ss'],['pPay','pay'],['pCaja','caja',1],['pAR','ar',1]].forEach(([id,k,money])=>{$(id).addEventListener('input',e=>{S.P[k]=money?pm(e.target.value):(+e.target.value||0);drawPlan();drawScen()});if(money)$(id).addEventListener('blur',e=>e.target.value=Math.round(S.P[k]).toLocaleString('es-MX'))});
-$('cbar').addEventListener('click',e=>{const b=e.target.closest('[data-cf]');if(!b)return;if(b.dataset.cf==='ok'){const t=new Date();S.conf=t.toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'})}else S.conf=null;all()});
-$('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);if(S.E.tm)solveG();drawScen()});
+$('dirTotal').addEventListener('input',e=>{S.dir.total=pm(e.target.value);markDir();drawTop()});
+$('dirTotal').addEventListener('blur',e=>{e.target.value=Math.round(S.dir.total).toLocaleString('es-MX')});
+$('dirTbl').addEventListener('input',e=>{const i=e.target.dataset.dp;if(i==null)return;S.dir.pct[+i]=Math.max(0,+e.target.value||0);markDir();drawTop()});
+$('presets').addEventListener('click',e=>{const b=e.target.closest('[data-pre]');if(!b)return;const d=S.dir;
+ if(b.dataset.pre==='eq')d.pct=Array(12).fill(100/12);if(b.dataset.pre==='gr')d.pct=growthPct();
+ if(b.dataset.pre==='norm'){const t=sum(d.pct);d.pct=t?d.pct.map(p=>p/t*100):Array(12).fill(100/12)}
+ markDir();drawDirTable();drawTop()});
+[['pFijo','fijo',1],['pVar','vr',1],['pCost','cost'],['pCostX','costx'],['pSS','ss'],['pPay','pay'],['pCaja','caja',1],['pAR','ar',1]].forEach(([id,k,money])=>{$(id).addEventListener('input',e=>{S.P[k]=money?pm(e.target.value):(+e.target.value||0);markDir();drawPlan();drawScen()});if(money)$(id).addEventListener('blur',e=>e.target.value=Math.round(+S.P[k]||0).toLocaleString('es-MX'))});
+$('cbar').addEventListener('click',async e=>{const b=e.target.closest('[data-cf]');if(!b)return;b.disabled=true;
+ try{await saveDir();for(const c of Object.values(S.data).flat())if(c._dirty)await saveRow(c);const r=await api('POST','/api/bizplan/'+YEAR+'/confirm',{confirmed:b.dataset.cf==='ok'});S.ver=r.version;await reload(true);toast(b.dataset.cf==='ok'?'Plan confirmado: la captura quedó bloqueada':'Plan reabierto')}catch(err){toast('No se pudo: '+err.message);b.disabled=false}});
+$('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);if(S.E.tm)solveG();markDir();drawScen()});
 $('eS0').addEventListener('blur',()=>drawScen());
-$('eG').addEventListener('input',e=>{S.E.g=+e.target.value;S.E.tm='';drawScen()});
-$('eTm').addEventListener('change',e=>{S.E.tm=e.target.value;if(S.E.tm)solveG();drawScen()});
-$('eTk').addEventListener('input',e=>{S.E.tk=pm(e.target.value)||1;drawScen()});
-function solveG(){const r=scen(),m=+S.E.tm;S.E.g=Math.max(0,Math.round(((r.BE/S.E.s0)**(1/m)-1)*1000)/10)}
-$('scApply').addEventListener('click',e=>{if(!e.target.closest('[data-ap]'))return;const s12=scen().sal.slice(0,12),t=sum(s12);S.dir.total=t;S.dir.pct=s12.map(v=>v/t*100);all();toast('Meta del director actualizada con el escenario')});
+$('eG').addEventListener('input',e=>{S.E.g=+e.target.value;S.E.tm='';markDir();drawScen()});
+$('eTm').addEventListener('change',e=>{S.E.tm=e.target.value;if(S.E.tm)solveG();markDir();drawScen()});
+$('eTk').addEventListener('input',e=>{S.E.tk=pm(e.target.value)||1;markDir();drawScen()});
+function solveG(){const r=scen(),m=+S.E.tm;S.E.g=(+S.E.s0)>0?Math.max(0,Math.round(((r.BE/S.E.s0)**(1/m)-1)*1000)/10):0}
+$('scApply').addEventListener('click',e=>{if(!e.target.closest('[data-ap]'))return;const s12=scen().sal.slice(0,12),t=sum(s12);if(!t)return;S.dir.total=t;S.dir.pct=s12.map(v=>v/t*100);markDir();all();toast('Meta de la empresa actualizada con el escenario')});
+$('allocTbl').addEventListener('input',e=>{const id=e.target.dataset.ra;if(!id)return;S.dir.rep[id]=Math.max(0,+e.target.value||0);markDir();drawTop()});
+$('repSetup').addEventListener('click',async e=>{const add=e.target.closest('[data-addrep]'),rm=e.target.closest('[data-rm]');if(!add&&!rm)return;
+ let list=REPS.map(r=>({user_id:r.uid,color:r.c}));
+ if(add){const v=+$('repAdd').value;if(!v){toast('Elige un usuario');return}list.push({user_id:v,color:PALETTE[list.length%PALETTE.length]})}
+ if(rm){const u=+rm.dataset.rm;if((S.data[repKey(u)]||[]).length){toast('Ese vendedor ya tiene clientes en el plan; primero quítalos');return}list=list.filter(x=>x.user_id!==u)}
+ try{await api('PUT','/api/bizplan/'+YEAR+'/reps',{reps:list});await reload(true)}catch(err){toast('No se pudo: '+err.message)}});
+$('me').addEventListener('change',e=>{S.me=e.target.value;if(S.me!=='dir')S.tab=S.me;all()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-rep]');if(!b)return;S.tab=b.dataset.rep;all()});
 
-let sugEl=null,sugIdx=0,sugRes=[];
-function showSug(el){const q=el.value.trim();if(q.length<2||resolve(q)){hideSug();return}sugEl=el;sugRes=search(q);sugIdx=0;const box=$('sug');
- box.innerHTML=`<div class="sh">${sugRes.length?sugRes.length+' productos para «'+esc(q)+'» · ↑↓ y Enter para elegir':'Escribe modelo y año, p. ej. «versa 2016» o «jetta horquilla»'}</div>`+(sugRes.length?sugRes.map((o,i)=>`<div class="o ${i===0?'act':''}" data-i="${i}" role="option"><b>${esc(o.code)}${o.v.cat==='Kit promoción'?'<span class="tagk">KIT</span>':''}</b><span>${esc(o.v.cat)}${o.v.pos?' '+o.v.pos:''}<div class="ap">${esc(o.a.t)}${o.v.syd?' · SYD '+esc(o.v.syd):''}</div></span><span class="sk ${o.stk?'':'z'}">${o.v.cat==='Kit promoción'?KITS.find(k=>k.k===o.code).kit+' kits':o.stk+' pzas'}<br>${fmt(o.v.list)}</span></div>`).join(''):'<div class="none">Sin resultados en el catálogo.</div>');
- const r=el.getBoundingClientRect();box.style.display='block';const below=innerHeight-r.bottom>260;box.style.left=Math.min(r.left,innerWidth-box.offsetWidth-8)+'px';box.style.top=(below?r.bottom+4:Math.max(8,r.top-box.offsetHeight-4))+'px'}
-function hideSug(){$('sug').style.display='none';sugEl=null}
+// buscador de productos (código · SYD · vehículo + año)
+let sugEl=null,sugIdx=0,sugRes=[],sugTimer=null,sugSeq=0;
+const kitMatches=q=>{const tk=norm(q).split(/\s+/).filter(t=>t&&!/^\d{2,4}$/.test(t)),yr=(norm(q).match(/\b(19|20)\d{2}\b/)||[])[0];return KITS.filter(x=>{const hay=norm(x.k+' '+x.v+' '+x.alt+' kit');const m=x.v.match(/(\d{4})-(\d{4})/);return tk.every(t=>hay.includes(t))&&(!yr||!m||(+yr>=+m[1]&&+yr<=+m[2]))}).map(x=>({code:x.k,v:CAT[x.k],a:{t:x.v},stk:CAT[x.k]?.stk||0}))};
+function showSug(el){const q=el.value.trim();if(q.length<2||resolve(q)){hideSug();return}sugEl=el;clearTimeout(sugTimer);const seq=++sugSeq;
+ renderSug(el,kitMatches(q),true);
+ sugTimer=setTimeout(async()=>{try{const r=await api('GET','/api/bizplan/products/search?q='+encodeURIComponent(q));if(seq!==sugSeq||sugEl!==el)return;
+  const items=(r.items||[]).map(p=>{putProduct(p);const c=String(p.code).toUpperCase();return{code:c,v:CAT[c],a:{t:p.match_app||CAT[c].veh},stk:+p.stock||0}});renderSug(el,[...kitMatches(q),...items],false)}catch(e){if(seq===sugSeq)renderSug(el,kitMatches(q),false)}},250)}
+function renderSug(el,res,loading){sugRes=res;sugIdx=0;const box=$('sug'),q=el.value.trim();
+ box.innerHTML=`<div class="sh">${loading?'Buscando en el catálogo del ERP…':res.length?res.length+' productos para «'+esc(q)+'» · ↑↓ y Enter para elegir':'Sin resultados. Escribe modelo y año, p. ej. «versa 2016» o «jetta horquilla»'}</div>`+res.map((o,i)=>`<div class="o ${i===0?'act':''}" data-i="${i}" role="option"><b>${esc(o.code)}${o.v?.kit?'<span class="tagk">KIT</span>':''}</b><span>${esc(o.v?.cat||'')}${o.v?.pos?' '+o.v.pos:''}<div class="ap">${esc(o.a.t)}${o.v?.syd?' · SYD '+esc(o.v.syd):''}</div></span><span class="sk ${o.stk?'':'z'}">${o.v?.kit?o.stk+' kits':o.stk+' pzas'}<br>${fmt(o.v?.list||0)}</span></div>`).join('');
+ const r=el.getBoundingClientRect();box.style.display='block';const below=innerHeight-r.bottom>260;box.style.left=Math.max(8,Math.min(r.left,innerWidth-box.offsetWidth-8))+'px';box.style.top=(below?r.bottom+4:Math.max(8,r.top-box.offsetHeight-4))+'px'}
+function hideSug(){$('sug').style.display='none';sugEl=null;sugSeq++}
 function pickSug(i){const o=sugRes[i];if(!o||!sugEl)return;const el=sugEl;hideSug();el.value=o.code;el.dispatchEvent(new Event('input',{bubbles:true}))}
 $('sug').addEventListener('pointerdown',e=>{const o=e.target.closest('.o');if(o){e.preventDefault();pickSug(+o.dataset.i)}});
-$('rep').addEventListener('input',e=>{if(e.target.matches('input.code')&&e.target.isConnected)showSug(e.target)});
-$('rep').addEventListener('keydown',e=>{if(!sugEl||e.target!==sugEl||$('sug').style.display==='none')return;const n=sugRes.length;
+$('rep').addEventListener('keydown',e=>{if(!sugEl||e.target!==sugEl||$('sug').style.display==='none')return;const n=sugRes.length;if(!n&&e.key!=='Escape')return;
  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sugIdx=(sugIdx+(e.key==='ArrowDown'?1:-1)+n)%n;$('sug').querySelectorAll('.o').forEach((d,i)=>d.classList.toggle('act',i===sugIdx));$('sug').querySelector('.o.act')?.scrollIntoView({block:'nearest'})}
  else if(e.key==='Enter'){e.preventDefault();pickSug(sugIdx)}else if(e.key==='Escape')hideSug()});
 $('rep').addEventListener('focusout',e=>{if(e.target===sugEl)setTimeout(()=>{if(document.activeElement!==sugEl)hideSug()},150)});
-addEventListener('scroll',()=>{if(sugEl)showSug(sugEl)},{passive:true});
-$('allocTbl').addEventListener('input',e=>{const id=e.target.dataset.ra;if(!id)return;S.dir.rep[id]=Math.max(0,+e.target.value||0);drawTop()});
-$('me').addEventListener('change',e=>{S.me=e.target.value;if(S.me!=='dir')S.tab=S.me;all()});
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-rep]');if(!b)return;S.tab=b.dataset.rep;all()});
+addEventListener('scroll',()=>{if(sugEl&&$('sug').style.display!=='none'){const r=sugEl.getBoundingClientRect(),box=$('sug');box.style.top=(innerHeight-r.bottom>260?r.bottom+4:Math.max(8,r.top-box.offsetHeight-4))+'px'}},{passive:true});
+
 $('rep').addEventListener('input',e=>{
  const el=e.target,f=el.dataset.f;if(!f)return;
- const card=el.closest('.cust'),c=findC(card.dataset.c);
- if(f==='pick'){const v=el.value;if(v==='new'){if(c.kind!=='new'){c.kind='new';c.tmp=S.newSeq++;c.note='';c.lvl='Bronce';c.disc=LEVELS.Bronce;c.days=0}}else if(v){c.kind='exist';c.cid=v;delete c.tmp;c.lvl=CBY[v].lvl;c.disc=CBY[v].disc;c.days=CBY[v].days}else{c.kind=''}all();return}
- if(f==='note'){c.note=el.value;return}
- else if(f==='disc'){c.disc=+el.value||0;c.lvl='Otro';card.querySelector('[data-f=lvl]').value='Otro';card.querySelector('[data-o=mst]').innerHTML=mst(c,true)}
+ const card=el.closest('.cust');if(!card)return;const c=findC(card.dataset.c);if(!c)return;
+ if(f==='pick'){const v=el.value;if(v==='new'){if(c.kind!=='new'){c.kind='new';c.cid=null;c.note='';c.lvl='Bronce';c.disc=LEVELS.Bronce;c.days=0}}else if(v){const m=CBY[+v];c.kind='exist';c.cid=+v;c.note='';c.lvl=m?.type&&LEVELS[m.type]!=null?m.type:'';c.disc=m?m.disc:0;c.days=m?m.days:0}else{c.kind='';c.cid=null}markDirty(c);all();return}
+ if(f==='note'){c.note=el.value;markDirty(c);return}
+ if(f==='disc'){c.disc=+el.value||0;c.lvl='Otro';card.querySelector('[data-f=lvl]').value='Otro';card.querySelector('[data-o=mst]').innerHTML=mst(c,true)}
  else if(f==='lvl'){c.lvl=el.value;if(LEVELS[el.value]!=null){c.disc=LEVELS[el.value];card.querySelector('[data-f=disc]').value=c.disc}card.querySelector('[data-o=mst]').innerHTML=mst(c,true)}
- else if(f==='days'){c.days=Math.max(0,+el.value||0);card.querySelector('[data-o=mst]').innerHTML=mst(c,true);drawTop();return}
- else if(f==='x')c.extra[+el.dataset.m]=+el.value||0;
- else{const it=c.items.find(x=>x.id===el.closest('tr').dataset.i);
-  if(f==='q')it.qty[+el.dataset.m]=+el.value||0;
-  if(f==='list')it.list=+el.value||0;
-  if(f==='code'){const was=resolve(it.code);it.code=el.value.trim().toUpperCase();const now=resolve(it.code);if(!!now!==!!was||now){drawRep();const n=$('rep').querySelector(`tr[data-i="${it.id}"] [data-f=code]`);n&&(n.focus(),n.setSelectionRange(n.value.length,n.value.length));drawTop();return}}}
- refreshNumbers();
-});
-$('rep').addEventListener('click',e=>{
+ else if(f==='days'){c.days=Math.max(0,+el.value||0);card.querySelector('[data-o=mst]').innerHTML=mst(c,true)}
+ else if(f==='x')c.extra[+el.dataset.m]=Math.max(0,+el.value||0);
+ else{const it=c.items.find(x=>x.id===el.closest('tr').dataset.i);if(!it)return;
+  if(f==='q')it.qty[+el.dataset.m]=Math.max(0,Math.round(+el.value||0));
+  if(f==='list')it.list=Math.max(0,+el.value||0);
+  if(f==='code'){const was=resolve(it.code);it.code=el.value.trim().toUpperCase();markDirty(c);const now=resolve(it.code);
+   if(!now)needCode(it.code);
+   if(!!now!==!!was||now){drawRep();const n=$('rep').querySelector(`tr[data-i="${it.id}"] [data-f=code]`);n&&(n.focus(),n.setSelectionRange(n.value.length,n.value.length));drawTop()}
+   if(!now){const n=$('rep').querySelector(`tr[data-i="${it.id}"] [data-f=code]`);if(n)showSug(n)}return}}
+ markDirty(c);refreshNumbers()});
+$('rep').addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,card=b.closest('.cust'),c=card&&findC(card.dataset.c);
- if(a==='addCust'){(S.data[S.tab]=S.data[S.tab]||[]).push({id:nid(),kind:'',lvl:'Oro',disc:LEVELS.Oro,items:[{id:nid(),code:'',qty:z()}],extra:z()})}
- if(a==='resetM'){const m=CBY[c.cid];c.disc=m.disc;c.days=m.days;c.lvl=m.lvl}
- if(a==='delCust')S.data[S.tab]=S.data[S.tab].filter(x=>x!==c);
+ if(a==='addCust'){b.disabled=true;const r=REPS.find(x=>x.id===S.tab);try{const res=await api('POST','/api/bizplan/'+YEAR+'/customers',isDirUser()?{rep_id:r.uid}:{});S.ver=res.version;const nc=fromRow(res.customer);nc.items=[{id:nid(),code:'',qty:z()}];(S.data[nc.rep]=S.data[nc.rep]||[]).push(nc);all();const n=$('rep').querySelectorAll('select.name');n[n.length-1]?.focus()}catch(err){toast('No se pudo agregar: '+err.message);b.disabled=false}return}
+ if(a==='delCust'){if(!b.dataset.arm){b.dataset.arm='1';b.textContent='¿Quitar este cliente? Toca otra vez';b.classList.add('arm');setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.textContent='✕';b.classList.remove('arm')}},4000);return}
+  try{clearTimeout(saveTimers[c.id]);c._dirty=false;const res=await api('DELETE','/api/bizplan/customers/'+c.rowId);S.ver=res.version;S.data[c.rep]=S.data[c.rep].filter(x=>x!==c);all()}catch(err){toast('No se pudo quitar: '+err.message)}return}
+ if(a==='resetM'){const m=CBY[c.cid];if(m){c.disc=m.disc;c.days=m.days}}
  if(a==='addItem')c.items.push({id:nid(),code:'',qty:z()});
  if(a==='delItem'){const id=b.closest('tr').dataset.i;c.items=c.items.filter(x=>x.id!==id)}
- all();
- if(a==='addCust'){const n=$('rep').querySelectorAll('select.name');n[n.length-1]?.focus()}
- if(a==='addItem'){const n=$('rep').querySelector(`.cust[data-c="${c.id}"]`)?.querySelectorAll('input.code');n?.[n.length-1]?.focus()}
-});
+ markDirty(c);all();
+ if(a==='addItem'){const n=$('rep').querySelector(`.cust[data-c="${c.id}"]`)?.querySelectorAll('input.code');n?.[n.length-1]?.focus()}});
 
-// simulación de otros usuarios (solo maqueta)
-let sim;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
-function tick(){
- const others=REPS.filter(r=>r.id!==S.me&&(S.data[r.id]||[]).length);if(!others.length)return;
- const r=others[Math.floor(Math.random()*others.length)],c=S.data[r.id][Math.floor(Math.random()*S.data[r.id].length)];
- const m=Math.floor(Math.random()*12);
- if(c.items.length&&Math.random()<.7){const it=c.items[Math.floor(Math.random()*c.items.length)];it.qty[m]=(+it.qty[m]||0)+5*(1+Math.floor(Math.random()*3));toast(`${r.n} subió ${it.code} en ${M[m]} · ${cname(c)}`)}
- else{c.extra[m]=(+c.extra[m]||0)+5000;toast(`${r.n} agregó $5,000 adicionales en ${M[m]} · ${cname(c)}`)}
- if(S.tab===r.id)refreshNumbers();else drawTop();
-}
-function setSim(){clearInterval(sim);if($('simOn').checked)sim=setInterval(tick,5000)}
-$('simOn').addEventListener('change',setSim);
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),3200)}
 
-const h=window.claude?.hot;
-function start(d){if(d&&d.data){S=d;uid=1e6}try{const ss=JSON.parse(sessionStorage.getItem('refatrix_session')||localStorage.getItem('refatrix_session')||'null'),u=ss&&ss.user||{};const nm=String(u.name||u.login_id||'').toLowerCase();if(u.role==='director'){if(!(d&&d.data)){S.me='dir'}}else{const r=REPS.find(x=>nm.includes(x.id));if(r){S.me=r.id;S.tab=r.id}else S.me='__none';$('me').disabled=true}}catch(e){}if(!S.dir)S.dir={total:6000000,pct:Array(12).fill(100/12)};if(!S.dir.rep)S.dir.rep={oscar:25,palomino:10,gabriel:35,emmanuel:15,maria:15};if(!S.newSeq)S.newSeq=2;for(const r in S.data)S.data[r].forEach(c=>{if(c.days==null)c.days=c.kind==='exist'?CBY[c.cid].days:0});if(!S.P)S.P={};S.P={fijo:S.P.gasto||800000,vr:300000,cost:14.6,costx:26.5,ss:1,pay:8,caja:0,ar:0,...S.P};delete S.P.gasto;if(!S.E)S.E={s0:250000,g:20,tm:''};for(const r in S.data)S.data[r].forEach(c=>{if(!('kind' in c)){c.kind='new';c.tmp=S.newSeq++;c.note=c.name||''}});$('me').value=S.me;all();setSim()}
-h?.snapshot?.(()=>S);
-h?.ready?h.ready(start):start(h?.data??{});
+// ---------- arranque ----------
+(async function start(){
+ if(!API||!SESS.token){$('rep').innerHTML='<div class="box"><p>Entra al ERP para usar el plan.</p></div>';return}
+ $('rep').innerHTML='<div class="box"><p class="note">Cargando el plan…</p></div>';
+ try{const [cm]=await Promise.all([api('GET','/api/bizplan/meta/customers'),loadAll()]);
+  CUSTS=(cm.customers||[]).map(c=>({id:c.id,n:c.name,code:c.code,disc:c.discount,days:c.credit_days,type:c.type}));CBY=Object.fromEntries(CUSTS.map(c=>[c.id,c]));
+  if(S.my.is_director){try{USERS=(await api('GET','/api/bizplan/meta/users')).users||[]}catch(e){}}
+  all()}
+ catch(e){$('rep').innerHTML=`<div class="box"><p>No se pudo cargar el plan (${esc(e.message)}). Recarga la página.</p></div>`}})();
 }
+
 </script>
+
 <script src="refatrix-nav.js?v=20261219a"></script>
 </body>
 </html>

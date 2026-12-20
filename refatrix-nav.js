@@ -2,7 +2,7 @@
    사용법: 각 화면 <body> 안에 <script src="refatrix-nav.js"></script> 추가 */
 (function(){
   if(window.__refatrixNavLoaded) return; window.__refatrixNavLoaded=true;
-  try{ console.log('[refatrix-nav] v20261216a loaded (1216b 📱 간편 모드 💲 가격 비교(CTR 할인률 vs SYD·BAW·GROB) · 1208a 재무·영업지원 › CFDI 발행(SAT) · 1201M 간편 모드 타일 = 갈 수 있는 화면만 · 1201L 휴대폰 간편 모드 모든 사용자 · 1201k 고르기 창 4가지 표시 · 디렉터도 간편 모드 고르기 · 휴대폰 상단 📱 간편 단추 · 1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
+  try{ console.log('[refatrix-nav] v20261219a loaded (1219a 일정 › 사업계획 · 1216b 📱 간편 모드 💲 가격 비교(CTR 할인률 vs SYD·BAW·GROB) · 1208a 재무·영업지원 › CFDI 발행(SAT) · 1201M 간편 모드 타일 = 갈 수 있는 화면만 · 1201L 휴대폰 간편 모드 모든 사용자 · 1201k 고르기 창 4가지 표시 · 디렉터도 간편 모드 고르기 · 휴대폰 상단 📱 간편 단추 · 1201j 🗺 오늘 루트 보기·수정 · 1201 🌐 화면 번역 사전 · 📱 간편 모드 · 1130 RH 번역 표시 · 1130 인사 모듈 · 1127 hr_admin 역할 · 1127k 공통 디자인 refatrix-theme.css · 1127 고객상담 메뉴 Sebastian 전용 · 1126 leadassign 권한 메뉴 복구 · + 모바일 보완 레이어 refatrix-mobile.js · 🎙 원클릭 녹음)'); }catch(e){}
 
   /* ===== ① QA 테스트베드 식별 → 헤더 CTR 레드 (2026-08-24) =====
      판별 기준(둘 중 하나라도 걸리면 QA):

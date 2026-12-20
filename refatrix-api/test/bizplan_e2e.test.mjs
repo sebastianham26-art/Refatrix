@@ -1,0 +1,154 @@
+// 사업계획(0404) — 규칙 + 실제 PostgreSQL E2E
+//   실행: node --test test/bizplan_e2e.test.mjs
+//         TEST_PG_URL=postgres://... node --test test/bizplan_e2e.test.mjs   (0404 까지 migrate 된 DB)
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const API = join(HERE, '..'), REPO = join(API, '..');
+const PG = process.env.TEST_PG_URL || '';
+if (PG) process.env.DATABASE_URL = PG;
+else process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgres://x@localhost:1/none';
+
+const B = await import('../src/routes/bizplanRoutes.js');
+
+after(async () => {
+  if (!PG) return;
+  const { pool } = await import('../src/db.js');
+  await pool.end().catch(() => {});
+  setTimeout(() => process.exit(process.exitCode || 0), 300);
+});
+
+test('A1 검색어 분해 — 차종 + 연식(4자리·2자리)', () => {
+  assert.deepEqual(B.splitQuery('Versa 2016'), { tx: ['versa'], yr: 2016 });
+  assert.deepEqual(B.splitQuery('jetta 16'), { tx: ['jetta'], yr: 2016 });
+  assert.deepEqual(B.splitQuery('Rótula Aveo'), { tx: ['rotula', 'aveo'], yr: null });
+});
+test('A2 적용차종 파싱', () => {
+  assert.deepEqual(B.parseApps('NISSAN March 2011-2025 // NISSAN V-Drive 2020-2025').map((a) => [a.y1, a.y2]), [[2011, 2025], [2020, 2025]]);
+});
+test('A3 입력 검증 — 12개월·음수 거부·정수', () => {
+  assert.deepEqual(B.num12(Array(12).fill('3.6'), { int: true }), Array(12).fill(4));
+  assert.throws(() => B.num12([1, 2]));
+  assert.throws(() => B.num12(Array(12).fill(-1)));
+  assert.equal(B.cleanItems([{ code: ' cq0280l ', qty: Array(12).fill(1) }])[0].code, 'CQ0280L');
+});
+test('B1 배선 — server.js 등록 · 마이그레이션 · nav 화면키', () => {
+  const srv = readFileSync(join(API, 'src/server.js'), 'utf8');
+  assert.match(srv, /import bizplanRoutes from '\.\/routes\/bizplanRoutes\.js'/);
+  assert.match(srv, /app\.register\(bizplanRoutes\)/);
+  assert.match(readFileSync(join(API, 'migrations/0404_bizplan.sql'), 'utf8'), /CREATE UNIQUE INDEX IF NOT EXISTS uq_bizplan_customer_year/);
+  const nav = readFileSync(join(REPO, 'refatrix-nav.js'), 'utf8');
+  assert.match(nav, /bizplan:\{file:'refatrix-bizplan\.html'/);
+  assert.match(nav, /screens:\['board','boardNotice','boardTodo','wbr','daily','bizplan'\]/);
+  const page = readFileSync(join(REPO, 'refatrix-bizplan.html'), 'utf8');
+  assert.match(page, /__loginGate/);
+  assert.match(page, /\/api\/bizplan\//);
+  assert.doesNotMatch(page, /Refaccionaria del Sureste|const seed=/, '목업 예시 데이터가 남아 있으면 안 됨');
+});
+
+test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠금 · 제품찾기', { skip: !PG }, async () => {
+  const { pool } = await import('../src/db.js');
+  const { buildApp } = await import('../src/server.js');
+  const q = (s, p) => pool.query(s, p);
+  const Y = 2031;   // 운영 연도와 겹치지 않는 테스트 연도
+  await q(`DELETE FROM bizplan_customers WHERE year=$1`, [Y]); await q(`DELETE FROM bizplan_reps WHERE year=$1`, [Y]); await q(`DELETE FROM bizplan_plans WHERE year=$1`, [Y]);
+  const mkUser = async (login, role) => {
+    const r = await q(`SELECT id FROM users WHERE login_id=$1`, [login]);
+    if (r.rows[0]) return Number(r.rows[0].id);
+    return Number((await q(`INSERT INTO users (name, role, pin_hash, login_id) VALUES ($1,$2,'x',$3) RETURNING id`, [login.toUpperCase() + ' BP', role, login])).rows[0].id);
+  };
+  const dirId = Number((await q(`SELECT id FROM users WHERE role='director' AND deleted_at IS NULL ORDER BY id LIMIT 1`)).rows[0].id);
+  const oscar = await mkUser('bp_oscar', 'sales'), maria = await mkUser('bp_maria', 'sales'), luis = await mkUser('bp_luis', 'viewer');
+  const cust = async (code, name, disc, days) => {
+    const r = await q(`SELECT id FROM customers WHERE code=$1`, [code]);
+    if (r.rows[0]) return Number(r.rows[0].id);
+    return Number((await q(`INSERT INTO customers (code, name, discount, credit_days) VALUES ($1,$2,$3,$4) RETURNING id`, [code, name, disc, days])).rows[0].id);
+  };
+  const cA = await cust('BP-0001', 'BP Refaccionaria A', 47, 30);
+  const prod = async (code, name, app, list, stock, syd) => {
+    let id = (await q(`SELECT id FROM products WHERE code=$1`, [code])).rows[0]?.id;
+    if (!id) id = (await q(`INSERT INTO products (code, name, app, list_price, stock_qty, avg_cost) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [code, name, app, list, stock, list * 0.15])).rows[0].id;
+    if (syd && !(await q(`SELECT 1 FROM product_syd_codes WHERE syd_code=$1`, [syd])).rows[0]) await q(`INSERT INTO product_syd_codes (product_id, syd_code) VALUES ($1,$2)`, [id, syd]);
+  };
+  await prod('BPQ0001L', 'HORQUILLA', 'NISSAN Versa 2012-2019 // NISSAN March 2011-2025', 1229, 114, 'BP151604');
+  await prod('BPQ0002L', 'HORQUILLA', 'NISSAN Versa 2020-2025', 1500, 5, null);
+  await prod('BPB0003', 'RÓTULA', 'NISSAN Versa 2012-2019', 291, 64, null);
+
+  const app = buildApp(); await app.ready();
+  const tok = (id, role) => app.jwt.sign({ sub: id, role });
+  const T = { dir: tok(dirId, 'director'), oscar: tok(oscar, 'sales'), maria: tok(maria, 'sales'), luis: tok(luis, 'viewer') };
+  const call = async (who, method, url, payload) => {
+    const r = await app.inject({ method, url, payload, headers: { authorization: 'Bearer ' + T[who] } });
+    return { code: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+  };
+  const months = (n) => Array(12).fill(n);
+
+  // 영업사원 등록(디렉터만)
+  assert.equal((await call('oscar', 'PUT', `/api/bizplan/${Y}/reps`, { reps: [{ user_id: oscar }] })).code, 403);
+  assert.equal((await call('dir', 'PUT', `/api/bizplan/${Y}/reps`, { reps: [{ user_id: oscar, color: '#0058a3' }, { user_id: maria, color: '#ffdb00' }] })).code, 200);
+
+  // 디렉터 목표·가정값 — 직원 응답엔 가정값 없음, 본인 할당률만
+  assert.equal((await call('dir', 'PUT', `/api/bizplan/${Y}/plan`, { dir_total: 1200000, dir_pct: months(100 / 12), rep_alloc: { [oscar]: 60, [maria]: 40 }, params: { fijo: 800000 }, scenario: { s0: 250000 } })).code, 200);
+  const gO = await call('oscar', 'GET', `/api/bizplan/${Y}`);
+  assert.equal(gO.code, 200); assert.equal(gO.body.me.is_rep, true);
+  assert.equal(gO.body.plan.params, undefined, '직원에게 가정값 비공개'); assert.equal(gO.body.plan.rep_alloc, undefined);
+  assert.equal(gO.body.plan.my_pct, 60);
+  assert.equal(Math.round(gO.body.plan.company_monthly.reduce((a, b) => a + b, 0)), 1200000);
+  assert.equal((await call('dir', 'GET', `/api/bizplan/${Y}`)).body.plan.params.fijo, 800000);
+
+  // 오스카: 고객 행 추가·저장 (ERP 마스터는 그대로)
+  const add = await call('oscar', 'POST', `/api/bizplan/${Y}/customers`, {});
+  assert.equal(add.code, 201); const rowO = add.body.customer.id;
+  const v0 = (await call('oscar', 'GET', `/api/bizplan/${Y}/version`)).body.version;
+  const sv = await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA, level: 'Oro', discount: 50, pay_days: 45, items: [{ code: 'bpq0001l', qty: months(10) }], extra: months(5000) });
+  assert.equal(sv.code, 200); assert.equal(sv.body.customer.items[0].code, 'BPQ0001L'); assert.equal(sv.body.customer.pay_days, 45);
+  assert.notEqual(sv.body.version, v0, '저장하면 버전이 바뀜(실시간 동기화)');
+  const master = (await q(`SELECT COALESCE(discount_agreed,discount) AS discount, COALESCE(credit_days_agreed,credit_days) AS credit_days FROM customers WHERE id=$1`, [cA])).rows[0];
+  const mc = (await call('oscar', 'GET', `/api/bizplan/meta/customers`)).body.customers.find((c) => c.id === cA);
+  assert.equal(mc.discount, 47, '마스터 목록 = 약정 할인율'); assert.equal(mc.credit_days, 30);
+  assert.equal(Number(master.discount), 47); assert.equal(Number(master.credit_days), 30);
+
+  // 마리아: 남의 행 수정 불가, 같은 고객 선점 불가(이름 안내), 임시 신규고객 번호 유지
+  assert.equal((await call('maria', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'none' })).code, 403);
+  const addM = await call('maria', 'POST', `/api/bizplan/${Y}/customers`, {}); const rowM = addM.body.customer.id;
+  const taken = await call('maria', 'PUT', `/api/bizplan/customers/${rowM}`, { mode: 'exist', customer_id: cA });
+  assert.equal(taken.code, 409); assert.equal(taken.body.error, 'customer_taken'); assert.equal(taken.body.rep_id, oscar);
+  const n1 = (await call('maria', 'PUT', `/api/bizplan/customers/${rowM}`, { mode: 'new', note: 'Taller Escobedo', discount: 10 })).body.customer.tmp_no;
+  const n2 = (await call('maria', 'PUT', `/api/bizplan/customers/${rowM}`, { mode: 'new', note: 'Taller Escobedo 2', discount: 10 })).body.customer.tmp_no;
+  assert.ok(n1 > 0); assert.equal(n1, n2, '임시번호는 한 번 정해지면 유지');
+
+  // 영업사원이 아닌 직원: 읽기만
+  assert.equal((await call('luis', 'GET', `/api/bizplan/${Y}`)).body.customers.length, 2, '전 영업사원 계획 열람');
+  assert.equal((await call('luis', 'POST', `/api/bizplan/${Y}/customers`, {})).code, 403);
+  // 디렉터는 영업사원 대신 입력 가능
+  assert.equal((await call('dir', 'POST', `/api/bizplan/${Y}/customers`, { rep_id: maria })).code, 201);
+
+  // 검증
+  assert.equal((await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'none', items: [{ code: 'X', qty: [1, 2] }] })).code, 400);
+
+  // 고객이 있는 영업사원은 목록에서 못 뺌
+  assert.equal((await call('dir', 'PUT', `/api/bizplan/${Y}/reps`, { reps: [{ user_id: oscar }] })).code, 409);
+
+  // 확정하면 잠김, 다시 열면 풀림
+  await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: true });
+  assert.equal((await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA })).code, 409);
+  await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: false });
+  assert.equal((await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA, items: [{ code: 'BPQ0001L', qty: months(10) }] })).code, 200);
+
+  // 제품찾기 — 연식 범위 · 악센트 무시 · SYD
+  const s1 = (await call('oscar', 'GET', `/api/bizplan/products/search?q=${encodeURIComponent('versa 2016')}`)).body.items.map((i) => i.code);
+  assert.ok(s1.includes('BPQ0001L') && s1.includes('BPB0003')); assert.ok(!s1.includes('BPQ0002L'), '2020-2025 용은 2016에 안 나옴');
+  assert.equal(s1[0], 'BPQ0001L', '오르키야 먼저');
+  const s2 = (await call('oscar', 'GET', `/api/bizplan/products/search?q=rotula%20versa`)).body.items.map((i) => i.code);
+  assert.ok(s2.includes('BPB0003'));
+  const rs = (await call('oscar', 'POST', `/api/bizplan/products/resolve`, { codes: ['bp151604', 'BPB0003', 'NOPE'] })).body.items;
+  assert.equal(rs.BP151604.code, 'BPQ0001L'); assert.equal(rs.BP151604.via, 'SYD'); assert.equal(rs.BPB0003.stock, 64); assert.equal(rs.NOPE, undefined);
+
+  // 삭제
+  assert.equal((await call('oscar', 'DELETE', `/api/bizplan/customers/${rowO}`)).code, 200);
+  await app.close();
+});

@@ -9,7 +9,7 @@ const nav = readFileSync(new URL('../../refatrix-nav.js', import.meta.url), 'utf
 const LOADER = /<script>\/\* 1216d[^<]*<\/script>/;
 assert.ok(LOADER.test(page), 'nav 로더');
 const html = page.replace(LOADER, () => '<script>' + nav.replace(/<\/script>/g, '<\\/script>') + '</script>');
-assert.ok(page.includes('refatrix-nav.js?v=20261216a'), 'nav 토큰');
+assert.ok(page.includes('refatrix-nav.js?v=20261219a'), 'nav 토큰');   // 1219a 사업계획 추가로 캐시 토큰 갱신
 const IT = (code, prices, extra = {}) => ({ code, name: 'HORQUILLA ' + code, active: true, aplicacion: 'NISSAN X-Trail 2008-2013', syd_codes: '54500-8H310',
   match: { via: 'ctr', brand: 'CTR', code }, prices, competitors: { BAW: { price: prices.BAW, code: 'SU042', codes: ['SU042'], list_date: '2026-11-01' }, GROB: { price: prices.GROB, code: prices.GROB ? '2509007' : null, codes: [], list_date: '2026-10-01' } }, ...extra });
 let SEARCH = null; const calls = []; const puts = [];

@@ -1,0 +1,317 @@
+// =====================================================================
+// Refatrix ERP · bizplanRoutes.js (2026-12-19 · 일정 › 사업계획)
+//   연도별 매출계획: 영업사원 × 고객 × 품목 × 월 수량 + 품목 외 추가판매, 디렉터 목표·할당률·가정값.
+//   권한(디렉터 결정 2026-12-19):
+//     - 디렉터: 전체 읽기·쓰기 (영업사원 대신 입력 가능, 목표·할당률·가정값·확정)
+//     - 영업사원(bizplan_reps 에 등록된 사용자): 본인 고객 행만 쓰기 · 모든 영업사원 계획 읽기
+//     - 그 외 직원: 읽기만
+//     - 직원에게 디렉터 가정값(params)·시나리오·월 할당률 원본·남의 할당률은 내려주지 않는다.
+//   계획 할인율·외상일은 customers 마스터에 반영하지 않는다(계획용 값).
+// =====================================================================
+import { query, withTx } from '../db.js';
+import { authGuard } from '../middleware/authGuard.js';
+
+const LEVELS = new Set(['', 'Platino', 'Oro', 'Plata', 'Bronce', 'Otro']);
+const MAX_ITEMS = 300;
+const isDir = (req) => req.ctx?.perm?.role === 'director';
+const me = (req) => Number(req.user?.sub);
+
+class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
+
+export function parseYear(v) {
+  const y = Number(v);
+  if (!Number.isInteger(y) || y < 2026 || y > 2035) throw new Bad('bad_year');
+  return y;
+}
+export function num12(a, { int = false, max = 1e10, dp = 2 } = {}) {
+  if (!Array.isArray(a) || a.length !== 12) throw new Bad('bad_months');
+  return a.map((v) => {
+    const x = Number(v === '' || v == null ? 0 : v);
+    if (!Number.isFinite(x) || x < 0 || x > max) throw new Bad('bad_number');
+    const f = 10 ** dp;
+    return int ? Math.round(x) : Math.round(x * f) / f;
+  });
+}
+export function cleanItems(a) {
+  if (!Array.isArray(a)) throw new Bad('bad_items');
+  if (a.length > MAX_ITEMS) throw new Bad('too_many_items');
+  return a.map((it) => {
+    const code = String(it?.code ?? '').trim().toUpperCase().slice(0, 60);
+    const out = { code, qty: num12(it?.qty ?? Array(12).fill(0), { int: true, max: 1e7 }) };
+    if (it && it.list != null && it.list !== '') {
+      const l = Number(it.list);
+      if (!Number.isFinite(l) || l < 0 || l > 1e8) throw new Bad('bad_list');
+      out.list = Math.round(l * 100) / 100;
+    }
+    return out;
+  });
+}
+function clampNum(v, lo, hi, def) {
+  const x = Number(v);
+  return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : def;
+}
+
+// 앱 문자열 "NISSAN March 2011-2025 // NISSAN V-Drive 2020-2025" → [{t, y1, y2}]
+export function parseApps(app) {
+  return String(app || '').split('//').map((s) => s.trim()).filter(Boolean).map((t) => {
+    const m = t.match(/(\d{4})\s*-\s*(\d{4})/);
+    return { t, y1: m ? +m[1] : 0, y2: m ? +m[2] : 9999 };
+  });
+}
+const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-_,]/g, ' ');
+export function splitQuery(q) {
+  const tk = norm(q).split(/\s+/).filter(Boolean);
+  let yr = null; const tx = [];
+  for (const t of tk) {
+    if (/^\d{4}$/.test(t) && +t > 1950 && +t < 2040) yr = +t;
+    else if (/^\d{2}$/.test(t) && tx.length) yr = +t > 40 ? 1900 + +t : 2000 + +t;
+    else tx.push(t);
+  }
+  return { tx, yr };
+}
+const CAT_ORDER = ['horquilla', 'rotula', 'terminal exterior', 'terminal interior', 'barra', 'tornillo estabilizador', 'stabilizer', 'base de amortiguador', 'buje'];
+const catRank = (name) => { const n = norm(name); const i = CAT_ORDER.findIndex((c) => n.startsWith(c)); return i < 0 ? 99 : i; };
+
+const UNACC = (col) => `translate(lower(COALESCE(${col},'')), 'áéíóúüñ-_,', 'aeiouun   ')`;
+const PRODUCT_COLS = `p.id, p.code, p.name, p.app, p.list_price, p.stock_qty, p.avg_cost,
+  COALESCE(inc.incoming_qty,0) AS incoming_qty, inc.incoming_eta::text AS incoming_eta,
+  (SELECT string_agg(sc.syd_code, ' · ' ORDER BY sc.syd_code) FROM product_syd_codes sc WHERE sc.product_id = p.id) AS syd`;
+function productOut(r, via) {
+  return {
+    code: r.code, name: r.name || '', app: r.app || '', syd: r.syd || '',
+    list: Number(r.list_price) || 0, stock: Number(r.stock_qty) || 0, cost: Number(r.avg_cost) || 0,
+    incoming: Number(r.incoming_qty) || 0, eta: r.incoming_eta || null, via: via || 'CTR',
+  };
+}
+
+async function planRow(year) {
+  const r = (await query(`SELECT * FROM bizplan_plans WHERE year = $1`, [year])).rows[0];
+  return r || { year, dir_total: 0, dir_pct: [], rep_alloc: {}, params: {}, scenario: {}, confirmed_at: null, updated_at: null };
+}
+async function repIds(year) {
+  return new Set((await query(`SELECT user_id FROM bizplan_reps WHERE year = $1`, [year])).rows.map((r) => Number(r.user_id)));
+}
+function custOut(r) {
+  return {
+    id: Number(r.id), rep_id: Number(r.rep_id), customer_id: r.customer_id == null ? null : Number(r.customer_id),
+    tmp_no: r.tmp_no == null ? null : Number(r.tmp_no), note: r.note || '', level: r.level || '',
+    discount: Number(r.discount) || 0, pay_days: Number(r.pay_days) || 0,
+    items: Array.isArray(r.items) ? r.items : [], extra: Array.isArray(r.extra) ? r.extra : Array(12).fill(0),
+    updated_at: r.updated_at,
+  };
+}
+async function touchPlan(client, year, uid) {
+  await client.query(`INSERT INTO bizplan_plans (year, updated_by) VALUES ($1,$2)
+    ON CONFLICT (year) DO UPDATE SET updated_at = now(), updated_by = EXCLUDED.updated_by`, [year, uid]);
+}
+
+export default async function bizplanRoutes(app) {
+  const gate = { preHandler: [authGuard] };
+  const wrap = (fn) => async (req, reply) => {
+    try { return await fn(req, reply); }
+    catch (e) {
+      if (e instanceof Bad) return reply.code(e.code).send({ error: e.message, ...e.extra });
+      if (e && e.code === '23505') return reply.code(409).send({ error: 'customer_taken' });
+      throw e;
+    }
+  };
+  const dirOnly = (req) => { if (!isDir(req)) throw new Bad('director_only', 403); };
+
+  // 전체 상태 — 계획 · 영업사원 · 고객 행 (직원은 디렉터 가정값 제외)
+  app.get('/api/bizplan/:year', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year);
+    const [plan, reps, custs] = await Promise.all([
+      planRow(year),
+      query(`SELECT r.user_id, r.color, r.sort, u.name FROM bizplan_reps r JOIN users u ON u.id = r.user_id
+              WHERE r.year = $1 ORDER BY r.sort, u.name`, [year]),
+      query(`SELECT * FROM bizplan_customers WHERE year = $1 AND deleted_at IS NULL ORDER BY id`, [year]),
+    ]);
+    const uid = me(req), dir = isDir(req);
+    const repList = reps.rows.map((r) => ({ user_id: Number(r.user_id), name: r.name, color: r.color || null }));
+    const pct = Array.isArray(plan.dir_pct) && plan.dir_pct.length === 12 ? plan.dir_pct.map(Number) : Array(12).fill(100 / 12);
+    const total = Number(plan.dir_total) || 0;
+    const company = pct.map((p) => Math.round(total * p) / 100);
+    const alloc = plan.rep_alloc || {};
+    const planOut = dir
+      ? { year, dir_total: total, dir_pct: pct, rep_alloc: alloc, params: plan.params || {}, scenario: plan.scenario || {}, confirmed_at: plan.confirmed_at, company_monthly: company }
+      : { year, company_monthly: company, my_pct: alloc[String(uid)] != null ? Number(alloc[String(uid)]) : null, confirmed_at: plan.confirmed_at };
+    return {
+      me: { user_id: uid, role: req.ctx.perm.role, is_director: dir, is_rep: repList.some((r) => r.user_id === uid) },
+      plan: planOut, reps: repList, customers: custs.rows.map(custOut),
+      version: await versionOf(year),
+    };
+  }));
+
+  async function versionOf(year) {
+    const r = (await query(`SELECT
+        (SELECT max(updated_at) FROM bizplan_customers WHERE year = $1) AS c,
+        (SELECT count(*) FROM bizplan_customers WHERE year = $1) AS n,
+        (SELECT updated_at FROM bizplan_plans WHERE year = $1) AS p`, [year])).rows[0];
+    return [r.c ? new Date(r.c).getTime() : 0, Number(r.n) || 0, r.p ? new Date(r.p).getTime() : 0].join('-');
+  }
+  app.get('/api/bizplan/:year/version', gate, wrap(async (req) => ({ version: await versionOf(parseYear(req.params.year)) })));
+
+  // ERP 고객 마스터(할인율·외상일) — 계획 입력용 목록
+  app.get('/api/bizplan/meta/customers', gate, wrap(async () => {
+    // 할인율·외상일 = 약정값(discount_agreed·credit_days_agreed) 우선 — 실효값(discount·credit_days)은 서류 관문으로 0 이 될 수 있음
+    const r = await query(`SELECT id, code, name, COALESCE(discount_agreed, discount) AS discount, COALESCE(credit_days_agreed, credit_days) AS credit_days, customer_type
+                             FROM customers WHERE deleted_at IS NULL AND COALESCE(approval_status,'approved') <> 'rejected'
+                            ORDER BY name LIMIT 5000`);
+    return { customers: r.rows.map((c) => ({ id: Number(c.id), code: c.code, name: c.name, discount: Number(c.discount) || 0, credit_days: Number(c.credit_days) || 0, type: c.customer_type || '' })) };
+  }));
+
+  // 영업사원 후보(디렉터)
+  app.get('/api/bizplan/meta/users', gate, wrap(async (req) => {
+    dirOnly(req);
+    const r = await query(`SELECT id, name, role, login_id FROM users WHERE deleted_at IS NULL ORDER BY name`);
+    return { users: r.rows.map((u) => ({ id: Number(u.id), name: u.name, role: u.role, login_id: u.login_id || '' })) };
+  }));
+
+  // 제품 찾기: 코드 · SYD · 차종 + 연식 (예: "versa 2016", "jetta horquilla")
+  app.get('/api/bizplan/products/search', gate, wrap(async (req) => {
+    const { tx, yr } = splitQuery(req.query.q || '');
+    if (!tx.length && !yr) return { items: [] };
+    const params = []; const conds = ['p.deleted_at IS NULL'];
+    for (const t of tx.slice(0, 6)) {
+      params.push('%' + t + '%'); const k = '$' + params.length;
+      conds.push(`(${UNACC('p.app')} LIKE ${k} OR ${UNACC('p.name')} LIKE ${k} OR p.code ILIKE ${k}
+                   OR EXISTS (SELECT 1 FROM product_syd_codes sc WHERE sc.product_id = p.id AND sc.syd_code ILIKE ${k}))`);
+    }
+    const sql = `SELECT ${PRODUCT_COLS} FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id
+                  WHERE ${conds.join(' AND ')}
+                  ORDER BY (p.stock_qty > 0) DESC, p.stock_qty DESC LIMIT 400`;
+    const rows = (await query(sql, params)).rows;
+    const out = [];
+    for (const r of rows) {
+      const head = norm(r.name + ' ' + r.code + ' ' + (r.syd || ''));
+      const apps = parseApps(r.app);
+      const hit = (apps.length ? apps : [{ t: '', y1: 0, y2: 9999 }]).find((a) => {
+        const hay = head + ' ' + norm(a.t);
+        return tx.every((t) => hay.includes(t)) && (!yr || (yr >= a.y1 && yr <= a.y2));
+      });
+      if (hit) out.push({ ...productOut(r), match_app: hit.t });
+    }
+    out.sort((a, b) => catRank(a.name) - catRank(b.name) || b.stock - a.stock);
+    return { items: out.slice(0, 40) };
+  }));
+
+  // 코드 확인: CTR 또는 SYD 코드 → 제품(리스트가·재고·운송중·원가·적용차종)
+  app.post('/api/bizplan/products/resolve', gate, wrap(async (req) => {
+    const codes = [...new Set((Array.isArray(req.body?.codes) ? req.body.codes : []).map((c) => String(c || '').trim().toUpperCase()).filter(Boolean))].slice(0, 1000);
+    if (!codes.length) return { items: {} };
+    const [byCode, bySyd] = await Promise.all([
+      query(`SELECT ${PRODUCT_COLS} FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id
+              WHERE p.deleted_at IS NULL AND upper(p.code) = ANY($1)`, [codes]),
+      query(`SELECT upper(sc.syd_code) AS q, ${PRODUCT_COLS} FROM product_syd_codes sc JOIN products p ON p.id = sc.product_id
+              LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id
+              WHERE p.deleted_at IS NULL AND upper(sc.syd_code) = ANY($1)`, [codes]),
+    ]);
+    const items = {};
+    for (const r of byCode.rows) items[String(r.code).toUpperCase()] = productOut(r, 'CTR');
+    for (const r of bySyd.rows) if (!items[r.q]) items[r.q] = productOut(r, 'SYD');
+    return { items };
+  }));
+
+  // 디렉터: 목표 · 월 할당률 · 영업사원 할당률 · 가정값 · 시나리오
+  app.put('/api/bizplan/:year/plan', gate, wrap(async (req) => {
+    dirOnly(req);
+    const year = parseYear(req.params.year), b = req.body || {};
+    const total = clampNum(b.dir_total, 0, 1e11, 0);
+    const pct = num12(b.dir_pct ?? Array(12).fill(100 / 12), { max: 100, dp: 6 });
+    const alloc = {};
+    for (const [k, v] of Object.entries(b.rep_alloc || {})) if (/^\d+$/.test(k)) alloc[k] = clampNum(v, 0, 100, 0);
+    const params = typeof b.params === 'object' && b.params ? b.params : {};
+    const scenario = typeof b.scenario === 'object' && b.scenario ? b.scenario : {};
+    if (JSON.stringify(params).length > 4000 || JSON.stringify(scenario).length > 4000) throw new Bad('too_large');
+    await query(`INSERT INTO bizplan_plans (year, dir_total, dir_pct, rep_alloc, params, scenario, updated_by)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7)
+                 ON CONFLICT (year) DO UPDATE SET dir_total=EXCLUDED.dir_total, dir_pct=EXCLUDED.dir_pct, rep_alloc=EXCLUDED.rep_alloc,
+                   params=EXCLUDED.params, scenario=EXCLUDED.scenario, updated_at=now(), updated_by=EXCLUDED.updated_by`,
+      [year, total, JSON.stringify(pct), JSON.stringify(alloc), JSON.stringify(params), JSON.stringify(scenario), me(req)]);
+    return { ok: true, version: await versionOf(year) };
+  }));
+
+  // 디렉터: 계획에 참여하는 영업사원 목록
+  app.put('/api/bizplan/:year/reps', gate, wrap(async (req) => {
+    dirOnly(req);
+    const year = parseYear(req.params.year);
+    const reps = (Array.isArray(req.body?.reps) ? req.body.reps : []).slice(0, 50).map((r, i) => ({
+      user_id: Number(r.user_id), color: /^#[0-9a-f]{6}$/i.test(String(r.color || '')) ? r.color : null, sort: i,
+    })).filter((r) => Number.isInteger(r.user_id) && r.user_id > 0);
+    await withTx(async (c) => {
+      const has = (await c.query(`SELECT DISTINCT rep_id FROM bizplan_customers WHERE year=$1 AND deleted_at IS NULL`, [year])).rows.map((r) => Number(r.rep_id));
+      const keep = new Set(reps.map((r) => r.user_id));
+      const lost = has.filter((u) => !keep.has(u));
+      if (lost.length) throw new Bad('rep_has_customers', 409, { user_ids: lost });
+      await c.query(`DELETE FROM bizplan_reps WHERE year = $1`, [year]);
+      for (const r of reps) await c.query(`INSERT INTO bizplan_reps (year, user_id, color, sort) VALUES ($1,$2,$3,$4)`, [year, r.user_id, r.color, r.sort]);
+      await touchPlan(c, year, me(req));
+    });
+    return { ok: true, version: await versionOf(year) };
+  }));
+
+  // 디렉터: 확정 / 다시 열기
+  app.post('/api/bizplan/:year/confirm', gate, wrap(async (req) => {
+    dirOnly(req);
+    const year = parseYear(req.params.year), on = !!req.body?.confirmed;
+    await query(`INSERT INTO bizplan_plans (year, confirmed_at, confirmed_by, updated_by) VALUES ($1, CASE WHEN $2 THEN now() END, CASE WHEN $2 THEN $3::bigint END, $3)
+                 ON CONFLICT (year) DO UPDATE SET confirmed_at = CASE WHEN $2 THEN now() END, confirmed_by = CASE WHEN $2 THEN $3::bigint END, updated_at=now(), updated_by=$3`,
+      [year, on, me(req)]);
+    return { ok: true, version: await versionOf(year) };
+  }));
+
+  async function guardRow(req, year, repId) {
+    const plan = await planRow(year);
+    if (plan.confirmed_at) throw new Bad('plan_confirmed', 409);
+    const reps = await repIds(year);
+    if (!reps.has(repId)) throw new Bad('not_a_rep', 403);
+    if (!isDir(req) && repId !== me(req)) throw new Bad('not_your_row', 403);
+  }
+
+  // 고객 행 추가 (영업사원 본인 · 디렉터는 rep_id 지정)
+  app.post('/api/bizplan/:year/customers', gate, wrap(async (req, reply) => {
+    const year = parseYear(req.params.year);
+    const repId = isDir(req) && req.body?.rep_id ? Number(req.body.rep_id) : me(req);
+    await guardRow(req, year, repId);
+    const r = await query(`INSERT INTO bizplan_customers (year, rep_id, level, discount, created_by, updated_by)
+                           VALUES ($1,$2,'',0,$3,$3) RETURNING *`, [year, repId, me(req)]);
+    return reply.code(201).send({ customer: custOut(r.rows[0]), version: await versionOf(year) });
+  }));
+
+  // 고객 행 저장 — mode: exist(ERP 고객) | new(임시 신규) | none
+  app.put('/api/bizplan/customers/:id', gate, wrap(async (req) => {
+    const id = Number(req.params.id); if (!Number.isInteger(id)) throw new Bad('bad_id');
+    const cur = (await query(`SELECT * FROM bizplan_customers WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0];
+    if (!cur) throw new Bad('not_found', 404);
+    const year = Number(cur.year); await guardRow(req, year, Number(cur.rep_id));
+    const b = req.body || {};
+    const mode = ['exist', 'new', 'none'].includes(b.mode) ? b.mode : 'none';
+    let customerId = null, tmpNo = null;
+    if (mode === 'exist') {
+      customerId = Number(b.customer_id);
+      const c = (await query(`SELECT id FROM customers WHERE id = $1 AND deleted_at IS NULL`, [customerId])).rows[0];
+      if (!c) throw new Bad('customer_not_found', 404);
+      const other = (await query(`SELECT bc.rep_id, u.name FROM bizplan_customers bc JOIN users u ON u.id = bc.rep_id
+                                   WHERE bc.year=$1 AND bc.customer_id=$2 AND bc.deleted_at IS NULL AND bc.id <> $3`, [year, customerId, id])).rows[0];
+      if (other) throw new Bad('customer_taken', 409, { rep_id: Number(other.rep_id), rep_name: other.name });
+    } else if (mode === 'new') {
+      tmpNo = cur.tmp_no != null ? Number(cur.tmp_no) : Number((await query(`SELECT nextval('bizplan_tmp_seq') AS n`)).rows[0].n);
+    }
+    const level = LEVELS.has(String(b.level ?? '')) ? String(b.level ?? '') : '';
+    const r = await query(`UPDATE bizplan_customers SET customer_id=$2, tmp_no=$3, note=$4, level=$5, discount=$6, pay_days=$7,
+                             items=$8, extra=$9, updated_by=$10 WHERE id=$1 RETURNING *`,
+      [id, customerId, tmpNo, mode === 'new' ? String(b.note || '').slice(0, 200) : null, level,
+        clampNum(b.discount, 0, 90, 0), Math.round(clampNum(b.pay_days, 0, 365, 0)),
+        JSON.stringify(cleanItems(b.items ?? [])), JSON.stringify(num12(b.extra ?? Array(12).fill(0))), me(req)]);
+    return { customer: custOut(r.rows[0]), version: await versionOf(year) };
+  }));
+
+  app.delete('/api/bizplan/customers/:id', gate, wrap(async (req) => {
+    const id = Number(req.params.id); if (!Number.isInteger(id)) throw new Bad('bad_id');
+    const cur = (await query(`SELECT * FROM bizplan_customers WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0];
+    if (!cur) throw new Bad('not_found', 404);
+    await guardRow(req, Number(cur.year), Number(cur.rep_id));
+    await query(`UPDATE bizplan_customers SET deleted_at = now(), updated_by = $2 WHERE id = $1`, [id, me(req)]);
+    return { ok: true, version: await versionOf(Number(cur.year)) };
+  }));
+}
