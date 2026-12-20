@@ -7,6 +7,8 @@
 //     - 그 외 직원: 읽기만
 //     - 직원에게 디렉터 가정값(params)·시나리오·월 할당률 원본·남의 할당률은 내려주지 않는다.
 //   계획 할인율·외상일은 customers 마스터에 반영하지 않는다(계획용 값).
+//   디렉터 의지치(0405, kind='will'): 디렉터만 입력 · 고객 + 월별 금액(extra) · 영업사원 할당 목표와 별개.
+//     직원에게는 will_flags.staff 가 켜졌을 때만 금액을 내려주고, 꺼져 있으면 고객 id 만(중복 선택 방지용).
 // =====================================================================
 import { query, withTx } from '../db.js';
 import { authGuard } from '../middleware/authGuard.js';
@@ -86,14 +88,18 @@ function productOut(r, via) {
 
 async function planRow(year) {
   const r = (await query(`SELECT * FROM bizplan_plans WHERE year = $1`, [year])).rows[0];
-  return r || { year, dir_total: 0, dir_pct: [], rep_alloc: {}, params: {}, scenario: {}, confirmed_at: null, updated_at: null };
+  return r || { year, dir_total: 0, dir_pct: [], rep_alloc: {}, params: {}, scenario: {}, will_flags: {}, confirmed_at: null, updated_at: null };
 }
 async function repIds(year) {
   return new Set((await query(`SELECT user_id FROM bizplan_reps WHERE year = $1`, [year])).rows.map((r) => Number(r.user_id)));
 }
+export function willFlags(v) {
+  const o = v && typeof v === 'object' ? v : {};
+  return { staff: o.staff === true, scen: o.scen !== false, purchase: o.purchase !== false };
+}
 function custOut(r) {
   return {
-    id: Number(r.id), rep_id: Number(r.rep_id), customer_id: r.customer_id == null ? null : Number(r.customer_id),
+    id: Number(r.id), kind: r.kind || 'rep', rep_id: Number(r.rep_id), customer_id: r.customer_id == null ? null : Number(r.customer_id),
     tmp_no: r.tmp_no == null ? null : Number(r.tmp_no), note: r.note || '', level: r.level || '',
     discount: Number(r.discount) || 0, pay_days: Number(r.pay_days) || 0,
     items: Array.isArray(r.items) ? r.items : [], extra: Array.isArray(r.extra) ? r.extra : Array(12).fill(0),
@@ -132,12 +138,17 @@ export default async function bizplanRoutes(app) {
     const total = Number(plan.dir_total) || 0;
     const company = pct.map((p) => Math.round(total * p) / 100);
     const alloc = plan.rep_alloc || {};
+    const wf = willFlags(plan.will_flags);
     const planOut = dir
-      ? { year, dir_total: total, dir_pct: pct, rep_alloc: alloc, params: plan.params || {}, scenario: plan.scenario || {}, confirmed_at: plan.confirmed_at, company_monthly: company }
-      : { year, company_monthly: company, my_pct: alloc[String(uid)] != null ? Number(alloc[String(uid)]) : null, confirmed_at: plan.confirmed_at };
+      ? { year, dir_total: total, dir_pct: pct, rep_alloc: alloc, params: plan.params || {}, scenario: plan.scenario || {}, will_flags: wf, confirmed_at: plan.confirmed_at, company_monthly: company }
+      : { year, company_monthly: company, my_pct: alloc[String(uid)] != null ? Number(alloc[String(uid)]) : null, will_flags: { staff: wf.staff }, confirmed_at: plan.confirmed_at };
+    const all = custs.rows.map(custOut);
+    const showWill = dir || wf.staff;
+    const customers = showWill ? all : all.filter((c) => c.kind !== 'will');
+    const will_taken = showWill ? [] : all.filter((c) => c.kind === 'will' && c.customer_id).map((c) => c.customer_id);
     return {
       me: { user_id: uid, role: req.ctx.perm.role, is_director: dir, is_rep: repList.some((r) => r.user_id === uid) },
-      plan: planOut, reps: repList, customers: custs.rows.map(custOut),
+      plan: planOut, reps: repList, customers, will_taken,
       version: await versionOf(year),
     };
   }));
@@ -239,7 +250,7 @@ export default async function bizplanRoutes(app) {
       user_id: Number(r.user_id), color: /^#[0-9a-f]{6}$/i.test(String(r.color || '')) ? r.color : null, sort: i,
     })).filter((r) => Number.isInteger(r.user_id) && r.user_id > 0);
     await withTx(async (c) => {
-      const has = (await c.query(`SELECT DISTINCT rep_id FROM bizplan_customers WHERE year=$1 AND deleted_at IS NULL`, [year])).rows.map((r) => Number(r.rep_id));
+      const has = (await c.query(`SELECT DISTINCT rep_id FROM bizplan_customers WHERE year=$1 AND deleted_at IS NULL AND kind = 'rep'`, [year])).rows.map((r) => Number(r.rep_id));
       const keep = new Set(reps.map((r) => r.user_id));
       const lost = has.filter((u) => !keep.has(u));
       if (lost.length) throw new Bad('rep_has_customers', 409, { user_ids: lost });
@@ -260,9 +271,23 @@ export default async function bizplanRoutes(app) {
     return { ok: true, version: await versionOf(year) };
   }));
 
-  async function guardRow(req, year, repId) {
+  // 디렉터: 의지치 표시 토글 (영업사원 화면 · 손익분기 그래프 · 구매 초안)
+  app.put('/api/bizplan/:year/will_flags', gate, wrap(async (req) => {
+    dirOnly(req);
+    const year = parseYear(req.params.year), b = req.body || {};
+    const cur = willFlags((await planRow(year)).will_flags);
+    const next = { ...cur };
+    for (const k of ['staff', 'scen', 'purchase']) if (typeof b[k] === 'boolean') next[k] = b[k];
+    await query(`INSERT INTO bizplan_plans (year, will_flags, updated_by) VALUES ($1,$2,$3)
+                 ON CONFLICT (year) DO UPDATE SET will_flags = EXCLUDED.will_flags, updated_at = now(), updated_by = EXCLUDED.updated_by`,
+      [year, JSON.stringify(next), me(req)]);
+    return { ok: true, will_flags: next, version: await versionOf(year) };
+  }));
+
+  async function guardRow(req, year, repId, kind = 'rep') {
     const plan = await planRow(year);
     if (plan.confirmed_at) throw new Bad('plan_confirmed', 409);
+    if (kind === 'will') { dirOnly(req); return; }
     const reps = await repIds(year);
     if (!reps.has(repId)) throw new Bad('not_a_rep', 403);
     if (!isDir(req) && repId !== me(req)) throw new Bad('not_your_row', 403);
@@ -271,10 +296,11 @@ export default async function bizplanRoutes(app) {
   // 고객 행 추가 (영업사원 본인 · 디렉터는 rep_id 지정)
   app.post('/api/bizplan/:year/customers', gate, wrap(async (req, reply) => {
     const year = parseYear(req.params.year);
-    const repId = isDir(req) && req.body?.rep_id ? Number(req.body.rep_id) : me(req);
-    await guardRow(req, year, repId);
-    const r = await query(`INSERT INTO bizplan_customers (year, rep_id, level, discount, created_by, updated_by)
-                           VALUES ($1,$2,'',0,$3,$3) RETURNING *`, [year, repId, me(req)]);
+    const kind = req.body?.kind === 'will' ? 'will' : 'rep';
+    const repId = kind === 'will' ? me(req) : isDir(req) && req.body?.rep_id ? Number(req.body.rep_id) : me(req);
+    await guardRow(req, year, repId, kind);
+    const r = await query(`INSERT INTO bizplan_customers (year, rep_id, kind, level, discount, created_by, updated_by)
+                           VALUES ($1,$2,$3,'',0,$4,$4) RETURNING *`, [year, repId, kind, me(req)]);
     return reply.code(201).send({ customer: custOut(r.rows[0]), version: await versionOf(year) });
   }));
 
@@ -283,7 +309,7 @@ export default async function bizplanRoutes(app) {
     const id = Number(req.params.id); if (!Number.isInteger(id)) throw new Bad('bad_id');
     const cur = (await query(`SELECT * FROM bizplan_customers WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!cur) throw new Bad('not_found', 404);
-    const year = Number(cur.year); await guardRow(req, year, Number(cur.rep_id));
+    const year = Number(cur.year), kind = cur.kind || 'rep'; await guardRow(req, year, Number(cur.rep_id), kind);
     const b = req.body || {};
     const mode = ['exist', 'new', 'none'].includes(b.mode) ? b.mode : 'none';
     let customerId = null, tmpNo = null;
@@ -291,18 +317,18 @@ export default async function bizplanRoutes(app) {
       customerId = Number(b.customer_id);
       const c = (await query(`SELECT id FROM customers WHERE id = $1 AND deleted_at IS NULL`, [customerId])).rows[0];
       if (!c) throw new Bad('customer_not_found', 404);
-      const other = (await query(`SELECT bc.rep_id, u.name FROM bizplan_customers bc JOIN users u ON u.id = bc.rep_id
+      const other = (await query(`SELECT bc.rep_id, bc.kind, u.name FROM bizplan_customers bc JOIN users u ON u.id = bc.rep_id
                                    WHERE bc.year=$1 AND bc.customer_id=$2 AND bc.deleted_at IS NULL AND bc.id <> $3`, [year, customerId, id])).rows[0];
-      if (other) throw new Bad('customer_taken', 409, { rep_id: Number(other.rep_id), rep_name: other.name });
+      if (other) throw new Bad('customer_taken', 409, other.kind === 'will' ? { rep_id: null, rep_name: 'Director', will: true } : { rep_id: Number(other.rep_id), rep_name: other.name });
     } else if (mode === 'new') {
       tmpNo = cur.tmp_no != null ? Number(cur.tmp_no) : Number((await query(`SELECT nextval('bizplan_tmp_seq') AS n`)).rows[0].n);
     }
-    const level = LEVELS.has(String(b.level ?? '')) ? String(b.level ?? '') : '';
+    const level = kind === 'will' ? '' : LEVELS.has(String(b.level ?? '')) ? String(b.level ?? '') : '';
     const r = await query(`UPDATE bizplan_customers SET customer_id=$2, tmp_no=$3, note=$4, level=$5, discount=$6, pay_days=$7,
                              items=$8, extra=$9, updated_by=$10 WHERE id=$1 RETURNING *`,
       [id, customerId, tmpNo, mode === 'new' ? String(b.note || '').slice(0, 200) : null, level,
-        clampNum(b.discount, 0, 90, 0), Math.round(clampNum(b.pay_days, 0, 365, 0)),
-        JSON.stringify(cleanItems(b.items ?? [])), JSON.stringify(num12(b.extra ?? Array(12).fill(0))), me(req)]);
+        kind === 'will' ? 0 : clampNum(b.discount, 0, 90, 0), Math.round(clampNum(b.pay_days, 0, 365, 0)),
+        JSON.stringify(kind === 'will' ? [] : cleanItems(b.items ?? [])), JSON.stringify(num12(b.extra ?? Array(12).fill(0))), me(req)]);
     return { customer: custOut(r.rows[0]), version: await versionOf(year) };
   }));
 
@@ -310,7 +336,7 @@ export default async function bizplanRoutes(app) {
     const id = Number(req.params.id); if (!Number.isInteger(id)) throw new Bad('bad_id');
     const cur = (await query(`SELECT * FROM bizplan_customers WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!cur) throw new Bad('not_found', 404);
-    await guardRow(req, Number(cur.year), Number(cur.rep_id));
+    await guardRow(req, Number(cur.year), Number(cur.rep_id), cur.kind || 'rep');
     await query(`UPDATE bizplan_customers SET deleted_at = now(), updated_by = $2 WHERE id = $1`, [id, me(req)]);
     return { ok: true, version: await versionOf(Number(cur.year)) };
   }));

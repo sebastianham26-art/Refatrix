@@ -41,6 +41,8 @@ test('B1 배선 — server.js 등록 · 마이그레이션 · nav 화면키', ()
   assert.match(srv, /import bizplanRoutes from '\.\/routes\/bizplanRoutes\.js'/);
   assert.match(srv, /app\.register\(bizplanRoutes\)/);
   assert.match(readFileSync(join(API, 'migrations/0404_bizplan.sql'), 'utf8'), /CREATE UNIQUE INDEX IF NOT EXISTS uq_bizplan_customer_year/);
+  assert.match(readFileSync(join(API, 'migrations/0405_bizplan_will.sql'), 'utf8'), /will_flags/);
+  assert.deepEqual(B.willFlags(null), { staff: false, scen: true, purchase: true });
   const nav = readFileSync(join(REPO, 'refatrix-nav.js'), 'utf8');
   assert.match(nav, /bizplan:\{file:'refatrix-bizplan\.html'/);
   assert.match(nav, /screens:\['board','boardNotice','boardTodo','wbr','daily','bizplan'\]/);
@@ -147,6 +149,35 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   assert.ok(s2.includes('BPB0003'));
   const rs = (await call('oscar', 'POST', `/api/bizplan/products/resolve`, { codes: ['bp151604', 'BPB0003', 'NOPE'] })).body.items;
   assert.equal(rs.BP151604.code, 'BPQ0001L'); assert.equal(rs.BP151604.via, 'SYD'); assert.equal(rs.BPB0003.stock, 64); assert.equal(rs.NOPE, undefined);
+
+  // 디렉터 의지치(0405) — 고객 + 월 금액만, 디렉터만, 영업사원 할당과 별개, 직원 공개는 토글
+  const cB = await cust('BP-0002', 'BP Refaccionaria B', 40, 60);
+  assert.equal((await call('oscar', 'POST', `/api/bizplan/${Y}/customers`, { kind: 'will' })).code, 403, '영업사원은 의지치 입력 불가');
+  const w = await call('dir', 'POST', `/api/bizplan/${Y}/customers`, { kind: 'will' });
+  assert.equal(w.code, 201); assert.equal(w.body.customer.kind, 'will'); const wid = w.body.customer.id;
+  const ws = await call('dir', 'PUT', `/api/bizplan/customers/${wid}`, { mode: 'exist', customer_id: cB, extra: months(100000), items: [{ code: 'X', qty: months(1) }], discount: 30, level: 'Oro' });
+  assert.equal(ws.code, 200); assert.deepEqual(ws.body.customer.items, [], '의지치는 품목 없음'); assert.equal(ws.body.customer.discount, 0); assert.equal(ws.body.customer.extra[0], 100000);
+  const gW = await call('oscar', 'GET', `/api/bizplan/${Y}`);
+  assert.equal(Math.round(gW.body.plan.company_monthly.reduce((a, b) => a + b, 0)), 1200000, '회사(배분) 목표는 의지치와 무관');
+  assert.equal(gW.body.plan.my_pct, 60);
+  assert.equal(gW.body.plan.will_flags.staff, false);
+  assert.ok(!gW.body.customers.some((c) => c.kind === 'will'), '기본: 직원에게 의지치 금액 비공개');
+  assert.deepEqual(gW.body.will_taken, [cB], '숨겨도 고객 중복 선택은 막도록 id 만');
+  const tk = await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cB });
+  assert.equal(tk.code, 409); assert.equal(tk.body.rep_name, 'Director'); assert.equal(tk.body.will, true);
+  assert.equal((await call('oscar', 'PUT', `/api/bizplan/customers/${wid}`, { mode: 'none' })).code, 403);
+  assert.equal((await call('oscar', 'PUT', `/api/bizplan/${Y}/will_flags`, { staff: true })).code, 403);
+  const fl = await call('dir', 'PUT', `/api/bizplan/${Y}/will_flags`, { staff: true, scen: false, bogus: 1 });
+  assert.deepEqual(fl.body.will_flags, { staff: true, scen: false, purchase: true });
+  const gW2 = await call('oscar', 'GET', `/api/bizplan/${Y}`);
+  assert.ok(gW2.body.customers.some((c) => c.kind === 'will' && c.customer_id === cB)); assert.deepEqual(gW2.body.will_taken, []);
+  assert.equal(gW2.body.plan.will_flags.scen, undefined, '직원에겐 staff 토글만');
+  assert.deepEqual((await call('dir', 'GET', `/api/bizplan/${Y}`)).body.plan.will_flags, { staff: true, scen: false, purchase: true });
+  assert.equal((await call('dir', 'PUT', `/api/bizplan/${Y}/reps`, { reps: [{ user_id: oscar }, { user_id: maria }] })).code, 200, '의지치 행 때문에 영업사원 목록 저장이 막히지 않음');
+  await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: true });
+  assert.equal((await call('dir', 'PUT', `/api/bizplan/customers/${wid}`, { mode: 'exist', customer_id: cB, extra: months(1) })).code, 409, '확정 후 의지치도 잠김');
+  await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: false });
+  assert.equal((await call('dir', 'DELETE', `/api/bizplan/customers/${wid}`)).code, 200);
 
   // 삭제
   assert.equal((await call('oscar', 'DELETE', `/api/bizplan/customers/${rowO}`)).code, 200);
