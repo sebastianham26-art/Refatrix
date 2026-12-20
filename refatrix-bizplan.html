@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- __sessbridge --><script>(function(){try{var k="refatrix_session";if(!sessionStorage.getItem(k)){var v=localStorage.getItem(k);if(v)sessionStorage.setItem(k,v);}var _s=sessionStorage.setItem.bind(sessionStorage);sessionStorage.setItem=function(key,val){_s(key,val);if(key===k){try{localStorage.setItem(k,val);}catch(e){}}};}catch(e){}})();</script>
+<!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Refatrix ERP · 사업계획 · build bizplan-1219a</title>
+<meta name="claude:search" content="Formulario de taller para fijar metas de venta anuales por vendedor. Cada vendedor captura sus clientes, los códigos de producto clave con piezas por mes y un monto adicional mensual; la página calcula la venta neta con descuento y suma la meta mensual de la empresa. Tablero oscuro tipo hoja de cálculo con barras por mes y por vendedor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#ffffff;--card:#f5f5f5;--card2:#ebebeb;--line:#dfdfdf;--ink:#111111;--mut:#484848;--y:#ffdb00;--hi:#0058a3;--r:#cc0008;--b:#0058a3;--t:#0a8a00;--o:#f28c00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Noto Sans",sans-serif;font-weight:800;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.scroll{overflow-x:auto}
+button,input,select{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card2);padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+
+button{border-radius:999px;font-weight:700;background:#fff;border:1px solid #929292}
+button:hover{border-color:#111}
+.primary{background:var(--hi)!important;color:#fff!important;border-color:var(--hi)!important}
+.tab[aria-selected=true]{background:#111;color:#fff;border-color:#111}
+.box,.cust,.reptot,.kt,.cm{border-radius:8px!important}
+.box{background:#fff!important;border:1px solid var(--line)!important}
+.kpi,.st,.todo div,.cbar{border-radius:8px!important}
+h1,h2,h3{letter-spacing:-.01em}
+input,select{border-radius:4px!important;border-color:#929292!important}
+input:disabled,select:disabled{background:#f5f5f5!important}
+.ikea-band{background:var(--hi);color:#fff}
+.ikea-band h1{color:#fff}.ikea-band h1 span{background:var(--y);color:#111;padding:0 .2em;border-radius:4px}
+.ikea-band p,.ikea-band .note,.ikea-band .who,.ikea-band #online{color:#e6eef7}
+.ikea-band .who select{background:#fff!important;color:#111}
+.ikea-strip{height:8px;background:var(--y)}
+#sug{border-color:#111!important;box-shadow:0 10px 30px rgba(0,0,0,.18)!important}
+.sch .b i{border-radius:4px 4px 0 0}
+.cust .ch{background:var(--card)!important}
+.mst .mod{background:var(--y)!important}
+.tg.pk{background:var(--y);color:#111}
+.col span:last-child{border-radius:4px 4px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:22px 0 14px}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:6px 0 0;color:var(--mut)}
+.live{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--t);box-shadow:0 0 0 4px rgba(10,138,0,.2)}
+.who{display:flex;gap:8px;align-items:center}
+.who select{min-height:44px;border-radius:10px;background:var(--card2);border:1px solid var(--line);padding:0 10px}
+.note{font-size:13px;color:var(--mut)}
+</style>
+<div class="ikea-band"><header class="wrap">
+ <div class="top">
+  <div>
+   <h1>Plan de negocio <span>2027</span></h1>
+   <p>Cada vendedor captura sus clientes y piezas por mes; la meta de la empresa se suma en vivo.</p>
+  </div>
+  <div class="live">
+   <span class="dot"></span><span id="online" class="num">5 en línea</span>
+   <label class="who">Capturo como
+    <select id="me"></select>
+   </label>
+  </div>
+ </div>
+ <p class="note">Maqueta: busca productos por código o por vehículo y año. Clientes, códigos CTR/SYD, precios y la meta de $6,000,000 son de ejemplo. Descuento y crédito cambiados aquí valen solo para el plan, no cambian el maestro del ERP. Montos en MXN sin IVA.</p>
+</header></div><div class="ikea-strip"></div><div style="height:18px"></div>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:16px;margin-bottom:18px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.big{font-family:"Noto Sans",sans-serif;font-weight:800;font-size:clamp(36px,6vw,58px);color:var(--hi);line-height:1}
+.lbl{color:var(--mut);font-size:14px}
+.reps{display:grid;gap:10px;margin-top:16px}
+.rp{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.rp .bar{height:14px;border-radius:7px;background:var(--card2);overflow:hidden}
+.rp .bar i{display:block;height:100%;border-radius:7px}
+.chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;align-items:end;height:220px;margin-top:14px}
+.col{display:flex;flex-direction:column-reverse;height:100%;position:relative}
+.col span{display:block;width:100%}
+.col span:last-child{border-radius:6px 6px 0 0}
+.mlab{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;font-size:13px;color:var(--mut);text-align:center;margin-top:6px}
+.mval{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;font-size:12px;color:var(--ink);text-align:center;margin-top:2px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin-top:10px}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+</style>
+<section class="wrap hero">
+ <div class="box">
+  <div class="lbl">Suma capturada por el equipo</div>
+  <div class="big num" id="annual">$0</div>
+  <div class="lbl" id="annualSub" style="margin-top:6px"></div>
+  <div class="reps" id="repBars"></div>
+ </div>
+ <div class="box">
+  <h2 style="font-size:22px">Meta mensual de la empresa</h2>
+  <div class="chart" id="chart"></div>
+  <div class="mlab" id="mlab"></div>
+  <div class="mval num" id="mval"></div>
+  <div class="legend" id="legend"></div>
+ </div>
+</section>
+
+<style>
+.tg{display:block;width:max-content;margin:2px auto 0;font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 5px;border-radius:5px;line-height:1.4}
+.tg.pk{background:var(--y);color:#111}.tg.ar{background:var(--o);color:#111;text-align:center;line-height:1.25}.cm.ar{border-color:var(--o)}.cm .k.ar{color:var(--o)}.tg.ex{background:var(--t);color:#fff}
+.cpk{background:rgba(255,219,0,.22)}.cex{background:rgba(10,138,0,.07)}
+th.cpk{color:var(--hi)}th.cex{color:var(--t)}
+.col.cpk{background:rgba(255,219,0,.3);border-radius:6px 6px 0 0}
+.lpk{color:var(--hi);font-weight:700}
+.dotx{display:block;width:8px;height:8px;border-radius:50%;background:var(--t);margin:3px auto 0}
+.via{font-size:12px;color:var(--mut)}
+.desc b{color:var(--ink);font-weight:700}
+.desc{min-width:200px;max-width:240px;white-space:normal;line-height:1.25}
+.mst{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;flex-basis:100%}
+.mst .erp{color:var(--mut)}.mst .mod{background:var(--o);color:#111;border-radius:6px;padding:1px 7px;font-weight:700}
+.note2{flex:1 1 200px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px}
+select.name{flex:1 1 260px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-weight:700}
+.cal{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin:0 0 18px}
+.cm{border-radius:14px;padding:12px 14px;border:1px solid var(--line);background:var(--card)}
+.cm.pk{background:#fff8cc;border-color:var(--y)}
+.cm.ex{border-color:var(--t)}
+.cm h3{font-size:18px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cm p{margin:6px 0 0;font-size:13px;line-height:1.35}
+.cm .k{font-weight:700}.cm .k.pk{color:var(--hi)}.cm .k.ex{color:var(--t)}
+</style>
+<style>
+.kits{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;margin:0 0 18px}
+.kt{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.kt .hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.kt h3{font-size:19px}
+.kt .code{font-size:13px;font-weight:700;color:#111;background:var(--t);border-radius:6px;padding:2px 7px;white-space:nowrap}
+.kt .alt{font-size:13px;color:var(--mut);margin-top:-4px}
+.kt .hq{display:flex;justify-content:space-between;background:#fff8cc;border:1px solid var(--y);border-radius:10px;padding:6px 10px;font-weight:700}
+.kt .hq small{font-weight:500;color:var(--mut)}
+.kt ul{list-style:none;margin:0;padding:0;font-size:14px}
+.kt li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}.kt li span:last-child{white-space:nowrap}
+.kt li.n{color:var(--r);font-weight:700}
+.kt .ft{display:flex;justify-content:space-between;align-items:end;gap:8px}
+.kt .big2{font-family:"Noto Sans",sans-serif;font-weight:800;font-size:30px;color:var(--hi);line-height:1}
+.kt .neck{font-size:12px;color:var(--mut)}
+</style>
+<section class="wrap">
+ <h2 style="font-size:22px;margin:4px 0 4px">Kits de promoción con horquilla</h2>
+ <p class="note" style="margin:0 0 10px">Stock real del ERP al 19 de diciembre de 2026. Las 10 horquillas con más juegos en almacén y sus piezas del mismo vehículo. 1 kit = juego delantero: 2 horquillas + 2 de cada pieza. Usa el código KIT-01… en la tabla de cada cliente.</p>
+ <div class="kits" id="kits"></div>
+</section>
+
+<section class="wrap">
+ <h2 style="font-size:22px;margin:4px 0 10px">Calendario 2027: llegadas, ferias y meses para empujar la venta</h2>
+ <div class="cal" id="cal"></div>
+</section>
+
+<style>
+.dir{margin-bottom:18px}
+.dh{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.dh h2{font-size:22px}
+.dt{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.dt input{min-height:48px;width:220px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-family:"Noto Sans",sans-serif;font-weight:800;font-size:22px;color:var(--hi);text-align:right}
+.dir td input{width:64px}
+.dir tr.amt td{color:var(--ink)}
+.gap.neg{color:var(--r)}.gap.pos{color:var(--t)}
+.pctsum{font-weight:700}.pctsum.bad{color:var(--r)}
+.presets{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 0}
+.mk{position:absolute;left:-2px;right:-2px;border-top:3px dashed #111;z-index:2}
+</style>
+<section class="wrap">
+ <div class="box dir">
+  <div class="dh">
+   <div><h2>Meta del director</h2><div class="note" id="dirNote"></div></div>
+   <label class="dt"><span class="lbl">Meta anual de la empresa $</span><input id="dirTotal" type="text" inputmode="numeric" aria-label="Meta anual del director"></label>
+  </div>
+  <div class="scroll"><table id="dirTbl"></table></div>
+  <div class="presets" id="presets">
+   <button data-pre="eq">Repartir igual (8.33%)</button>
+   <button data-pre="gr">Crecimiento +10% por mes</button>
+   <button data-pre="norm">Ajustar a 100%</button>
+  </div>
+ </div>
+</section>
+
+<style>
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tab{display:flex;gap:8px;align-items:center}
+.tab[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tab small{font-size:13px;opacity:.8}
+.rephead{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.rephead h2{font-size:28px}
+.ro{font-size:13px;color:var(--hi)}
+.cust{background:var(--card);border:1px solid var(--line);border-radius:18px;margin-bottom:14px;overflow:hidden}
+.ch{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 16px;background:var(--card2)}
+.ch input.name{flex:1 1 220px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-weight:700}
+.ch select,.ch input.disc{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 8px}
+.ch input.disc{width:84px;text-align:right}
+.ct{margin-left:auto;text-align:right}
+.ct b{font-family:"Noto Sans",sans-serif;font-size:22px;color:var(--hi)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mut);font-weight:500;font-size:13px}
+td:first-child,th:first-child{text-align:left;padding-left:14px}
+td input{width:58px;min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 6px;text-align:right;font-variant-numeric:tabular-nums}
+td input.code{width:112px;text-align:left;text-transform:uppercase}
+td input.money{width:84px}
+.desc{color:var(--mut);text-align:left;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+tr.extra td{background:#fffbe6}
+tr.sum td{font-weight:700;border-bottom:0}
+.x{min-height:38px;padding:0 10px;background:transparent;border-color:transparent;color:var(--mut)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px}
+.add{border-style:dashed}
+.primary{background:var(--y);color:#111;border-color:var(--y);font-weight:700}
+.reptot{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 0;margin-bottom:28px}
+.reptot h3{font-size:18px;padding:0 16px 6px}
+input:disabled,select:disabled{opacity:.7}
+</style>
+<section class="wrap">
+ <div class="tabs" id="tabs" role="tablist"></div>
+ <div id="rep"></div>
+</section>
+
+<style>
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:92vw}
+.toast.on{opacity:1}
+.sim{display:flex;gap:10px;align-items:center;justify-content:center;padding:6px 0 40px;color:var(--mut);font-size:14px;flex-wrap:wrap}
+</style>
+<style>
+.plan h2{font-size:26px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0 16px}
+.st{background:var(--card2);border-radius:12px;padding:10px 12px;border-left:5px solid var(--t)}
+.st b{display:block;font-family:"Noto Sans",sans-serif;font-size:18px}
+.st span{font-size:13px;color:var(--mut)}
+.prm{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:16px}
+.prm label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+.prm input,.prm select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--card2);border-radius:14px;padding:12px 14px}
+.kpi b{display:block;font-family:"Noto Sans",sans-serif;font-size:26px;line-height:1.1}
+.kpi.bad b{color:var(--r)}.kpi.good b{color:var(--t)}
+.sub2{font-size:19px;margin:18px 0 6px}
+.risk td.n{color:var(--r);font-weight:700}
+td.o{background:rgba(0,88,163,.08)}
+td.neg{color:var(--r)}
+.cbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--card2);border-radius:14px;padding:12px 16px;margin-bottom:14px}
+.cbar.ok{background:rgba(10,138,0,.08);border:1px solid var(--t)}
+.cut{color:var(--hi);font-weight:700}
+</style>
+<style>
+.sc .ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0 16px}
+.sc .ctl label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+.sc .ctl input,.sc .ctl select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;color:var(--ink)}
+.sc input[type=range]{padding:0;accent-color:var(--y)}
+.sch{position:relative;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;align-items:end;height:240px;margin-top:8px}
+.sch .b{position:relative;height:100%;display:flex;align-items:flex-end}
+.sch .b i{display:block;width:100%;border-radius:6px 6px 0 0;background:var(--b)}
+.sch .b i.ok{background:var(--y)}
+.sch .be{position:absolute;left:0;right:0;border-top:3px dashed var(--r);z-index:3}
+.sch .be span{position:absolute;right:0;top:-22px;font-size:12px;color:var(--r);font-weight:700;background:var(--card);padding:0 4px}
+.sch .tm{position:absolute;left:15%;right:15%;height:0;border-top:4px solid var(--t);z-index:2}
+.sch .dm{position:absolute;left:-2px;right:-2px;border-top:3px dashed #111;z-index:2}
+.answer{font-family:"Noto Sans",sans-serif;font-weight:800;font-size:clamp(24px,3.4vw,34px);line-height:1.15;margin:8px 0 0}
+.answer em{font-style:normal;color:var(--hi)}
+.todo{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:12px}
+.todo div{background:var(--card2);border-radius:12px;padding:12px 14px;font-size:14px}
+.todo b{display:block;font-size:16px;margin-bottom:4px}
+</style>
+<section class="wrap sc">
+ <div class="box" style="margin-bottom:18px">
+  <h2 style="font-size:26px">¿Cuándo llegamos al punto de equilibrio?</h2>
+  <p class="answer" id="scAns"></p>
+  <div class="ctl">
+   <label>Venta de enero 2027 $ <input id="eS0" type="text" inputmode="numeric"></label>
+   <label>Crecimiento mensual: <b id="eGv"></b><input id="eG" type="range" min="0" max="40" step="0.5"></label>
+   <label>O fija la meta: llegar al equilibrio en<select id="eTm"></select></label>
+  </div>
+  <div class="sch" id="sch"></div>
+  <div class="mlab" id="schL"></div>
+  <div class="legend"><span><b style="background:var(--b)"></b>Escenario debajo del equilibrio</span><span><b style="background:var(--y)"></b>Escenario sobre el equilibrio</span><span><b style="background:var(--t)"></b>Capturado por el equipo</span><span><b style="background:transparent;border-top:3px dashed #111;border-radius:0;height:0;width:16px"></b>Meta del director</span><span><b style="background:transparent;border-top:3px dashed var(--r);border-radius:0;height:0;width:16px"></b>Punto de equilibrio</span></div>
+  <div class="kpis" id="scK" style="margin-top:14px"></div>
+  <div class="scroll"><table id="scT"></table></div>
+  <h3 class="sub2">Qué hace falta para lograrlo</h3>
+  <div class="ctl" style="margin:6px 0 0"><label>Compra mensual promedio por cliente activo $<input id="eTk" type="text" inputmode="numeric"></label></div>
+  <div class="todo" id="todo"></div>
+  <div class="cbar" style="margin-top:14px" id="scApply"></div>
+  <p class="note">Venta real en el ERP: oct $85,958 · nov $75,100 · dic (al 19) $227,613. Margen bruto = 100% − costo de venta. El pago a fábrica se toma 4 meses después de la venta (embarque + 150 días, vendiendo al llegar); no incluye compras para stock de seguridad ni saldos que ya se deban a fábrica.</p>
+ </div>
+</section>
+
+<section class="wrap plan" id="plan">
+ <div class="box" style="margin-bottom:18px">
+  <h2>Plan de negocio 2027</h2>
+  <p class="note" style="margin:6px 0 0">Se calcula con lo que captura el equipo. Al confirmar, las metas pasan al ERP como metas 2027 y la lista de compra queda como borrador en Compras.</p>
+  <div class="cbar" id="cbar"></div>
+  <div class="steps">
+   <div class="st"><b>Día 19 del mes M</b><span>Pedido a fábrica</span></div>
+   <div class="st"><b>Día 1 de M+1</b><span>Inicia producción</span></div>
+   <div class="st"><b>M+3</b><span>Embarque</span></div>
+   <div class="st" style="border-color:var(--y)"><b>M+4</b><span>Llega al almacén y se puede vender</span></div>
+   <div class="st" style="border-color:var(--r)"><b>Embarque + 150 días</b><span>Pago a fábrica (≈ M+8)</span></div>
+   <div class="st" style="border-color:var(--r)"><b>Venta del mes</b><span>Se cobra según los días de crédito de cada cliente</span></div>
+  </div>
+  <div class="prm">
+   <label>Gasto fijo mensual $<input id="pFijo" type="text" inputmode="numeric"></label>
+   <label>Gasto variable mensual $<input id="pVar" type="text" inputmode="numeric"></label>
+   <label>Costo puesto en almacén, % de lista<input id="pCost" type="number" step="0.1" min="0"></label>
+   <label>Costo de venta, % de venta neta<input id="pCostX" type="number" step="0.1" min="0"></label>
+   <label>Stock de seguridad (meses de venta)<input id="pSS" type="number" step="0.5" min="0"></label>
+   <label>Pago a fábrica<select id="pPay"><option value="0">Al hacer el pedido (M)</option><option value="3">Al embarque (M+3)</option><option value="4">A la llegada (M+4)</option><option value="8">Embarque + 150 días (M+8)</option></select></label>
+   <label>Caja inicial (dic 2026) $<input id="pCaja" type="text" inputmode="numeric"></label>
+   <label>Cuentas por cobrar de dic 2026 $<input id="pAR" type="text" inputmode="numeric"></label>
+  </div>
+  <div class="kpis" id="kpis"></div>
+
+  <h3 class="sub2">Flujo de caja 2027</h3>
+  <div class="scroll"><table id="cash"></table></div>
+
+  <h3 class="sub2">Borrador de compra a fábrica</h3>
+  <p class="note" style="margin:0 0 6px">Cantidad a pedir cada día 19 para cubrir la venta del mes M+4 más el stock de seguridad. <span class="cut">Hoy, 19 de diciembre, cierra el pedido que llega en abril.</span> Ene–mar 2027 solo se vende con stock actual y lo que ya viene en tránsito.</p>
+  <div class="scroll"><table id="po"></table></div>
+
+  <h3 class="sub2">Venta en riesgo enero–marzo (sin stock suficiente)</h3>
+  <div class="scroll"><table id="risk" class="risk"></table></div>
+  <p class="note" style="margin-top:8px">Stock y precios de lista de los kits KIT-01…10: ERP al 19-dic-2026 (precio R igual a L cuando no se consultó). Los demás códigos, su stock y el tránsito (supuesto: llega en enero) son de ejemplo. Montos sin IVA. Sin MOQ ni redondeo por caja.</p>
+ </div>
+</section>
+
+<div class="sim wrap">
+ <label><input type="checkbox" id="simOn" checked> Simular que otros vendedores capturan al mismo tiempo (solo maqueta)</label>
+</div>
+<style>
+#sug{position:fixed;z-index:50;width:min(560px,94vw);max-height:360px;overflow:auto;background:#fff;border:1px solid var(--t);border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.5);display:none}
+#sug .sh{padding:8px 12px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff}
+#sug .o{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:4px 10px;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px;align-items:center}
+#sug .o:hover,#sug .o.act{background:var(--card2)}
+#sug .o b{font-variant-numeric:tabular-nums}
+#sug .o .ap{color:var(--mut);font-size:12px}
+#sug .o .sk{font-size:12px;text-align:right;white-space:nowrap}
+#sug .o .sk.z{color:var(--r)}
+#sug .tagk{font-size:11px;font-weight:700;background:var(--t);color:#111;border-radius:5px;padding:0 5px;margin-left:4px}
+#sug .none{padding:12px;color:var(--mut);font-size:14px}
+</style>
+<div id="sug" role="listbox"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const M=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+const REPS=[{id:'oscar',n:'Oscar',c:'#0058a3'},{id:'palomino',n:'Palomino',c:'#ffdb00'},{id:'gabriel',n:'Gabriel',c:'#0a8a00'},{id:'emmanuel',n:'Emmanuel',c:'#cc0008'},{id:'maria',n:'Maria',c:'#8c8c8c'}];
+const LEVELS={Platino:55,Oro:47,Plata:40,Bronce:10};
+// catálogo de ejemplo (en la versión real viene del maestro de precios del ERP: CTR, SYD, categoría, aplicación, lista)
+const CAT={
+ 'CB0101':{syd:'1510101',cat:'Rótula inferior',veh:'Nissan Versa 12-19',list:780},
+ 'CB0102':{syd:'1510102',cat:'Rótula inferior',veh:'Chevrolet Aveo 08-17',list:690},
+ 'CE0201L':{syd:'1520201',cat:'Terminal exterior izq.',veh:'VW Jetta A4 99-15',list:540},
+ 'CE0201R':{syd:'1520202',cat:'Terminal exterior der.',veh:'VW Jetta A4 99-15',list:540},
+ 'CR0301':{syd:'1530301',cat:'Barra axial',veh:'Nissan Tsuru 92-17',list:620},
+ 'CQ0401':{syd:'1540401',cat:'Horquilla',veh:'Nissan Versa 12-19',list:1650},
+ 'CQ0402':{syd:'1540402',cat:'Horquilla',veh:'Nissan March 11-20',list:1480},
+ 'CL0501':{syd:'1550501',cat:'Tornillo estabilizador',veh:'Chevrolet Aveo 08-17',list:310},
+ 'CQ0403':{syd:'1540403',cat:'Horquilla',veh:'Nissan Sentra 13-19',list:1890},
+ 'CB0103':{syd:'1510103',cat:'Rótula superior',veh:'Toyota Tacoma 05-15',list:980}};
+// kits de promoción: stock real del ERP al 19-dic-2026 (1 kit = juego delantero de un vehículo: 2 horquillas + 2 de cada pieza)
+const KITS=[
+ {k:'KIT-01',v:'Nissan March 2011-2025',alt:'V-Drive 2020-25, Versa Note 2012-19',h:'CQ0280L/R',hs:114,inc:'1,050 en tránsito',p:[['Rótula','CB0336',32],['Terminal exterior','CE0536L/R',9],['Tornillo estabilizador','CL0477',125]],kit:9,neck:'Terminal exterior CE0536R (9 pzas)',list:4622},
+ {k:'KIT-02',v:'Chevrolet Spark 2011-2017',alt:'Beat 2018-20',h:'CQ0099L/R',hs:73,p:[['Rótula','CB0165',18],['Terminal exterior','CE0290',13],['Tornillo estabilizador','CL0248',81],['Terminal interior','CR0243',10],['Base de amortiguador','GA0032',14]],kit:10,neck:'Terminal interior CR0243 (21 pzas)',list:7626},
+ {k:'KIT-03',v:'Nissan NP300 4X2 2009-2015',alt:'Frontier 4X2 98-04, D21, Pickup 94-08, Urvan',h:'CQ0798L/R',hs:48,inc:'10 en tránsito',p:[['Rótula','CB0315',56],['Terminal exterior','CE0601',29],['Buje','GV1325',20]],kit:20,neck:'Buje GV1325 (40 pzas)',list:4874},
+ {k:'KIT-04',v:'Ford Fiesta 2011-2019',alt:'Figo 2016-21, Mazda 2 2011-15, Transit Courier',h:'CQ0736L/R',hs:40,inc:'10 en tránsito',p:[['Rótula','CB0293',11],['Terminal exterior','CE0107L/R',38],['Tornillo estabilizador','CL0430',34],['Terminal interior','CR0077',17]],kit:11,neck:'Rótula CB0293 (22 pzas)',list:6894},
+ {k:'KIT-05',v:'Chevrolet Aveo 2008-2018',alt:'Pontiac G3 2006-09',h:'CQ0096L/R',hs:36,p:[['Rótula','CB0161',29],['Terminal exterior','CE0287L/R',33],['Tornillo estabilizador','CL0240',14],['Base de amortiguador','GA0035',21],['Buje','GV0130',69]],kit:14,neck:'Tornillo estabilizador CL0240 (28 pzas)',list:7178},
+ {k:'KIT-06',v:'Toyota Hilux 2006-2020',alt:'4X2 y 4X4, Frison T8 2020-25',h:'CQ0464L/R',hs:28,p:[['Rótula','CB0408',14],['Terminal exterior','CE0917',18],['Terminal interior','CR0659',16],['Buje','GV0471',14]],kit:14,neck:'Rótula CB0408 y buje GV0471 (28 pzas)',list:6960},
+ {k:'KIT-07',v:'Dodge Attitude 2006-2011',alt:'Hyundai Accent 06-10, Kia Rio 06-11, Sei3 19-23',h:'CQ0129L/R',hs:24,inc:'10 en tránsito',p:[['Rótula','CB0220',18],['Terminal interior','CR0272',112],['Buje','GV0041',14]],kit:14,neck:'Buje GV0041 (28 pzas)',list:4796},
+ {k:'KIT-08',v:'Kia Rio 2012-2017',alt:'',h:'CQ0213L/R',hs:24,inc:'10 en tránsito',p:[['Rótula','CB0226',14],['Terminal exterior','CE0337L/R',20],['Tornillo estabilizador','CL0291',13],['Terminal interior','CR0282',16],['Buje','GV0041',14]],kit:13,neck:'Tornillo estabilizador CL0291 (27 pzas)',list:6026},
+ {k:'KIT-09',v:'Nissan Sentra 2013-2019',alt:'',h:'CQ0285L/R',hs:23,p:[['Rótula','CB0331',46],['Terminal exterior','CE0544L/R',34],['Tornillo estabilizador','CL0462',65],['Terminal interior','CR0506',7],['Base de amortiguador','GA0111L/R',20],['Buje','GV0758',32]],kit:7,neck:'Terminal interior CR0506 (15 pzas)',list:10094},
+ {k:'KIT-10',v:'VW Jetta VII 2015-2018',alt:'Jetta VI 10-14, Golf, Bora, Beetle, Seat León, Audi A3',h:'CQ0341L/R',hs:22,p:[['Rótula','CB0452L/R',27],['Terminal exterior','CE0838L/R',40],['Tornillo estabilizador','CL0645',14],['Terminal interior','CR0713',16]],kit:14,neck:'Tornillo estabilizador CL0645 (28 pzas)',list:4498}];
+KITS.forEach(x=>{CAT[x.k]={syd:null,cat:'Kit promoción',veh:x.v,list:x.list}});
+// piezas de los kits: [lista, stock, en tránsito] — ERP 19-dic-2026
+const KC={'CQ0280L':[1229,114,1050],'CQ0280R':[1229,114,1050],'CB0336':[291,64,0],'CE0536L':[448,38,0],'CE0536R':[448,9,0],'CL0477':[343,250,0],
+'CQ0099L':[1931,73,0],'CQ0099R':[1931,73,0],'CB0165':[339,36,0],'CE0290':[419,26,0],'CL0248':[340,163,0],'CR0243':[347,21,0],'GA0032':[437,28,0],
+'CQ0798L':[1519,48,10],'CQ0798R':[1519,48,10],'CB0315':[333,112,0],'CE0601':[314,59,0],'GV1325':[270.9,40,0],
+'CQ0736L':[1817,40,10],'CQ0736R':[1817,40,10],'CB0293':[364,22,0],'CE0107L':[328,38,0],'CE0107R':[328,38,0],'CL0430':[574,69,0],'CR0077':[364,34,0],
+'CQ0096L':[1474,57,0],'CQ0096R':[1474,36,0],'CB0161':[322,58,0],'CE0287L':[503,35,0],'CE0287R':[503,33,0],'CL0240':[434,28,0],'GA0035':[587,42,0],'GV0130':[269,139,0],
+'CQ0464L':[1791,28,0],'CQ0464R':[1791,34,0],'CB0408':[689,29,0],'CE0917':[287,36,0],'CR0659':[413,32,0],'GV0471':[300,28,0],
+'CQ0129L':[1504,24,10],'CQ0129R':[1504,24,10],'CB0220':[421,36,0],'CR0272':[343,225,0],'GV0041':[130,28,0],
+'CQ0213L':[1414,24,10],'CQ0213R':[1414,24,10],'CB0226':[343,29,0],'CE0337L':[420,20,0],'CE0337R':[420,20,0],'CL0291':[353,27,0],'CR0282':[353,32,0],
+'CQ0285L':[2199,23,0],'CQ0285R':[2199,23,0],'CB0331':[322,92,0],'CE0544L':[412,34,0],'CE0544R':[412,34,0],'CL0462':[479,130,0],'CR0506':[385,15,0],'GA0111L':[959,20,0],'GA0111R':[959,20,0],'GV0758':[291,64,0],
+'CQ0341L':[798,22,0],'CQ0341R':[798,22,0],'CB0452L':[377,27,0],'CB0452R':[377,27,0],'CE0838L':[494,40,0],'CE0838R':[494,41,0],'CL0645':[332,28,0],'CR0713':[248,32,0]};
+const KTYPE={};KITS.forEach(x=>{KTYPE[x.h.replace('/R','').replace(/L$/,'')]='Horquilla';x.p.forEach(([t,c])=>KTYPE[c.replace('/R','').replace(/L$/,'')]=t)});
+const expand=code=>code.endsWith('L/R')?[[code.slice(0,-2),1],[code.slice(0,-3)+'R',1]]:[[code,2]];
+KITS.forEach(x=>{x.comp=[...expand(x.h),...x.p.flatMap(([t,c])=>expand(c))]});
+// stock de ejemplo para el catálogo de ejemplo: [stock, en tránsito]
+const SSTK={CB0101:[120,0],CB0102:[60,40],CE0201L:[80,0],CE0201R:[70,0],CR0301:[90,0],CQ0401:[45,60],CQ0402:[150,0],CL0501:[200,0],CQ0403:[30,0],CB0103:[25,20]};
+
+// aplicaciones de las piezas de los kits (ERP 19-dic-2026)
+const KAPP={
+ CQ0280:['Nissan March 2011-2025','Nissan V-Drive 2020-2025','Nissan Versa Note 2012-2019'],CQ0099:['Chevrolet Spark 2011-2017','Chevrolet Beat 2018-2020'],
+ CQ0798:['Nissan NP300 Pickup 4X2 2009-2015','Nissan Frontier 4X2 1998-2004','Nissan Pickup 4X2 1994-2008','Nissan D21 4X2 1986-1994','Nissan Urvan 2000-2001'],
+ CQ0736:['Ford Fiesta 2011-2019','Ford Figo 2016-2021','Ford Transit Courier 2021-2023','Mazda 2 2011-2015'],CQ0096:['Chevrolet Aveo 2008-2018','Pontiac G3 2006-2009'],
+ CQ0464:['Toyota Hilux 4X2 2006-2020','Toyota Hilux 4X4 2006-2020','Frison T8 2020-2025'],CQ0129:['Dodge Attitude 2006-2011','Hyundai Accent 2006-2010','Kia Rio 2006-2011','Sei3 2019-2023'],
+ CQ0213:['Kia Rio 2012-2017'],CQ0285:['Nissan Sentra 2013-2019'],
+ CQ0341:['VW Jetta VII 2015-2018','VW Jetta VI 2010-2014','VW Jetta V 2006-2010','VW Golf VI 2010-2012','VW Golf V 2006-2009','VW Bora 2006-2010','VW Beetle 2012-2019','VW Passat 2012-2015','Seat Leon 2006-2013','Seat Altea 2006-2015','Seat Toledo 2006-2012','Audi A3 2004-2012','Audi A1 2011-2018','Audi TT 2007-2014']};
+const KSYD={CQ0280L:'1516049',CQ0280R:'1516050',CQ0099L:'1503051',CQ0099R:'1503052',CQ0096L:'1503023'};
+const parseApp=t=>{const m=t.match(/^(.*?)\s+(\d{4})-(\d{4})$/);return m?{v:m[1],y1:+m[2],y2:+m[3],t}:null};
+const vehApps=k=>{const x=KITS.find(z=>z.k===k);const m=x.v.match(/^(.*?)\s+(\d{4})-(\d{4})$/);const a=[x.v];if(k==='KIT-10')a.push('VW Jetta VI 2010-2014');if(k==='KIT-03')a.push('Nissan Frontier 4X2 1998-2004');return a};
+KITS.forEach(x=>{CAT[x.k].apps=vehApps(x.k).map(parseApp).filter(Boolean);
+ x.comp.forEach(([c])=>{const b=c.replace(/[LR]$/,'');const isH=b===x.h.replace('L/R','');const apps=(isH?KAPP[b]:vehApps(x.k)).map(parseApp).filter(Boolean);
+  if(CAT[c]){apps.forEach(a=>{if(!CAT[c].apps.some(y=>y.t===a.t))CAT[c].apps.push(a)});return}
+  CAT[c]={syd:KSYD[c]||null,cat:isH?'Horquilla':KTYPE[b]||'',veh:apps[0]?.t||'',list:KC[c][0],apps,pos:/L$/.test(c)?'izq.':/R$/.test(c)?'der.':''}})});
+// aplicaciones del catálogo de ejemplo
+Object.entries(CAT).forEach(([k,v])=>{if(v.apps)return;const m=v.veh.match(/^(.*?)\s+(\d{2})-(\d{2})$/);v.apps=m?[{v:m[1],y1:2000+ +m[2],y2:2000+ +m[3],t:m[1]+' 20'+m[2]+'-20'+m[3]}]:[]});
+const norm=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[-_]/g,' ');
+const CATORD=['Kit promoción','Horquilla','Rótula','Rótula inferior','Rótula superior','Terminal exterior','Terminal exterior izq.','Terminal exterior der.','Terminal interior','Barra axial','Tornillo estabilizador','Base de amortiguador','Buje'];
+function search(q){const tk=norm(q).split(/\s+/).filter(Boolean);let yr=null;const tx=[];
+ tk.forEach(t=>{if(/^\d{4}$/.test(t)&&+t>1980&&+t<2035)yr=+t;else if(/^\d{2}$/.test(t)&&tx.length)yr=+t>40?1900+ +t:2000+ +t;else tx.push(t)});
+ if(!tx.length&&!yr)return[];const out=[];
+ for(const [code,v] of Object.entries(CAT)){const apps=v.apps.length?v.apps:[{v:v.veh,y1:0,y2:9999,t:v.veh}];
+  for(const a of apps){const hay=norm(a.v+' '+v.cat+' '+code+' '+(v.syd||'')+' '+(v.pos||''));if(tx.every(t=>hay.includes(t))&&(!yr||(yr>=a.y1&&yr<=a.y2))){out.push({code,v,a});break}}}
+ const stk=c=>KC[c]?KC[c][1]:(SSTK[c]||[0])[0];
+ out.sort((x,y)=>{const ox=CATORD.findIndex(c=>x.v.cat.startsWith(c)),oy=CATORD.findIndex(c=>y.v.cat.startsWith(c));return (ox<0?99:ox)-(oy<0?99:oy)||stk(y.code)-stk(x.code)});
+ return out.slice(0,40).map(o=>({...o,stk:stk(o.code)}))}
+const BYSYD=Object.fromEntries(Object.entries(CAT).filter(([k,v])=>v.syd).map(([k,v])=>[v.syd,k]));
+const resolve=code=>{const c=String(code||'').trim().toUpperCase();return CAT[c]?{ctr:c,via:'CTR'}:BYSYD[c]?{ctr:BYSYD[c],via:'SYD'}:null};
+// clientes del ERP (ejemplo)
+const CUSTS=[
+ {id:'C-0012',n:'Refaccionaria del Sureste',lvl:'Oro',disc:47,days:30},{id:'C-0018',n:'Autopartes Yucatán',lvl:'Plata',disc:40,days:30},
+ {id:'C-0021',n:'Taller Suspensiones Apodaca',lvl:'Bronce',disc:10,days:0},{id:'C-0027',n:'Distribuidora Nacional',lvl:'Platino',disc:55,days:60},
+ {id:'C-0033',n:'Refacciones La Silla',lvl:'Oro',disc:47,days:30},{id:'C-0036',n:'Autopartes Cumbres',lvl:'Oro',disc:45,days:15},
+ {id:'C-0041',n:'Refaccionaria Tampico Norte',lvl:'Oro',disc:49,days:45},{id:'C-0045',n:'Servicio Automotriz Linda Vista',lvl:'Plata',disc:40,days:0},
+ {id:'C-0050',n:'Mayoreo del Bajío',lvl:'Platino',disc:55,days:60},{id:'C-0053',n:'Refacciones San Nicolás',lvl:'Plata',disc:42,days:30}];
+const CBY=Object.fromEntries(CUSTS.map(c=>[c.id,c]));
+// temporadas pico y ferias 2027
+const PEAK={2:'Semana Santa (21–27 mar): mantenimiento antes de viajar',6:'Vacaciones de verano: viajes en carretera',10:'Buen Fin y Black Friday (26 nov; Buen Fin por confirmar)',11:'Vacaciones decembrinas y aguinaldo'};
+const ARR={0:{t:'TR Premium',d:'Versa 4,000 pzas'},2:{t:'TR Premium',d:'Versa 6,000 pzas'}};
+const EXPO={1:'Expo Manufactura · 23–25 feb · Cintermex, Monterrey',6:'INA PAACE Automechanika · 7–9 jul · Centro Banamex, CDMX',8:'RUJAC · mediados de sep · aftermarket nacional'};
+const fmt=n=>(n<-0.5?'−$':'$')+Math.abs(Math.round(n)).toLocaleString('es-MX');
+const z=()=>Array(12).fill(0);
+const q=a=>a.map(Number);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let uid=1;const nid=()=>'k'+(uid++);
+function cust(cid,items,extra){const m=CBY[cid];return{id:nid(),kind:'exist',cid,lvl:m.lvl,disc:m.disc,days:m.days,items:items.map(([code,qty])=>({id:nid(),code,qty:q(qty)})),extra:q(extra)}}
+const seed={
+ oscar:[cust('C-0012',[['KIT-05',[4,4,6,6,6,8,8,8,8,10,10,12]],['CB0101',[40,40,45,45,50,50,50,55,55,60,60,70]],['1540401',[20,20,20,25,25,25,30,30,30,30,35,40]]],[15000,15000,15000,20000,20000,20000,20000,25000,25000,25000,30000,30000]),
+        cust('C-0018',[['CE0201L',[15,15,15,15,20,20,20,20,20,25,25,25]],['CE0201R',[15,15,15,15,20,20,20,20,20,25,25,25]]],[8000,8000,8000,8000,10000,10000,10000,10000,12000,12000,12000,12000])],
+ palomino:[cust('C-0021',[['CB0102',[10,10,12,12,12,14,14,14,16,16,16,18]]],[5000,5000,5000,6000,6000,6000,7000,7000,7000,8000,8000,8000])],
+ gabriel:[cust('C-0027',[['KIT-01',[10,10,10,15,15,15,20,20,20,20,25,25]],['CQ0402',[60,60,60,70,70,70,80,80,80,90,90,100]],['CR0301',[40,40,40,40,50,50,50,50,60,60,60,60]]],[50000,50000,50000,60000,60000,60000,70000,70000,70000,80000,80000,80000])],
+ emmanuel:[{id:nid(),kind:'new',tmp:1,note:'Lead de Meta, taller en Escobedo',lvl:'Bronce',disc:10,days:0,items:[{id:nid(),code:'1550501',qty:q([30,35,40,45,50,55,60,65,70,75,80,90])}],extra:q([10000,12000,14000,16000,18000,20000,22000,24000,26000,28000,30000,32000])}],
+ maria:[cust('C-0033',[['CQ0403',[10,10,12,12,14,14,16,16,18,18,20,20]],['CB0103',[8,8,8,10,10,10,12,12,12,14,14,14]]],[12000,12000,12000,12000,14000,14000,14000,14000,16000,16000,16000,16000])]};
+let S={me:'oscar',tab:'oscar',data:seed,newSeq:2,conf:null,P:{fijo:800000,vr:300000,cost:14.6,costx:26.5,ss:1,pay:8,caja:0,ar:0},E:{s0:250000,g:20,tm:''},dir:{total:6000000,pct:Array(12).fill(100/12)}};
+const tmpName=n=>'Nuevo #'+String(n).padStart(3,'0');
+const cname=c=>c.kind==='new'?tmpName(c.tmp)+(c.note?' · '+c.note:''):c.kind==='exist'?CBY[c.cid].n:'(sin cliente)';
+function ownerOf(cid){for(const r in S.data)if(S.data[r].some(c=>c.kind==='exist'&&c.cid===cid))return r}
+const MH=()=>M.map((m,i)=>`<th data-m="${i}">${m}${PEAK[i]?'<span class="tg pk">PICO</span>':''}${EXPO[i]?'<span class="tg ex">EXPO</span>':''}${ARR[i]?`<span class="tg ar" title="Llega: ${ARR[i].t} · ${ARR[i].d}">${ARR[i].t}<br>${ARR[i].d.replace(' pzas','')}</span>`:''}</th>`).join('');
+function shade(root){root.querySelectorAll('table').forEach(t=>{const h=t.rows[0];if(!h)return;const map={};let x=0;for(const c of h.cells){if(c.dataset.m!=null)map[x]=+c.dataset.m;x+=c.colSpan}for(const r of t.rows){let k=0;for(const c of r.cells){const m=map[k];if(m!=null){c.classList.toggle('cpk',!!PEAK[m]);c.classList.toggle('cex',!!EXPO[m]&&!PEAK[m])}k+=c.colSpan}}})}
+const r2=n=>Math.round(n*100)/100;
+function growthPct(){const w=M.map((_,i)=>1.1**i),t=sum(w);return w.map(v=>v/t*100)}
+function teamMonths(){const m=z();REPS.forEach(r=>repMonths(r.id).forEach((v,i)=>m[i]+=v));return m}
+function drawDirTable(){
+ const d=S.dir,isDir=S.me==='dir'&&!S.conf,dis=isDir?'':'disabled';
+ $('dirTotal').value=Math.round(d.total).toLocaleString('es-MX');$('dirTotal').disabled=!isDir;
+ $('presets').style.display=isDir?'':'none';
+ $('dirNote').textContent=isDir?'Escribe la meta anual y ajusta el % de cada mes.':'Solo el director puede cambiar esta meta.';
+ $('dirTbl').innerHTML=`<thead><tr><th></th>${MH()}<th>Total</th></tr></thead><tbody>
+  <tr><td>% asignado</td>${d.pct.map((p,i)=>`<td><input type="number" min="0" max="100" step="0.1" value="${r2(p)}" data-dp="${i}" aria-label="${M[i]} porcentaje" ${dis}></td>`).join('')}<td class="num pctsum" id="pctSum"></td></tr>
+  <tr class="amt"><td>Meta director</td>${M.map((_,i)=>`<td class="num" id="da${i}"></td>`).join('')}<td class="num" id="daT"></td></tr>
+  <tr><td>Capturado por el equipo</td>${M.map((_,i)=>`<td class="num" id="dc${i}"></td>`).join('')}<td class="num" id="dcT"></td></tr>
+  <tr class="sum"><td>Diferencia</td>${M.map((_,i)=>`<td class="num gap" id="dg${i}"></td>`).join('')}<td class="num gap" id="dgT"></td></tr>
+  <tr><td>Avance</td>${M.map((_,i)=>`<td class="num" id="dv${i}"></td>`).join('')}<td class="num" id="dvT"></td></tr></tbody>`;
+ shade($('dirTbl'));drawDirNums();
+}
+function drawDirNums(){
+ const d=S.dir,team=teamMonths(),ps=sum(d.pct);
+ const amt=d.pct.map(p=>d.total*p/100);
+ const set=(id,t,cls)=>{const e=$(id);if(!e)return;e.textContent=t;if(cls!=null){e.classList.toggle('pos',cls==='pos');e.classList.toggle('neg',cls==='neg')}};
+ amt.forEach((a,i)=>{set('da'+i,fmt(a));set('dc'+i,fmt(team[i]));const g=team[i]-a;set('dg'+i,(g>=0?'+':'−')+fmt(Math.abs(g)).slice(0),g>=0?'pos':'neg');set('dv'+i,a?Math.round(team[i]/a*100)+'%':'–')});
+ const ta=sum(amt),tt=sum(team),g=tt-ta;
+ set('daT',fmt(ta));set('dcT',fmt(tt));set('dgT',(g>=0?'+':'−')+fmt(Math.abs(g)),g>=0?'pos':'neg');set('dvT',ta?Math.round(tt/ta*100)+'%':'–');
+ const e=$('pctSum');if(e){e.textContent=r2(ps)+'%';e.className='num pctsum'+(Math.abs(ps-100)>0.05?' bad':'')}
+}
+
+const price=it=>{const r=resolve(it.code);return r?CAT[r.ctr].list:(+it.list||0)};
+const net=(c,it)=>price(it)*(1-(+c.disc||0)/100);
+function mst(c,own){if(c.kind==='exist'){const m=CBY[c.cid],ch=+c.disc!==m.disc||+(c.days??0)!==m.days;
+  return `<span class="erp">ERP: ${m.disc}% · ${m.days?m.days+' días':'contado'}</span>${ch?`<span class="mod">Modificado solo en el plan</span>${own?'<button class="x" data-act="resetM" title="Volver a los valores del ERP">↺ ERP</button>':''}`:''}`}
+ if(c.kind==='new')return '<span class="erp">Cliente nuevo: escribe descuento y crédito</span>';return ''}
+function spread(arr,days,N){const out=Array(N).fill(0),k=Math.floor(days/30),f=(days%30)/30;arr.forEach((v,m)=>{if(m+k<N)out[m+k]+=v*(1-f);if(m+k+1<N)out[m+k+1]+=v*f});return out}
+function avgDays(){let w=0,t=0;for(const r in S.data)S.data[r].forEach(c=>{const v=sum(custMonths(c));w+=v*(+c.days||0);t+=v});return t?w/t:30}
+function custMonths(c){const m=z();c.items.forEach(it=>{const p=net(c,it);it.qty.forEach((v,i)=>m[i]+=(+v||0)*p)});c.extra.forEach((v,i)=>m[i]+=+v||0);return m}
+function repMonths(r){const m=z();(S.data[r]||[]).forEach(c=>custMonths(c).forEach((v,i)=>m[i]+=v));return m}
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const $=id=>document.getElementById(id);
+
+function drawTop(){
+ const per=REPS.map(r=>({...r,m:repMonths(r.id)}));
+ const months=z();per.forEach(p=>p.m.forEach((v,i)=>months[i]+=v));
+ const dAmt=S.dir.pct.map(p=>S.dir.total*p/100);
+ const total=sum(months),max=Math.max(...months,...dAmt,1);
+ $('annual').textContent=fmt(total);
+ const dT=sum(dAmt);$('annualSub').textContent='Meta del director '+fmt(dT)+' · avance '+(dT?Math.round(total/dT*100):0)+'% · '+per.reduce((n,p)=>n+(S.data[p.id]||[]).length,0)+' clientes';
+ const topRep=Math.max(...per.map(p=>sum(p.m)),1);
+ $('repBars').innerHTML=per.map(p=>`<div class="rp"><span>${p.n}</span><span class="bar"><i style="width:${sum(p.m)/topRep*100}%;background:${p.c}"></i></span><span class="num">${fmt(sum(p.m))}</span></div>`).join('');
+ $('chart').innerHTML=M.map((_,i)=>`<div class="col${PEAK[i]?' cpk':''}" title="${M[i]}: equipo ${fmt(months[i])} · meta ${fmt(dAmt[i])}">${per.map(p=>`<span style="height:${p.m[i]/max*100}%;background:${p.c}"></span>`).join('')}<div class="mk" style="bottom:${dAmt[i]/max*100}%"></div></div>`).join('');
+ $('mlab').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}${EXPO[i]?'<b class="dotx" title="${EXPO[i]}"></b>':''}${ARR[i]?`<b class="dotx" style="background:var(--o)" title="Llega ${ARR[i].t} · ${ARR[i].d}"></b>`:''}</span>`).join('');
+ $('mval').innerHTML=months.map(v=>`<span>${v>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v/1000)+'k'}</span>`).join('');
+ $('legend').innerHTML=per.map(p=>`<span><b style="background:${p.c}"></b>${p.n}</span>`).join('')+'<span><b style="background:transparent;border-top:3px dashed #111;border-radius:0;height:0;width:16px"></b>Meta del director</span>';
+ drawDirNums();drawPlan();drawScen();
+ $('tabs').querySelectorAll('[data-rep]').forEach(b=>{b.querySelector('small').textContent=fmt(sum(repMonths(b.dataset.rep)))});
+}
+
+function drawTabs(){
+ $('tabs').innerHTML=REPS.map(r=>`<button class="tab" role="tab" data-rep="${r.id}" aria-selected="${S.tab===r.id}"><span style="width:10px;height:10px;border-radius:3px;background:${r.c}"></span>${r.n}<small class="num"></small></button>`).join('');
+}
+
+function rowCells(c,it){
+ const p=price(it),n=net(c,it),pz=sum(it.qty.map(Number));
+ return {p,n,pz,v:pz*n};
+}
+function drawRep(){
+ const r=REPS.find(x=>x.id===S.tab),own=(S.me===r.id||S.me==='dir')&&!S.conf,dis=own?'':'disabled';
+ const list=S.data[r.id]||[];
+ let h=`<div class="rephead"><h2>${r.n}</h2>${own?'':`<span class="ro">Solo lectura: lo captura ${r.n}</span>`}</div>`;
+ h+=list.map(c=>{
+  const rows=c.items.map(it=>{const k=rowCells(c,it),rs=resolve(it.code),known=!!rs,P=rs&&CAT[rs.ctr];return `<tr data-c="${c.id}" data-i="${it.id}">
+   <td><input class="code" value="${esc(it.code)}" data-f="code" aria-label="Código CTR o SYD, o vehículo y año" placeholder="Código o vehículo + año" autocomplete="off" ${dis}></td>
+   <td class="desc">${known?`<b>${esc(P.cat)}</b> · ${esc(P.veh)}<div class="via">${P.cat==='Kit promoción'?'Juego delantero completo':rs.via==='SYD'?'SYD '+esc(it.code.toUpperCase())+' → CTR '+esc(rs.ctr):'CTR · SYD '+esc(P.syd)}</div>`:(it.code?'<span style="color:var(--r)">Código no encontrado</span>':'<span class="via">CTR o SYD</span>')}</td>
+   <td>${known?fmt(k.p):`<input class="money" type="number" min="0" value="${it.list||''}" data-f="list" aria-label="Precio lista" ${dis}>`}</td>
+   <td class="num" data-o="net">${fmt(k.n)}</td>
+   ${it.qty.map((v,i)=>`<td><input type="number" min="0" inputmode="numeric" value="${v||''}" data-f="q" data-m="${i}" aria-label="${M[i]} piezas" ${dis}></td>`).join('')}
+   <td class="num" data-o="pz">${k.pz.toLocaleString('es-MX')}</td><td class="num" data-o="v">${fmt(k.v)}</td>
+   <td>${own?`<button class="x" data-act="delItem" aria-label="Quitar ítem">✕</button>`:''}</td></tr>`}).join('');
+  const cm=custMonths(c);
+  return `<div class="cust" data-c="${c.id}">
+   <div class="ch">
+    <select class="name" data-f="pick" aria-label="Cliente" ${dis}>
+     <option value="" ${!c.kind?'selected':''}>— Elegir cliente —</option>
+     <optgroup label="Clientes registrados">${CUSTS.map(m=>{const o=ownerOf(m.id),mine=c.kind==='exist'&&c.cid===m.id,taken=o&&!mine;return `<option value="${m.id}" ${mine?'selected':''} ${taken?'disabled':''}>${esc(m.n)} (${m.id})${taken?' · asignado a '+REPS.find(r=>r.id===o).n:''}</option>`}).join('')}</optgroup>
+     <option value="new" ${c.kind==='new'?'selected':''}>${c.kind==='new'?tmpName(c.tmp)+' (cliente nuevo temporal)':'+ Cliente nuevo (temporal)'}</option>
+    </select>
+    ${c.kind==='new'?`<input class="note2" value="${esc(c.note||'')}" data-f="note" placeholder="Referencia: nombre, zona…" aria-label="Referencia del cliente nuevo" ${dis}>`:''}
+    <select data-f="lvl" aria-label="Nivel" ${dis}>${Object.keys(LEVELS).map(l=>`<option ${c.lvl===l?'selected':''}>${l}</option>`).join('')}<option ${c.lvl==='Otro'?'selected':''}>Otro</option></select>
+    <label class="note">Desc. <input class="disc" type="number" min="0" max="80" step="0.5" value="${c.disc}" data-f="disc" ${dis}>%</label>
+    <label class="note">Crédito <input class="disc" type="number" min="0" max="180" step="1" value="${c.days??0}" data-f="days" aria-label="Días de crédito" ${dis}> días</label>
+    <div class="ct"><div class="note">Total cliente 2027</div><b class="num" data-o="ctot">${fmt(sum(cm))}</b></div>
+    ${own?`<button class="x" data-act="delCust" aria-label="Quitar cliente">✕</button>`:''}
+    <div class="mst" data-o="mst">${mst(c,own)}</div>
+   </div>
+   <div class="scroll"><table>
+    <thead><tr><th>Código</th><th style="text-align:left">Descripción</th><th>Lista</th><th>Neto</th>${MH()}<th>Piezas</th><th>Venta</th><th></th></tr></thead>
+    <tbody>${rows}
+     <tr class="extra" data-c="${c.id}"><td colspan="4">Venta adicional (otros productos) $</td>
+      ${c.extra.map((v,i)=>`<td><input class="money" type="number" min="0" step="1000" value="${v||''}" data-f="x" data-m="${i}" aria-label="${M[i]} venta adicional" ${dis}></td>`).join('')}
+      <td></td><td class="num" data-o="xt">${fmt(sum(c.extra.map(Number)))}</td><td></td></tr>
+     <tr class="sum"><td colspan="4">Total por mes</td>${cm.map((v,i)=>`<td class="num" data-o="cm${i}">${fmt(v)}</td>`).join('')}<td></td><td class="num" data-o="ctot2">${fmt(sum(cm))}</td><td></td></tr>
+    </tbody></table></div>
+   ${own?`<div class="acts"><button class="add" data-act="addItem">+ Ítem clave</button></div>`:''}
+  </div>`}).join('');
+ const rm=repMonths(r.id);
+ h+=own?`<div class="acts" style="padding:0 0 14px"><button class="primary" data-act="addCust">+ Agregar cliente</button></div>`:'';
+ h+=`<div class="reptot"><h3>Meta de ${r.n} por mes · ${fmt(sum(rm))}</h3><div class="scroll"><table><thead><tr><th>Vendedor</th>${MH()}<th>Total</th></tr></thead>
+  <tbody><tr class="sum"><td>${r.n}</td>${rm.map((v,i)=>`<td class="num" data-o="rm${i}">${fmt(v)}</td>`).join('')}<td class="num" data-o="rmt">${fmt(sum(rm))}</td></tr></tbody></table></div></div>`;
+ $('rep').innerHTML=h;shade($('rep'));
+}
+
+function refreshNumbers(){
+ const box=$('rep');
+ (S.data[S.tab]||[]).forEach(c=>{
+  c.items.forEach(it=>{const tr=box.querySelector(`tr[data-i="${it.id}"]`);if(!tr)return;const k=rowCells(c,it);
+   tr.querySelector('[data-o=net]').textContent=fmt(k.n);tr.querySelector('[data-o=pz]').textContent=k.pz.toLocaleString('es-MX');tr.querySelector('[data-o=v]').textContent=fmt(k.v)});
+  const card=box.querySelector(`.cust[data-c="${c.id}"]`);if(!card)return;const cm=custMonths(c);
+  cm.forEach((v,i)=>card.querySelector(`[data-o=cm${i}]`).textContent=fmt(v));
+  card.querySelector('[data-o=ctot]').textContent=card.querySelector('[data-o=ctot2]').textContent=fmt(sum(cm));
+  card.querySelector('[data-o=xt]').textContent=fmt(sum(c.extra.map(Number)));
+ });
+ const rm=repMonths(S.tab);rm.forEach((v,i)=>{const e=box.querySelector(`[data-o=rm${i}]`);if(e)e.textContent=fmt(v)});
+ const t=box.querySelector('[data-o=rmt]');if(t)t.textContent=fmt(sum(rm));
+ const h3=box.querySelector('.reptot h3');if(h3)h3.textContent=`Meta de ${REPS.find(x=>x.id===S.tab).n} por mes · ${fmt(sum(rm))}`;
+ drawTop();
+}
+
+function findC(id){for(const r in S.data){const c=S.data[r].find(x=>x.id===id);if(c)return c}}
+
+const MO=['Dic 26',...M];
+function demand(){const d={};const add=(c,qa)=>{d[c]=d[c]||z();qa.forEach((v,i)=>d[c][i]+=v)};const xs=z();
+ for(const r in S.data)S.data[r].forEach(c=>{c.items.forEach(it=>{const rs=resolve(it.code);if(!rs)return;const qa=it.qty.map(v=>+v||0);
+  const k=KITS.find(x=>x.k===rs.ctr);if(k)k.comp.forEach(([cc,n])=>add(cc,qa.map(v=>v*n)));else add(rs.ctr,qa)});c.extra.forEach((v,i)=>xs[i]+=+v||0)});
+ return{d,xs}}
+function skuInfo(c){if(KC[c])return{list:KC[c][0],stk:KC[c][1],inc:KC[c][2],desc:(KTYPE[c.replace(/[LR]$/,'')]||'')+' · kit',real:true};
+ if(CAT[c])return{list:CAT[c].list,stk:(SSTK[c]||[0,0])[0],inc:(SSTK[c]||[0,0])[1],desc:CAT[c].cat+' · '+CAT[c].veh,real:false};return{list:0,stk:0,inc:0,desc:'',real:false}}
+function plan(){const P=S.P,{d,xs}=demand();const rows=[];
+ for(const [c,dm] of Object.entries(d)){if(!sum(dm))continue;const inf=skuInfo(c);let st=inf.stk;const arr=z();arr[0]+=inf.inc;const ord=Array(9).fill(0);let short=0;const shortM=[0,0,0];
+  for(let m=0;m<12;m++){if(m>=3){const need=dm[m]+P.ss*(dm[m+1]??dm[m]),pr=st+arr[m];if(pr<need&&m-4<=7){const qq=Math.ceil(need-pr);arr[m]+=qq;ord[m-3]+=qq}}
+   st+=arr[m];const sv=Math.min(st,dm[m]);if(m<3){shortM[m]=dm[m]-sv;short+=dm[m]-sv}st-=sv}
+  const cost=inf.list*P.cost/100;rows.push({c,...inf,dem:sum(dm),ord,tot:sum(ord),cost,val:sum(ord)*cost,short,shortM,lostV:0})}
+ rows.sort((a,b)=>b.val-a.val);
+ // venta adicional: surtido estimado, pedido 4 meses antes (desde la llegada de abril)
+ const xo=Array(9).fill(0);for(let m=3;m<12;m++)xo[m-3]=xs[m]*P.costx/100;
+ // pagos a fábrica por mes (índice -1 = dic 26)
+ const pay=Array(13).fill(0);let pend=0;const put=(o,v)=>{const t=o-1+P.pay;if(t<=11)pay[t+1]+=v;else pend+=v};rows.forEach(r=>r.ord.forEach((q,o)=>put(o,q*r.cost)));xo.forEach((v,o)=>put(o,v));
+ const sales=teamMonths();const coll=Array(13).fill(0);coll[1]+=P.ar;for(const r in S.data)S.data[r].forEach(c=>spread(custMonths(c),+c.days||0,13).forEach((v,i)=>{if(i<12)coll[i+1]+=v}));const exp=[0,...Array(12).fill(P.fijo+P.vr)];const sl=[0,...sales];
+ const net=coll.map((v,i)=>v-exp[i]-pay[i]);let cum=P.caja;const bal=net.map(v=>cum+=v);
+ return{rows,xo,pay,pend,sales:sl,coll,exp,net,bal,arEnd:sum(sales)+P.ar-sum(coll)}}
+function drawPlan(){if(!$('cash'))return;const p=plan(),P=S.P;
+ const minB=Math.min(...p.bal),minI=p.bal.indexOf(minB),poV=sum(p.rows.map(r=>r.val))+sum(p.xo);
+ $('kpis').innerHTML=[['Venta plan 2027',fmt(sum(p.sales)),''],['Cobranza en 2027',fmt(sum(p.coll)),''],['Compra a fábrica (borrador)',fmt(poV),''],
+  ['Punto de equilibrio (venta mensual)',fmt((P.fijo+P.vr)/(1-P.costx/100)),''],['Por pagar a fábrica en 2028',fmt(p.pend),''],['Caja más baja',fmt(minB)+' · '+MO[minI],minB<0?'bad':'good'],['Caja al cierre dic 27',fmt(p.bal[12]),p.bal[12]<0?'bad':'good'],['Por cobrar al cierre',fmt(p.arEnd),'']]
+  .map(([a,b,c])=>`<div class="kpi ${c}"><span class="lbl">${a}</span><b class="num">${b}</b></div>`).join('');
+ const row=(l,a,cls='')=>`<tr class="${cls}"><td>${l}</td>${a.map(v=>`<td class="num ${v<0?'neg':''}">${fmt(v)}</td>`).join('')}<td class="num">${fmt(sum(a))}</td></tr>`;
+ $('cash').innerHTML=`<thead><tr><th></th><th>Dic 26</th>${MH()}<th>Total</th></tr></thead><tbody>
+  ${row('Venta del mes',p.sales)}${row('Cobranza (según crédito)',p.coll)}${row('Gasto fijo + variable',p.exp.map(v=>-v))}${row('Pago a fábrica',p.pay.map(v=>-v))}${row('Flujo neto',p.net,'sum')}
+  <tr class="sum"><td>Caja acumulada</td>${p.bal.map(v=>`<td class="num ${v<0?'neg':''}">${fmt(v)}</td>`).join('')}<td></td></tr></tbody>`;
+ const oh=Array.from({length:9},(_,o)=>`<th>${MO[o]}<span class="tg ex">llega ${M[o+3]}</span></th>`).join('');
+ const vis=p.rows.filter(r=>r.tot>0);
+ $('po').innerHTML=`<thead><tr><th>Código</th><th style="text-align:left">Descripción</th><th>Stock hoy</th><th>En tránsito</th><th>Venta 2027</th>${oh}<th>Total pzas</th><th>Costo</th></tr></thead><tbody>
+  ${vis.map(r=>`<tr><td>${esc(r.c)}</td><td class="desc">${esc(r.desc)}${r.real?'':' <span class="via">(ejemplo)</span>'}</td><td class="num">${r.stk}</td><td class="num">${r.inc}</td><td class="num">${r.dem}</td>${r.ord.map(q=>`<td class="num ${q?'o':''}">${q||''}</td>`).join('')}<td class="num"><b>${r.tot}</b></td><td class="num">${fmt(r.val)}</td></tr>`).join('')}
+  <tr><td colspan="5">Surtido para venta adicional (estimado en $)</td>${p.xo.map(v=>`<td class="num ${v?'o':''}">${v?fmt(v):''}</td>`).join('')}<td></td><td class="num">${fmt(sum(p.xo))}</td></tr>
+  <tr class="sum"><td colspan="5">Total a pagar por pedido</td>${Array.from({length:9},(_,o)=>fmt(sum(p.rows.map(r=>r.ord[o]*r.cost))+p.xo[o])).map(v=>`<td class="num">${v}</td>`).join('')}<td></td><td class="num">${fmt(poV)}</td></tr></tbody>`;
+ const rk=p.rows.filter(r=>r.short>0).sort((a,b)=>b.short-a.short);
+ $('risk').innerHTML=rk.length?`<thead><tr><th>Código</th><th style="text-align:left">Descripción</th><th>Stock + tránsito</th><th>Faltan Ene</th><th>Faltan Feb</th><th>Faltan Mar</th><th>Total faltante</th></tr></thead><tbody>${rk.map(r=>`<tr><td>${esc(r.c)}</td><td class="desc">${esc(r.desc)}</td><td class="num">${r.stk+r.inc}</td>${r.shortM.map(v=>`<td class="num ${v?'n':''}">${v||''}</td>`).join('')}<td class="num n">${r.short}</td></tr>`).join('')}</tbody>`:'<tbody><tr><td>Sin faltantes: el stock actual cubre enero–marzo.</td></tr></tbody>';
+ shade($('cash'));
+ const isDir=S.me==='dir',nMet=Object.values(S.data).reduce((n,l)=>n+l.length,0);
+ $('cbar').className='cbar'+(S.conf?' ok':'');
+ $('cbar').innerHTML=S.conf?`<span><b>Plan 2027 confirmado</b> el ${esc(S.conf)} · captura bloqueada. Se cargará al ERP: metas por vendedor, cliente y mes (${nMet} clientes) y ${vis.length} líneas de borrador de compra.</span>${isDir?'<button data-cf="open">Reabrir plan</button>':''}`
+  :`<span>Plan en captura. ${isDir?'Cuando el equipo termine, confírmalo para enviarlo al ERP.':'Solo el director puede confirmarlo.'}</span>${isDir?'<button class="primary" data-cf="ok">Confirmar plan 2027</button>':''}`;
+}
+function drawParams(){const P=S.P,m=v=>Math.round(v).toLocaleString('es-MX');$('pFijo').value=m(P.fijo);$('pVar').value=m(P.vr);$('pCost').value=P.cost;$('pCostX').value=P.costx;$('pSS').value=P.ss;$('pPay').value=P.pay;$('pCaja').value=m(P.caja);$('pAR').value=m(P.ar);
+ const dis=S.me!=='dir';['pFijo','pVar','pCost','pCostX','pSS','pPay','pCaja','pAR'].forEach(i=>$(i).disabled=dis)}
+
+const MON=y=>m=>(['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][m%12])+' '+String(y+Math.floor(m/12)).slice(2);
+const mlab=MON(2027);
+function scen(){const P=S.P,E=S.E,c=P.costx/100,G=P.fijo+P.vr,BE=G/(1-c),g=E.g/100,N=36;
+ const sal=Array.from({length:N},(_,m)=>E.s0*(1+g)**m);
+ const op=sal.map(v=>v*(1-c)-G);const beM=sal.findIndex(v=>v>=BE);
+ const ad=avgDays(),cl=spread(sal,ad,N);cl[0]+=P.ar;let cum=P.caja;const cash=sal.map((v,m)=>{const coll=cl[m],pay=m>=4?c*sal[m-4]:0,net=coll-G-pay;cum+=net;return{coll,pay,net,cum}});
+ const minC=Math.min(P.caja,...cash.map(x=>x.cum)),minM=cash.findIndex(x=>x.cum===minC);
+ const posM=cash.findIndex((x,m)=>x.net>=0&&cash.slice(m).every(y=>y.net>=0));
+ let acc=0;const opCum=op.map(v=>acc+=v);
+ return{BE,G,c,sal,op,opCum,beM,cash,minC,minM,posM,ad}}
+function drawScen(){if(!$('sch'))return;const E=S.E,P=S.P,r=scen(),isDir=S.me==='dir';
+ if(document.activeElement!==$('eS0'))$('eS0').value=Math.round(E.s0).toLocaleString('es-MX');$('eG').value=E.g;$('eGv').textContent=E.g.toFixed(1)+'%';
+ const tms=Array.from({length:24},(_,m)=>m).filter(m=>m>=1);if(!$('eTm').options.length)$('eTm').innerHTML='<option value="">— libre —</option>'+tms.map(m=>`<option value="${m}">${mlab(m)}</option>`).join('');$('eTm').value=E.tm;
+ const when=r.beM<0?'después de 2029':mlab(r.beM);
+ $('scAns').innerHTML=`Con ${fmt(E.s0)} en enero y +${E.g.toFixed(1)}% al mes, el equilibrio de <em>${fmt(r.BE)}</em> al mes llega en <em>${when}</em>.`;
+ const team=teamMonths(),dAmt=S.dir.pct.map(p=>S.dir.total*p/100),s12=r.sal.slice(0,12);
+ const mx=Math.max(r.BE,...s12,...team,...dAmt)*1.08;
+ $('sch').innerHTML=s12.map((v,i)=>`<div class="b" title="${M[i]}: escenario ${fmt(v)} · equipo ${fmt(team[i])}"><i class="${v>=r.BE?'ok':''}" style="height:${v/mx*100}%"></i><span class="tm" style="bottom:${team[i]/mx*100}%"></span><span class="dm" style="bottom:${dAmt[i]/mx*100}%"></span></div>`).join('')+`<div class="be" style="bottom:${r.BE/mx*100}%"><span>Equilibrio ${fmt(r.BE)}</span></div>`;
+ $('schL').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}</span>`).join('');
+ const capNeed=r.minC<0?-r.minC:0;
+ $('scK').innerHTML=[['Gasto mensual',fmt(r.G),''],['Crédito promedio del plan',Math.round(r.ad)+' días',''],['Margen bruto',Math.round((1-r.c)*100)+'%',''],['Venta 2027 del escenario',fmt(sum(s12)),''],
+  ['Equilibrio contable',when,r.beM>=0&&r.beM<12?'good':'bad'],['Flujo de caja positivo desde',r.posM<0?'después de 2029':mlab(r.posM),r.posM>=0&&r.posM<12?'good':'bad'],
+  ['Capital necesario (caja más baja)',fmt(capNeed)+(r.minM>=0?' · '+mlab(r.minM):''),capNeed?'bad':'good']]
+  .map(([a,b,c])=>`<div class="kpi ${c}"><span class="lbl">${a}</span><b class="num">${b}</b></div>`).join('');
+ const row=(l,a,cls='')=>`<tr class="${cls}"><td>${l}</td>${a.map(v=>`<td class="num ${v<0?'neg':''}">${fmt(v)}</td>`).join('')}<td class="num ${sum(a)<0?'neg':''}">${fmt(sum(a))}</td></tr>`;
+ const cs=r.cash.slice(0,12);
+ $('scT').innerHTML=`<thead><tr><th></th>${MH()}<th>Total</th></tr></thead><tbody>${row('Venta',s12)}${row('Margen bruto',s12.map(v=>v*(1-r.c)))}${row('Gasto fijo + variable',s12.map(()=>-r.G))}${row('Utilidad operativa',r.op.slice(0,12),'sum')}
+  ${row('Cobranza',cs.map(x=>x.coll))}${row('Pago a fábrica',cs.map(x=>-x.pay))}${row('Flujo neto',cs.map(x=>x.net),'sum')}<tr class="sum"><td>Caja acumulada</td>${cs.map(x=>`<td class="num ${x.cum<0?'neg':''}">${fmt(x.cum)}</td>`).join('')}<td></td></tr></tbody>`;
+ shade($('scT'));
+ const nC=Object.values(S.data).reduce((n,l)=>n+l.length,0);if(!E.tk)E.tk=nC?Math.round(sum(team)/12/nC/1000)*1000||50000:50000;if(document.activeElement!==$('eTk'))$('eTk').value=Math.round(E.tk).toLocaleString('es-MX');
+ const kitNet=sum(KITS.map(k=>k.list))/KITS.length*(1-LEVELS.Oro/100);
+ const at=m=>({v:s12[m],gap:Math.max(0,s12[m]-team[m])});
+ const pts=[0,5,11].map(m=>({m,...at(m)}));
+ $('todo').innerHTML=pts.map(p=>`<div><b>${M[p.m]} 2027: ${fmt(p.v)}</b>${Math.ceil(p.v/E.tk)} clientes activos comprando ${fmt(E.tk)} al mes.<br>Brecha contra lo capturado: ${fmt(p.gap)} ≈ ${Math.ceil(p.gap/kitNet)} kits al mes o ${Math.ceil(p.gap/E.tk)} clientes nuevos.</div>`).join('')+
+  `<div><b>Clientes nuevos por mes</b>Para pasar de ${Math.ceil(s12[0]/E.tk)} a ${Math.ceil(s12[11]/E.tk)} clientes activos en el año: ${Math.max(0,Math.ceil((s12[11]-s12[0])/E.tk/11))} altas netas al mes.</div>`;
+ $('scApply').innerHTML=isDir&&!S.conf?`<span>¿Te sirve este escenario? Úsalo como meta mensual del director (${fmt(sum(s12))} en 2027).</span><button class="primary" data-ap="1">Usar como meta del director</button>`:`<span>${S.conf?'Plan confirmado.':'Solo el director puede pasar el escenario a la meta.'}</span>`;
+}
+function drawKits(){$('kits').innerHTML=KITS.map(x=>`<div class="kt"><div class="hd"><h3>${x.v}</h3><span class="code">${x.k}</span></div>${x.alt?`<div class="alt">También: ${x.alt}</div>`:''}
+ <div class="hq"><span>Horquilla ${x.h}</span><span>${x.hs} juegos ${x.inc?`<small>· ${x.inc}</small>`:''}</span></div>
+ <ul>${x.p.map(([t,c,n])=>`<li class="${n===x.kit?'n':''}"><span>${t} · ${c}</span><span class="num">${n} juegos</span></li>`).join('')}</ul>
+ <div class="ft"><div><div class="lbl">Kits armables hoy</div><div class="big2 num">${x.kit}</div><div class="neck">Limita: ${x.neck}</div></div><div style="text-align:right"><div class="lbl">Lista del kit</div><b class="num">${fmt(x.list)}</b></div></div></div>`).join('')}
+function drawCal(){const ks=[...new Set([...Object.keys(PEAK),...Object.keys(EXPO),...Object.keys(ARR)].map(Number))].sort((a,b)=>a-b);
+ $('cal').innerHTML=ks.map(i=>`<div class="cm ${PEAK[i]?'pk':''} ${EXPO[i]?'ex':''} ${ARR[i]&&!PEAK[i]&&!EXPO[i]?'ar':''}"><h3>${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][i]}${PEAK[i]?'<span class="tg pk" style="margin:0">PICO</span>':''}${EXPO[i]?'<span class="tg ex" style="margin:0">EXPO</span>':''}${ARR[i]?'<span class="tg ar" style="margin:0">LLEGADA</span>':''}</h3>${PEAK[i]?`<p><span class="k pk">Mes de impulso:</span> ${PEAK[i]}</p>`:''}${EXPO[i]?`<p><span class="k ex">Feria:</span> ${EXPO[i]}</p>`:''}${ARR[i]?`<p><span class="k ar">Llega al almacén:</span> ${ARR[i].t} · ${ARR[i].d}</p>`:''}</div>`).join('')}
+function all(){drawScen();drawParams();drawKits();drawCal();drawTabs();drawDirTable();drawRep();drawTop()}
+
+document.body.insertAdjacentHTML('beforeend',`<datalist id="cat">${Object.entries(CAT).map(([k,v])=>`<option value="${k}">${v.cat} · ${v.veh}</option>${v.syd?`<option value="${v.syd}">SYD → ${k} · ${v.cat}</option>`:''}`).join('')}</datalist>`);
+$('me').innerHTML=REPS.map(r=>`<option value="${r.id}">${r.n}</option>`).join('')+'<option value="dir">Director (todos)</option>';
+
+const parseMoney=v=>+String(v).replace(/[^0-9.]/g,'')||0;
+$('dirTotal').addEventListener('input',e=>{S.dir.total=parseMoney(e.target.value);drawTop()});
+$('dirTotal').addEventListener('blur',e=>{e.target.value=Math.round(S.dir.total).toLocaleString('es-MX')});
+$('dirTbl').addEventListener('input',e=>{const i=e.target.dataset.dp;if(i==null)return;S.dir.pct[+i]=Math.max(0,+e.target.value||0);drawTop()});
+$('presets').addEventListener('click',e=>{const b=e.target.closest('[data-pre]');if(!b)return;const d=S.dir;
+ if(b.dataset.pre==='eq')d.pct=Array(12).fill(100/12);
+ if(b.dataset.pre==='gr')d.pct=growthPct();
+ if(b.dataset.pre==='norm'){const t=sum(d.pct);d.pct=t?d.pct.map(p=>p/t*100):Array(12).fill(100/12)}
+ drawDirTable();drawTop()});
+const pm=v=>+String(v).replace(/[^0-9.]/g,'')||0;
+[['pFijo','fijo',1],['pVar','vr',1],['pCost','cost'],['pCostX','costx'],['pSS','ss'],['pPay','pay'],['pCaja','caja',1],['pAR','ar',1]].forEach(([id,k,money])=>{$(id).addEventListener('input',e=>{S.P[k]=money?pm(e.target.value):(+e.target.value||0);drawPlan();drawScen()});if(money)$(id).addEventListener('blur',e=>e.target.value=Math.round(S.P[k]).toLocaleString('es-MX'))});
+$('cbar').addEventListener('click',e=>{const b=e.target.closest('[data-cf]');if(!b)return;if(b.dataset.cf==='ok'){const t=new Date();S.conf=t.toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'})}else S.conf=null;all()});
+$('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);if(S.E.tm)solveG();drawScen()});
+$('eS0').addEventListener('blur',()=>drawScen());
+$('eG').addEventListener('input',e=>{S.E.g=+e.target.value;S.E.tm='';drawScen()});
+$('eTm').addEventListener('change',e=>{S.E.tm=e.target.value;if(S.E.tm)solveG();drawScen()});
+$('eTk').addEventListener('input',e=>{S.E.tk=pm(e.target.value)||1;drawScen()});
+function solveG(){const r=scen(),m=+S.E.tm;S.E.g=Math.max(0,Math.round(((r.BE/S.E.s0)**(1/m)-1)*1000)/10)}
+$('scApply').addEventListener('click',e=>{if(!e.target.closest('[data-ap]'))return;const s12=scen().sal.slice(0,12),t=sum(s12);S.dir.total=t;S.dir.pct=s12.map(v=>v/t*100);all();toast('Meta del director actualizada con el escenario')});
+
+let sugEl=null,sugIdx=0,sugRes=[];
+function showSug(el){const q=el.value.trim();if(q.length<2||resolve(q)){hideSug();return}sugEl=el;sugRes=search(q);sugIdx=0;const box=$('sug');
+ box.innerHTML=`<div class="sh">${sugRes.length?sugRes.length+' productos para «'+esc(q)+'» · ↑↓ y Enter para elegir':'Escribe modelo y año, p. ej. «versa 2016» o «jetta horquilla»'}</div>`+(sugRes.length?sugRes.map((o,i)=>`<div class="o ${i===0?'act':''}" data-i="${i}" role="option"><b>${esc(o.code)}${o.v.cat==='Kit promoción'?'<span class="tagk">KIT</span>':''}</b><span>${esc(o.v.cat)}${o.v.pos?' '+o.v.pos:''}<div class="ap">${esc(o.a.t)}${o.v.syd?' · SYD '+esc(o.v.syd):''}</div></span><span class="sk ${o.stk?'':'z'}">${o.v.cat==='Kit promoción'?KITS.find(k=>k.k===o.code).kit+' kits':o.stk+' pzas'}<br>${fmt(o.v.list)}</span></div>`).join(''):'<div class="none">Sin resultados en el catálogo.</div>');
+ const r=el.getBoundingClientRect();box.style.display='block';const below=innerHeight-r.bottom>260;box.style.left=Math.min(r.left,innerWidth-box.offsetWidth-8)+'px';box.style.top=(below?r.bottom+4:Math.max(8,r.top-box.offsetHeight-4))+'px'}
+function hideSug(){$('sug').style.display='none';sugEl=null}
+function pickSug(i){const o=sugRes[i];if(!o||!sugEl)return;const el=sugEl;hideSug();el.value=o.code;el.dispatchEvent(new Event('input',{bubbles:true}))}
+$('sug').addEventListener('pointerdown',e=>{const o=e.target.closest('.o');if(o){e.preventDefault();pickSug(+o.dataset.i)}});
+$('rep').addEventListener('input',e=>{if(e.target.matches('input.code')&&e.target.isConnected)showSug(e.target)});
+$('rep').addEventListener('keydown',e=>{if(!sugEl||e.target!==sugEl||$('sug').style.display==='none')return;const n=sugRes.length;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sugIdx=(sugIdx+(e.key==='ArrowDown'?1:-1)+n)%n;$('sug').querySelectorAll('.o').forEach((d,i)=>d.classList.toggle('act',i===sugIdx));$('sug').querySelector('.o.act')?.scrollIntoView({block:'nearest'})}
+ else if(e.key==='Enter'){e.preventDefault();pickSug(sugIdx)}else if(e.key==='Escape')hideSug()});
+$('rep').addEventListener('focusout',e=>{if(e.target===sugEl)setTimeout(()=>{if(document.activeElement!==sugEl)hideSug()},150)});
+addEventListener('scroll',()=>{if(sugEl)showSug(sugEl)},{passive:true});
+$('me').addEventListener('change',e=>{S.me=e.target.value;if(S.me!=='dir')S.tab=S.me;all()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-rep]');if(!b)return;S.tab=b.dataset.rep;all()});
+$('rep').addEventListener('input',e=>{
+ const el=e.target,f=el.dataset.f;if(!f)return;
+ const card=el.closest('.cust'),c=findC(card.dataset.c);
+ if(f==='pick'){const v=el.value;if(v==='new'){if(c.kind!=='new'){c.kind='new';c.tmp=S.newSeq++;c.note='';c.lvl='Bronce';c.disc=LEVELS.Bronce;c.days=0}}else if(v){c.kind='exist';c.cid=v;delete c.tmp;c.lvl=CBY[v].lvl;c.disc=CBY[v].disc;c.days=CBY[v].days}else{c.kind=''}all();return}
+ if(f==='note'){c.note=el.value;return}
+ else if(f==='disc'){c.disc=+el.value||0;c.lvl='Otro';card.querySelector('[data-f=lvl]').value='Otro';card.querySelector('[data-o=mst]').innerHTML=mst(c,true)}
+ else if(f==='lvl'){c.lvl=el.value;if(LEVELS[el.value]!=null){c.disc=LEVELS[el.value];card.querySelector('[data-f=disc]').value=c.disc}card.querySelector('[data-o=mst]').innerHTML=mst(c,true)}
+ else if(f==='days'){c.days=Math.max(0,+el.value||0);card.querySelector('[data-o=mst]').innerHTML=mst(c,true);drawTop();return}
+ else if(f==='x')c.extra[+el.dataset.m]=+el.value||0;
+ else{const it=c.items.find(x=>x.id===el.closest('tr').dataset.i);
+  if(f==='q')it.qty[+el.dataset.m]=+el.value||0;
+  if(f==='list')it.list=+el.value||0;
+  if(f==='code'){const was=resolve(it.code);it.code=el.value.trim().toUpperCase();const now=resolve(it.code);if(!!now!==!!was||now){drawRep();const n=$('rep').querySelector(`tr[data-i="${it.id}"] [data-f=code]`);n&&(n.focus(),n.setSelectionRange(n.value.length,n.value.length));drawTop();return}}}
+ refreshNumbers();
+});
+$('rep').addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,card=b.closest('.cust'),c=card&&findC(card.dataset.c);
+ if(a==='addCust'){(S.data[S.tab]=S.data[S.tab]||[]).push({id:nid(),kind:'',lvl:'Oro',disc:LEVELS.Oro,items:[{id:nid(),code:'',qty:z()}],extra:z()})}
+ if(a==='resetM'){const m=CBY[c.cid];c.disc=m.disc;c.days=m.days;c.lvl=m.lvl}
+ if(a==='delCust')S.data[S.tab]=S.data[S.tab].filter(x=>x!==c);
+ if(a==='addItem')c.items.push({id:nid(),code:'',qty:z()});
+ if(a==='delItem'){const id=b.closest('tr').dataset.i;c.items=c.items.filter(x=>x.id!==id)}
+ all();
+ if(a==='addCust'){const n=$('rep').querySelectorAll('select.name');n[n.length-1]?.focus()}
+ if(a==='addItem'){const n=$('rep').querySelector(`.cust[data-c="${c.id}"]`)?.querySelectorAll('input.code');n?.[n.length-1]?.focus()}
+});
+
+// simulación de otros usuarios (solo maqueta)
+let sim;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
+function tick(){
+ const others=REPS.filter(r=>r.id!==S.me&&(S.data[r.id]||[]).length);if(!others.length)return;
+ const r=others[Math.floor(Math.random()*others.length)],c=S.data[r.id][Math.floor(Math.random()*S.data[r.id].length)];
+ const m=Math.floor(Math.random()*12);
+ if(c.items.length&&Math.random()<.7){const it=c.items[Math.floor(Math.random()*c.items.length)];it.qty[m]=(+it.qty[m]||0)+5*(1+Math.floor(Math.random()*3));toast(`${r.n} subió ${it.code} en ${M[m]} · ${cname(c)}`)}
+ else{c.extra[m]=(+c.extra[m]||0)+5000;toast(`${r.n} agregó $5,000 adicionales en ${M[m]} · ${cname(c)}`)}
+ if(S.tab===r.id)refreshNumbers();else drawTop();
+}
+function setSim(){clearInterval(sim);if($('simOn').checked)sim=setInterval(tick,5000)}
+$('simOn').addEventListener('change',setSim);
+
+const h=window.claude?.hot;
+function start(d){if(d&&d.data){S=d;uid=1e6}else{try{const ss=JSON.parse(sessionStorage.getItem('refatrix_session')||localStorage.getItem('refatrix_session')||'null'),u=ss&&ss.user||{};const nm=String(u.name||u.login_id||'').toLowerCase();if(u.role==='director')S.me='dir';else{const r=REPS.find(x=>nm.includes(x.id));if(r){S.me=r.id;S.tab=r.id}}}catch(e){}}if(!S.dir)S.dir={total:6000000,pct:Array(12).fill(100/12)};if(!S.newSeq)S.newSeq=2;for(const r in S.data)S.data[r].forEach(c=>{if(c.days==null)c.days=c.kind==='exist'?CBY[c.cid].days:0});if(!S.P)S.P={};S.P={fijo:S.P.gasto||800000,vr:300000,cost:14.6,costx:26.5,ss:1,pay:8,caja:0,ar:0,...S.P};delete S.P.gasto;if(!S.E)S.E={s0:250000,g:20,tm:''};for(const r in S.data)S.data[r].forEach(c=>{if(!('kind' in c)){c.kind='new';c.tmp=S.newSeq++;c.note=c.name||''}});$('me').value=S.me;all();setSim()}
+h?.snapshot?.(()=>S);
+h?.ready?h.ready(start):start(h?.data??{});
+}
+</script>
+<script src="refatrix-nav.js?v=20261219a"></script>
+</body>
+</html>
