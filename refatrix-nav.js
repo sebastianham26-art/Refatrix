@@ -211,7 +211,7 @@
     stock:['stock','sales'], shortage:['shortage','sales'], devrequest:['devrequest','quote','sales','products','marketing'], sampleresult:['devrequest','quote','sales','products','marketing'],
     pipeline:'pipeline', consult:'pipeline', prospects:null,   /* 고객개발: 진척 보드는 전 직원(작업 탭은 영업활동 권한) */ customers:'customers', custTeam:'__director__', custApprove:'__director__', custReg:'__director__', custClaim:'__director__', custLeads:'customers', targets:'targets',
     finance:'transactions', finNew:'transactions', finTxn:'transactions', finPay:'transactions', finFixed:'transactions', finCash:'transactions', finDaily:'__director__', finFx:'transactions', finApprove:'transactions', finReport:'__director__', finClose:'__director__', finLoan:'__director__',
-    boardNotice:null, boardTodo:null, wbr:'wbr', daily:'__director__', bizplan:'__director__',   /* 2026-12-19 사업계획 목업 — 워크샵 때 null(전 직원)로 */
+    boardNotice:null, boardTodo:null, wbr:'wbr', daily:'__director__', bizplan:null,   /* 2026-12-19 사업계획 — 전 직원. 직원 화면: 회사 목표·본인 할당 목표·본인 계획만 (디렉터만 전체) */
     funnelImm:['quote','sales','products','marketing'], funnelShort:['quote','sales','products','marketing'], funnelDev:['quote','sales','products','marketing'],
     settlement:'settlement', cfdi:'cfdi', cfdiRecv:'cfdi_received',   /* 2026-12-10 사용자별 권한 (사용자·권한 › 인보이스 (SAT)) */ grossprofit:'grossprofit', budget:'budget', importcost:'inventory', import:'inventory', purchase:'purchase', purchasereview:'purchase', salestrend:'__dirsocio__',
     recost:'__director__',

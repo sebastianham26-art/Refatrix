@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1219a</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1219c</title>
 <meta name="claude:search" content="Formulario de taller para fijar metas de venta anuales por vendedor. Cada vendedor captura sus clientes, los códigos de producto clave con piezas por mes y un monto adicional mensual; la página calcula la venta neta con descuento y suma la meta mensual de la empresa. Tablero oscuro tipo hoja de cálculo con barras por mes y por vendedor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -95,9 +95,27 @@ header p{margin:6px 0 0;color:var(--mut)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin-top:10px}
 .legend b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 </style>
-<section class="wrap hero">
+<style>
+#staffHero .kp3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px}
+#staffHero .k3{background:var(--card);border-radius:8px;padding:16px 18px}
+#staffHero .k3 b{display:block;font-size:clamp(28px,4vw,40px);font-weight:800;line-height:1.05;color:var(--hi)}
+#staffHero .k3.me b{color:#111}
+#staffHero .k3 .bar{height:10px;border-radius:5px;background:#dfdfdf;margin-top:10px;overflow:hidden}
+#staffHero .k3 .bar i{display:block;height:100%;background:var(--t)}
+</style>
+<section class="wrap" id="staffHero" style="display:none">
+ <div class="box" style="margin-bottom:18px">
+  <h2 style="font-size:24px" id="shTitle"></h2>
+  <div class="kp3" id="shK" style="margin-top:12px"></div>
+  <div class="chart" id="shChart"></div>
+  <div class="mlab" id="shL"></div>
+  <div class="legend"><span><b style="background:var(--b)"></b>Tu plan capturado</span><span><b style="background:transparent;border-top:3px dashed #111;border-radius:0;height:0;width:16px"></b>Tu meta asignada</span></div>
+  <div class="scroll" style="margin-top:12px"><table id="shT"></table></div>
+ </div>
+</section>
+<section class="wrap hero" id="dirHero">
  <div class="box">
-  <div class="lbl">Suma capturada por el equipo</div>
+  <div class="lbl">Suma capturada por todo el equipo de ventas</div>
   <div class="big num" id="annual">$0</div>
   <div class="lbl" id="annualSub" style="margin-top:6px"></div>
   <div class="reps" id="repBars"></div>
@@ -174,13 +192,16 @@ select.name{flex:1 1 260px;min-height:44px;border-radius:10px;border:1px solid v
 .presets{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 0}
 .mk{position:absolute;left:-2px;right:-2px;border-top:3px dashed #111;z-index:2}
 </style>
-<section class="wrap">
+<section class="wrap" id="dirBox">
  <div class="box dir">
   <div class="dh">
    <div><h2>Meta del director</h2><div class="note" id="dirNote"></div></div>
    <label class="dt"><span class="lbl">Meta anual de la empresa $</span><input id="dirTotal" type="text" inputmode="numeric" aria-label="Meta anual del director"></label>
   </div>
   <div class="scroll"><table id="dirTbl"></table></div>
+  <h3 class="sub2" style="margin-top:20px">Asignación por vendedor</h3>
+  <p class="note" style="margin:0 0 6px">Cada vendedor ve la meta de la empresa, su meta asignada (este % de la meta mensual) y su propio plan.</p>
+  <div class="scroll"><table id="allocTbl"></table></div>
   <div class="presets" id="presets">
    <button data-pre="eq">Repartir igual (8.33%)</button>
    <button data-pre="gr">Crecimiento +10% por mes</button>
@@ -272,7 +293,7 @@ td.neg{color:var(--r)}
 .todo div{background:var(--card2);border-radius:12px;padding:12px 14px;font-size:14px}
 .todo b{display:block;font-size:16px;margin-bottom:4px}
 </style>
-<section class="wrap sc">
+<section class="wrap sc" id="scBox">
  <div class="box" style="margin-bottom:18px">
   <h2 style="font-size:26px">¿Cuándo llegamos al punto de equilibrio?</h2>
   <p class="answer" id="scAns"></p>
@@ -451,7 +472,7 @@ const seed={
  gabriel:[cust('C-0027',[['KIT-01',[10,10,10,15,15,15,20,20,20,20,25,25]],['CQ0402',[60,60,60,70,70,70,80,80,80,90,90,100]],['CR0301',[40,40,40,40,50,50,50,50,60,60,60,60]]],[50000,50000,50000,60000,60000,60000,70000,70000,70000,80000,80000,80000])],
  emmanuel:[{id:nid(),kind:'new',tmp:1,note:'Lead de Meta, taller en Escobedo',lvl:'Bronce',disc:10,days:0,items:[{id:nid(),code:'1550501',qty:q([30,35,40,45,50,55,60,65,70,75,80,90])}],extra:q([10000,12000,14000,16000,18000,20000,22000,24000,26000,28000,30000,32000])}],
  maria:[cust('C-0033',[['CQ0403',[10,10,12,12,14,14,16,16,18,18,20,20]],['CB0103',[8,8,8,10,10,10,12,12,12,14,14,14]]],[12000,12000,12000,12000,14000,14000,14000,14000,16000,16000,16000,16000])]};
-let S={me:'oscar',tab:'oscar',data:seed,newSeq:2,conf:null,P:{fijo:800000,vr:300000,cost:14.6,costx:26.5,ss:1,pay:8,caja:0,ar:0},E:{s0:250000,g:20,tm:''},dir:{total:6000000,pct:Array(12).fill(100/12)}};
+let S={me:'oscar',tab:'oscar',data:seed,newSeq:2,conf:null,P:{fijo:800000,vr:300000,cost:14.6,costx:26.5,ss:1,pay:8,caja:0,ar:0},E:{s0:250000,g:20,tm:''},dir:{total:6000000,pct:Array(12).fill(100/12),rep:{oscar:25,palomino:10,gabriel:35,emmanuel:15,maria:15}}};
 const tmpName=n=>'Nuevo #'+String(n).padStart(3,'0');
 const cname=c=>c.kind==='new'?tmpName(c.tmp)+(c.note?' · '+c.note:''):c.kind==='exist'?CBY[c.cid].n:'(sin cliente)';
 function ownerOf(cid){for(const r in S.data)if(S.data[r].some(c=>c.kind==='exist'&&c.cid===cid))return r}
@@ -508,10 +529,34 @@ function drawTop(){
  $('mlab').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}${EXPO[i]?'<b class="dotx" title="${EXPO[i]}"></b>':''}${ARR[i]?`<b class="dotx" style="background:var(--o)" title="Llega ${ARR[i].t} · ${ARR[i].d}"></b>`:''}</span>`).join('');
  $('mval').innerHTML=months.map(v=>`<span>${v>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v/1000)+'k'}</span>`).join('');
  $('legend').innerHTML=per.map(p=>`<span><b style="background:${p.c}"></b>${p.n}</span>`).join('')+'<span><b style="background:transparent;border-top:3px dashed #111;border-radius:0;height:0;width:16px"></b>Meta del director</span>';
- drawDirNums();drawPlan();drawScen();
+ drawDirNums();drawPlan();drawScen();drawAlloc();drawStaff();
  $('tabs').querySelectorAll('[data-rep]').forEach(b=>{b.querySelector('small').textContent=fmt(sum(repMonths(b.dataset.rep)))});
 }
 
+
+const isDirV=()=>S.me==='dir';
+const dirMonths=()=>S.dir.pct.map(p=>S.dir.total*p/100);
+const repTarget=id=>dirMonths().map(v=>v*(+S.dir.rep[id]||0)/100);
+function drawAlloc(){const t=$('allocTbl');if(!t)return;if(t.contains(document.activeElement)){REPS.forEach(r=>{const tg=sum(repTarget(r.id)),cp=sum(repMonths(r.id)),tr=t.querySelector(`[data-ra=${r.id}]`).closest('tr');tr.cells[2].textContent=fmt(tg);tr.cells[3].textContent=fmt(cp);tr.cells[4].textContent=tg?Math.round(cp/tg*100)+'%':'–';tr.cells[4].className='num '+(tg&&cp>=tg?'pos':'neg')});const ps=sum(REPS.map(r=>+S.dir.rep[r.id]||0)),lr=t.rows[t.rows.length-1];lr.cells[1].textContent=r2(ps)+'%';lr.cells[1].className='num '+(Math.abs(ps-100)>0.05?'neg':'');lr.cells[2].textContent=fmt(S.dir.total*ps/100);return}const ed=S.me==='dir'&&!S.conf,ps=sum(REPS.map(r=>+S.dir.rep[r.id]||0));
+ t.innerHTML=`<thead><tr><th>Vendedor</th><th>% asignado</th><th>Meta asignada 2027</th><th>Plan capturado</th><th>Avance</th></tr></thead><tbody>${REPS.map(r=>{const tg=sum(repTarget(r.id)),cp=sum(repMonths(r.id));return `<tr><td><b style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.c};margin-right:6px"></b>${r.n}</td><td><input type="number" min="0" max="100" step="0.5" value="${+S.dir.rep[r.id]||0}" data-ra="${r.id}" aria-label="% ${r.n}" ${ed?'':'disabled'}></td><td class="num">${fmt(tg)}</td><td class="num">${fmt(cp)}</td><td class="num ${tg&&cp>=tg?'pos':'neg'}">${tg?Math.round(cp/tg*100)+'%':'–'}</td></tr>`}).join('')}
+ <tr class="sum"><td>Total</td><td class="num ${Math.abs(ps-100)>0.05?'neg':''}">${r2(ps)}%</td><td class="num">${fmt(S.dir.total*ps/100)}</td><td class="num">${fmt(sum(teamMonths()))}</td><td></td></tr></tbody>`}
+function drawStaff(){const dir=isDirV();['dirBox','scBox','plan'].forEach(id=>{const e=$(id);if(e)e.style.display=dir?'':'none'});$('staffHero').style.display=dir?'none':'';
+ if(dir)return;const r=REPS.find(x=>x.id===S.me),co=dirMonths();
+ if(!r){$('shTitle').textContent='Meta de la empresa 2027';$('shK').innerHTML=`<div class="k3"><span class="lbl">Meta de la empresa 2027</span><b class="num">${fmt(sum(co))}</b></div><div class="k3 me"><span class="lbl">Tu usuario aún no tiene meta de venta asignada.</span></div>`;$('shChart').innerHTML='';$('shL').innerHTML='';$('shT').innerHTML=`<thead><tr><th></th>${MH()}<th>Total</th></tr></thead><tbody><tr class="sum"><td>Meta de la empresa</td>${co.map(v=>`<td class="num">${fmt(v)}</td>`).join('')}<td class="num">${fmt(sum(co))}</td></tr></tbody>`;shade($('shT'));return}
+ const tg=repTarget(r.id),pl=repMonths(r.id);
+ $('shTitle').textContent='Hola, '+r.n+': tu meta 2027';
+ const T=sum(tg),P=sum(pl),av=T?Math.round(P/T*100):0;
+ $('shK').innerHTML=`<div class="k3"><span class="lbl">Meta de la empresa 2027</span><b class="num">${fmt(sum(co))}</b></div>
+  <div class="k3"><span class="lbl">Tu meta asignada (${r2(+S.dir.rep[r.id]||0)}%)</span><b class="num">${fmt(T)}</b></div>
+  <div class="k3 me"><span class="lbl">Tu plan capturado · avance ${av}%</span><b class="num">${fmt(P)}</b><div class="bar"><i style="width:${Math.min(100,av)}%"></i></div></div>`;
+ const mx=Math.max(...tg,...pl,1)*1.08;
+ $('shChart').innerHTML=M.map((_,i)=>`<div class="col${PEAK[i]?' cpk':''}" title="${M[i]}: plan ${fmt(pl[i])} · meta ${fmt(tg[i])}"><span style="height:${pl[i]/mx*100}%;background:var(--b)"></span><div class="mk" style="bottom:${tg[i]/mx*100}%"></div></div>`).join('');
+ $('shL').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}</span>`).join('');
+ const row=(l,a,cls='')=>`<tr class="${cls}"><td>${l}</td>${a.map(v=>`<td class="num">${fmt(v)}</td>`).join('')}<td class="num">${fmt(sum(a))}</td></tr>`;
+ const df=pl.map((v,i)=>v-tg[i]);
+ $('shT').innerHTML=`<thead><tr><th></th>${MH()}<th>Total</th></tr></thead><tbody>${row('Meta de la empresa',co)}${row('Tu meta asignada',tg,'sum')}${row('Tu plan capturado',pl)}
+  <tr class="sum"><td>Diferencia</td>${df.map(v=>`<td class="num gap ${v>=0?'pos':'neg'}">${v>=0?'+':''}${fmt(v)}</td>`).join('')}<td class="num gap ${sum(df)>=0?'pos':'neg'}">${fmt(sum(df))}</td></tr></tbody>`;
+ shade($('shT'))}
 function drawTabs(){
  $('tabs').innerHTML=REPS.map(r=>`<button class="tab" role="tab" data-rep="${r.id}" aria-selected="${S.tab===r.id}"><span style="width:10px;height:10px;border-radius:3px;background:${r.c}"></span>${r.n}<small class="num"></small></button>`).join('');
 }
@@ -673,7 +718,7 @@ function drawKits(){$('kits').innerHTML=KITS.map(x=>`<div class="kt"><div class=
  <div class="ft"><div><div class="lbl">Kits armables hoy</div><div class="big2 num">${x.kit}</div><div class="neck">Limita: ${x.neck}</div></div><div style="text-align:right"><div class="lbl">Lista del kit</div><b class="num">${fmt(x.list)}</b></div></div></div>`).join('')}
 function drawCal(){const ks=[...new Set([...Object.keys(PEAK),...Object.keys(EXPO),...Object.keys(ARR)].map(Number))].sort((a,b)=>a-b);
  $('cal').innerHTML=ks.map(i=>`<div class="cm ${PEAK[i]?'pk':''} ${EXPO[i]?'ex':''} ${ARR[i]&&!PEAK[i]&&!EXPO[i]?'ar':''}"><h3>${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][i]}${PEAK[i]?'<span class="tg pk" style="margin:0">PICO</span>':''}${EXPO[i]?'<span class="tg ex" style="margin:0">EXPO</span>':''}${ARR[i]?'<span class="tg ar" style="margin:0">LLEGADA</span>':''}</h3>${PEAK[i]?`<p><span class="k pk">Mes de impulso:</span> ${PEAK[i]}</p>`:''}${EXPO[i]?`<p><span class="k ex">Feria:</span> ${EXPO[i]}</p>`:''}${ARR[i]?`<p><span class="k ar">Llega al almacén:</span> ${ARR[i].t} · ${ARR[i].d}</p>`:''}</div>`).join('')}
-function all(){drawScen();drawParams();drawKits();drawCal();drawTabs();drawDirTable();drawRep();drawTop()}
+function all(){if(!REPS.some(x=>x.id===S.tab))S.tab=REPS.some(x=>x.id===S.me)?S.me:REPS[0].id;drawStaff();drawAlloc();drawScen();drawParams();drawKits();drawCal();drawTabs();drawDirTable();drawRep();drawTop()}
 
 document.body.insertAdjacentHTML('beforeend',`<datalist id="cat">${Object.entries(CAT).map(([k,v])=>`<option value="${k}">${v.cat} · ${v.veh}</option>${v.syd?`<option value="${v.syd}">SYD → ${k} · ${v.cat}</option>`:''}`).join('')}</datalist>`);
 $('me').innerHTML=REPS.map(r=>`<option value="${r.id}">${r.n}</option>`).join('')+'<option value="dir">Director (todos)</option>';
@@ -711,6 +756,7 @@ $('rep').addEventListener('keydown',e=>{if(!sugEl||e.target!==sugEl||$('sug').st
  else if(e.key==='Enter'){e.preventDefault();pickSug(sugIdx)}else if(e.key==='Escape')hideSug()});
 $('rep').addEventListener('focusout',e=>{if(e.target===sugEl)setTimeout(()=>{if(document.activeElement!==sugEl)hideSug()},150)});
 addEventListener('scroll',()=>{if(sugEl)showSug(sugEl)},{passive:true});
+$('allocTbl').addEventListener('input',e=>{const id=e.target.dataset.ra;if(!id)return;S.dir.rep[id]=Math.max(0,+e.target.value||0);drawTop()});
 $('me').addEventListener('change',e=>{S.me=e.target.value;if(S.me!=='dir')S.tab=S.me;all()});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-rep]');if(!b)return;S.tab=b.dataset.rep;all()});
 $('rep').addEventListener('input',e=>{
@@ -754,7 +800,7 @@ function setSim(){clearInterval(sim);if($('simOn').checked)sim=setInterval(tick,
 $('simOn').addEventListener('change',setSim);
 
 const h=window.claude?.hot;
-function start(d){if(d&&d.data){S=d;uid=1e6}else{try{const ss=JSON.parse(sessionStorage.getItem('refatrix_session')||localStorage.getItem('refatrix_session')||'null'),u=ss&&ss.user||{};const nm=String(u.name||u.login_id||'').toLowerCase();if(u.role==='director')S.me='dir';else{const r=REPS.find(x=>nm.includes(x.id));if(r){S.me=r.id;S.tab=r.id}}}catch(e){}}if(!S.dir)S.dir={total:6000000,pct:Array(12).fill(100/12)};if(!S.newSeq)S.newSeq=2;for(const r in S.data)S.data[r].forEach(c=>{if(c.days==null)c.days=c.kind==='exist'?CBY[c.cid].days:0});if(!S.P)S.P={};S.P={fijo:S.P.gasto||800000,vr:300000,cost:14.6,costx:26.5,ss:1,pay:8,caja:0,ar:0,...S.P};delete S.P.gasto;if(!S.E)S.E={s0:250000,g:20,tm:''};for(const r in S.data)S.data[r].forEach(c=>{if(!('kind' in c)){c.kind='new';c.tmp=S.newSeq++;c.note=c.name||''}});$('me').value=S.me;all();setSim()}
+function start(d){if(d&&d.data){S=d;uid=1e6}try{const ss=JSON.parse(sessionStorage.getItem('refatrix_session')||localStorage.getItem('refatrix_session')||'null'),u=ss&&ss.user||{};const nm=String(u.name||u.login_id||'').toLowerCase();if(u.role==='director'){if(!(d&&d.data)){S.me='dir'}}else{const r=REPS.find(x=>nm.includes(x.id));if(r){S.me=r.id;S.tab=r.id}else S.me='__none';$('me').disabled=true}}catch(e){}if(!S.dir)S.dir={total:6000000,pct:Array(12).fill(100/12)};if(!S.dir.rep)S.dir.rep={oscar:25,palomino:10,gabriel:35,emmanuel:15,maria:15};if(!S.newSeq)S.newSeq=2;for(const r in S.data)S.data[r].forEach(c=>{if(c.days==null)c.days=c.kind==='exist'?CBY[c.cid].days:0});if(!S.P)S.P={};S.P={fijo:S.P.gasto||800000,vr:300000,cost:14.6,costx:26.5,ss:1,pay:8,caja:0,ar:0,...S.P};delete S.P.gasto;if(!S.E)S.E={s0:250000,g:20,tm:''};for(const r in S.data)S.data[r].forEach(c=>{if(!('kind' in c)){c.kind='new';c.tmp=S.newSeq++;c.note=c.name||''}});$('me').value=S.me;all();setSim()}
 h?.snapshot?.(()=>S);
 h?.ready?h.ready(start):start(h?.data??{});
 }
