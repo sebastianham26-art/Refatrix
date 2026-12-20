@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1219live2</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1219live3</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -322,7 +322,7 @@ td.neg{color:var(--r)}
   </div>
   <div class="sch" id="sch"></div>
   <div class="mlab" id="schL"></div>
-  <div class="legend"><span><b style="background:var(--b)"></b>Escenario debajo del equilibrio</span><span><b style="background:var(--y)"></b>Escenario sobre el equilibrio</span><span><b style="background:var(--t)"></b>Capturado por el equipo</span><span><b style="background:transparent;border-top:3px dashed #111;border-radius:0;height:0;width:16px"></b>Meta del director</span><span><b style="background:transparent;border-top:3px dashed var(--r);border-radius:0;height:0;width:16px"></b>Punto de equilibrio</span></div>
+  <div class="legend"><span><b style="background:var(--b)"></b>Meta del mes debajo del equilibrio</span><span><b style="background:var(--y)"></b>Meta del mes sobre el equilibrio</span><span><b style="background:var(--t)"></b>Capturado por el equipo</span><span><b style="background:transparent;border-top:3px dashed var(--r);border-radius:0;height:0;width:16px"></b>Punto de equilibrio</span></div>
   <div class="kpis" id="scK" style="margin-top:14px"></div>
   <div class="scroll"><table id="scT"></table></div>
   <h3 class="sub2">Qué hace falta para lograrlo</h3>
@@ -689,21 +689,21 @@ function drawParams(){const P=S.P,m=v=>Math.round(+v||0).toLocaleString('es-MX')
 const MON=y=>m=>(['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][m%12])+' '+String(y+Math.floor(m/12)).slice(2);
 const mlab=MON(YEAR);
 function scen(){const P=S.P,E=S.E,c=P.costx/100,G=(+P.fijo||0)+(+P.vr||0),BE=G/(1-c),g=(+E.g||0)/100,N=36;
- const sal=Array.from({length:N},(_,m)=>(+E.s0||0)*(1+g)**m);
+ const dm=dirMonths(),gD=dm[0]>0&&dm[11]>0?(dm[11]/dm[0])**(1/11)-1:g;const sal=Array.from({length:N},(_,m)=>m<12?dm[m]:dm[11]*(1+gD)**(m-11));
  const op=sal.map(v=>v*(1-c)-G);const beM=sal.findIndex(v=>v>=BE);
  const ad=avgDays(),cl=spread(sal,ad,N);cl[0]+=+P.ar||0;let cum=+P.caja||0;const cash=sal.map((v,m)=>{const coll=cl[m],pay=m>=4?c*sal[m-4]:0,netf=coll-G-pay;cum+=netf;return{coll,pay,net:netf,cum}});
  const minC=Math.min(+P.caja||0,...cash.map(x=>x.cum)),minM=cash.findIndex(x=>x.cum===minC);
  const posM=cash.findIndex((x,m)=>x.net>=0&&cash.slice(m).every(y=>y.net>=0));
- return{BE,G,c,sal,op,beM,cash,minC,minM,posM,ad}}
+ return{BE,G,c,sal,op,beM,cash,minC,minM,posM,ad,gD}}
 function drawScen(){if(!$('sch'))return;const E=S.E,r=scen(),isDir=S.me==='dir';
- if(document.activeElement!==$('eS0'))$('eS0').value=Math.round(+E.s0||0).toLocaleString('es-MX');$('eG').value=E.g;$('eGv').textContent=(+E.g||0).toFixed(1)+'%';
+ const gPct=Math.round(r.gD*1000)/10;if(document.activeElement!==$('eS0'))$('eS0').value=Math.round(r.sal[0]).toLocaleString('es-MX');if(document.activeElement!==$('eG'))$('eG').value=gPct;$('eGv').textContent=gPct.toFixed(1)+'% (de la meta: ene → dic)';
  if(!$('eTm').options.length)$('eTm').innerHTML='<option value="">— libre —</option>'+Array.from({length:23},(_,i)=>i+1).map(m=>`<option value="${m}">${mlab(m)}</option>`).join('');$('eTm').value=E.tm||'';
  ['eS0','eG','eTm','eTk'].forEach(i=>$(i).disabled=!!S.conf);
  const when=r.beM<0?'después de '+(YEAR+2):mlab(r.beM);
- $('scAns').innerHTML=`Con ${fmt(E.s0)} en enero y +${(+E.g||0).toFixed(1)}% al mes, el equilibrio de <em>${fmt(r.BE)}</em> al mes llega en <em>${when}</em>.`;
+ $('scAns').innerHTML=`Con la meta de ${fmt(r.sal[0])} en enero y +${(Math.round(r.gD*1000)/10).toFixed(1)}% al mes, el equilibrio de <em>${fmt(r.BE)}</em> al mes llega en <em>${when}</em>.`;
  const team=teamMonths(),dAmt=dirMonths(),s12=r.sal.slice(0,12);
  const mx=Math.max(r.BE,...s12,...team,...dAmt,1)*1.08;
- $('sch').innerHTML=s12.map((v,i)=>`<div class="b" title="${M[i]}: escenario ${fmt(v)} · equipo ${fmt(team[i])}"><i class="${v>=r.BE?'ok':''}" style="height:${v/mx*100}%"></i><span class="tm" style="bottom:${team[i]/mx*100}%"></span><span class="dm" style="bottom:${dAmt[i]/mx*100}%"></span></div>`).join('')+`<div class="be" style="bottom:${r.BE/mx*100}%"><span>Equilibrio ${fmt(r.BE)}</span></div>`;
+ $('sch').innerHTML=s12.map((v,i)=>`<div class="b" title="${M[i]}: escenario ${fmt(v)} · equipo ${fmt(team[i])}"><i class="${v>=r.BE?'ok':''}" style="height:${v/mx*100}%"></i><span class="tm" style="bottom:${team[i]/mx*100}%"></span></div>`).join('')+`<div class="be" style="bottom:${r.BE/mx*100}%"><span>Equilibrio ${fmt(r.BE)}</span></div>`;
  $('schL').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}</span>`).join('');
  const capNeed=r.minC<0?-r.minC:0;
  $('scK').innerHTML=[['Gasto mensual',fmt(r.G),''],['Crédito promedio del plan',Math.round(r.ad)+' días',''],['Margen bruto',Math.round((1-r.c)*100)+'%',''],['Venta '+YEAR+' del escenario',fmt(sum(s12)),''],
@@ -721,7 +721,7 @@ function drawScen(){if(!$('sch'))return;const E=S.E,r=scen(),isDir=S.me==='dir';
  const pts=[0,5,11].map(m=>({m,v:s12[m],gap:Math.max(0,s12[m]-team[m])}));
  $('todo').innerHTML=pts.map(p=>`<div><b>${M[p.m]} ${YEAR}: ${fmt(p.v)}</b>${Math.ceil(p.v/E.tk)} clientes activos comprando ${fmt(E.tk)} al mes.<br>Brecha contra lo capturado: ${fmt(p.gap)} ≈ ${Math.ceil(p.gap/kitNet)} kits al mes o ${Math.ceil(p.gap/E.tk)} clientes nuevos.</div>`).join('')+
   `<div><b>Clientes nuevos por mes</b>Para pasar de ${Math.ceil(s12[0]/E.tk)} a ${Math.ceil(s12[11]/E.tk)} clientes activos en el año: ${Math.max(0,Math.ceil((s12[11]-s12[0])/E.tk/11))} altas netas al mes.</div>`;
- $('scApply').innerHTML=isDir&&!S.conf?`<span>¿Te sirve este escenario? Úsalo como meta mensual de la empresa (${fmt(sum(s12))} en ${YEAR}).</span><button class="primary" data-ap="1">Usar como meta del director</button>`:`<span>${S.conf?'Plan confirmado.':''}</span>`}
+ $('scApply').innerHTML=`<span>Las barras son la meta mensual de la empresa (arriba). Si cambias la venta de enero, el crecimiento o el mes de equilibrio, la meta de arriba se recalcula: ${fmt(sum(s12))} en el año.</span>`}
 function drawKits(){$('kits').innerHTML=KITS.map(x=>{const ki=kitInfo(x);return `<div class="kt"><div class="hd"><h3>${x.v}</h3><span class="code">${x.k}</span></div>${x.alt?`<div class="alt">También: ${x.alt}</div>`:''}
  <div class="hq"><span>Horquilla ${x.h}</span><span>${ki.parts[0].sets} juegos ${ki.parts[0].inc?`<small>· ${ki.parts[0].inc.toLocaleString('es-MX')} en tránsito</small>`:''}</span></div>
  <ul>${ki.parts.slice(1).map(p=>`<li class="${p.sets===ki.kit?'n':''}"><span>${p.t} · ${p.c}</span><span class="num">${p.sets} juegos</span></li>`).join('')}</ul>
@@ -745,12 +745,13 @@ $('presets').addEventListener('click',e=>{const b=e.target.closest('[data-pre]')
 [['pFijo','fijo',1],['pVar','vr',1],['pCost','cost'],['pCostX','costx'],['pSS','ss'],['pPay','pay'],['pCaja','caja',1],['pAR','ar',1]].forEach(([id,k,money])=>{$(id).addEventListener('input',e=>{S.P[k]=money?pm(e.target.value):(+e.target.value||0);markDir();drawPlan();drawScen()});if(money)$(id).addEventListener('blur',e=>e.target.value=Math.round(+S.P[k]||0).toLocaleString('es-MX'))});
 $('cbar').addEventListener('click',async e=>{const b=e.target.closest('[data-cf]');if(!b)return;b.disabled=true;
  try{await saveDir();for(const c of Object.values(S.data).flat())if(c._dirty)await saveRow(c);const r=await api('POST','/api/bizplan/'+YEAR+'/confirm',{confirmed:b.dataset.cf==='ok'});S.ver=r.version;await reload(true);toast(b.dataset.cf==='ok'?'Plan confirmado: la captura quedó bloqueada':'Plan reabierto')}catch(err){toast('No se pudo: '+err.message);b.disabled=false}});
-$('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);if(S.E.tm)solveG();markDir();drawScen()});
+function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
+$('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});
 $('eS0').addEventListener('blur',()=>drawScen());
-$('eG').addEventListener('input',e=>{S.E.g=+e.target.value;S.E.tm='';markDir();drawScen()});
-$('eTm').addEventListener('change',e=>{S.E.tm=e.target.value;if(S.E.tm)solveG();markDir();drawScen()});
+$('eG').addEventListener('input',e=>{S.E.s0=scen().sal[0];S.E.g=+e.target.value;S.E.tm='';applyGen()});
+$('eTm').addEventListener('change',e=>{S.E.tm=e.target.value;S.E.s0=scen().sal[0];if(S.E.tm){solveG();applyGen()}else drawScen()});
 $('eTk').addEventListener('input',e=>{S.E.tk=pm(e.target.value)||1;markDir();drawScen()});
-function solveG(){const r=scen(),m=+S.E.tm;S.E.g=(+S.E.s0)>0?Math.max(0,Math.round(((r.BE/S.E.s0)**(1/m)-1)*1000)/10):0}
+function solveG(){const r=scen(),m=+S.E.tm,s0=+S.E.s0||0;S.E.g=s0>0?Math.max(0,Math.ceil(((r.BE/s0)**(1/m)-1)*1000)/10):0}
 $('scApply').addEventListener('click',e=>{if(!e.target.closest('[data-ap]'))return;const s12=scen().sal.slice(0,12),t=sum(s12);if(!t)return;S.dir.total=t;S.dir.pct=s12.map(v=>v/t*100);markDir();all();toast('Meta de la empresa actualizada con el escenario')});
 $('allocTbl').addEventListener('input',e=>{const id=e.target.dataset.ra;if(!id)return;S.dir.rep[id]=Math.max(0,+e.target.value||0);markDir();drawTop()});
 $('repSetup').addEventListener('click',async e=>{const add=e.target.closest('[data-addrep]'),rm=e.target.closest('[data-rm]');if(!add&&!rm)return;
