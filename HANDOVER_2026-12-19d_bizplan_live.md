@@ -33,7 +33,9 @@ API
 2. 백엔드 zip 덮어쓰기 → Commit → Push → Railway **Success** 확인
 3. Railway 콘솔 `npm run migrate` → `apply 0404_bizplan.sql`
 4. 프론트 zip 덮어쓰기 → Commit → Push
-5. 디렉터 로그인 → 일정 › 사업계획 → 「Vendedores del plan」에서 Oscar·Palomino·Gabriel·Emmanuel·Maria 의 ERP 계정 추가 → 연간 목표·월%·영업사원% 입력
+5. 디렉터 로그인 → 일정 › 사업계획 → 「Vendedores del plan」에 7명이 이미 들어 있는지 확인 → 연간 목표·월%·영업사원% 입력
+   - 0404 가 2027 참여자를 자동 등록: oscar · palomino · gabriel · emmanuel · maria · dante · veronica (login_id 기준, 계정 있는 사람만)
+   - 더 넣거나 빼려면 같은 화면에서
 
 ## 동작 규칙
 - 디렉터: 전부 보기·쓰기, 영업사원 대신 입력 가능(「Ver como …」)

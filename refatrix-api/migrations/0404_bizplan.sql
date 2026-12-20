@@ -54,3 +54,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_bizplan_customer_year
 DROP TRIGGER IF EXISTS trg_bizplan_customers_upd ON bizplan_customers;
 CREATE TRIGGER trg_bizplan_customers_upd BEFORE UPDATE ON bizplan_customers
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 2027 계획 참여 영업사원 기본값 (디렉터 결정 2026-12-19) — ERP 계정(login_id)이 있는 사람만, 화면에서 추가·삭제 가능
+INSERT INTO bizplan_reps (year, user_id, color, sort)
+SELECT 2027, u.id, v.color, v.ord
+  FROM (VALUES ('oscar','#0058a3',0), ('palomino','#ffdb00',1), ('gabriel','#0a8a00',2), ('emmanuel','#cc0008',3),
+               ('maria','#8c8c8c',4), ('dante','#7a3fd1',5), ('veronica','#f28c00',6)) AS v(login, color, ord)
+  JOIN users u ON lower(u.login_id) = v.login AND u.deleted_at IS NULL
+ON CONFLICT (year, user_id) DO NOTHING;
