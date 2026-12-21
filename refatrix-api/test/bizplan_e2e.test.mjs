@@ -42,6 +42,8 @@ test('B1 배선 — server.js 등록 · 마이그레이션 · nav 화면키', ()
   assert.match(srv, /app\.register\(bizplanRoutes\)/);
   assert.match(readFileSync(join(API, 'migrations/0404_bizplan.sql'), 'utf8'), /CREATE UNIQUE INDEX IF NOT EXISTS uq_bizplan_customer_year/);
   assert.match(readFileSync(join(API, 'migrations/0405_bizplan_will.sql'), 'utf8'), /will_flags/);
+  assert.match(readFileSync(join(API, 'migrations/0406_bizplan_notes.sql'), 'utf8'), /bizplan_notes/);
+  assert.throws(() => B.cleanNote('  '));
   assert.deepEqual(B.willFlags(null), { staff: false, scen: true, purchase: true });
   const nav = readFileSync(join(REPO, 'refatrix-nav.js'), 'utf8');
   assert.match(nav, /bizplan:\{file:'refatrix-bizplan\.html'/);
@@ -57,7 +59,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const { buildApp } = await import('../src/server.js');
   const q = (s, p) => pool.query(s, p);
   const Y = 2031;   // 운영 연도와 겹치지 않는 테스트 연도
-  await q(`DELETE FROM bizplan_customers WHERE year=$1`, [Y]); await q(`DELETE FROM bizplan_reps WHERE year=$1`, [Y]); await q(`DELETE FROM bizplan_plans WHERE year=$1`, [Y]);
+  await q(`DELETE FROM bizplan_customers WHERE year=$1`, [Y]); await q(`DELETE FROM bizplan_reps WHERE year=$1`, [Y]); await q(`DELETE FROM bizplan_plans WHERE year=$1`, [Y]); await q(`DELETE FROM bizplan_notes WHERE year=$1`, [Y]);
   const mkUser = async (login, role) => {
     const r = await q(`SELECT id FROM users WHERE login_id=$1`, [login]);
     if (r.rows[0]) return Number(r.rows[0].id);
@@ -178,6 +180,25 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   assert.equal((await call('dir', 'PUT', `/api/bizplan/customers/${wid}`, { mode: 'exist', customer_id: cB, extra: months(1) })).code, 409, '확정 후 의지치도 잠김');
   await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: false });
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/customers/${wid}`)).code, 200);
+
+  // 캘린더 메모(0406) — 누구나 작성 · 작성자 표시 · 수정/삭제는 작성자 또는 디렉터
+  const note1 = await call('oscar', 'POST', `/api/bizplan/${Y}/notes`, { month: 2, body: '  Visita a Expo Manufactura con 5 clientes  ' });
+  assert.equal(note1.code, 201); assert.equal(note1.body.note.body, 'Visita a Expo Manufactura con 5 clientes'); assert.equal(note1.body.note.month, 2);
+  assert.ok(note1.body.note.author, '작성자 이름');
+  assert.equal((await call('luis', 'POST', `/api/bizplan/${Y}/notes`, { month: 7, body: 'Promo verano' })).code, 201, '조회 권한도 메모 작성 가능');
+  assert.equal((await call('oscar', 'POST', `/api/bizplan/${Y}/notes`, { month: 13, body: 'x' })).code, 400);
+  assert.equal((await call('oscar', 'POST', `/api/bizplan/${Y}/notes`, { month: 3, body: '   ' })).code, 400);
+  assert.equal((await call('oscar', 'POST', `/api/bizplan/${Y}/notes`, { month: 3, body: 'x'.repeat(501) })).code, 400);
+  const nid = note1.body.note.id;
+  assert.equal((await call('maria', 'PUT', `/api/bizplan/notes/${nid}`, { body: 'hack' })).code, 403, '남의 메모 수정 불가');
+  assert.equal((await call('maria', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 403);
+  assert.equal((await call('oscar', 'PUT', `/api/bizplan/notes/${nid}`, { body: 'Expo: 8 clientes' })).body.note.body, 'Expo: 8 clientes');
+  const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
+  assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
+  const v1 = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version;
+  assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
+  assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');
+  assert.deepEqual((await call('maria', 'GET', `/api/bizplan/${Y}`)).body.notes.map((n) => n.month), [7]);
 
   // 삭제
   assert.equal((await call('oscar', 'DELETE', `/api/bizplan/customers/${rowO}`)).code, 200);

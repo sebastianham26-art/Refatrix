@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1221kit</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1221note</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -93,6 +93,17 @@ tr.wrow td{color:var(--hi)}
 .kt .kpr{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .kt .kpr div{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .kt .kpr div:last-child b{color:var(--hi);font-size:17px}
+.cm.emp{background:var(--card);border-style:dashed}
+.cm .nt{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px}
+.cm .nt p{margin:0;white-space:pre-wrap;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.cm .nb{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:4px}
+.cm .lk{background:none;border:0;color:var(--hi);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:4px 6px;min-height:28px}
+.cm .addn{display:block;width:100%;margin-top:8px;background:none;border:1px dashed var(--line);border-radius:10px;padding:8px;cursor:pointer;color:var(--hi);font:inherit;font-weight:700;min-height:38px}
+.cm .addn:hover{border-color:var(--hi)}
+.cm .nf{margin-top:8px}
+.cm .nf textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;resize:vertical;background:#fff}
+.cm .nfa{display:flex;gap:6px;align-items:center;margin-top:6px}
+.cm .nfa .add{min-height:36px;padding:0 14px}
 </style>
 </head>
 <body>
@@ -233,6 +244,7 @@ select.name{flex:1 1 260px;min-height:44px;border-radius:10px;border:1px solid v
 
 <section class="wrap">
  <h2 style="font-size:22px;margin:4px 0 10px">Calendario 2027: llegadas, ferias y meses para empujar la venta</h2>
+ <p class="note" style="margin:-4px 0 10px">Cualquiera puede agregar una nota con un evento o plan del mes. Se muestra quién la escribió.</p>
  <div class="cal" id="cal"></div>
 </section>
 
@@ -508,7 +520,7 @@ function applyState(st){S.my=st.me;S.ver=st.version;
  // conservar ediciones locales que aún no se guardan
  for(const r in S.data)S.data[r].forEach(c=>{if(c._dirty||c._saving){const L=data[c.rep]||[];const i=L.findIndex(x=>x.rowId===c.rowId);if(i>=0)L[i]=c}});
  S.data=data;
- const pl=st.plan;S.wf={staff:false,scen:true,purchase:true,...(pl.will_flags||{})};S.conf=pl.confirmed_at?new Date(pl.confirmed_at).toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):null;
+ const pl=st.plan;S.uid=st.me.user_id;S.isDirU=!!st.me.is_director;S.notes=st.notes||[];S.wf={staff:false,scen:true,purchase:true,...(pl.will_flags||{})};S.conf=pl.confirmed_at?new Date(pl.confirmed_at).toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):null;
  S.company=(pl.company_monthly||z()).map(Number);
  if(st.me.is_director&&!S._dirDirty){S.dir.total=+pl.dir_total||0;S.dir.pct=(pl.dir_pct&&pl.dir_pct.length===12)?pl.dir_pct.map(Number):Array(12).fill(100/12);
   S.dir.rep={};for(const [k,v] of Object.entries(pl.rep_alloc||{}))S.dir.rep[repKey(k)]=+v||0;
@@ -781,8 +793,28 @@ function drawKits(){$('kits').innerHTML=KITS.map(x=>{const ki=kitInfo(x);return 
  <ul>${ki.parts.slice(1).map(p=>`<li class="${p.sets===ki.kit?'n':''}"><span>${p.t} · ${p.c}</span><span class="num">${p.sets} juegos</span></li>`).join('')}</ul>
  <div class="ft"><div><div class="lbl">Kits armables hoy</div><div class="big2 num">${ki.kit}</div><div class="neck">Limita: ${ki.neck?ki.neck.t+' '+ki.neck.c:'—'}</div></div><div style="text-align:right"><div class="lbl">Precio de lista del kit</div><b class="num">${fmt(ki.list)}</b><div class="neck">sin IVA · sin descuento</div></div></div>
  <div class="kpr"><div><span>Con ${KDISC}% de descuento</span><b class="num">${fmt(ki.list*(1-KDISC/100))}</b></div><div><span>Total si se venden los ${ki.kit} kits (con ${KDISC}%)</span><b class="num">${fmt(ki.list*(1-KDISC/100)*ki.kit)}</b></div></div></div>`}).join('')}
-function drawCal(){const ks=[...new Set([...Object.keys(PEAK),...Object.keys(EXPO),...Object.keys(ARR)].map(Number))].sort((a,b)=>a-b);
- $('cal').innerHTML=ks.map(i=>`<div class="cm ${PEAK[i]?'pk':''} ${EXPO[i]?'ex':''} ${ARR[i]&&!PEAK[i]&&!EXPO[i]?'ar':''}"><h3>${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][i]}${PEAK[i]?'<span class="tg pk" style="margin:0">PICO</span>':''}${EXPO[i]?'<span class="tg ex" style="margin:0">EXPO</span>':''}${ARR[i]?'<span class="tg ar" style="margin:0">LLEGADA</span>':''}</h3>${PEAK[i]?`<p><span class="k pk">Mes de impulso:</span> ${PEAK[i]}</p>`:''}${EXPO[i]?`<p><span class="k ex">Feria:</span> ${EXPO[i]}</p>`:''}${ARR[i]?`<p><span class="k ar">Llega al almacén:</span> ${ARR[i].t} · ${ARR[i].d}</p>`:''}</div>`).join('')}
+const NOTE={can:n=>!!S.isDirU||n.author_id===S.uid,
+ add:async(mo,body)=>{const r=await api('POST','/api/bizplan/'+YEAR+'/notes',{month:mo,body});S.ver=r.version;(S.notes=S.notes||[]).push(r.note)},
+ upd:async(n,body)=>{const r=await api('PUT','/api/bizplan/notes/'+n.id,{body});S.ver=r.version;Object.assign(n,r.note)},
+ del:async n=>{const r=await api('DELETE','/api/bizplan/notes/'+n.id);S.ver=r.version;S.notes=S.notes.filter(x=>x!==n)}};
+const MESF=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+function fdate(x){const d=new Date(x);return isNaN(d)?'':d.toLocaleDateString('es-MX',{day:'2-digit',month:'2-digit',year:'numeric'})}
+function noteForm(mo,n){return `<div class="nf"><textarea data-noi18n maxlength="500" rows="3" placeholder="Evento, promoción o plan para este mes…" aria-label="Nota de ${MESF[mo-1]}">${esc(n?n.body:'')}</textarea><div class="nfa"><button type="button" class="add" data-na="save">Guardar</button><button type="button" class="lk" data-na="cancel">Cancelar</button></div></div>`}
+function drawCal(){const c=$('cal');if(!c)return;const a=document.activeElement;if(a&&a.tagName==='TEXTAREA'&&c.contains(a))return;
+ const NS=S.notes||[],ed=S._ne||null;
+ c.innerHTML=M.map((_,i)=>{const mo=i+1,ns=NS.filter(n=>n.month===mo),has=PEAK[i]||EXPO[i]||ARR[i];
+  return `<div class="cm ${PEAK[i]?'pk':''} ${EXPO[i]?'ex':''} ${ARR[i]&&!PEAK[i]&&!EXPO[i]?'ar':''} ${!has?'emp':''}" data-mo="${mo}"><h3>${MESF[i]}${PEAK[i]?'<span class="tg pk" style="margin:0">PICO</span>':''}${EXPO[i]?'<span class="tg ex" style="margin:0">EXPO</span>':''}${ARR[i]?'<span class="tg ar" style="margin:0">LLEGADA</span>':''}</h3>${PEAK[i]?`<p><span class="k pk">Mes de impulso:</span> ${PEAK[i]}</p>`:''}${EXPO[i]?`<p><span class="k ex">Feria:</span> ${EXPO[i]}</p>`:''}${ARR[i]?`<p><span class="k ar">Llega al almacén:</span> ${ARR[i].t} · ${ARR[i].d}</p>`:''}
+  ${ns.map(n=>ed&&ed.id===n.id?noteForm(mo,n):`<div class="nt" data-nid="${n.id}"><p data-noi18n>${esc(n.body)}</p><div class="nb"><span>— <span data-noi18n>${esc(n.author||'')}</span> · ${fdate(n.updated_at||n.created_at)}</span>${NOTE.can(n)?`<span><button type="button" class="lk" data-na="edit">Editar</button><button type="button" class="lk" data-na="del">Borrar</button></span>`:''}</div></div>`).join('')}
+  ${ed&&ed.mo===mo&&!ed.id?noteForm(mo):`<button type="button" class="addn" data-na="add">+ Nota</button>`}</div>`}).join('')}
+$('cal').addEventListener('click',async e=>{const b=e.target.closest('[data-na]');if(!b)return;const card=b.closest('[data-mo]'),mo=+card.dataset.mo,nt=b.closest('[data-nid]'),n=nt&&(S.notes||[]).find(x=>String(x.id)===nt.dataset.nid),act=b.dataset.na;
+ const focusTa=()=>{const t=$('cal').querySelector(`[data-mo="${mo}"] textarea`);if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}};
+ if(act==='add'){S._ne={mo,id:null};drawCal();focusTa();return}
+ if(act==='edit'&&n){S._ne={mo,id:n.id};drawCal();focusTa();return}
+ if(act==='cancel'){S._ne=null;drawCal();return}
+ if(act==='save'){const t=card.querySelector('textarea'),body=(t?.value||'').trim();if(!body){toast('Escribe la nota primero');t?.focus();return}
+  b.disabled=true;try{const ed=S._ne;if(ed&&ed.id){const cur=(S.notes||[]).find(x=>x.id===ed.id);await NOTE.upd(cur,body)}else await NOTE.add(mo,body);S._ne=null;drawCal()}catch(err){toast('No se pudo guardar la nota: '+err.message);b.disabled=false}return}
+ if(act==='del'&&n){if(!b.dataset.arm){b.dataset.arm='1';b.textContent='¿Borrar? Toca otra vez';setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.textContent='Borrar'}},4000);return}
+  try{await NOTE.del(n);drawCal()}catch(err){toast('No se pudo borrar: '+err.message)}}});
 function drawMe(){const sel=$('me');if(isDirUser()){sel.innerHTML='<option value="dir">Director (todos)</option>'+REPS.map(r=>`<option value="${r.id}">Ver como ${esc(r.n)}</option>`).join('');sel.disabled=false;sel.value=S.me}
  else{const r=REPS.find(x=>x.id===S.me);sel.innerHTML=`<option>${esc(r?r.n:(SESS.user?.name||'—'))}</option>`;sel.disabled=true}}
 function all(){if(!REPS.some(x=>x.id===S.tab))S.tab=REPS.some(x=>x.id===S.me)?S.me:(REPS[0]?.id||'');
@@ -1034,7 +1066,7 @@ const EX={
 'Hoy, 19 de diciembre, cierra el pedido que llega en abril.':'오늘 12월 19일은 4월 도착분 주문 마감일입니다.',
 'O fija la meta: llegar al equilibrio en':'또는 목표를 정하기: 손익분기 도달 월',
 'Flujo de caja positivo desde':'현금흐름 흑자 전환',
-'Volver':'돌아가기','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
+'Volver':'돌아가기','Cualquiera puede agregar una nota con un evento o plan del mes. Se muestra quién la escribió.':'누구나 월별 행사·계획 메모를 남길 수 있습니다. 작성자가 함께 표시됩니다.','Evento, promoción o plan para este mes…':'이달의 행사·프로모션·계획…','Escribe la nota primero':'메모를 먼저 입력하세요','¿Borrar? Toca otra vez':'삭제할까요? 한 번 더 누르세요','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
 'Clientes y montos que tú mismo vas a trabajar. No se suma a la meta que se reparte entre los vendedores.':'디렉터가 직접 챙길 고객과 금액입니다. 영업사원에게 배분되는 목표에는 더해지지 않습니다.',
 'No se suma a tu meta asignada.':'내 할당 목표에는 포함되지 않습니다.',
 'Sin clientes todavía.':'아직 고객이 없습니다.',
@@ -1084,7 +1116,7 @@ const FR={
 'Tornillo estabilizador':'스태빌라이저 링크','Base de amortiguador':'쇼크 마운트','Buje':'부싱','kit':'키트',
 'Enero':'1월','Febrero':'2월','Marzo':'3월','Abril':'4월','Mayo':'5월','Junio':'6월','Julio':'7월','Agosto':'8월','Septiembre':'9월','Octubre':'10월','Noviembre':'11월','Diciembre':'12월',
 'después de':'이후','después de 2029':'2029년 이후','al mes':'/월','días':'일','juegos':'세트','pzas':'개','viewer':'조회',
-'piezas':'수량','Precio de lista del kit':'키트 리스트가','sin IVA · sin descuento':'IVA 제외 · 할인 전','Falta capturar:':'미입력분:','Meta + meta propia del director':'디렉터 목표 + 의지치','Plan capturado por el equipo':'영업팀 입력 목표','Plan por vendedor:':'영업사원별 계획:','Meta propia del director':'디렉터 의지치','meta propia del director':'디렉터 의지치','monto':'금액','¿Quitar este cliente? Toca otra vez':'이 고객을 삭제할까요? 한 번 더 누르세요','de la meta:':'목표 기준:','y buje':'및 부싱','4X2 y 4X4':'4X2·4X4','porcentaje':'비율','venta adicional':'추가 판매','PICO':'성수기','EXPO':'전시회'
+'piezas':'수량','+ Nota':'+ 메모','Guardar':'저장','Cancelar':'취소','Editar':'수정','Borrar':'삭제','Nota de':'메모:','No se pudo guardar la nota:':'메모를 저장하지 못했습니다:','No se pudo borrar:':'삭제하지 못했습니다:','Precio de lista del kit':'키트 리스트가','sin IVA · sin descuento':'IVA 제외 · 할인 전','Falta capturar:':'미입력분:','Meta + meta propia del director':'디렉터 목표 + 의지치','Plan capturado por el equipo':'영업팀 입력 목표','Plan por vendedor:':'영업사원별 계획:','Meta propia del director':'디렉터 의지치','meta propia del director':'디렉터 의지치','monto':'금액','¿Quitar este cliente? Toca otra vez':'이 고객을 삭제할까요? 한 번 더 누르세요','de la meta:':'목표 기준:','y buje':'및 부싱','4X2 y 4X4':'4X2·4X4','porcentaje':'비율','venta adicional':'추가 판매','PICO':'성수기','EXPO':'전시회'
 };
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const keys=Object.keys(FR).sort((a,b)=>b.length-a.length);

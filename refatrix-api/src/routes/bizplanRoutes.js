@@ -106,6 +106,16 @@ function custOut(r) {
     updated_at: r.updated_at,
   };
 }
+function noteOut(r) {
+  return { id: Number(r.id), month: Number(r.month), body: r.body, author_id: Number(r.created_by), author: r.author || '',
+    created_at: r.created_at, updated_at: r.updated_at };
+}
+export function cleanNote(v) {
+  const t = String(v ?? '').replace(/\r\n?/g, '\n').trim();
+  if (!t) throw new Bad('empty_note');
+  if (t.length > 500) throw new Bad('note_too_long');
+  return t;
+}
 async function touchPlan(client, year, uid) {
   await client.query(`INSERT INTO bizplan_plans (year, updated_by) VALUES ($1,$2)
     ON CONFLICT (year) DO UPDATE SET updated_at = now(), updated_by = EXCLUDED.updated_by`, [year, uid]);
@@ -126,11 +136,14 @@ export default async function bizplanRoutes(app) {
   // 전체 상태 — 계획 · 영업사원 · 고객 행 (직원은 디렉터 가정값 제외)
   app.get('/api/bizplan/:year', gate, wrap(async (req) => {
     const year = parseYear(req.params.year);
-    const [plan, reps, custs] = await Promise.all([
+    const [plan, reps, custs, notes] = await Promise.all([
       planRow(year),
       query(`SELECT r.user_id, r.color, r.sort, u.name FROM bizplan_reps r JOIN users u ON u.id = r.user_id
               WHERE r.year = $1 ORDER BY r.sort, u.name`, [year]),
       query(`SELECT * FROM bizplan_customers WHERE year = $1 AND deleted_at IS NULL ORDER BY id`, [year]),
+      query(`SELECT n.id, n.month, n.body, n.created_by, n.created_at, n.updated_at, u.name AS author
+               FROM bizplan_notes n JOIN users u ON u.id = n.created_by
+              WHERE n.year = $1 AND n.deleted_at IS NULL ORDER BY n.month, n.created_at, n.id`, [year]),
     ]);
     const uid = me(req), dir = isDir(req);
     const repList = reps.rows.map((r) => ({ user_id: Number(r.user_id), name: r.name, color: r.color || null }));
@@ -148,7 +161,7 @@ export default async function bizplanRoutes(app) {
     const will_taken = showWill ? [] : all.filter((c) => c.kind === 'will' && c.customer_id).map((c) => c.customer_id);
     return {
       me: { user_id: uid, role: req.ctx.perm.role, is_director: dir, is_rep: repList.some((r) => r.user_id === uid) },
-      plan: planOut, reps: repList, customers, will_taken,
+      plan: planOut, reps: repList, customers, will_taken, notes: notes.rows.map(noteOut),
       version: await versionOf(year),
     };
   }));
@@ -157,8 +170,11 @@ export default async function bizplanRoutes(app) {
     const r = (await query(`SELECT
         (SELECT max(updated_at) FROM bizplan_customers WHERE year = $1) AS c,
         (SELECT count(*) FROM bizplan_customers WHERE year = $1) AS n,
-        (SELECT updated_at FROM bizplan_plans WHERE year = $1) AS p`, [year])).rows[0];
-    return [r.c ? new Date(r.c).getTime() : 0, Number(r.n) || 0, r.p ? new Date(r.p).getTime() : 0].join('-');
+        (SELECT updated_at FROM bizplan_plans WHERE year = $1) AS p,
+        (SELECT max(updated_at) FROM bizplan_notes WHERE year = $1) AS nm,
+        (SELECT count(*) FROM bizplan_notes WHERE year = $1) AS nn`, [year])).rows[0];
+    return [r.c ? new Date(r.c).getTime() : 0, Number(r.n) || 0, r.p ? new Date(r.p).getTime() : 0,
+      r.nm ? new Date(r.nm).getTime() : 0, Number(r.nn) || 0].join('-');
   }
   app.get('/api/bizplan/:year/version', gate, wrap(async (req) => ({ version: await versionOf(parseYear(req.params.year)) })));
 
@@ -338,6 +354,36 @@ export default async function bizplanRoutes(app) {
     if (!cur) throw new Bad('not_found', 404);
     await guardRow(req, Number(cur.year), Number(cur.rep_id), cur.kind || 'rep');
     await query(`UPDATE bizplan_customers SET deleted_at = now(), updated_by = $2 WHERE id = $1`, [id, me(req)]);
+    return { ok: true, version: await versionOf(Number(cur.year)) };
+  }));
+
+  // 2027 캘린더 메모 — 누구나 작성, 작성자 표시, 수정/삭제는 작성자 또는 디렉터
+  async function noteOwned(req, id) {
+    if (!Number.isInteger(id)) throw new Bad('bad_id');
+    const cur = (await query(`SELECT * FROM bizplan_notes WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0];
+    if (!cur) throw new Bad('not_found', 404);
+    if (Number(cur.created_by) !== me(req) && !isDir(req)) throw new Bad('not_your_note', 403);
+    return cur;
+  }
+  const noteById = async (id) => noteOut((await query(`SELECT n.*, u.name AS author FROM bizplan_notes n JOIN users u ON u.id = n.created_by WHERE n.id = $1`, [id])).rows[0]);
+  app.post('/api/bizplan/:year/notes', gate, wrap(async (req, reply) => {
+    const year = parseYear(req.params.year), b = req.body || {};
+    const month = Number(b.month);
+    if (!Number.isInteger(month) || month < 1 || month > 12) throw new Bad('bad_month');
+    const body = cleanNote(b.body);
+    const r = await query(`INSERT INTO bizplan_notes (year, month, body, created_by, updated_by) VALUES ($1,$2,$3,$4,$4) RETURNING id`, [year, month, body, me(req)]);
+    reply.code(201);
+    return { ok: true, note: await noteById(r.rows[0].id), version: await versionOf(year) };
+  }));
+  app.put('/api/bizplan/notes/:id', gate, wrap(async (req) => {
+    const id = Number(req.params.id), cur = await noteOwned(req, id);
+    const body = cleanNote(req.body?.body);
+    await query(`UPDATE bizplan_notes SET body = $2, updated_by = $3, updated_at = now() WHERE id = $1`, [id, body, me(req)]);
+    return { ok: true, note: await noteById(id), version: await versionOf(Number(cur.year)) };
+  }));
+  app.delete('/api/bizplan/notes/:id', gate, wrap(async (req) => {
+    const id = Number(req.params.id), cur = await noteOwned(req, id);
+    await query(`UPDATE bizplan_notes SET deleted_at = now(), updated_by = $2, updated_at = now() WHERE id = $1`, [id, me(req)]);
     return { ok: true, version: await versionOf(Number(cur.year)) };
   }));
 }
