@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1221chart</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1221kit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -88,6 +88,11 @@ tr.wrow td{color:var(--hi)}
 .twl{display:block;width:100%;box-sizing:border-box;background:repeating-linear-gradient(135deg,#cfe0f1 0 5px,#8fb3dc 5px 10px);border:2px solid var(--hi);border-bottom:0;border-radius:4px 4px 0 0;position:relative;min-height:2px}
 .twl em{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;color:var(--hi);white-space:nowrap}
 .legend .lgs{color:var(--mut);margin-left:6px}
+.tgh{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+#cumChart svg{display:block}
+.kt .kpr{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.kt .kpr div{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.kt .kpr div:last-child b{color:var(--hi);font-size:17px}
 </style>
 </head>
 <body>
@@ -172,6 +177,12 @@ header p{margin:6px 0 0;color:var(--mut)}
   <div class="legend" id="legend"></div>
  </div>
 </section>
+<section class="wrap" id="cumBox">
+ <div class="box">
+  <div class="tgh"><h2 style="font-size:22px;margin:0">Venta acumulada 2027</h2><label class="wtg"><input type="checkbox" id="tgCum" checked> Mostrar</label></div>
+  <div id="cumBody"><div id="cumChart" style="width:100%;margin-top:10px"></div><div class="legend" id="cumLeg"></div></div>
+ </div>
+</section>
 
 <style>
 .tg{display:block;width:max-content;margin:2px auto 0;font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 5px;border-radius:5px;line-height:1.4}
@@ -213,9 +224,11 @@ select.name{flex:1 1 260px;min-height:44px;border-radius:10px;border:1px solid v
 .kt .neck{font-size:12px;color:var(--mut)}
 </style>
 <section class="wrap">
- <h2 style="font-size:22px;margin:4px 0 4px">Kits de promoción con horquilla</h2>
+ <div class="tgh"><h2 style="font-size:22px;margin:4px 0 4px">Kits de promoción con horquilla</h2><label class="wtg"><input type="checkbox" id="tgKits" checked> Mostrar</label></div>
+ <div id="kitsBody">
  <p class="note" style="margin:0 0 10px">Stock y precio en vivo del ERP. Las 10 horquillas con más juegos (corte 19-dic-2026) y sus piezas del mismo vehículo. 1 kit = juego delantero: 2 horquillas + 2 de cada pieza. Usa el código KIT-01… en la tabla de cada cliente.</p>
  <div class="kits" id="kits"></div>
+ </div>
 </section>
 
 <section class="wrap">
@@ -762,10 +775,12 @@ function drawScen(){if(!$('sch'))return;const E=S.E,r=scen(),isDir=S.me==='dir';
  $('todo').innerHTML=pts.map(p=>`<div><b>${M[p.m]} ${YEAR}: ${fmt(p.v)}</b>${Math.ceil(p.v/E.tk)} clientes activos comprando ${fmt(E.tk)} al mes.<br>Brecha contra lo capturado: ${fmt(p.gap)} ≈ ${Math.ceil(p.gap/kitNet)} kits al mes o ${Math.ceil(p.gap/E.tk)} clientes nuevos.</div>`).join('')+
   `<div><b>Clientes nuevos por mes</b>Para pasar de ${Math.ceil(s12[0]/E.tk)} a ${Math.ceil(s12[11]/E.tk)} clientes activos en el año: ${Math.max(0,Math.ceil((s12[11]-s12[0])/E.tk/11))} altas netas al mes.</div>`;
  $('scApply').innerHTML=`<span>Las barras son la meta mensual de la empresa (arriba). Si cambias la venta de enero, el crecimiento o el mes de equilibrio, la meta de arriba se recalcula: ${fmt(sum(r.base.slice(0,12)))} en el año.</span>`}
+const KDISC=49; // descuento de referencia para las tarjetas de kit
 function drawKits(){$('kits').innerHTML=KITS.map(x=>{const ki=kitInfo(x);return `<div class="kt"><div class="hd"><h3>${x.v}</h3><span class="code">${x.k}</span></div>${x.alt?`<div class="alt">También: ${x.alt}</div>`:''}
  <div class="hq"><span>Horquilla ${x.h}</span><span>${ki.parts[0].sets} juegos ${ki.parts[0].inc?`<small>· ${ki.parts[0].inc.toLocaleString('es-MX')} en tránsito</small>`:''}</span></div>
  <ul>${ki.parts.slice(1).map(p=>`<li class="${p.sets===ki.kit?'n':''}"><span>${p.t} · ${p.c}</span><span class="num">${p.sets} juegos</span></li>`).join('')}</ul>
- <div class="ft"><div><div class="lbl">Kits armables hoy</div><div class="big2 num">${ki.kit}</div><div class="neck">Limita: ${ki.neck?ki.neck.t+' '+ki.neck.c:'—'}</div></div><div style="text-align:right"><div class="lbl">Lista del kit</div><b class="num">${fmt(ki.list)}</b></div></div></div>`}).join('')}
+ <div class="ft"><div><div class="lbl">Kits armables hoy</div><div class="big2 num">${ki.kit}</div><div class="neck">Limita: ${ki.neck?ki.neck.t+' '+ki.neck.c:'—'}</div></div><div style="text-align:right"><div class="lbl">Precio de lista del kit</div><b class="num">${fmt(ki.list)}</b><div class="neck">sin IVA · sin descuento</div></div></div>
+ <div class="kpr"><div><span>Con ${KDISC}% de descuento</span><b class="num">${fmt(ki.list*(1-KDISC/100))}</b></div><div><span>Total si se venden los ${ki.kit} kits (con ${KDISC}%)</span><b class="num">${fmt(ki.list*(1-KDISC/100)*ki.kit)}</b></div></div></div>`}).join('')}
 function drawCal(){const ks=[...new Set([...Object.keys(PEAK),...Object.keys(EXPO),...Object.keys(ARR)].map(Number))].sort((a,b)=>a-b);
  $('cal').innerHTML=ks.map(i=>`<div class="cm ${PEAK[i]?'pk':''} ${EXPO[i]?'ex':''} ${ARR[i]&&!PEAK[i]&&!EXPO[i]?'ar':''}"><h3>${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][i]}${PEAK[i]?'<span class="tg pk" style="margin:0">PICO</span>':''}${EXPO[i]?'<span class="tg ex" style="margin:0">EXPO</span>':''}${ARR[i]?'<span class="tg ar" style="margin:0">LLEGADA</span>':''}</h3>${PEAK[i]?`<p><span class="k pk">Mes de impulso:</span> ${PEAK[i]}</p>`:''}${EXPO[i]?`<p><span class="k ex">Feria:</span> ${EXPO[i]}</p>`:''}${ARR[i]?`<p><span class="k ar">Llega al almacén:</span> ${ARR[i].t} · ${ARR[i].d}</p>`:''}</div>`).join('')}
 function drawMe(){const sel=$('me');if(isDirUser()){sel.innerHTML='<option value="dir">Director (todos)</option>'+REPS.map(r=>`<option value="${r.id}">Ver como ${esc(r.n)}</option>`).join('');sel.disabled=false;sel.value=S.me}
@@ -835,6 +850,36 @@ $('willBox').addEventListener('click',async e=>{const b=e.target.closest('[data-
  if(!b.dataset.arm){b.dataset.arm='1';b.textContent='¿Quitar este cliente? Toca otra vez';b.classList.add('arm');setTimeout(()=>{if(b.isConnected){delete b.dataset.arm;b.textContent='✕';b.classList.remove('arm')}},4000);return}
  try{await WILL.del(w);S.will=S.will.filter(x=>x!==w);all()}catch(err){toast('No se pudo quitar: '+err.message)}});
 [['wfStaff','staff'],['wfScen','scen'],['wfBuy','purchase']].forEach(([id,k])=>$(id).addEventListener('change',e=>{S.wf[k]=e.target.checked;WILL.flag(k,S.wf[k]);all()}));
+
+// ---------- 1221: toggles (kits / acumulado) + venta acumulada ----------
+const UIK='rfx_bizplan_ui';let UI={kits:true,cum:true};try{UI={...UI,...JSON.parse(localStorage.getItem(UIK)||'{}')}}catch(e){}
+function applyUI(){[['tgKits','kitsBody','kits'],['tgCum','cumBody','cum']].forEach(([t,b,k])=>{const c=$(t),e=$(b);if(c)c.checked=!!UI[k];if(e)e.style.display=UI[k]?'':'none'})}
+[['tgKits','kits'],['tgCum','cum']].forEach(([t,k])=>{const c=$(t);if(c)c.addEventListener('change',()=>{UI[k]=c.checked;try{localStorage.setItem(UIK,JSON.stringify(UI))}catch(e){}applyUI();if(k==='cum')drawCum()})});
+const cumsum=a=>{let t=0;return a.map(v=>t+=(+v||0))};
+function drawCum(){const box=$('cumChart');if(!box||!UI.cum)return;const W=Math.max(320,box.clientWidth||0);if(!box.clientWidth)return;
+ const H=300,L=70,R=110,T=18,B=34,pw=W-L-R,ph=H-T-B;
+ const dAmt=dirMonths(),wm=(isDirV()||S.wf.staff)?willM():z(),team=teamMonths();
+ const b=cumsum(dAmt),c=cumsum(team),showA=sum(wm)>0,a=cumsum(dAmt.map((v,i)=>v+wm[i]));
+ const raw=Math.max(...(showA?a:b),...c,1),stp=niceStep(raw/5),mx=stp*Math.ceil(raw/stp);
+ const x=i=>L+pw*(i+.5)/12,y=v=>T+ph*(1-v/mx),cw=pw/12;
+ const kk=v=>v>=1e6?'$'+(+(v/1e6).toFixed(v>=1e7?1:2))+'M':v>=1e3?'$'+Math.round(v/1e3)+'k':'$'+Math.round(v);
+ const path=d=>d.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)).join('');
+ const S1=[];
+ M.forEach((_,i)=>{if(PEAK[i])S1.push(`<rect x="${(L+cw*i).toFixed(1)}" y="${T}" width="${cw.toFixed(1)}" height="${ph}" fill="rgba(204,0,8,.09)"/>`)});
+ for(let k=0;k<=Math.round(mx/stp);k++){const v=k*stp;S1.push(`<line x1="${L}" x2="${L+pw}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e3e3"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="#767676">${kk(v)}</text>`)}
+ M.forEach((m,i)=>S1.push(`<text x="${x(i)}" y="${H-12}" text-anchor="middle" font-size="12" fill="${PEAK[i]?'#0058a3':'#767676'}" font-weight="${PEAK[i]?700:400}">${m}</text>`));
+ const line=(d,col,dash,w,lab)=>`<path d="${path(d)}" fill="none" stroke="${col}" stroke-width="${w}" ${dash?`stroke-dasharray="${dash}"`:''} stroke-linejoin="round" stroke-linecap="round"/>`+d.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="#fff" stroke="${col}" stroke-width="2"><title>${M[i]} · ${lab}: ${fmt(v)}</title></circle>`).join('');
+ const ends=[];if(showA)ends.push(['a',a[11],'#5b8fd0']);ends.push(['b',b[11],'#0058a3'],['c',c[11],'#0a8a00']);
+ ends.sort((p,q)=>q[1]-p[1]);let last=-99;ends.forEach(e=>{let yy=y(e[1]);if(yy-last<16)yy=last+16;last=yy;e[3]=yy});
+ if(showA)S1.push(line(a,'#5b8fd0','8 6',3,'Meta + meta propia del director'));
+ S1.push(line(b,'#0058a3','',3,'Meta del director'),line(c,'#0a8a00','',3,'Plan capturado por el equipo'));
+ ends.forEach(([k,v,col,yy])=>S1.push(`<text x="${x(11)+12}" y="${yy+4}" font-size="13" font-weight="700" fill="${col}">${k}) ${kk(v)}</text>`));
+ box.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Venta acumulada 2027">${S1.join('')}</svg>`;
+ const gap=b[11]-c[11];
+ $('cumLeg').innerHTML=(showA?`<span><b style="background:#5b8fd0"></b>a) Meta + meta propia del director</span>`:'')+`<span><b style="background:#0058a3"></b>b) Meta del director</span><span><b style="background:#0a8a00"></b>c) Plan capturado por el equipo</span><span class="lgs">${gap>0?'Falta capturar: '+fmt(gap):'El equipo ya cubre la meta del director'}</span>`}
+{const _dt2=drawTop;drawTop=function(){_dt2();drawCum()}}
+let cumT;window.addEventListener('resize',()=>{clearTimeout(cumT);cumT=setTimeout(drawCum,150)});
+applyUI();
 
 function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
 $('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});
@@ -989,7 +1034,7 @@ const EX={
 'Hoy, 19 de diciembre, cierra el pedido que llega en abril.':'오늘 12월 19일은 4월 도착분 주문 마감일입니다.',
 'O fija la meta: llegar al equilibrio en':'또는 목표를 정하기: 손익분기 도달 월',
 'Flujo de caja positivo desde':'현금흐름 흑자 전환',
-'Volver':'돌아가기',
+'Volver':'돌아가기','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
 'Clientes y montos que tú mismo vas a trabajar. No se suma a la meta que se reparte entre los vendedores.':'디렉터가 직접 챙길 고객과 금액입니다. 영업사원에게 배분되는 목표에는 더해지지 않습니다.',
 'No se suma a tu meta asignada.':'내 할당 목표에는 포함되지 않습니다.',
 'Sin clientes todavía.':'아직 고객이 없습니다.',
@@ -1039,7 +1084,7 @@ const FR={
 'Tornillo estabilizador':'스태빌라이저 링크','Base de amortiguador':'쇼크 마운트','Buje':'부싱','kit':'키트',
 'Enero':'1월','Febrero':'2월','Marzo':'3월','Abril':'4월','Mayo':'5월','Junio':'6월','Julio':'7월','Agosto':'8월','Septiembre':'9월','Octubre':'10월','Noviembre':'11월','Diciembre':'12월',
 'después de':'이후','después de 2029':'2029년 이후','al mes':'/월','días':'일','juegos':'세트','pzas':'개','viewer':'조회',
-'piezas':'수량','Plan por vendedor:':'영업사원별 계획:','Meta propia del director':'디렉터 의지치','meta propia del director':'디렉터 의지치','monto':'금액','¿Quitar este cliente? Toca otra vez':'이 고객을 삭제할까요? 한 번 더 누르세요','de la meta:':'목표 기준:','y buje':'및 부싱','4X2 y 4X4':'4X2·4X4','porcentaje':'비율','venta adicional':'추가 판매','PICO':'성수기','EXPO':'전시회'
+'piezas':'수량','Precio de lista del kit':'키트 리스트가','sin IVA · sin descuento':'IVA 제외 · 할인 전','Falta capturar:':'미입력분:','Meta + meta propia del director':'디렉터 목표 + 의지치','Plan capturado por el equipo':'영업팀 입력 목표','Plan por vendedor:':'영업사원별 계획:','Meta propia del director':'디렉터 의지치','meta propia del director':'디렉터 의지치','monto':'금액','¿Quitar este cliente? Toca otra vez':'이 고객을 삭제할까요? 한 번 더 누르세요','de la meta:':'목표 기준:','y buje':'및 부싱','4X2 y 4X4':'4X2·4X4','porcentaje':'비율','venta adicional':'추가 판매','PICO':'성수기','EXPO':'전시회'
 };
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const keys=Object.keys(FR).sort((a,b)=>b.length-a.length);
@@ -1056,6 +1101,8 @@ const RULES=[
  [/^el (\d+) de diciembre de (\d+)/,(m,d,y)=>`${y}년 12월 ${d}일`],
  [/^al mes llega en$/,()=>'(월)에 도달:'],
  [/^\. Incluye la meta propia del director: (\S+) en el año\.$/,(m,a)=>`. 디렉터 의지치 연 ${a} 포함.`],
+ [/^Con (\d+)% de descuento$/,(m,d)=>`${d}% 할인 적용가`],
+ [/^Total si se venden los (\d+) kits \(con (\d+)%\)$/,(m,n,d)=>`키트 ${n}세트 전량 판매 시 합계 (${d}% 할인)`],
  [/^(\d+) productos para «(.+)» · ↑↓ y Enter para elegir$/,(m,n,q)=>`«${q}» 제품 ${n}개 · ↑↓ 후 Enter로 선택`],
  [/^llega (Ene|Feb|Mar|Abr|May|Jun|Jul|Ago|Sep|Oct|Nov|Dic)$/,(m,a)=>MESL[MES.indexOf(a)]+' 도착'],
  [/^Hola, (.+): tu meta (\d{4})$/,(m,n,y)=>`${n}님의 ${y} 목표`],

@@ -1,4 +1,5 @@
 import { query } from '../db.js';
+import { resolveCurrentDoc } from '../commissionApproval.js';   // 휴가·외출 달력 — 최신 결재 문서
 import { authGuard, requireDirector } from '../middleware/authGuard.js';
 import { visibleTeamIds } from '../teams.js';
 import { logEvent } from '../audit.js';
@@ -84,6 +85,48 @@ async function userCanSeeEvent(perm, e) {
   return false;
 }
 
+// 휴가·외출 — 전자결재에서 디렉터가 결재했거나(그 뒤 대표이사 등 남아 있어도) 결재 완료된 것 · 취소 제외
+//   휴가는 기간의 평일마다 한 칸(종일) · 외출은 그 날 시각 · 사유·휴가 종류는 보이지 않음(개인정보)
+async function hrDocOk(docId, cache) {
+  if (cache.has(docId)) return cache.get(docId);
+  const cur = await resolveCurrentDoc(query, docId);   // 반려 후 다시 상신한 문서는 최신 판 기준
+  const d = (await query(`SELECT d.status, d.deleted_at,
+                                 EXISTS (SELECT 1 FROM approval_lines al WHERE al.document_id=d.id AND al.step_type='director' AND al.status='done') AS dir_ok
+                            FROM approval_documents d WHERE d.id=$1`, [cur])).rows[0];
+  const ok = !!(d && !d.deleted_at && d.status !== 'rejected' && (d.status === 'approved' || d.dir_ok));
+  cache.set(docId, ok);
+  return ok;
+}
+async function hrAbsenceItems(from, to) {
+  const f = from || '1900-01-01', t = to || '2999-12-31';
+  const out = [], cache = new Map();
+  const base = { scope: 'company', kind: 'hr', readonly: true, at: null, team_id: null, team_name: null, owner_id: null, owner_name: null, created_by: null, target_ids: [], target_names: [] };
+  const lv = (await query(`SELECT l.id, l.document_id, to_char(l.start_date,'YYYY-MM-DD') AS s, to_char(l.end_date,'YYYY-MM-DD') AS e, emp.name
+                             FROM hr_leave_requests l JOIN hr_employees emp ON emp.id=l.employee_id
+                            WHERE l.cancelled_at IS NULL AND l.document_id IS NOT NULL AND l.start_date <= $2 AND l.end_date >= $1
+                            ORDER BY l.start_date, emp.name`, [f, t]).catch((e) => (e && e.code === '42P01' ? { rows: [] } : Promise.reject(e)))).rows;
+  // 같은 결재 문서(휴가 + 모자란 날 무급 분할)는 한 사람 한 날 한 칸
+  const seen = new Set();
+  for (const r of lv) {
+    if (!(await hrDocOk(Number(r.document_id), cache))) continue;
+    for (let d = new Date(r.s + 'T00:00:00Z'); d <= new Date(r.e + 'T00:00:00Z'); d = new Date(d.getTime() + 86400000)) {
+      const ymd = d.toISOString().slice(0, 10), dow = d.getUTCDay();
+      if (dow === 0 || dow === 6 || ymd < f || ymd > t) continue;
+      const k = r.name + '|' + ymd; if (seen.has(k)) continue; seen.add(k);
+      out.push({ ...base, id: `hl-${r.id}-${ymd}`, date: ymd, time: null, content: `🌴 휴가 · ${r.name}` });
+    }
+  }
+  const ot = (await query(`SELECT o.id, o.document_id, to_char(o.work_date,'YYYY-MM-DD') AS d, to_char(o.time_from,'HH24:MI') AS tf, to_char(o.time_to,'HH24:MI') AS tt, emp.name
+                             FROM hr_outing_requests o JOIN hr_employees emp ON emp.id=o.employee_id
+                            WHERE o.cancelled_at IS NULL AND o.document_id IS NOT NULL AND o.work_date BETWEEN $1 AND $2
+                            ORDER BY o.work_date, o.time_from`, [f, t]).catch((e) => (e && e.code === '42P01' ? { rows: [] } : Promise.reject(e)))).rows;
+  for (const r of ot) {
+    if (!(await hrDocOk(Number(r.document_id), cache))) continue;
+    out.push({ ...base, id: `ho-${r.id}`, date: r.d, time: r.tf || null, content: `🚶 외출 · ${r.name}${r.tf ? ' ' + r.tf + (r.tt ? '~' + r.tt : '') : ''}` });
+  }
+  return out;
+}
+
 export default async function portalBoardRoutes(app) {
   // =================== 일정 (Calendar) ===================
   // 보이는 일정: 회사전체(company) + 내가 지정 대상인/내가 만든 공유(shared) + 내 개인(personal) + (레거시) 내 팀(team) + 내가 만든 것
@@ -132,13 +175,15 @@ export default async function portalBoardRoutes(app) {
         ORDER BY COALESCE(e.event_at, e.event_date::timestamptz), e.event_time NULLS FIRST, e.id`, args)).rows;
     const sharedIds = rows.filter((r) => r.scope === 'shared').map((r) => r.id);
     const tmap = await loadEventTargets(sharedIds);
+    // 2026-12-21 · 휴가·외출(디렉터 승인 뒤) — 회사 전체 달력에 누구나 보이게(읽기 전용 · 사유는 안 보임)
+    const hrItems = mine ? [] : await hrAbsenceItems(/^\d{4}-\d{2}-\d{2}$/.test(from) ? from : null, /^\d{4}-\d{2}-\d{2}$/.test(to) ? to : null).catch(() => []);
     return {
-      items: rows.map((r) => ({
+      items: [...hrItems, ...rows.map((r) => ({
         id: r.id, date: d10(r.event_date), time: r.event_time || null, at: isoTs(r.event_at), content: r.content,
         scope: r.scope, team_id: r.team_id, team_name: r.team_name, owner_id: r.owner_id, owner_name: r.owner_name,
         created_by: r.created_by != null ? Number(r.created_by) : null,
         target_ids: tmap.ids[r.id] || [], target_names: tmap.names[r.id] || [],
-      })),
+      }))],
     };
   });
 
