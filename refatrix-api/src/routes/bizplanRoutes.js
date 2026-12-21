@@ -20,7 +20,7 @@ const isDir = (req) => req.ctx?.perm?.role === 'director';
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1221j-stockivity';
+const BIZPLAN_API_BUILD = 'bizplan-api-1221k-poivity';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -162,7 +162,7 @@ export function topByCat(rows, per = 10) {
   }
   for (const c of out) {
     c.items.sort((a, b) => (Number(b.stock_qty) || 0) - (Number(a.stock_qty) || 0) || String(a.code).localeCompare(String(b.code)));
-    c.items = c.items.slice(0, per).map((r) => productOut(r));
+    c.items = c.items.slice(0, per).map((r) => ({ ...productOut(r), ordered: Number(r.ordered_qty) || 0, first_order: r.first_order || null }));
   }
   return out;
 }
@@ -258,9 +258,16 @@ export default async function bizplanRoutes(app) {
   // 제품 찾기: 코드 · SYD · 차종 + 연식 (예: "versa 2016", "jetta horquilla")
   app.get('/api/bizplan/stock/top', gate, wrap(async (req) => {
     const per = Math.min(30, Math.max(1, Math.round(Number(req.query?.per) || 10)));
-    const r = await query(`SELECT ${PRODUCT_COLS} FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id
-                            WHERE p.deleted_at IS NULL AND COALESCE(p.is_active, true)
-                              AND (COALESCE(p.stock_qty,0) > 0 OR COALESCE(inc.incoming_qty,0) > 0)`);
+    // 구매 등록(발주) 중 아직 선적에 안 담긴 잔량 = backorder − 운송 중 (구매 › 입고 예정 화면과 같은 계산)
+    const r = await query(`WITH bo AS (
+         SELECT l.product_id, SUM(l.qty - l.received_qty) AS backorder, MIN(po.order_date) AS first_order
+           FROM purchase_order_lines l JOIN purchase_orders po ON po.id = l.po_id
+          WHERE po.deleted_at IS NULL AND po.status <> 'cancelled' AND l.product_id IS NOT NULL AND (l.qty - l.received_qty) > 0
+          GROUP BY l.product_id)
+       SELECT ${PRODUCT_COLS}, GREATEST(COALESCE(bo.backorder,0) - COALESCE(inc.incoming_qty,0), 0) AS ordered_qty, bo.first_order::text AS first_order
+         FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id LEFT JOIN bo ON bo.product_id = p.id
+        WHERE p.deleted_at IS NULL AND COALESCE(p.is_active, true)
+          AND (COALESCE(p.stock_qty,0) > 0 OR COALESCE(inc.incoming_qty,0) > 0 OR COALESCE(bo.backorder,0) > 0)`);
     return { per, categories: topByCat(r.rows, per) };
   }));
   app.get('/api/bizplan/products/search', gate, wrap(async (req) => {
