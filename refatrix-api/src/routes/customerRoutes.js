@@ -218,9 +218,19 @@ export const CONTACT_INVALID_NOTE =
 export default async function customerRoutes(app) {
   try { app.log?.info?.('[customerRoutes] loaded rev 20260918tier'); } catch (_) { /* 로깅 실패는 무시 */ }
   // 팀 목록(고객 배정·필터용 = 영업팀만)
-  app.get('/api/teams', { preHandler: [authGuard, requirePage('customers')] }, async () => {
+  // 20261221teamdef · 각 팀에 can_edit(이 사용자가 그 팀 고객을 만들/고칠 수 있나)·mine(소속팀)을 붙인다.
+  //   신규 고객 폼이 목록 첫 팀을 기본값으로 잡아, 다른 팀 소속 영업사원(예: Gabriel)이
+  //   팀을 바꾸지 않고 저장하면 forbidden_team 으로 막히던 문제의 근거 데이터.
+  //   기존 소비자(id·name 만 읽음)에는 영향 없다 — 필드만 추가.
+  app.get('/api/teams', { preHandler: [authGuard, requirePage('customers')] }, async (req) => {
+    const perm = req.ctx.perm;
     const rows = (await query(`SELECT id, name, sort_order FROM sales_teams WHERE deleted_at IS NULL AND is_sales=true ORDER BY sort_order, id`)).rows;
-    return { items: rows.map((t) => ({ id: t.id, name: t.name })) };
+    const myTeam = perm && perm.teamId != null ? Number(perm.teamId) : null;
+    return {
+      items: rows.map((t) => ({ id: t.id, name: t.name,
+        can_edit: canEditTeam(perm, Number(t.id)), mine: myTeam != null && Number(t.id) === myTeam })),
+      my_team_id: myTeam,
+    };
   });
 
   // 소속 배정용 전체 팀(director 포함) — 팀 권한 관리 화면

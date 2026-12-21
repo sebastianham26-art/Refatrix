@@ -152,6 +152,32 @@
     var o=$('rcf-owner'); if(o) o.innerHTML='<option value="">미지정</option>'+owners.map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join('');
   }
 
+  // 20261221teamdef · 신규 등록 기본 팀. 서버가 can_edit/mine 을 안 주는 구버전이면 종전처럼 첫 팀.
+  function defaultTeamId(){
+    var mine=teams.filter(function(t){ return t.mine; })[0];
+    if(mine && mine.can_edit!==false) return mine.id;
+    var ed=teams.filter(function(t){ return t.can_edit===true; })[0];
+    if(ed) return ed.id;
+    var known=teams.some(function(t){ return t.can_edit!=null; });
+    return known?'':((teams[0]&&teams[0].id)||'');
+  }
+  // 신규 등록에서는 편집 권한이 없는 팀을 고를 수 없게 한다(수정 모드는 현재 팀이 보여야 하므로 풀어 둔다).
+  function markTeamOptions(isNew){
+    var sel=$('rcf-team'); if(!sel) return;
+    for(var i=0;i<sel.options.length;i++){
+      var op=sel.options[i];
+      var t=teams.filter(function(x){ return String(x.id)===String(op.value); })[0];
+      var lock=!!(isNew && t && t.can_edit===false);
+      op.disabled=lock;
+      op.textContent=(t?t.name:op.textContent.replace(/ \(권한 없음\)$/,''))+(lock?' (권한 없음)':'');
+    }
+  }
+  function noTeamNotice(){
+    if(!teams.length || !teams.some(function(t){ return t.can_edit!=null; })) return;
+    if(!teams.some(function(t){ return t.can_edit===true; }))
+      setMsg('err','소속 팀이 지정되지 않아 고객을 등록할 수 없습니다 — 디렉터에게 팀 배정을 요청하세요.');
+  }
+
   function setMsg(cls,txt){ var m=$('rcf-msg'); if(m){ m.className='rcf-msg '+(cls||''); m.textContent=txt||''; } }
   function setShipMsg(cls,txt){ var m=$('rcf-shipmsg'); if(m){ m.className='rcf-msg '+(cls||''); m.textContent=txt||''; } }
 
@@ -401,7 +427,11 @@
     ['rcf-name','rcf-rfc','rcf-contact','rcf-phone','rcf-buyername','rcf-buyerphone','rcf-memo','rcf-constancia','rcf-ship'].forEach(function(id){ if($(id))$(id).value=''; });
     if($('rcf-shipsave')) $('rcf-shipsave').style.display='none';
     setShipMsg('','');
-    if($('rcf-team')) $('rcf-team').value=(teams[0]&&teams[0].id)||'';
+    // 20261221teamdef · 기본 팀 = **내 소속팀** → 없으면 내가 편집 가능한 첫 팀.
+    //   예전엔 목록 첫 팀(teams[0])이라, 다른 팀 영업사원이 팀을 안 바꾸고 저장하면
+    //   서버가 forbidden_team 으로 막았다(2026-12-21 Gabriel 신규 등록 오류).
+    markTeamOptions(true);
+    if($('rcf-team')) $('rcf-team').value=defaultTeamId();
     if($('rcf-type')) $('rcf-type').value=''; if($('rcf-owner')) $('rcf-owner').value=''; if($('rcf-stage')) $('rcf-stage').value='';
     if($('rcf-discount')) $('rcf-discount').value=0; if($('rcf-credit')) $('rcf-credit').value=0;
     if($('rcf-branches')) $('rcf-branches').value='';
@@ -411,6 +441,7 @@
     $('rcf-save').textContent='고객 등록 (디렉터 승인)';
     if($('rcf-cancel')) $('rcf-cancel').style.display='none';
     setMsg('','');
+    noTeamNotice();
   }
   // 담당자 드롭다운은 /api/sales-users(팀 스코프) 기준이라, 타팀 고객의 현재 담당자가
   // 목록에 없을 수 있다. 그대로 두면 선택이 비어 "담당자 → 미지정" 을 실수로 요청하게 되므로
@@ -514,6 +545,7 @@
     if($('rcf-ship')) $('rcf-ship').value=c.ship_address||'';
     if($('rcf-shipsave')) $('rcf-shipsave').style.display='';
     setShipMsg('','');
+    markTeamOptions(false);
     if($('rcf-team')) $('rcf-team').value=c.team_id||'';
     if($('rcf-type')){ ensureTypeOption(c.customer_type); $('rcf-type').value=c.customer_type||''; }
     if($('rcf-typewarn')) $('rcf-typewarn').style.display=isTier(c.customer_type)?'none':'';
@@ -735,5 +767,5 @@
     isCrossTeam:function(){ return crossTeam; },
     reloadRefs:loadRefs,
   };
-  try{ console.log('[refatrix-custform] v20260929ex loaded (+ 0235 서류→할인·외상 관문 · 서류 부족 팝업)'); }catch(e){}
+  try{ console.log('[refatrix-custform] v20261221teamdef loaded (+ 기본 팀=내 소속팀 · + 0235 서류→할인·외상 관문 · 서류 부족 팝업)'); }catch(e){}
 })();
