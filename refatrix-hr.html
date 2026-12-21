@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261218e</title>
+<title>Refatrix ERP · RH · build hr20261221a</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -70,6 +70,10 @@
   .attd td,.attd th{white-space:nowrap}.attd td.tm{font-variant-numeric:tabular-nums;font-weight:600;text-align:center}
   .attd th.tm{text-align:center}.attd tr[data-cell]{cursor:pointer}.attd tr[data-cell]:hover td{background:var(--brand-bg,rgba(0,0,0,.04))}
   .attd .nobk{color:var(--bad);font-weight:700}
+  .attd .pfix{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--info-bg,#e6f1fb);color:#0c447c;text-decoration:none;white-space:nowrap}
+  .attd .pfixed{font-size:10px;color:#8a5a00;margin-left:4px}
+  .pst-row{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+  .pst-row b{min-width:70px;font-variant-numeric:tabular-nums}
   .attd td.why{width:190px}.attd .why input{display:block;width:180px;font-size:12px;line-height:16px;padding:2px 6px;margin:0;box-sizing:border-box}
   .attd td,.attd th{border-right:1px solid var(--line,#e3e3e3)}.attd td:last-child,.attd th:last-child{border-right:0}
   .attd td{border-bottom:1px solid var(--line,#e3e3e3);vertical-align:middle;padding-top:5px;padding-bottom:5px}
@@ -364,7 +368,7 @@
   const LPH={approved:['승인','b-ok'],pending:['결재 전/중','b-warn'],void:['무효(반려·취소)','b-mute']};
   // 휴가 일수 표시 — 음수 = 선사용(다음 발생분에서 빌려 씀)
   const VD=(x)=>{const v=Number(x)||0;return v<0?'<span style="color:var(--bad)">'+v+'일 <small>(선사용 '+(-v)+'일)</small></span>':v+'일';};
-  const ERR={pin_required:'디렉터 PIN 을 넣으세요.',bad_pin:'디렉터 PIN 이 올바르지 않습니다.',pin_locked:'PIN 을 여러 번 틀렸습니다. 10분 뒤 다시 하세요.',pin_cancel:'취소했습니다.',exec_comp_forbidden:'볼 권한이 없습니다(디렉터가 지정한 사람만).',bad_kind:'종류를 고르세요.',bad_currency:'통화를 고르세요.',bad_freq:'주기를 고르세요.',bad_md:'지급일은 월-일(예: 12-17)로 넣으세요.',hr_only:'담당자(RH · Mauricio)·디렉터만 쓰는 화면입니다.',name_required:'이름을 입력하세요.',hire_date_required:'입사일을 입력하세요.',bad_rfc:'RFC 형식이 아닙니다(예: HEMA900101AB1).',bad_leave_date:'퇴사일이 입사일보다 빠릅니다.',
+  const ERR={bad_state:'구분을 고르세요.',pin_required:'디렉터 PIN 을 넣으세요.',bad_pin:'디렉터 PIN 이 올바르지 않습니다.',pin_locked:'PIN 을 여러 번 틀렸습니다. 10분 뒤 다시 하세요.',pin_cancel:'취소했습니다.',exec_comp_forbidden:'볼 권한이 없습니다(디렉터가 지정한 사람만).',bad_kind:'종류를 고르세요.',bad_currency:'통화를 고르세요.',bad_freq:'주기를 고르세요.',bad_md:'지급일은 월-일(예: 12-17)로 넣으세요.',hr_only:'담당자(RH · Mauricio)·디렉터만 쓰는 화면입니다.',name_required:'이름을 입력하세요.',hire_date_required:'입사일을 입력하세요.',bad_rfc:'RFC 형식이 아닙니다(예: HEMA900101AB1).',bad_leave_date:'퇴사일이 입사일보다 빠릅니다.',
     user_linked:'이 ERP 계정은 다른 직원에 이미 연결돼 있습니다.',emp_no_taken:'이 지문기 번호는 다른 직원이 쓰고 있습니다.',staff_no_taken:'이 직원번호는 다른 직원이 쓰고 있습니다.',has_payroll:'급여 이력이 있어 삭제할 수 없습니다. 퇴사일을 입력하세요.',
     period_locked:'이미 확정된 급여 주간에 걸려 있어 바꿀 수 없습니다.',bad_amount:'금액을 확인하세요.',bad_date:'날짜를 확인하세요.',bad_file:'파일을 올릴 수 없습니다(형식·20MB).',bad_type:'종류를 고르세요.',bad_start:'시작일을 입력하세요.',bad_end:'종료일을 확인하세요.',
     note_required:'사유를 입력하세요(원본 기록은 그대로 두고 보정만 남깁니다).',bad_times:'시각을 확인하세요(퇴근이 출근보다 늦어야 합니다).',no_employee:'직원 정보가 연결되지 않았습니다.',overlap:'겹치는 신청이 있습니다.',vac_insufficient:'남은 휴가가 부족합니다.',vac_advance_limit:'휴가 선사용 한도(10일)를 넘습니다.',
@@ -971,13 +975,19 @@
             tr+='<td class="tm bk" colspan="3" style="text-align:right"><span class="muted">합계 · Total</span></td><td class="tm bk"><b>Σ '+fmtSec(x.break_sec!=null?x.break_sec:x.break_min*60)+'</b></td>';
           }else{
             const bb=ln.b;
-            tr+='<td class="tm bk">'+(bb?(bb.out||dash):dash)+'</td>'+
+            // 0408 앞 외출이 「Sin regreso」인데 이 기록이 또 「외출 나가기」로 찍힘 → 점심·외출 복귀로 바로 고치기
+            const prevOpen=k>0&&lines[k-1].b&&lines[k-1].b.out&&!lines[k-1].b.in;
+            const quick=B.me.is_hr&&bb&&bb.id&&bb.out&&prevOpen?'<a href="#" class="pfix" data-pfix="'+bb.id+'|3" title="이 기록('+bb.out+')을 외출 복귀(점심 복귀)로 바꿉니다 · 시각은 그대로">↩ 복귀로</a>':'';
+            tr+='<td class="tm bk">'+(bb?(bb.out||dash):dash)+quick+'</td>'+
               '<td class="tm bk">'+(bb?(bb.in?bb.in+(bb.auto?'<small class="auto" title="복귀를 안 찍어 다음 기록(퇴근) 시각에 자동 마감">auto</small>':''):'<span class="nobk" translate="no">Sin regreso</span>'):dash)+'</td>'+
               '<td class="why bk">'+(bb&&bb.id?whyCell(bb):dash)+'</td>'+
               '<td class="tm bk">'+(bb&&bb.out&&bb.in?fmtSec(bb.sec!=null?bb.sec:bb.min*60):dash)+(bb?' '+dedBadge(bb):'')+'</td>';
           }
           if(first){
+            const nFix=(x.punch_fixed||[]).filter(Boolean).length;
             tr+='<td'+rs+' class="tm">'+(x.out?x.out+(x.auto_out?'<small class="auto" title="외출 후 기록이 없어 근무시간표 끝 시각으로 자동 퇴근">auto</small>':''):dash)+'</td><td'+rs+'>'+st+(x.override?' ✎':'')+
+              (B.me.is_hr&&(x.punch_ids||[]).some(Boolean)?' <a href="#" class="pfix" data-pstate="'+cell+'" title="지문 기록의 구분(출근·퇴근·외출·복귀)을 고칩니다 · 시각은 그대로">✎ 기록 구분</a>':'')+
+              (nFix?'<div class="pfixed">구분 보정 '+nFix+'건</div>':'')+
               (x.check&&x.check.length?'<div class="chk">'+x.check.map(esc).join('<br>')+'</div>':'')+'</td>';
           }
           body+=tr+'</tr>';
@@ -988,6 +998,29 @@
       (body||'<tr><td colspan="9" class="muted">이 날짜에 기록이 없습니다.</td></tr>')+'</tbody>';
   }
   $('attDayPick').addEventListener('click',e=>{const b=e.target.closest('[data-dpick]');if(!b)return;S.attDay=b.dataset.dpick;renderAttDay(S.att,Array.from({length:7},(_,i)=>addDays(S.attFrom,i)),new Map((S.att.holidays||[]).map(h=>[h.d,h.name])));});
+  // 0408 지문 기록 구분 보정 — 시각은 그대로, 구분만(점심 복귀를 외출로 찍은 경우 등)
+  const PST={0:'출근 · Entrada',1:'퇴근 · Salida',2:'외출 나가기 · Salida temp.',3:'외출 복귀 · Regreso (점심 복귀 포함)'};
+  async function setPunchState(id,st){await api('PUT','/api/hr/punches/'+id+'/state',{state:st});}
+  function openPstate(cell){
+    const [eid,dt]=cell.split('|');const r=(S.att.rows||[]).find(x=>String(x.employee_id)===eid);const x=r&&r.days.find(y=>y.date===dt);if(!x)return;
+    const bg=document.createElement('div');bg.className='askbg';
+    const rows=(x.punches||[]).map((t,i)=>{const id=x.punch_ids[i];if(!id)return '';const fx=(x.punch_fixed||[])[i],s0=(x.punch_orig||[])[i];const cur=x.punch_states[i];
+      return '<div class="pst-row"><b>'+esc(t)+'</b><select data-pid="'+id+'">'+(cur==null?'<option value="" selected>(구분 없음 · 파일)</option>':'')+[0,1,2,3].map(v=>'<option value="'+v+'"'+(v===cur?' selected':'')+'>'+PST[v]+'</option>').join('')+'</select>'+
+        (fx?'<span class="pfixed">원래: '+(s0==null?'구분 없음':PST[s0].split(' · ')[0])+'</span>':'')+'</div>';}).join('');
+    bg.innerHTML='<div class="askbox" style="max-width:520px"><div style="font-weight:700">기록 구분 고치기 — '+esc(r.name)+' · '+esc(dt)+'</div>'+
+      '<div class="hint" style="margin:6px 0">지문기에서 찍은 <b>시각은 바꿀 수 없고</b>, 구분만 바꿉니다. 예: 점심 후 돌아와서 「외출 나가기」로 찍었다면 → 「외출 복귀」. 바꾼 내용은 기록되고, 원래 구분으로 되돌릴 수 있습니다.</div>'+
+      rows+'<div class="row" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn" data-a="1">닫기</button></div></div>';
+    let changed=false;
+    bg.addEventListener('change',async e=>{const sel=e.target.closest('select[data-pid]');if(!sel||sel.value==='')return;
+      try{await setPunchState(sel.dataset.pid,Number(sel.value));changed=true;sel.style.background='var(--ok-bg,#e7f6ec)';}catch(err){say(false,errText(err));}});
+    bg.addEventListener('click',e=>{if(e.target.closest('[data-a]')||e.target===bg){bg.remove();if(changed)loadAtt().then(()=>say(true,'기록 구분을 고쳤습니다.')).catch(x=>say(false,errText(x)));}});
+    document.body.appendChild(bg);
+  }
+  $('attDay').addEventListener('click',async e=>{
+    const q=e.target.closest('[data-pfix]');
+    if(q){e.preventDefault();const [id,st]=q.dataset.pfix.split('|');try{await setPunchState(id,Number(st));await loadAtt();say(true,'점심·외출 복귀로 고쳤습니다.');}catch(x){say(false,errText(x));}return;}
+    const p=e.target.closest('[data-pstate]');if(p){e.preventDefault();openPstate(p.dataset.pstate);}
+  });
   async function savePnote(inp){
     const v=inp.value.trim();if(v===(inp.dataset.orig??inp.defaultValue))return;
     inp.classList.remove('saved','err');

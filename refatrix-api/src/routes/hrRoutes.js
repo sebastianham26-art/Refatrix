@@ -268,7 +268,8 @@ async function loadContracts(q, employeeId = null) {
 //   s: 0=출근 1=퇴근 2=외출 3=복귀 4·5=연장 · null=파일 업로드(상태 모름)
 async function loadPunches(q, from, to) {
   const rows = (await q(
-    `SELECT id, emp_no, to_char(punched_at,'YYYY-MM-DD') AS d, to_char(punched_at,'HH24:MI:SS') AS t, punch_state AS s, note, out_cat, out_deduct
+    `SELECT id, emp_no, to_char(punched_at,'YYYY-MM-DD') AS d, to_char(punched_at,'HH24:MI:SS') AS t, punch_state AS s, note, out_cat, out_deduct,
+            (to_jsonb(hr_punches)->>'punch_state_orig') AS s0, (to_jsonb(hr_punches)->>'state_fixed_at') AS fixed_at
        FROM hr_punches WHERE punched_at >= $1 AND punched_at < $2 ORDER BY punched_at`,
     [from + ' 00:00:00', addDays(to, 1) + ' 00:00:00'])).rows;
   const by = new Map();
@@ -277,6 +278,7 @@ async function loadPunches(q, from, to) {
     const m = by.get(r.emp_no);
     if (!m.has(r.d)) m.set(r.d, []);
     m.get(r.d).push({ id: Number(r.id), t: r.t, s: r.s == null ? null : Number(r.s), note: r.note || null,
+      s0: r.fixed_at ? (r.s0 == null ? null : Number(r.s0)) : undefined,   // 0408 구분을 바꾼 기록 — 원래 구분
       cat: r.out_cat || null, deduct: r.out_deduct == null ? null : r.out_deduct === true });
   }
   return by;
@@ -444,6 +446,8 @@ export async function attendance(q, from, to, employees, settings = null) {
         ev.punches = real.map((x) => x.t.slice(0, 5));
         ev.punch_states = real.map((x) => x.s);
         ev.punch_ids = real.map((x) => x.id);
+        ev.punch_fixed = real.map((x) => x.s0 !== undefined);              // 0408 구분을 바꾼 기록인가
+        ev.punch_orig = real.map((x) => (x.s0 === undefined ? null : x.s0));   // 0408 바꾼 기록의 원래 구분
         ev.auto_out = autoOut;
         ev.breaks = pairBreaks(all).map((b) => resolveBreak(b, outReqs.get(`${emp.id}|${d}`)));
         ev.break_sec = ev.breaks.reduce((t, b) => t + b.sec, 0);
@@ -1468,6 +1472,28 @@ export default async function hrRoutes(app) {
     if (!r.rows.length) stop(404, 'not_found');
     await hrLog({ userId: uidOf(req), kind: 'hr_punch_note', target: `hr_punch:${id}`, detail: { emp_no: r.rows[0].emp_no, at: r.rows[0].at, ...det } });
     return { ok: true, ...det };
+  }));
+  // 0408 지문 기록 구분 보정 — 시각은 못 바꾸고 구분만(0 출근 · 1 퇴근 · 2 외출 나가기 · 3 외출 복귀). 처음 값은 남김, 원래대로 돌리면 보정 표시 지움
+  app.put('/api/hr/punches/:id/state', hg, async (req, reply) => run(reply, async () => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) stop(400, 'bad_id');
+    const st = Number((req.body || {}).state);
+    if (![0, 1, 2, 3].includes(st)) stop(400, 'bad_state', { note: '구분은 출근·퇴근·외출 나가기·외출 복귀 중 하나' });
+    const cur = (await query(`SELECT emp_no, punch_state, to_char(punched_at,'YYYY-MM-DD HH24:MI:SS') AS at, (to_jsonb(hr_punches)->>'state_fixed_at') AS fixed_at,
+                                     (to_jsonb(hr_punches)->>'punch_state_orig') AS s0 FROM hr_punches WHERE id=$1`, [id])).rows[0];
+    if (!cur) stop(404, 'not_found');
+    const before = cur.punch_state == null ? null : Number(cur.punch_state);
+    const orig = cur.fixed_at ? (cur.s0 == null ? null : Number(cur.s0)) : before;
+    if (st === before) return { ok: true, state: st, unchanged: true };
+    // 확정된 주급 기간이면 막음(급여가 이미 계산됨)
+    const lockedRun = (await query(`SELECT r.id FROM hr_payroll_runs r JOIN hr_payroll_lines l ON l.run_id=r.id JOIN hr_employees e ON e.id=l.employee_id
+                                     WHERE e.emp_no=$1 AND r.status='confirmed' AND r.deleted_at IS NULL AND $2::date BETWEEN r.period_start AND r.period_end
+                                       AND COALESCE(to_jsonb(r)->>'kind','weekly')='weekly' LIMIT 1`, [cur.emp_no, cur.at.slice(0, 10)])).rows[0];
+    if (lockedRun) stop(409, 'period_locked', { note: '이 날짜의 주급이 확정되어 있습니다. 급여에서 「확정 풀기」 후 바꾸세요.' });
+    if (st === orig) await query(`UPDATE hr_punches SET punch_state=$2, punch_state_orig=NULL, state_fixed_by=NULL, state_fixed_at=NULL WHERE id=$1`, [id, st]);
+    else await query(`UPDATE hr_punches SET punch_state=$2, punch_state_orig=$3, state_fixed_by=$4, state_fixed_at=now() WHERE id=$1`, [id, st, orig, uidOf(req)]);
+    await hrLog({ userId: uidOf(req), kind: 'hr_punch_state', target: `hr_punch:${id}`, detail: { emp_no: cur.emp_no, at: cur.at, from: before, to: st, orig } });
+    return { ok: true, state: st, orig };
   }));
   // 지문 기록 삭제 — 디렉터 전용(테스트·오타 정리). 지운 기록 내용은 감사 로그에 남긴다.
   app.post('/api/hr/punches/delete', { preHandler: [authGuard, requireDirector] }, async (req, reply) => run(reply, async () => {
