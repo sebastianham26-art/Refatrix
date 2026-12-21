@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1221top20</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1221calm</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -133,14 +133,35 @@ tr.wrow td{color:var(--hi)}
 .stab.on{border-color:var(--hi);background:var(--hi);color:#fff}
 .stab .sb{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px}
 .stab .sb.bad{background:#fde7e8;color:#b0000a}.stab .sb.ok{background:#e3f3e0;color:#0a6a00}
-.stkT td{vertical-align:top}
-.stkT td.who{text-align:left;font-size:13px;min-width:240px}
-.stkT td.who div{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .stkT td.who i{display:inline-block;width:8px;height:8px;border-radius:50%}
 .stkT td.who b{margin-left:auto;font-variant-numeric:tabular-nums}
 .stkT .bal{font-weight:700;white-space:nowrap}
 .stkT .bal.bad,.stkT .bad{color:#b0000a}.stkT .bal.ok,.stkT .ok{color:#0a6a00}.stkT .bal.idle{color:var(--mut)}
 .stkT tr.neg td{background:#fff5f5}
+.dirTbl td.sk-ok,#dirTbl td.sk-ok{background:#e3f3e0;color:#0a6a00}
+#dirTbl td.sk-warn{background:#fff4cc;color:#7a5600}
+#dirTbl td.sk-bad{background:#fde7e8;color:#b0000a;font-weight:700}
+#dirTbl tr.skrow td{font-size:13px}
+.sklg{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mut);margin:8px 0 0}
+.sklg b{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+.stkW{width:100%}
+.stkT{width:100%;table-layout:fixed;border-collapse:collapse}
+.stkT th{font-size:12px;line-height:1.2;white-space:normal;vertical-align:bottom;padding:6px 6px}
+.stkT td{padding:7px 6px;vertical-align:middle;height:36px;white-space:nowrap}
+.stkT tbody tr:nth-child(even):not(.sum):not(.neg) td{background:#fafafa}
+.stkT td.rk{color:var(--mut);font-size:12px}
+.stkT td.cd{overflow:hidden;text-overflow:ellipsis;text-align:left}
+.stkT td.cd b{margin-right:6px}
+.stkT td.cd span{color:var(--mut);font-size:12px}
+.stkT td.who{overflow:hidden;text-overflow:ellipsis;font-size:13px;text-align:left;min-width:0}
+.stkT td.who .w1{display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 40px);overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.stkT td.who .w1 b{font-variant-numeric:tabular-nums}
+.stkT td.who i{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.stkT td.who .wn{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;background:var(--card2);border-radius:999px;padding:1px 7px;vertical-align:middle}
+.stkT .bp{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px}
+.stkT .bp.bad{background:#fde7e8;color:#b0000a}.stkT .bp.ok{background:#e3f3e0;color:#0a6a00}.stkT .bp.idle{background:var(--card2);color:var(--mut)}
+.stkT tr.neg td{background:#fff5f5}
+@media (max-width:900px){.stkW{overflow-x:auto}.stkT{min-width:860px}}
 </style>
 </head>
 <body>
@@ -310,6 +331,8 @@ select.name{flex:1 1 260px;min-height:44px;border-radius:10px;border:1px solid v
    <label class="dt"><span class="lbl">Meta anual de la empresa $</span><input id="dirTotal" type="text" inputmode="numeric" aria-label="Meta anual del director"></label>
   </div>
   <div class="scroll"><table id="dirTbl"></table></div>
+  <div class="sklg"><span><b style="background:#e3f3e0"></b>Stock suficiente</span><span><b style="background:#fff4cc"></b>Falta hasta 10% de la venta de piezas</span><span><b style="background:#fde7e8"></b>Falta más de 10%</span><span>Stock = hoy + tránsito (según ETA) + comprado sin embarcar (llega 4 meses después del pedido). La venta adicional sin código no se revisa. Pasa el cursor sobre el mes para ver los códigos.</span></div>
+
   <h3 class="sub2" style="margin-top:20px">Vendedores del plan</h3>
   <div id="repSetup"></div>
   <h3 class="sub2" style="margin-top:20px">Asignación por vendedor</h3>
@@ -538,7 +561,7 @@ const isDirV=()=>S.me==='dir';
 const repKey=id=>'u'+id;
 
 function putProduct(p){if(!p||!p.code)return;const code=String(p.code).toUpperCase();const apps=String(p.app||'').split('//').map(s=>s.trim()).filter(Boolean);
- CAT[code]={cat:tcase(p.name||''),veh:p.match_app||apps[0]||'',apps,list:+p.list||0,stk:+p.stock||0,inc:+p.incoming||0,cost:+p.cost||0,syd:p.syd||'',pos:/L$/.test(code)?'izq.':/R$/.test(code)?'der.':''};
+ CAT[code]={cat:tcase(p.name||''),veh:p.match_app||apps[0]||'',apps,list:+p.list||0,stk:+p.stock||0,inc:+p.incoming||0,eta:p.eta||null,ord:+p.ordered||0,ford:p.first_order||null,cost:+p.cost||0,syd:p.syd||'',pos:/L$/.test(code)?'izq.':/R$/.test(code)?'der.':''};
  String(p.syd||'').split('·').map(s=>s.trim().toUpperCase()).filter(Boolean).forEach(s=>{if(!SYD[s])SYD[s]=code})}
 function kitInfo(x){const parts=x.parts.map(([t,c])=>{const ex=expand(c);const ps=ex.map(([cc,n])=>({cc,n,p:CAT[cc]}));const sets=Math.min(...ps.map(o=>o.p?Math.floor(o.p.stk/o.n):0));return{t,c,sets,inc:Math.max(0,...ps.map(o=>o.p?o.p.inc:0))}});
  const list=sum(x.comp.map(([cc,n])=>(CAT[cc]?.list||0)*n)),kit=Math.min(...parts.map(p=>p.sets)),nk=parts.find(p=>p.sets===kit);return{parts,list,kit,neck:nk}}
@@ -597,9 +620,14 @@ async function saveDir(){if(!S._dirDirty)return;S._dirDirty=false;inflight++;set
  try{const r=await api('PUT','/api/bizplan/'+YEAR+'/plan',{dir_total:S.dir.total,dir_pct:S.dir.pct,rep_alloc,params:S.P,scenario:S.E});S.ver=r.version;lastSaved=new Date();lastErr=null}
  catch(e){lastErr=e;S._dirDirty=true;clearTimeout(dirTimer);dirTimer=setTimeout(saveDir,5000)}
  finally{inflight--;setSync()}}
+// ---------- 1221n: no mover la pantalla al refrescar ----------
+function keepScroll(fn){const pt=document.elementFromPoint(Math.round(innerWidth/2),Math.min(160,Math.round(innerHeight/3)));const ref=pt&&pt.closest('section');const t0=ref?ref.getBoundingClientRect().top:0,y0=scrollY;
+ const sl=[...document.querySelectorAll('.scroll')].map(e=>e.scrollLeft);fn();
+ const sc=[...document.querySelectorAll('.scroll')];if(sc.length===sl.length)sc.forEach((e,i)=>{if(sl[i])e.scrollLeft=sl[i]});
+ if(ref&&ref.isConnected){const d=ref.getBoundingClientRect().top-t0;if(Math.abs(d)>1)scrollBy(0,d)}else scrollTo(0,y0)}
 async function reload(force){try{if(!force){const v=(await api('GET','/api/bizplan/'+YEAR+'/version')).version;if(v===S.ver)return}
   const a=document.activeElement;if(!force&&a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&a.closest('#rep,#dirBox,#scBox,#plan'))return;   // no interrumpir mientras escribe
-  await loadAll();all()}catch(e){}}
+  await loadAll();keepScroll(all)}catch(e){}}
 setInterval(()=>{if(!document.hidden)reload(false)},15000);
 addEventListener('beforeunload',e=>{if(Object.values(S.data).flat().some(c=>c._dirty)||(S.will||[]).some(w=>w._dirty)||S._dirDirty||inflight){e.preventDefault();e.returnValue=''}});
 
@@ -634,6 +662,7 @@ function drawDirTable(){
   <tr><td>% asignado</td>${d.pct.map((p,i)=>`<td><input type="number" min="0" max="100" step="0.1" value="${r2(p)}" data-dp="${i}" aria-label="${M[i]} porcentaje" ${dis}></td>`).join('')}<td class="num pctsum" id="pctSum"></td></tr>
   <tr class="amt"><td>Meta director</td>${M.map((_,i)=>`<td class="num" id="da${i}"></td>`).join('')}<td class="num" id="daT"></td></tr>
   <tr><td>Capturado por el equipo</td>${M.map((_,i)=>`<td class="num" id="dc${i}"></td>`).join('')}<td class="num" id="dcT"></td></tr>
+  <tr class="skrow"><td>¿Alcanza el stock? (piezas del plan)</td>${M.map((_,i)=>`<td class="num" id="ds${i}"></td>`).join('')}<td class="num" id="dsT"></td></tr>
   <tr class="sum"><td>Diferencia</td>${M.map((_,i)=>`<td class="num gap" id="dg${i}"></td>`).join('')}<td class="num gap" id="dgT"></td></tr>
   <tr><td>Avance</td>${M.map((_,i)=>`<td class="num" id="dv${i}"></td>`).join('')}<td class="num" id="dvT"></td></tr>
   <tr class="wrow"><td>Meta propia del director</td>${M.map((_,i)=>`<td class="num" id="dw${i}"></td>`).join('')}<td class="num" id="dwT"></td></tr>
@@ -984,16 +1013,33 @@ function drawStk(){const box=$('stkBody');if(!box||!UI.stk)return;if(!STK){box.i
  const cur=cats.find(c=>c.key===stkTab)||cats[0];
  const tabs=`<div class="stabs" role="tablist">${cats.map((c,i)=>`<button type="button" role="tab" class="stab ${c===cur?'on':''}" data-sk="${esc(c.key)}" aria-selected="${c===cur}">${esc(c.es)}${stat[i].falta?`<span class="sb bad">${stat[i].falta} faltan</span>`:`<span class="sb ok">OK</span>`}</button>`).join('')}</div>`;
  const rows=(cur?.items||[]).map((p,i)=>{const st=+p.stock||0,inc=+p.incoming||0,ord=+p.ordered||0,av=st+inc+ord,e=D[p.code],pl=e?e.t:0,bal=av-pl,by=e?Object.values(e.by).sort((a,b)=>b.q-a.q):[];
-  return `<tr class="${bal<0?'neg':''}"><td class="num">${i+1}</td><td><b>${esc(p.code)}</b>${p.syd?`<div class="note">SYD ${esc(p.syd)}</div>`:''}</td><td style="text-align:left">${esc(p.name||'')}<div class="note">${esc(p.app||'')}</div></td><td class="num">${st.toLocaleString('es-MX')}</td><td class="num">${inc?inc.toLocaleString('es-MX')+(p.eta?`<div class="note">${esc(String(p.eta).slice(0,10))}</div>`:''):'—'}</td><td class="num">${ord?ord.toLocaleString('es-MX')+(p.first_order?`<div class="note">desde ${esc(String(p.first_order).slice(0,10))}</div>`:''):'—'}</td><td class="num"><b>${av.toLocaleString('es-MX')}</b></td><td class="num"><b>${pl.toLocaleString('es-MX')}</b></td>
-  <td class="who">${by.length?by.slice(0,5).map(b=>`<div><i style="background:${b.col}"></i>${esc(b.rep)} · ${esc(b.cust)} <b>${b.q.toLocaleString('es-MX')}</b></div>`).join('')+(by.length>5?`<div class="note">+${by.length-5} clientes más</div>`:''):'<span class="note">Ningún cliente lo tiene en su plan</span>'}</td>
-  <td class="num bal ${bal<0?'bad':pl?'ok':'idle'}">${bal<0?`Falta ${(-bal).toLocaleString('es-MX')}`:`Sobra ${bal.toLocaleString('es-MX')}`}${av?`<div class="note">${pl?Math.round(pl/av*100)+'% del disponible':'sin plan'}</div>`:''}</td></tr>`}).join('');
+  const veh=String(p.app||'').split('//')[0].trim(),whoT=by.map(b=>b.rep+' · '+b.cust+': '+b.q.toLocaleString('es-MX')).join('\n');
+  return `<tr class="${bal<0?'neg':''}"><td class="num rk">${i+1}</td><td class="cd" title="${esc(p.code+(p.syd?' · SYD '+p.syd:'')+'\n'+(p.app||''))}"><b>${esc(p.code)}</b><span>${esc(veh)}</span></td><td class="num">${st.toLocaleString('es-MX')}</td><td class="num" title="${p.eta?'ETA '+esc(String(p.eta).slice(0,10)):''}">${inc?inc.toLocaleString('es-MX'):'—'}</td><td class="num" title="${p.first_order?'Pedido desde '+esc(String(p.first_order).slice(0,10)):''}">${ord?ord.toLocaleString('es-MX'):'—'}</td><td class="num"><b>${av.toLocaleString('es-MX')}</b></td><td class="num"><b>${pl?pl.toLocaleString('es-MX'):'—'}</b></td><td class="num"><span class="bp ${bal<0?'bad':pl?'ok':'idle'}">${bal<0?'Falta '+(-bal).toLocaleString('es-MX'):'Sobra '+bal.toLocaleString('es-MX')}</span></td><td class="who" title="${esc(whoT)}">${by.length?`<span class="w1"><i style="background:${by[0].col}"></i>${esc(by[0].rep)} · ${esc(by[0].cust)} <b>${by[0].q.toLocaleString('es-MX')}</b></span>${by.length>1?`<span class="wn">+${by.length-1}</span>`:''}`:'<span class="note">—</span>'}</td></tr>`}).join('');
  const tot=(cur?.items||[]).reduce((a,p)=>{const av=(+p.stock||0)+(+p.incoming||0)+(+p.ordered||0),pl=(D[p.code]?.t)||0;a.av+=av;a.pl+=pl;if(pl>av)a.f+=pl-av;else a.s+=av-pl;return a},{av:0,pl:0,f:0,s:0});
- box.innerHTML=tabs+`<div class="scroll"><table class="stkT"><thead><tr><th>#</th><th>Código</th><th style="text-align:left">Producto</th><th>Stock hoy</th><th>En tránsito</th><th>Comprado (sin embarcar)</th><th>Disponible</th><th>Plan 2027 (pzas)</th><th style="text-align:left">Clientes con este ítem en su plan</th><th>Sobra / Falta</th></tr></thead><tbody>${rows||'<tr><td colspan="10" class="note">Sin productos en esta categoría.</td></tr>'}
-  <tr class="sum"><td colspan="6">Total top ${STKN} · ${esc(cur?.es||'')}</td><td class="num">${tot.av.toLocaleString('es-MX')}</td><td class="num">${tot.pl.toLocaleString('es-MX')}</td><td></td><td class="num"><span class="bad">Falta ${tot.f.toLocaleString('es-MX')}</span> · <span class="ok">Sobra ${tot.s.toLocaleString('es-MX')}</span></td></tr></tbody></table></div>`}
+ const html=tabs+`<div class="stkW"><table class="stkT"><colgroup><col style="width:34px"><col style="width:22%"><col style="width:72px"><col style="width:80px"><col style="width:88px"><col style="width:86px"><col style="width:86px"><col style="width:112px"><col></colgroup><thead><tr><th>#</th><th style="text-align:left">Código · vehículo</th><th>Stock hoy</th><th>En tránsito</th><th title="Pedidos registrados en Compras que aún no se embarcan">Comprado</th><th>Disponible</th><th>Plan 2027 (pzas)</th><th>Sobra / Falta</th><th style="text-align:left">Clientes con este ítem en su plan</th></tr></thead><tbody>${rows||'<tr><td colspan="9" class="note">Sin productos en esta categoría.</td></tr>'}
+  <tr class="sum"><td colspan="5">Total top ${STKN} · ${esc(cur?.es||'')}</td><td class="num">${tot.av.toLocaleString('es-MX')}</td><td class="num">${tot.pl.toLocaleString('es-MX')}</td><td class="num" colspan="2" style="text-align:left"><span class="bp bad">Falta ${tot.f.toLocaleString('es-MX')}</span> <span class="bp ok">Sobra ${tot.s.toLocaleString('es-MX')}</span></td></tr></tbody></table></div><p class="note" style="margin:6px 0 0">Pasa el cursor sobre un código, una fecha o los clientes para ver el detalle.</p>`;
+ if(box.__h!==html){box.__h=html;box.innerHTML=html}}
 $('stkBody').addEventListener('click',e=>{const b=e.target.closest('[data-sk]');if(!b)return;stkTab=b.dataset.sk;drawStk()});
 {const c=$('tgStk');if(c){c.checked=UI.stk!==false;if(UI.stk===undefined)UI.stk=true;c.addEventListener('change',()=>{UI.stk=c.checked;try{localStorage.setItem(UIK,JSON.stringify(UI))}catch(e){}$('stkBody').style.display=UI.stk?'':'none';drawStk()});$('stkBody').style.display=UI.stk?'':'none'}}
 {const _dt3=drawTop;drawTop=function(){_dt3();drawStk()}}
-setInterval(()=>{if(UI.stk&&document.visibilityState==='visible')loadStk(true)},300000);
+setInterval(()=>{if(UI.stk&&document.visibilityState==='visible')keepScroll(()=>loadStk(true))},300000);
+
+// ---------- 1221m: ¿alcanza el stock mes a mes? (stock hoy + tránsito por ETA + comprado sin embarcar a M+4) ----------
+function stockCheck(){const PY=typeof YEAR!=='undefined'?YEAR:2027;const mi=(d,add=0)=>{if(!d)return 0;const [y,m]=String(d).split('-').map(Number);if(!y||!m)return 0;const k=(y-PY)*12+(m-1)+add;return k<0?0:k>11?null:k};
+ const D={};const add=(code,qa,val)=>{const e=D[code]=D[code]||{q:z(),v:z()};qa.forEach((q,i)=>{e.q[i]+=q;e.v[i]+=q*val})};
+ for(const r of REPS)for(const c of S.data[r.id]||[])c.items.forEach(it=>{const rs=resolve(it.code);if(!rs)return;const qa=it.qty.map(v=>+v||0);if(!sum(qa))return;const f=1-(+c.disc||0)/100;const k=KITS.find(x=>x.k===rs.ctr);if(k)k.comp.forEach(([cc,n])=>add(cc,qa.map(v=>v*n),(CAT[cc]?.list||0)*f));else add(rs.ctr,qa,(CAT[rs.ctr]?.list||0)*f)});
+ const R=Array.from({length:12},()=>({need:0,val:0,short:0,sval:0,codes:[]}));
+ for(const [code,e] of Object.entries(D)){const p=CAT[code]||{};const arr=z();let st=+p.stk||0;const ii=mi(p.eta);if(+p.inc&&ii!=null)arr[ii]+=+p.inc;const oi=mi(p.ford,4);if(+p.ord&&oi!=null)arr[oi]+=+p.ord;
+  for(let m=0;m<12;m++){st+=arr[m];const need=e.q[m];if(!need)continue;const unit=e.v[m]/need;const sv=Math.min(Math.max(st,0),need),sh=need-sv;st-=sv;R[m].need+=need;R[m].val+=e.v[m];if(sh>0){R[m].short+=sh;R[m].sval+=sh*unit;R[m].codes.push([code,sh])}}}
+ return R}
+function stockNums(){const R=stockCheck();let tS=0,tV=0,tN=0;
+ R.forEach((x,i)=>{const e=$('dc'+i),s=$('ds'+i);[e,s].forEach(el=>el&&el.classList.remove('sk-ok','sk-warn','sk-bad'));tS+=x.sval;tV+=x.val;tN+=x.need;
+  if(!x.need){if(e)e.removeAttribute('title');if(s){s.textContent='—';s.removeAttribute('title')}return}
+  const cov=x.val?1-x.sval/x.val:1,cls=x.short===0?'sk-ok':cov>=0.9?'sk-warn':'sk-bad';
+  const tip=x.short?`Stock insuficiente: faltan ${x.short.toLocaleString('es-MX')} pzas de ${x.codes.length} códigos (≈${fmt(x.sval)}, ${Math.round((1-cov)*100)}% de la venta de piezas del mes). ${x.codes.sort((a,b)=>b[1]-a[1]).slice(0,6).map(([c,q])=>c+' −'+q.toLocaleString('es-MX')).join(', ')}`:`Stock suficiente para las ${x.need.toLocaleString('es-MX')} piezas del mes`;
+  if(e){e.classList.add(cls);e.title=tip}if(s){s.classList.add(cls);s.title=tip;s.textContent=x.short?'−'+fmt(x.sval):'✓'}});
+ const t=$('dsT');if(t){t.classList.remove('sk-ok','sk-warn','sk-bad');t.textContent=tS?'−'+fmt(tS):tN?'✓':'—';if(tN)t.classList.add(tS===0?'sk-ok':tV&&tS/tV<=0.1?'sk-warn':'sk-bad')}}
+{const _dn2=drawDirNums;drawDirNums=function(){_dn2();stockNums()}}
 
 function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
 $('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});
@@ -1149,7 +1195,7 @@ const EX={
 'Hoy, 19 de diciembre, cierra el pedido que llega en abril.':'오늘 12월 19일은 4월 도착분 주문 마감일입니다.',
 'O fija la meta: llegar al equilibrio en':'또는 목표를 정하기: 손익분기 도달 월',
 'Flujo de caja positivo desde':'현금흐름 흑자 전환',
-'Volver':'돌아가기','Stock vs plan 2027':'재고 vs 2027 계획','Las 20 piezas con más stock de cada categoría. Disponible = stock de hoy + lo que viene en tránsito + lo comprado que aún no se embarca (pedidos registrados en Compras). Plan = piezas de todo 2027 que los vendedores capturaron por cliente (los kits se cuentan por sus piezas). No incluye las compras futuras del borrador.':'카테고리별 재고 상위 20개 품목. 가용 = 현재 재고 + 운송 중 + 구매 등록했지만 아직 선적 전인 수량. 계획 = 영업사원이 고객별로 입력한 2027년 전체 수량(키트는 구성 부품으로 환산). 구매 초안의 향후 주문은 포함하지 않습니다.','Stock hoy':'현재 재고','Comprado (sin embarcar)':'구매 등록 (선적 전)','Disponible':'가용','Plan 2027 (pzas)':'2027 계획 (개)','Clientes con este ítem en su plan':'이 품목을 계획에 넣은 고객','Sobra / Falta':'남음 / 부족','Ningún cliente lo tiene en su plan':'계획에 넣은 고객 없음','Producto':'제품','sin plan':'계획 없음','Sin productos en esta categoría.':'이 카테고리에 제품이 없습니다.','Plan':'계획','de':'/','asignado':'할당','Meta asignada por la empresa · barra = plan capturado':'회사 할당 목표 · 막대 = 입력한 계획','Sin asignación':'할당 없음','Meta cubierta':'목표 달성','Actividad para la venta adicional':'추가 판매 활동','Obligatoria en cada mes con monto: escribe qué harás (visitas, promoción, kit, cliente nuevo…) para lograr esa venta.':'금액을 넣은 달은 반드시 작성: 그 매출을 위해 무엇을 할지(방문, 프로모션, 키트, 신규 고객…) 적어 주세요.','OBLIGATORIO: ¿qué harás para vender este monto? (visita, promo, kit, cliente nuevo…)':'필수: 이 금액을 팔기 위해 무엇을 하나요? (방문, 프로모션, 키트, 신규 고객…)','Si pones monto arriba, escribe aquí qué harás para venderlo':'위에 금액을 넣으면 여기에 판매 활동을 적으세요','Cualquiera puede agregar una nota con un evento o plan del mes. Se muestra quién la escribió.':'누구나 월별 행사·계획 메모를 남길 수 있습니다. 작성자가 함께 표시됩니다.','Evento, promoción o plan para este mes…':'이달의 행사·프로모션·계획…','Escribe la nota primero':'메모를 먼저 입력하세요','¿Borrar? Toca otra vez':'삭제할까요? 한 번 더 누르세요','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
+'Volver':'돌아가기','Comprado':'구매 등록','Pedidos registrados en Compras que aún no se embarcan':'구매 메뉴에 등록했지만 아직 선적 전인 발주','Código · vehículo':'코드 · 차종','Pasa el cursor sobre un código, una fecha o los clientes para ver el detalle.':'코드·날짜·고객에 마우스를 올리면 자세한 내용이 보입니다.','¿Alcanza el stock? (piezas del plan)':'재고로 충분한가? (계획 품목)','Stock suficiente':'재고 충분','Falta hasta 10% de la venta de piezas':'품목 매출의 10% 이하 부족','Falta más de 10%':'10% 초과 부족','Stock = hoy + tránsito (según ETA) + comprado sin embarcar (llega 4 meses después del pedido). La venta adicional sin código no se revisa. Pasa el cursor sobre el mes para ver los códigos.':'재고 = 현재 + 운송 중(ETA 기준) + 구매 등록 선적 전(발주 4개월 후 도착 가정). 코드 없는 추가 판매는 점검하지 않습니다. 월에 마우스를 올리면 부족 코드가 보입니다.','Stock vs plan 2027':'재고 vs 2027 계획','Las 20 piezas con más stock de cada categoría. Disponible = stock de hoy + lo que viene en tránsito + lo comprado que aún no se embarca (pedidos registrados en Compras). Plan = piezas de todo 2027 que los vendedores capturaron por cliente (los kits se cuentan por sus piezas). No incluye las compras futuras del borrador.':'카테고리별 재고 상위 20개 품목. 가용 = 현재 재고 + 운송 중 + 구매 등록했지만 아직 선적 전인 수량. 계획 = 영업사원이 고객별로 입력한 2027년 전체 수량(키트는 구성 부품으로 환산). 구매 초안의 향후 주문은 포함하지 않습니다.','Stock hoy':'현재 재고','Comprado (sin embarcar)':'구매 등록 (선적 전)','Disponible':'가용','Plan 2027 (pzas)':'2027 계획 (개)','Clientes con este ítem en su plan':'이 품목을 계획에 넣은 고객','Sobra / Falta':'남음 / 부족','Ningún cliente lo tiene en su plan':'계획에 넣은 고객 없음','Producto':'제품','sin plan':'계획 없음','Sin productos en esta categoría.':'이 카테고리에 제품이 없습니다.','Plan':'계획','de':'/','asignado':'할당','Meta asignada por la empresa · barra = plan capturado':'회사 할당 목표 · 막대 = 입력한 계획','Sin asignación':'할당 없음','Meta cubierta':'목표 달성','Actividad para la venta adicional':'추가 판매 활동','Obligatoria en cada mes con monto: escribe qué harás (visitas, promoción, kit, cliente nuevo…) para lograr esa venta.':'금액을 넣은 달은 반드시 작성: 그 매출을 위해 무엇을 할지(방문, 프로모션, 키트, 신규 고객…) 적어 주세요.','OBLIGATORIO: ¿qué harás para vender este monto? (visita, promo, kit, cliente nuevo…)':'필수: 이 금액을 팔기 위해 무엇을 하나요? (방문, 프로모션, 키트, 신규 고객…)','Si pones monto arriba, escribe aquí qué harás para venderlo':'위에 금액을 넣으면 여기에 판매 활동을 적으세요','Cualquiera puede agregar una nota con un evento o plan del mes. Se muestra quién la escribió.':'누구나 월별 행사·계획 메모를 남길 수 있습니다. 작성자가 함께 표시됩니다.','Evento, promoción o plan para este mes…':'이달의 행사·프로모션·계획…','Escribe la nota primero':'메모를 먼저 입력하세요','¿Borrar? Toca otra vez':'삭제할까요? 한 번 더 누르세요','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
 'Clientes y montos que tú mismo vas a trabajar. No se suma a la meta que se reparte entre los vendedores.':'디렉터가 직접 챙길 고객과 금액입니다. 영업사원에게 배분되는 목표에는 더해지지 않습니다.',
 'No se suma a tu meta asignada.':'내 할당 목표에는 포함되지 않습니다.',
 'Sin clientes todavía.':'아직 고객이 없습니다.',
@@ -1230,6 +1276,10 @@ const RULES=[
  [/^\+(\d+) clientes más$/,(m,a)=>`외 ${a}곳`],
  [/^Total top (\d+) · (.+)$/,(m,n,a)=>`상위 ${n} 합계 · ${a}`],
  [/^desde (\d{4}-\d{2}-\d{2})$/,(m,a)=>`${a} 발주`],
+ [/^Stock insuficiente: faltan ([\d,]+) pzas de (\d+) códigos \(≈(\S+), (\d+)% de la venta de piezas del mes\)\. (.*)$/,(m,a,b,c,d,e)=>`재고 부족: ${b}개 코드에서 ${a}개 부족 (≈${c}, 이달 품목 매출의 ${d}%). ${e}`],
+ [/^Stock suficiente para las ([\d,]+) piezas del mes$/,(m,a)=>`이달 ${a}개 모두 재고 충분`],
+ [/^ETA (\d{4}-\d{2}-\d{2})$/,(m,a)=>`도착 예정 ${a}`],
+ [/^Pedido desde (\d{4}-\d{2}-\d{2})$/,(m,a)=>`${a}부터 발주`],
  [/^(\d+) productos para «(.+)» · ↑↓ y Enter para elegir$/,(m,n,q)=>`«${q}» 제품 ${n}개 · ↑↓ 후 Enter로 선택`],
  [/^llega (Ene|Feb|Mar|Abr|May|Jun|Jul|Ago|Sep|Oct|Nov|Dic)$/,(m,a)=>MESL[MES.indexOf(a)]+' 도착'],
  [/^Hola, (.+): tu meta (\d{4})$/,(m,n,y)=>`${n}님의 ${y} 목표`],
