@@ -18,6 +18,8 @@ const MAX_ITEMS = 300;
 const isDir = (req) => req.ctx?.perm?.role === 'director';
 const me = (req) => Number(req.user?.sub);
 
+// 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
+const BIZPLAN_API_BUILD = 'bizplan-api-1221f-notes';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -176,7 +178,7 @@ export default async function bizplanRoutes(app) {
     return [r.c ? new Date(r.c).getTime() : 0, Number(r.n) || 0, r.p ? new Date(r.p).getTime() : 0,
       r.nm ? new Date(r.nm).getTime() : 0, Number(r.nn) || 0].join('-');
   }
-  app.get('/api/bizplan/:year/version', gate, wrap(async (req) => ({ version: await versionOf(parseYear(req.params.year)) })));
+  app.get('/api/bizplan/:year/version', gate, wrap(async (req) => ({ version: await versionOf(parseYear(req.params.year)), build: BIZPLAN_API_BUILD })));
 
   // ERP 고객 마스터(할인율·외상일) — 계획 입력용 목록
   app.get('/api/bizplan/meta/customers', gate, wrap(async () => {

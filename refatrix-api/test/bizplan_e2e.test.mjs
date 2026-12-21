@@ -195,7 +195,8 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   assert.equal((await call('oscar', 'PUT', `/api/bizplan/notes/${nid}`, { body: 'Expo: 8 clientes' })).body.note.body, 'Expo: 8 clientes');
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const v1 = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version;
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1221f-notes');
+  const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');
   assert.deepEqual((await call('maria', 'GET', `/api/bizplan/${Y}`)).body.notes.map((n) => n.month), [7]);
