@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1220days</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1221chart</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -53,7 +53,7 @@ button.arm{color:#fff!important;background:var(--r)!important;border-color:var(-
 
 .chart{padding-top:20px}
 .chart .col2{display:flex;gap:3px;align-items:flex-end;height:100%;position:relative;border-radius:6px 6px 0 0}
-.col2.cpk{background:rgba(255,219,0,.3)}
+.col2.cpk{background:rgba(204,0,8,.09)}
 .col2 .tb{flex:1;background:#cfe0f1;border:2px solid var(--hi);border-bottom:0;border-radius:4px 4px 0 0;position:relative;display:block;min-height:2px}
 .col2 .tb em{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;color:var(--hi);white-space:nowrap}
 .col2 .st2{flex:1;display:flex;flex-direction:column-reverse;height:100%}
@@ -61,10 +61,10 @@ button.arm{color:#fff!important;background:var(--r)!important;border-color:var(-
 .col2 .st2 span:last-child{border-radius:4px 4px 0 0}
 .mval .mv{color:var(--hi)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.wbox{margin-top:22px;border:2px solid var(--o);border-radius:12px;padding:14px 16px;background:#fff8ef}
+.wbox{margin-top:22px;border:2px solid var(--hi);border-radius:12px;padding:14px 16px;background:#f2f7fc}
 .wh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:8px}
-.wtg{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;cursor:pointer;padding:6px 12px;border:2px solid var(--o);border-radius:999px;background:#fff;color:#111}
-.wtg input{width:18px;height:18px;margin:0;accent-color:var(--o)}
+.wtg{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;cursor:pointer;padding:6px 12px;border:2px solid var(--hi);border-radius:999px;background:#fff;color:#111}
+.wtg input{width:18px;height:18px;margin:0;accent-color:var(--hi)}
 .wtg2{margin:12px 0 4px}
 .wtbl td.wc{min-width:280px;text-align:left}
 .wtbl td.wc select,.wtbl td.wc input{display:block;width:100%;max-width:none;box-sizing:border-box;margin:0}
@@ -73,9 +73,21 @@ button.arm{color:#fff!important;background:var(--r)!important;border-color:var(-
 .wtbl td.wc label.wd input{display:inline-block;width:76px;margin:0;text-align:right}
 .wtbl .wm{font-size:12px;background:var(--y);padding:1px 6px;border-radius:4px;color:#111}
 .wtbl input.money{min-width:104px}
-tr.wrow td{color:#8a4b00}
+tr.wrow td{color:var(--hi)}
 .sch .b .stk{display:flex;flex-direction:column-reverse;width:100%;height:100%}
-.sch .b i.wl{background:var(--o)}
+.sch .b i.wl{background:repeating-linear-gradient(135deg,#cfe0f1 0 5px,#8fb3dc 5px 10px);border:2px solid var(--hi);border-bottom:0;box-sizing:border-box}
+#chart{position:relative;margin-left:62px}
+#chart~.mlab,#chart~.mval{margin-left:62px}
+.ylay{position:absolute;left:-62px;right:0;top:20px;bottom:0;z-index:0;pointer-events:none}
+.yax{position:absolute;left:0;right:0;height:0;border-top:1px solid #e3e3e3;z-index:0;pointer-events:none}
+.yax span{position:absolute;left:0;width:56px;text-align:right;top:-8px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+#chart .col2{z-index:1}
+.tbw{flex:1;display:flex;flex-direction:column-reverse;height:100%;min-width:0}
+.col2 .tbw .tb{flex:none;width:100%;box-sizing:border-box}
+.col2 .tbw .tb:not(:last-child){border-radius:0}
+.twl{display:block;width:100%;box-sizing:border-box;background:repeating-linear-gradient(135deg,#cfe0f1 0 5px,#8fb3dc 5px 10px);border:2px solid var(--hi);border-bottom:0;border-radius:4px 4px 0 0;position:relative;min-height:2px}
+.twl em{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;color:var(--hi);white-space:nowrap}
+.legend .lgs{color:var(--mut);margin-left:6px}
 </style>
 </head>
 <body>
@@ -344,7 +356,7 @@ td.neg{color:var(--r)}
   <label class="wtg wtg2"><input type="checkbox" id="wfScen"> Incluir la meta propia del director en la gráfica</label>
   <div class="sch" id="sch"></div>
   <div class="mlab" id="schL"></div>
-  <div class="legend"><span><b style="background:var(--b)"></b>Meta del mes debajo del equilibrio</span><span><b style="background:var(--y)"></b>Meta del mes sobre el equilibrio</span><span><b style="background:var(--o)"></b>Meta propia del director</span><span><b style="background:var(--t)"></b>Capturado por el equipo</span><span><b style="background:transparent;border-top:3px dashed var(--r);border-radius:0;height:0;width:16px"></b>Punto de equilibrio</span></div>
+  <div class="legend"><span><b style="background:var(--b)"></b>Meta del mes debajo del equilibrio</span><span><b style="background:var(--y)"></b>Meta del mes sobre el equilibrio</span><span><b style="background:repeating-linear-gradient(135deg,#cfe0f1 0 5px,#8fb3dc 5px 10px);border:2px solid var(--hi)"></b>Meta propia del director</span><span><b style="background:var(--t)"></b>Capturado por el equipo</span><span><b style="background:transparent;border-top:3px dashed var(--r);border-radius:0;height:0;width:16px"></b>Punto de equilibrio</span></div>
   <div class="kpis" id="scK" style="margin-top:14px"></div>
   <div class="scroll"><table id="scT"></table></div>
   <h3 class="sub2">Qué hace falta para lograrlo</h3>
@@ -575,10 +587,11 @@ function drawTop(){
  const dT=sum(dAmt);$('annualSub').textContent='Meta de la empresa '+fmt(dT)+' · avance '+(dT?Math.round(total/dT*100):0)+'% · '+per.reduce((n,p)=>n+(S.data[p.id]||[]).length,0)+' clientes';
  const topRep=Math.max(...per.map(p=>sum(p.m)),1);
  $('repBars').innerHTML=per.length?per.map(p=>`<div class="rp"><span>${esc(p.n)}</span><span class="bar"><i style="width:${sum(p.m)/topRep*100}%;background:${p.c}"></i></span><span class="num">${fmt(sum(p.m))}</span></div>`).join(''):'<p class="note">Aún no hay vendedores en el plan.</p>';
- $('chart').innerHTML=M.map((_,i)=>`<div class="col2${PEAK[i]?' cpk':''}" title="${M[i]}: meta ${fmt(dAmt[i])} (${r2(S.dir.pct[i])}%) · capturado ${fmt(months[i])}"><i class="tb" style="height:${dAmt[i]/max*100}%"><em>${r2(S.dir.pct[i])}%</em></i><span class="st2">${per.map(p=>`<span style="height:${p.m[i]/max*100}%;background:${p.c}"></span>`).join('')}</span></div>`).join('');
+ const wmT=(isDirV()||S.wf.staff)?willM():z(),raw=Math.max(...dAmt.map((v,i)=>v+wmT[i]),...months,1),stp=niceStep(raw/4),cmax=stp*Math.ceil(raw/stp),kk2=v=>v>=1e6?'$'+(+(v/1e6).toFixed(2))+'M':v>=1e3?'$'+Math.round(v/1e3)+'k':'$'+v;
+ $('chart').innerHTML=Array.from({length:Math.round(cmax/stp)+1},(_,k)=>`<div class="yax" style="bottom:${k*stp/cmax*100}%"><span>${kk2(k*stp)}</span></div>`).join('').replace(/^/,'<div class="ylay">')+'</div>'+M.map((_,i)=>`<div class="col2${PEAK[i]?' cpk':''}" title="${M[i]}: meta ${fmt(dAmt[i])} (${r2(S.dir.pct[i])}%)${wmT[i]?' + meta propia del director '+fmt(wmT[i]):''} · capturado ${fmt(months[i])}"><span class="tbw"><i class="tb" style="height:${dAmt[i]/cmax*100}%">${wmT[i]?'':`<em>${r2(S.dir.pct[i])}%</em>`}</i>${wmT[i]?`<i class="twl" style="height:${wmT[i]/cmax*100}%"><em>${r2(S.dir.pct[i])}%</em></i>`:''}</span><span class="st2">${per.map(p=>`<span style="height:${p.m[i]/cmax*100}%;background:${p.c}"></span>`).join('')}</span></div>`).join('');
  $('mlab').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}${EXPO[i]?`<b class="dotx" title="${EXPO[i]}"></b>`:''}${ARR[i]?`<b class="dotx" style="background:var(--o)" title="Llega ${ARR[i].t} · ${ARR[i].d}"></b>`:''}</span>`).join('');
  const kk=v=>v>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v/1000)+'k';$('mval').innerHTML=months.map((v,i)=>`<span><b class="mv">${kk(dAmt[i])}</b><br>${kk(v)}</span>`).join('');
- $('legend').innerHTML=per.map(p=>`<span><b style="background:${p.c}"></b>${esc(p.n)}</span>`).join('');$('legend').innerHTML='<span><b style="background:#cfe0f1;border:2px solid var(--hi)"></b>Meta del mes (según el % asignado)</span>'+$('legend').innerHTML;
+ $('legend').innerHTML=per.map(p=>`<span><b style="background:${p.c}"></b>${esc(p.n)}</span>`).join('');$('legend').innerHTML='<span><b style="background:#cfe0f1;border:2px solid var(--hi)"></b>Meta del mes (según el % asignado)</span>'+(sum(wmT)?'<span><b style="background:repeating-linear-gradient(135deg,#cfe0f1 0 5px,#8fb3dc 5px 10px);border:2px solid var(--hi)"></b>Meta propia del director</span>':'')+'<span class="lgs">Plan por vendedor:</span>'+$('legend').innerHTML;
  drawDirNums();if(isDirV()){drawPlan();drawScen();drawAlloc()}drawStaff();
  $('tabs').querySelectorAll('[data-rep]').forEach(b=>{b.querySelector('small').textContent=fmt(sum(repMonths(b.dataset.rep)))})}
 function drawAlloc(){const t=$('allocTbl');if(!t)return;
@@ -790,6 +803,7 @@ const WILL={cid:v=>+v,newTmp:()=>{},save:w=>markWill(w),
 // ---------- meta propia del director (디렉터 의지치 · 1220) ----------
 //   Clientes + monto por mes. NO se suma a la meta que se reparte entre los vendedores (S.dir).
 //   S.wf.staff = mostrar a los vendedores · S.wf.scen = incluir en la gráfica de equilibrio · S.wf.purchase = incluir en flujo y compra
+function niceStep(x){if(!(x>0))return 1;const p=10**Math.floor(Math.log10(x)),f=x/p;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p}
 function willM(){const m=z();(S.will||[]).forEach(w=>w.amt.forEach((v,i)=>m[i]+=+v||0));return m}
 function willDays(w){if(w.days!=null&&w.days!=='')return Math.max(0,+w.days||0);const m=w.kind==='exist'&&CBY[w.cid];return m?(+m.days||0):30}
 function wName(w){return w.kind==='new'?tmpName(w.tmp)+(w.note?' · '+w.note:''):w.kind==='exist'?(CBY[w.cid]?.n||'Cliente '+w.cid):'(sin cliente)'}
@@ -1025,7 +1039,7 @@ const FR={
 'Tornillo estabilizador':'스태빌라이저 링크','Base de amortiguador':'쇼크 마운트','Buje':'부싱','kit':'키트',
 'Enero':'1월','Febrero':'2월','Marzo':'3월','Abril':'4월','Mayo':'5월','Junio':'6월','Julio':'7월','Agosto':'8월','Septiembre':'9월','Octubre':'10월','Noviembre':'11월','Diciembre':'12월',
 'después de':'이후','después de 2029':'2029년 이후','al mes':'/월','días':'일','juegos':'세트','pzas':'개','viewer':'조회',
-'piezas':'수량','Meta propia del director':'디렉터 의지치','meta propia del director':'디렉터 의지치','monto':'금액','¿Quitar este cliente? Toca otra vez':'이 고객을 삭제할까요? 한 번 더 누르세요','de la meta:':'목표 기준:','y buje':'및 부싱','4X2 y 4X4':'4X2·4X4','porcentaje':'비율','venta adicional':'추가 판매','PICO':'성수기','EXPO':'전시회'
+'piezas':'수량','Plan por vendedor:':'영업사원별 계획:','Meta propia del director':'디렉터 의지치','meta propia del director':'디렉터 의지치','monto':'금액','¿Quitar este cliente? Toca otra vez':'이 고객을 삭제할까요? 한 번 더 누르세요','de la meta:':'목표 기준:','y buje':'및 부싱','4X2 y 4X4':'4X2·4X4','porcentaje':'비율','venta adicional':'추가 판매','PICO':'성수기','EXPO':'전시회'
 };
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const keys=Object.keys(FR).sort((a,b)=>b.length-a.length);
