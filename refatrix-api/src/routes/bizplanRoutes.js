@@ -19,7 +19,7 @@ const isDir = (req) => req.ctx?.perm?.role === 'director';
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1221g-activity';
+const BIZPLAN_API_BUILD = 'bizplan-api-1221h-previvity';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -124,6 +124,28 @@ export function missingActivities(rows) {
   }
   return out;
 }
+// 1221h: 전년도 월별 실제 매출(인보이스 발행 월, IVA 제외 · 매출총이익 화면과 같은 기준)
+export function prevSalesFrom(rows, year) {
+  const monthly = Array(12).fill(0);
+  for (const r of rows) {
+    const [y, m] = String(r.ym || '').split('-').map(Number);
+    if (y === year && m >= 1 && m <= 12) monthly[m - 1] = Math.round((Number(r.revenue) || 0) * 100) / 100;
+  }
+  return monthly;
+}
+async function prevSales(year) {
+  try {
+    const r = await query(`SELECT to_char(si.inv_date,'YYYY-MM') AS ym, SUM(sil.line_amount_mxn) AS revenue, max(si.inv_date) AS last
+                             FROM sales_invoice_lines sil JOIN sales_invoices si ON si.id = sil.invoice_id
+                            WHERE si.status = 'posted' AND si.deleted_at IS NULL
+                              AND si.inv_date >= make_date($1,1,1) AND si.inv_date < make_date($1 + 1,1,1)
+                            GROUP BY 1`, [year]);
+    const last = r.rows.reduce((a, x) => (x.last && (!a || new Date(x.last) > a) ? new Date(x.last) : a), null);
+    return { year, monthly: prevSalesFrom(r.rows, year), through: last ? last.toISOString().slice(0, 10) : null };
+  } catch (e) {
+    return { year, monthly: Array(12).fill(0), through: null, error: 'unavailable' };
+  }
+}
 function noteOut(r) {
   return { id: Number(r.id), month: Number(r.month), body: r.body, author_id: Number(r.created_by), author: r.author || '',
     created_at: r.created_at, updated_at: r.updated_at };
@@ -154,7 +176,7 @@ export default async function bizplanRoutes(app) {
   // 전체 상태 — 계획 · 영업사원 · 고객 행 (직원은 디렉터 가정값 제외)
   app.get('/api/bizplan/:year', gate, wrap(async (req) => {
     const year = parseYear(req.params.year);
-    const [plan, reps, custs, notes] = await Promise.all([
+    const [plan, reps, custs, notes, prev] = await Promise.all([
       planRow(year),
       query(`SELECT r.user_id, r.color, r.sort, u.name FROM bizplan_reps r JOIN users u ON u.id = r.user_id
               WHERE r.year = $1 ORDER BY r.sort, u.name`, [year]),
@@ -162,6 +184,7 @@ export default async function bizplanRoutes(app) {
       query(`SELECT n.id, n.month, n.body, n.created_by, n.created_at, n.updated_at, u.name AS author
                FROM bizplan_notes n JOIN users u ON u.id = n.created_by
               WHERE n.year = $1 AND n.deleted_at IS NULL ORDER BY n.month, n.created_at, n.id`, [year]),
+      prevSales(year - 1),
     ]);
     const uid = me(req), dir = isDir(req);
     const repList = reps.rows.map((r) => ({ user_id: Number(r.user_id), name: r.name, color: r.color || null }));
@@ -179,7 +202,7 @@ export default async function bizplanRoutes(app) {
     const will_taken = showWill ? [] : all.filter((c) => c.kind === 'will' && c.customer_id).map((c) => c.customer_id);
     return {
       me: { user_id: uid, role: req.ctx.perm.role, is_director: dir, is_rep: repList.some((r) => r.user_id === uid) },
-      plan: planOut, reps: repList, customers, will_taken, notes: notes.rows.map(noteOut),
+      plan: planOut, reps: repList, customers, will_taken, notes: notes.rows.map(noteOut), prev_sales: prev,
       version: await versionOf(year),
     };
   }));

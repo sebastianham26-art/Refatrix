@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1221act</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1221prev</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -528,7 +528,7 @@ function applyState(st){S.my=st.me;S.ver=st.version;
  // conservar ediciones locales que aún no se guardan
  for(const r in S.data)S.data[r].forEach(c=>{if(c._dirty||c._saving){const L=data[c.rep]||[];const i=L.findIndex(x=>x.rowId===c.rowId);if(i>=0)L[i]=c}});
  S.data=data;
- const pl=st.plan;S.uid=st.me.user_id;S.isDirU=!!st.me.is_director;S.notes=st.notes||[];S.wf={staff:false,scen:true,purchase:true,...(pl.will_flags||{})};S.conf=pl.confirmed_at?new Date(pl.confirmed_at).toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):null;
+ const pl=st.plan;S.prev=st.prev_sales||null;S.uid=st.me.user_id;S.isDirU=!!st.me.is_director;S.notes=st.notes||[];S.wf={staff:false,scen:true,purchase:true,...(pl.will_flags||{})};S.conf=pl.confirmed_at?new Date(pl.confirmed_at).toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):null;
  S.company=(pl.company_monthly||z()).map(Number);
  if(st.me.is_director&&!S._dirDirty){S.dir.total=+pl.dir_total||0;S.dir.pct=(pl.dir_pct&&pl.dir_pct.length===12)?pl.dir_pct.map(Number):Array(12).fill(100/12);
   S.dir.rep={};for(const [k,v] of Object.entries(pl.rep_alloc||{}))S.dir.rep[repKey(k)]=+v||0;
@@ -903,8 +903,8 @@ const cumsum=a=>{let t=0;return a.map(v=>t+=(+v||0))};
 function drawCum(){const box=$('cumChart');if(!box||!UI.cum)return;const W=Math.max(320,box.clientWidth||0);if(!box.clientWidth)return;
  const H=300,L=70,R=110,T=18,B=34,pw=W-L-R,ph=H-T-B;
  const dAmt=dirMonths(),wm=(isDirV()||S.wf.staff)?willM():z(),team=teamMonths();
- const b=cumsum(dAmt),c=cumsum(team),showA=sum(wm)>0,a=cumsum(dAmt.map((v,i)=>v+wm[i]));
- const raw=Math.max(...(showA?a:b),...c,1),stp=niceStep(raw/5),mx=stp*Math.ceil(raw/stp);
+ const b=cumsum(dAmt),c=cumsum(team),showA=sum(wm)>0,a=cumsum(dAmt.map((v,i)=>v+wm[i]));const pv=S.prev&&Array.isArray(S.prev.monthly)?S.prev.monthly.map(Number):null,d=pv&&sum(pv)>0?cumsum(pv):null,py=(S.prev&&S.prev.year)||(YEAR-1);
+ const raw=Math.max(...(showA?a:b),...c,...(d||[0]),1),stp=niceStep(raw/5),mx=stp*Math.ceil(raw/stp);
  const x=i=>L+pw*(i+.5)/12,y=v=>T+ph*(1-v/mx),cw=pw/12;
  const kk=v=>v>=1e6?'$'+(+(v/1e6).toFixed(v>=1e7?1:2))+'M':v>=1e3?'$'+Math.round(v/1e3)+'k':'$'+Math.round(v);
  const path=d=>d.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)).join('');
@@ -913,14 +913,14 @@ function drawCum(){const box=$('cumChart');if(!box||!UI.cum)return;const W=Math.
  for(let k=0;k<=Math.round(mx/stp);k++){const v=k*stp;S1.push(`<line x1="${L}" x2="${L+pw}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e3e3"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="#767676">${kk(v)}</text>`)}
  M.forEach((m,i)=>S1.push(`<text x="${x(i)}" y="${H-12}" text-anchor="middle" font-size="12" fill="${PEAK[i]?'#0058a3':'#767676'}" font-weight="${PEAK[i]?700:400}">${m}</text>`));
  const line=(d,col,dash,w,lab)=>`<path d="${path(d)}" fill="none" stroke="${col}" stroke-width="${w}" ${dash?`stroke-dasharray="${dash}"`:''} stroke-linejoin="round" stroke-linecap="round"/>`+d.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="#fff" stroke="${col}" stroke-width="2"><title>${M[i]} · ${lab}: ${fmt(v)}</title></circle>`).join('');
- const ends=[];if(showA)ends.push(['a',a[11],'#5b8fd0']);ends.push(['b',b[11],'#0058a3'],['c',c[11],'#0a8a00']);
+ const ends=[];if(showA)ends.push(['a',a[11],'#5b8fd0']);ends.push(['b',b[11],'#0058a3'],['c',c[11],'#0a8a00']);if(d)ends.push([String(py),d[11],'#6f6f6f']);
  ends.sort((p,q)=>q[1]-p[1]);let last=-99;ends.forEach(e=>{let yy=y(e[1]);if(yy-last<16)yy=last+16;last=yy;e[3]=yy});
  if(showA)S1.push(line(a,'#5b8fd0','8 6',3,'Meta + meta propia del director'));
- S1.push(line(b,'#0058a3','',3,'Meta del director'),line(c,'#0a8a00','',3,'Plan capturado por el equipo'));
- ends.forEach(([k,v,col,yy])=>S1.push(`<text x="${x(11)+12}" y="${yy+4}" font-size="13" font-weight="700" fill="${col}">${k}) ${kk(v)}</text>`));
+ if(d)S1.push(line(d,'#8c8c8c','3 5',3,'Venta real '+py));S1.push(line(b,'#0058a3','',3,'Meta del director'),line(c,'#0a8a00','',3,'Plan capturado por el equipo'));
+ ends.forEach(([k,v,col,yy])=>S1.push(`<text x="${x(11)+12}" y="${yy+4}" font-size="13" font-weight="700" fill="${col}">${k.length>1?k:k+')'} ${kk(v)}</text>`));
  box.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Venta acumulada 2027">${S1.join('')}</svg>`;
  const gap=b[11]-c[11];
- $('cumLeg').innerHTML=(showA?`<span><b style="background:#5b8fd0"></b>a) Meta + meta propia del director</span>`:'')+`<span><b style="background:#0058a3"></b>b) Meta del director</span><span><b style="background:#0a8a00"></b>c) Plan capturado por el equipo</span><span class="lgs">${gap>0?'Falta capturar: '+fmt(gap):'El equipo ya cubre la meta del director'}</span>`}
+ $('cumLeg').innerHTML=(showA?`<span><b style="background:#5b8fd0"></b>a) Meta + meta propia del director</span>`:'')+`<span><b style="background:#0058a3"></b>b) Meta del director</span><span><b style="background:#0a8a00"></b>c) Plan capturado por el equipo</span>${d?`<span><b style="background:#8c8c8c"></b>Venta real ${py} (ERP, sin IVA${S.prev.through&&S.prev.through<py+'-12-31'?', al '+S.prev.through.split('-').reverse().join('/'):''})${S.prev.sample?' · ejemplo':''}</span>`:''}<span class="lgs">${gap>0?'Falta capturar: '+fmt(gap):'El equipo ya cubre la meta del director'}</span>${d&&d[11]>0?`<span class="lgs">Meta ${py+1} vs real ${py}: ${b[11]>=d[11]?'+':'−'}${Math.abs(Math.round((b[11]/d[11]-1)*100))}%</span>`:''}`}
 {const _dt2=drawTop;drawTop=function(){_dt2();drawCum()}}
 let cumT;window.addEventListener('resize',()=>{clearTimeout(cumT);cumT=setTimeout(drawCum,150)});
 applyUI();
@@ -1156,6 +1156,8 @@ const RULES=[
  [/^\. Incluye la meta propia del director: (\S+) en el año\.$/,(m,a)=>`. 디렉터 의지치 연 ${a} 포함.`],
  [/^Con (\d+)% de descuento$/,(m,d)=>`${d}% 할인 적용가`],
  [/^Total si se venden los (\d+) kits \(con (\d+)%\)$/,(m,n,d)=>`키트 ${n}세트 전량 판매 시 합계 (${d}% 할인)`],
+ [/^Venta real (\d{4}) \(ERP, sin IVA(?:, al ([\d/]+))?\)( · ejemplo)?$/,(m,y,t,e)=>`${y} 실제 매출 (ERP, IVA 제외${t?', '+t+' 기준':''})${e?' · 예시':''}`],
+ [/^Meta (\d{4}) vs real (\d{4}): (.+)$/,(m,a,b,p)=>`${a} 목표 vs ${b} 실적: ${p}`],
  [/^(\d+) productos para «(.+)» · ↑↓ y Enter para elegir$/,(m,n,q)=>`«${q}» 제품 ${n}개 · ↑↓ 후 Enter로 선택`],
  [/^llega (Ene|Feb|Mar|Abr|May|Jun|Jul|Ago|Sep|Oct|Nov|Dic)$/,(m,a)=>MESL[MES.indexOf(a)]+' 도착'],
  [/^Hola, (.+): tu meta (\d{4})$/,(m,n,y)=>`${n}님의 ${y} 목표`],

@@ -44,6 +44,7 @@ test('B1 배선 — server.js 등록 · 마이그레이션 · nav 화면키', ()
   assert.match(readFileSync(join(API, 'migrations/0405_bizplan_will.sql'), 'utf8'), /will_flags/);
   assert.match(readFileSync(join(API, 'migrations/0406_bizplan_notes.sql'), 'utf8'), /bizplan_notes/);
   assert.throws(() => B.cleanNote('  '));
+  assert.deepEqual(B.prevSalesFrom([{ ym: '2026-03', revenue: '1234.567' }, { ym: '2025-03', revenue: 9 }], 2026), [0, 0, 1234.57, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual(B.willFlags(null), { staff: false, scen: true, purchase: true });
   const nav = readFileSync(join(REPO, 'refatrix-nav.js'), 'utf8');
   assert.match(nav, /bizplan:\{file:'refatrix-bizplan\.html'/);
@@ -206,8 +207,9 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   assert.equal((await call('maria', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 403);
   assert.equal((await call('oscar', 'PUT', `/api/bizplan/notes/${nid}`, { body: 'Expo: 8 clientes' })).body.note.body, 'Expo: 8 clientes');
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
+  assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1221g-activity');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1221h-previvity');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');
