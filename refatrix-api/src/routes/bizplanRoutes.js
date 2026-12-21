@@ -19,7 +19,7 @@ const isDir = (req) => req.ctx?.perm?.role === 'director';
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1221f-notes';
+const BIZPLAN_API_BUILD = 'bizplan-api-1221g-activity';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -105,8 +105,24 @@ function custOut(r) {
     tmp_no: r.tmp_no == null ? null : Number(r.tmp_no), note: r.note || '', level: r.level || '',
     discount: Number(r.discount) || 0, pay_days: Number(r.pay_days) || 0,
     items: Array.isArray(r.items) ? r.items : [], extra: Array.isArray(r.extra) ? r.extra : Array(12).fill(0),
+    extra_notes: notes12(r.extra_notes),
     updated_at: r.updated_at,
   };
+}
+// 0407: 「Venta adicional」 월별 활동 — 12칸 문자열, 칸당 300자
+export function notes12(v) {
+  const a = Array.isArray(v) ? v : [];
+  return Array.from({ length: 12 }, (_, i) => String(a[i] ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 300));
+}
+// 금액이 있는데 활동이 빈 달 [{id, rep_id, month}]
+export function missingActivities(rows) {
+  const out = [];
+  for (const r of rows) {
+    if ((r.kind || 'rep') !== 'rep') continue;
+    const ex = Array.isArray(r.extra) ? r.extra : [], nt = notes12(r.extra_notes);
+    for (let i = 0; i < 12; i++) if ((Number(ex[i]) || 0) > 0 && !nt[i]) out.push({ id: Number(r.id), rep_id: Number(r.rep_id), month: i + 1 });
+  }
+  return out;
 }
 function noteOut(r) {
   return { id: Number(r.id), month: Number(r.month), body: r.body, author_id: Number(r.created_by), author: r.author || '',
@@ -283,6 +299,10 @@ export default async function bizplanRoutes(app) {
   app.post('/api/bizplan/:year/confirm', gate, wrap(async (req) => {
     dirOnly(req);
     const year = parseYear(req.params.year), on = !!req.body?.confirmed;
+    if (on) {
+      const miss = missingActivities((await query(`SELECT id, rep_id, kind, extra, extra_notes FROM bizplan_customers WHERE year=$1 AND deleted_at IS NULL`, [year])).rows);
+      if (miss.length) throw new Bad('missing_activity', 409, { missing: miss });
+    }
     await query(`INSERT INTO bizplan_plans (year, confirmed_at, confirmed_by, updated_by) VALUES ($1, CASE WHEN $2 THEN now() END, CASE WHEN $2 THEN $3::bigint END, $3)
                  ON CONFLICT (year) DO UPDATE SET confirmed_at = CASE WHEN $2 THEN now() END, confirmed_by = CASE WHEN $2 THEN $3::bigint END, updated_at=now(), updated_by=$3`,
       [year, on, me(req)]);
@@ -342,11 +362,12 @@ export default async function bizplanRoutes(app) {
       tmpNo = cur.tmp_no != null ? Number(cur.tmp_no) : Number((await query(`SELECT nextval('bizplan_tmp_seq') AS n`)).rows[0].n);
     }
     const level = kind === 'will' ? '' : LEVELS.has(String(b.level ?? '')) ? String(b.level ?? '') : '';
+    const xnotes = kind === 'will' ? notes12([]) : b.extra_notes !== undefined ? notes12(b.extra_notes) : notes12(cur.extra_notes);
     const r = await query(`UPDATE bizplan_customers SET customer_id=$2, tmp_no=$3, note=$4, level=$5, discount=$6, pay_days=$7,
-                             items=$8, extra=$9, updated_by=$10 WHERE id=$1 RETURNING *`,
+                             items=$8, extra=$9, updated_by=$10, extra_notes=$11 WHERE id=$1 RETURNING *`,
       [id, customerId, tmpNo, mode === 'new' ? String(b.note || '').slice(0, 200) : null, level,
         kind === 'will' ? 0 : clampNum(b.discount, 0, 90, 0), Math.round(clampNum(b.pay_days, 0, 365, 0)),
-        JSON.stringify(kind === 'will' ? [] : cleanItems(b.items ?? [])), JSON.stringify(num12(b.extra ?? Array(12).fill(0))), me(req)]);
+        JSON.stringify(kind === 'will' ? [] : cleanItems(b.items ?? [])), JSON.stringify(num12(b.extra ?? Array(12).fill(0))), me(req), JSON.stringify(xnotes)]);
     return { customer: custOut(r.rows[0]), version: await versionOf(year) };
   }));
 
