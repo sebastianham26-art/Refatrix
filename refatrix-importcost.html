@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 수입 부대비용 분배 (ic-1120a)</title>
+<title>Refatrix ERP · 수입 부대비용 분배 (ic-1221a)</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -283,7 +283,7 @@
         +'<td>'+(i.used?'⊘':'<input type="checkbox" class="fin-chk" data-id="'+i.id+'" style="width:auto">')+'</td>'
         +'<td>'+escH(i.tx_date||'')+'</td>'
         +'<td>'+escH(i.category_code||'')+' '+escH(i.category_name||'')+'</td>'
-        +'<td>'+escH(i.memo||'')+'<span class="hint" style="margin:0">'+escH(orig)+'</span>'+apInvHtml(i)+'</td>'
+        +'<td>'+escH(i.memo||'')+'<span class="hint" style="margin:0">'+escH(orig)+'</span>'+apInvHtml(i)+goodsNote(i)+'</td>'
         +'<td class="num">'+fmt(i.amount_mxn)+'</td>'
         +'<td>'+(i.used?('<span class="badge b-closed">사용됨 '+escH(i.used_doc_no||('#'+i.used_doc_id))+'</span>'):'<span class="badge b-open">미사용</span>')+'</td>'
         +'</tr>';
@@ -311,6 +311,9 @@
     return '<div style="margin-top:3px;font-size:11.5px"><span class="badge b-open" title="전자결재 '+escH(a.doc_no||'')+'">📄 '+escH(a.doc_no||'전자결재')+'</span> 수입 인보이스 '
       +a.invoices.map(x=>'<b>'+escH(x.invoice_no)+'</b>'+(x.cost_ready?'':' <span style="color:#9a6b12">(배치 승인 전)</span>')).join(', ')+'</div>';
   }
+  // 5010 물품대금은 수입등록 단가로 이미 재고원가에 있다 — 부대비용으로 분배하면 원가가 두 번 잡힌다(2026-12-21)
+  const isGoods=i=>String((i&&i.category_code)||'')==='5010';
+  function goodsNote(i){ return isGoods(i)?'<div style="margin-top:3px;font-size:11.5px;color:#9a6b12">물품대금 — 수입등록 단가에 이미 있으면 분배하지 마세요(원가 이중 반영)</div>':''; }
   function toggleFin(id,on,tr){
     if(on) finSel.add(id); else finSel.delete(id);
     if(tr) tr.classList.toggle('fin-sel',on);
@@ -363,7 +366,9 @@
       +(want.size?(' 전자결재에서 고른 수입 인보이스의 입고 건 '+picked+'개를 분배 대상으로 선택했습니다.'):'')
       +(miss?(' (목록에 없는 배치 '+miss+'개 — 새로고침 후 확인)'):'')
       +(pend.length?(' ⚠ 아직 원가 승인 전인 인보이스: '+pend.join(', ')+' — 입고 배치 승인 후 분배하세요.'):'');
-    if(pend.length) m.className='msg err';
+    const goods=sel.filter(isGoods).length;
+    if(goods) m.textContent+=' ⚠ 물품구매비용(5010) '+goods+'건 포함 — 수입등록 단가에 이미 반영된 물품대금이면 명세에서 빼세요. 원가가 두 번 잡힙니다.';
+    if(pend.length||goods) m.className='msg err';
   }
 
   // 분배 대상에 아직 안 뜨는 마감 선적 안내(0178, 2026-08-18) —
@@ -516,7 +521,7 @@
   $('finQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();loadFin();}});
   $('finOnly').addEventListener('change',loadFin);
 
-  console.log('refatrix-importcost build ic-1120a');
+  console.log('refatrix-importcost build ic-1221a');
 
   // 포털 자동 로그인
   (function(){ const ps=portalSession(); if(ps&&ps.token){ if(ps.api)$('api').value=ps.api; $('lid').value='-'; $('pin').value='-'; setTimeout(()=>login(),30); } })();

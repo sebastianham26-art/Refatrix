@@ -24,7 +24,8 @@ test('L1 규칙 — 과목 분류 · 입력 정규화', () => {
   assert.equal(C.linkKind('5030'), 'import');
   assert.equal(C.linkKind('5040'), 'import');
   assert.equal(C.linkKind('6160'), 'freight');
-  assert.equal(C.linkKind('5010'), null);
+  assert.equal(C.linkKind('5010'), 'import', '0409 물품구매비용도 수입 인보이스');
+  assert.equal(C.linkKind('5020'), null);
   assert.equal(C.linkKind(null), null);
   assert.equal(C.normCostLink({}), undefined, 'cost_link 키 없음 = 유지');
   assert.deepEqual(C.normCostLink({ cost_link: { import_shipment_ids: ['3', 3, 0, -1, 'x'], freight_customer_id: '7', freight_common: 'yes' } }),
@@ -61,7 +62,7 @@ test('L3 E2E — 수입 인보이스 필수 → 분배 후보 자동 배치 · �
   const T = `CL${Date.now() % 100000}`;
 
   // ── 고정 데이터: 재무 과목 · 결재 카테고리 · 선적/배치 · 고객/매출 인보이스 · 계좌
-  for (const [code, name] of [['5030', '수입부대비용'], ['5040', '수입운송비'], ['6160', '운반비(매출출고)'], ['6130', '기타경비']]) {
+  for (const [code, name] of [['5010', '물품구매비용'], ['5030', '수입부대비용'], ['5040', '수입운송비'], ['6160', '운반비(매출출고)'], ['6130', '기타경비']]) {
     await q(`INSERT INTO categories(code, name, group_name) VALUES ($1,$2,'테스트') ON CONFLICT (code) DO NOTHING`, [code, name]);
   }
   const mkCat = async (name, code) => {
@@ -122,6 +123,25 @@ test('L3 E2E — 수입 인보이스 필수 → 분배 후보 자동 배치 · �
   assert.ok(ci && ci.approval, JSON.stringify(ci));
   assert.deepEqual(ci.approval.batch_ids, [batch]);
   assert.deepEqual(ci.approval.pending, [`${T}-INV2`]);
+
+  // ── ①-2 물품구매비용(5010): 인보이스 필수 · 연결은 보이지만 분배 대상 자동 선택은 없음(원가 이중 반영 방지)
+  const catGoods = await mkCat(`${T} 물품대금`, '5010');
+  const dg = (await ok('sebastian', 'POST', '/api/approvals', { ...base, category_id: catGoods, title: `${T} 물품`, orig_sub: 7000 })).id;
+  r = await call('sebastian', 'POST', `/api/approvals/${dg}/submit`);
+  assert.equal(r.code, 400); assert.equal(r.body.detail, 'import_invoice_required');
+  await ok('sebastian', 'PUT', `/api/approvals/${dg}`, { ...base, category_id: catGoods, title: `${T} 물품`, orig_sub: 7000, cost_link: { import_shipment_ids: [ship, ship2] } });
+  await ok('sebastian', 'POST', `/api/approvals/${dg}/submit`);
+  det = await ok('sebastian', 'GET', `/api/approvals/${dg}`);
+  assert.equal(det.cost_link.kind, 'import'); assert.equal(det.cost_link.fin_code, '5010');
+  assert.deepEqual(det.cost_link.import_shipment_ids, [ship, ship2]);
+  const pg = await planOf(dg);
+  assert.equal(pg.category_code, '5010');
+  await q(`UPDATE transactions SET status='actual', account_id=$2 WHERE id=$1`, [pg.id, acc]);
+  await F.syncApprovalByTxn(q, Number(pg.id), U.christopher.id);
+  const cg = (await ok('sebastian', 'GET', `/api/import-costs/finance-candidates?q=${T}`)).items.find((x) => x.id === Number(pg.id));
+  assert.equal(cg.approval.goods, true);
+  assert.deepEqual(cg.approval.invoices.map((x) => x.invoice_no), [`${T}-INV1`, `${T}-INV2`]);
+  assert.deepEqual(cg.approval.batch_ids, []); assert.deepEqual(cg.approval.pending, []);
 
   // ── ② 운반비: 고객 2곳 인보이스 → 예정 거래에 균등 배분 · 혼적이라 고객 NULL
   const d2 = (await ok('sebastian', 'POST', '/api/approvals', { ...base, category_id: catFr, title: `${T} 배송`, orig_sub: 901 })).id;

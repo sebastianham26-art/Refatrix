@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Refatrix ERP · 전자결재 · b20261215req</title>
+<title>Refatrix ERP · 전자결재 · b20261221goods</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -427,7 +427,7 @@ const ERRMSG={hr_decision_required:'급여 공제 여부를 먼저 결정하세�
  category_required:'카테고리를 선택하세요',amount_required:'예정금액을 입력하세요',title_required:'제목을 입력하세요',duplicate:'이미 있는 단계입니다',
  doc_not_found:'문서번호를 확인하세요',bad_user:'사용할 수 없는 사용자입니다',bad_comment:'댓글을 확인하세요',unauthorized:'로그인이 만료되었습니다. 다시 로그인하세요',commission_doc:'커미션 지급승인 문서는 재무 › 커미션에서 서명된 수령증을 올려 집행합니다',
  fixed_cost_choice_required:'이 카테고리는 고정비가 걸린 과목입니다 — 「고정비 선택」에서 어느 고정비(SAT·SUA 등)인지, 또는 「고정비 아님」을 고르세요',
- import_invoice_required:'수입부대비용·수입운송비는 「수입 인보이스」를 1건 이상 골라야 상신할 수 있습니다 — 나중에 원가로 반영됩니다',
+ import_invoice_required:'물품구매비용·수입부대비용·수입운송비는 「수입 인보이스」를 1건 이상 골라야 상신할 수 있습니다',
  freight_link_required:'운반비(매출출고)는 매출 인보이스 또는 고객을 고르거나 「공통 운반비」를 체크해야 상신할 수 있습니다',
  bad_import_invoice:'고른 수입 인보이스 중 삭제된 것이 있습니다 — 다시 고르세요',bad_invoice:'고른 매출 인보이스 중 취소된 것이 있습니다 — 다시 고르세요',
  bad_customer:'고객을 확인하세요',too_many_import_invoices:'수입 인보이스는 30건까지 고를 수 있습니다',use_editor:'임시저장 문서는 편집 화면에서 고칩니다',category_missing:'카테고리를 찾을 수 없습니다'};
@@ -799,7 +799,7 @@ function costLinkHtml(){
  if(c.kind==='import'||(c.imports||[]).length){
   const xs=c.imports||[];
   return `<div class="warn info" style="margin:10px 0">📦 <b>수입 인보이스</b> — ${xs.length?xs.map(x=>`<b>${esc(x.invoice_no)}</b> ${x.deleted?'<span class="flag">삭제됨</span>':x.cost_ready?'<span class="cl-ok">원가 승인됨</span>':'<span class="cl-wait">입고 배치 승인 전</span>'}`).join(' · '):'<span class="flag">미지정</span>'}
-   <br><span class="sub">집행되어 거래등록 실적이 되면 재무 › 수입 부대비용 분배의 「재무에서 가져오기」에서 이 인보이스 입고 건이 분배 대상으로 자동 선택되어 원가에 반영됩니다.</span></div>`;
+   <br><span class="sub">${clIsGoods(c.fin_code)?'이 인보이스의 물품대금입니다. 재고원가는 수입등록 단가로 반영되므로 수입 부대비용 분배에는 넣지 않습니다.':'집행되어 거래등록 실적이 되면 재무 › 수입 부대비용 분배의 「재무에서 가져오기」에서 이 인보이스 입고 건이 분배 대상으로 자동 선택되어 원가에 반영됩니다.'}</span></div>`;
  }
  const f=c.freight;
  return `<div class="warn info" style="margin:10px 0">🚚 <b>운반비 귀속</b> — ${!f?'<span class="flag">미지정</span>':f.common?'공통 운반비 (매출 비중 자동배분)':f.invoices.length?f.invoices.map(i=>`#${i.id}${i.sat_no?' '+esc(i.sat_no):''} · ${esc(i.customer_name)}`).join(', ')+(f.invoices.length>1?` <span class="sub">(건당 균등 배분)</span>`:''):`${esc(f.customer_name||'')} <span class="sub">(고객 공통)</span>`}
@@ -1254,7 +1254,7 @@ function repPaint(){
  }
  el.innerHTML=h;
 }
-/* ═════════ 0332 원가·운반비 연결 — 수입부대비용·수입운송비(5030·5040) → 수입 인보이스 · 운반비(매출출고)(6160) → 매출 인보이스/고객 ═════════
+/* ═════════ 0332 원가·운반비 연결 — 물품구매비용·수입부대비용·수입운송비(5010·5030·5040) → 수입 인보이스 · 운반비(매출출고)(6160) → 매출 인보이스/고객 ═════════
    작성(cd) · 내용 수정(cd revise) · 디렉터 분류 수정(mt) 공용. p = 'cd' | 'mt' */
 function clNew(){return{keys:[],lab:{},cust:null,invs:[],common:false,q:'',opt:null,optQ:null,loading:false,err:false};}
 function clFromDet(c){
@@ -1268,6 +1268,8 @@ function clKindOf(catId){
  const cat=B.categories.find(x=>same(x.id,catId)),fc=cat&&cat.fin_category_code;
  return !fc?null:(L.import_codes||[]).includes(fc)?'import':fc===L.freight_code?'freight':null;
 }
+const clFc=catId=>(B.categories.find(x=>same(x.id,catId))||{}).fin_category_code||null;
+const clIsGoods=fc=>!!(fc&&B.cost_link&&fc===B.cost_link.goods_code);   // 5010 물품대금 — 연결만, 분배 없음
 const clSt=p=>p==='mt'?(ui.meta&&ui.meta.cl):(ui.cd&&ui.cd.cl);
 const clCat=p=>p==='mt'?(ui.meta&&ui.meta.category_id):(ui.cd&&ui.cd.category_id);
 function clMissing(p){
@@ -1299,10 +1301,10 @@ function clLoadInv(p,cid){
 }
 function clPaint(p){
  const box=$('#cl-'+p),card=$('#clCard-'+p);if(!box||!card)return;
- const S=clSt(p),k=clKindOf(clCat(p));
+ const S=clSt(p),k=clKindOf(clCat(p)),goods=clIsGoods(clFc(clCat(p)));
  card.classList.toggle('hidden',!k||!S);if(!k||!S){box.innerHTML='';box.dataset.k='';return;}
  const ttl=$('#clTtl-'+p);
- if(ttl)ttl.innerHTML=k==='import'?'📦 수입 인보이스 <span class="req">*</span> <span class="sub">수입부대비용·수입운송비 — 어느 수입 건의 비용인지 고르면, 집행 후 수입 부대비용 분배에서 그 인보이스 입고 건으로 원가 반영됩니다</span>'
+ if(ttl)ttl.innerHTML=k==='import'?'📦 수입 인보이스 <span class="req">*</span> <span class="sub">'+(goods?'물품구매비용 — 어느 인보이스의 물품대금인지 고르세요. 재고원가는 수입등록 단가로 반영되므로 다시 분배하지 않습니다':'수입부대비용·수입운송비 — 어느 수입 건의 비용인지 고르면, 집행 후 수입 부대비용 분배에서 그 인보이스 입고 건으로 원가 반영됩니다')+'</span>'
   :'🚚 운반비 귀속 <span class="req">*</span> <span class="sub">운반비(매출출고) — 어느 매출(인보이스·고객)의 배송비인지 고르면 거래등록 운반비와 같이 고객별 손익에 잡힙니다</span>';
  if(k==='import'){
   if(S.opt==null&&!S.loading)clLoadImp(p);
@@ -1314,7 +1316,8 @@ function clPaint(p){
   if(box.dataset.k!=='import'){box.dataset.k='import';box.innerHTML=`<div class="cl-sel" data-r="sel"></div>
    <input class="inp" type="search" data-clq="${p}" value="${esc(S.q)}" placeholder="🔍 인보이스 번호 검색 (예: D26-…)">
    <div class="cl-list" data-r="list"></div>
-   <p class="sub" style="margin:6px 0 0">도착 전 선적도 고를 수 있습니다. 여러 인보이스에 걸친 비용이면 모두 고르세요 — 분배 화면이 입고 수량 비율로 나눕니다.</p>`;}
+   <p class="sub" style="margin:6px 0 0">도착 전 선적도 고를 수 있습니다. 여러 인보이스에 걸친 비용이면 모두 고르세요<span data-r="dist"> — 분배 화면이 입고 수량 비율로 나눕니다</span>.</p>`;}
+  box.querySelector('[data-r="dist"]').classList.toggle('hidden',goods);
   box.querySelector('[data-r="sel"]').innerHTML=chips||'<span class="sub">아직 선택 없음</span>';
   box.querySelector('[data-r="list"]').innerHTML=rows;
   return;

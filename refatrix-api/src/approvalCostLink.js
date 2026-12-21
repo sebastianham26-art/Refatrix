@@ -4,6 +4,7 @@
 //     · 5030 수입부대비용 / 5040 수입운송비 → 수입 인보이스(입고 선적 · 선적 없는 수입배치)
 //         → 집행되어 거래등록 실적이 되면, 수입 부대비용 분배 화면의 「재무에서 가져오기」가
 //           그 인보이스의 승인된 수입배치를 분배 대상으로 자동 선택한다(원가 반영은 기존 분배·승인 절차 그대로).
+//     · 5010 물품구매비용 → 같은 수입 인보이스를 고르되 연결 표시만(원가는 수입등록 단가로 이미 반영)
 //     · 6160 운반비(매출출고) → 매출 인보이스(균등 배분) · 고객 · 또는 「공통(매출비중 자동배분)」
 //         → 결재의 자금계획 예정 거래에 거래등록과 같은 운반비 태그(transactions.customer_id + transaction_freight_allocations)를 단다.
 //           실적 거래는 태그가 비어 있을 때만 채운다(거래등록에서 직접 고른 태그는 덮어쓰지 않음).
@@ -11,7 +12,10 @@
 //   전자결재 라우트는 이 모듈 함수만 부른다(거래·재고 테이블 SQL 은 여기에).
 import { n } from './approval.js';
 
-export const IMPORT_COST_CODES = ['5030', '5040'];
+// 0409(디렉터 2026-12-21) 5010 물품구매비용도 수입 인보이스를 고른다. 단, 물품대금은 수입등록 단가로 이미 재고원가에 들어 있으므로
+//   부대비용 분배 대상 자동 선택에는 쓰지 않는다(원가 이중 반영 방지) — importLinksForTxns 참고.
+export const GOODS_COST_CODE = '5010';
+export const IMPORT_COST_CODES = [GOODS_COST_CODE, '5030', '5040'];
 export const FREIGHT_CODE = '6160';
 export const MAX_LINK_IDS = 30;
 
@@ -313,17 +317,19 @@ export async function importLinksForTxns(q, txnIds) {
   const ids = (txnIds || []).map(Number).filter(Boolean);
   if (!ids.length || !(await costLinkReady(q))) return {};
   const rows = (await q(
-    `SELECT p.txn_id, d.id AS doc_id, d.doc_no, d.title, d.import_shipment_ids, d.import_batch_ids
-       FROM approval_payments p JOIN approval_documents d ON d.id=p.document_id AND d.deleted_at IS NULL
+    `SELECT p.txn_id, t.category_code, d.id AS doc_id, d.doc_no, d.title, d.import_shipment_ids, d.import_batch_ids
+       FROM approval_payments p JOIN transactions t ON t.id=p.txn_id JOIN approval_documents d ON d.id=p.document_id AND d.deleted_at IS NULL
       WHERE p.txn_id = ANY($1::bigint[]) AND (d.import_shipment_ids IS NOT NULL OR d.import_batch_ids IS NOT NULL)`, [ids])).rows;
   const m = {};
   for (const r of rows) {
     const imp = await describeImports(q, (r.import_shipment_ids || []).map(Number), (r.import_batch_ids || []).map(Number));
+    const goods = r.category_code === GOODS_COST_CODE;   // 물품대금 — 인보이스 표시만, 분배 대상 자동 선택 없음
     m[Number(r.txn_id)] = {
+      goods,
       doc_id: Number(r.doc_id), doc_no: r.doc_no, title: r.title,
       invoices: imp.map((x) => ({ invoice_no: x.invoice_no, cost_ready: x.cost_ready, approved_batch_ids: x.approved_batch_ids })),
-      batch_ids: [...new Set(imp.flatMap((x) => x.approved_batch_ids))],
-      pending: imp.filter((x) => !x.cost_ready).map((x) => x.invoice_no),
+      batch_ids: goods ? [] : [...new Set(imp.flatMap((x) => x.approved_batch_ids))],
+      pending: goods ? [] : imp.filter((x) => !x.cost_ready).map((x) => x.invoice_no),
     };
   }
   return m;

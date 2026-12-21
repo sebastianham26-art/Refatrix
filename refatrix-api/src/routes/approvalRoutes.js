@@ -12,7 +12,7 @@ import { syncApprovalDoc, paymentFinanceMap, paymentLinkStates, approvalFinReady
   replaceReady, normReplaceIds, recurringCandidates, saveReplaceIds, replacesForDoc, copyReplaceIds,
   ruleChoiceReady, normRuleChoice, fixedCostRules, applyRuleChoice, ruleChoiceMissing, ruleChoiceForDoc, recategorizeDocActuals } from '../approvalFinance.js';   // 0258 자금 연동
 import { costLinkReady, normCostLink, saveCostLink, costLinkMissing, costLinkForDoc, costLinkSummary, copyCostLink,
-  importInvoiceOptions, freightCustomers, freightInvoices, IMPORT_COST_CODES, FREIGHT_CODE } from '../approvalCostLink.js';   // 0332 원가·운반비 연결
+  importInvoiceOptions, freightCustomers, freightInvoices, IMPORT_COST_CODES, GOODS_COST_CODE, FREIGHT_CODE } from '../approvalCostLink.js';   // 0332 원가·운반비 연결
 import { commissionApprovalReady, linkForDoc, invoicePayHistory } from '../commissionApproval.js';   // 0287 커미션 지급승인 문서
 import {
   APPROVAL_FILE_BODY_LIMIT, APPROVAL_FILE_MAX_BYTES, fileMaxBytes, fileExt, KINDS, EXEC_KINDS, PAY_METHODS, STEP_LABEL, REQUEST_KIND,
@@ -263,7 +263,7 @@ function draftFields(body) {
     shares: Array.isArray(b.shares) ? [...new Set(b.shares.map(Number).filter(Boolean))] : [],
     replaces: normReplaceIds(b.replaces_txn_ids),   // 0313 대체할 고정비 회차(null = 입력 없음 → 유지)
     rc: normRuleChoice(b),                          // 0314 고정비 선택(SAT·SUA… / 고정비 아님 / 직접)
-    cost: normCostLink(b),                          // 0332 수입 인보이스(5030·5040) · 운반비 귀속(6160) — undefined = 유지
+    cost: normCostLink(b),                          // 0332 수입 인보이스(5010·5030·5040) · 운반비 귀속(6160) — undefined = 유지
   };
 }
 // 임시저장 문서의 회차를 새 일정으로 교체(집행 전이라 안전)
@@ -459,7 +459,7 @@ export default async function approvalRoutes(app) {
       kinds: KINDS, exec_kinds: EXEC_KINDS, pay_methods: PAY_METHODS, step_label: STEP_LABEL,
       currencies: CURRENCIES, payment_types: PAYMENT_TYPE_LABEL, freqs: FREQS, schedule_max: SCHEDULE_MAX,
       file_max_bytes: APPROVAL_FILE_MAX_BYTES,
-      cost_link: { ready: await costLinkReady(query), import_codes: IMPORT_COST_CODES, freight_code: FREIGHT_CODE },   // 0332
+      cost_link: { ready: await costLinkReady(query), import_codes: IMPORT_COST_CODES, goods_code: GOODS_COST_CODE, freight_code: FREIGHT_CODE },   // 0332
       unread,
     };
   });
@@ -791,7 +791,7 @@ export default async function approvalRoutes(app) {
       // 0314 고정비 과목(세금과공과 등)은 어느 고정비인지(또는 고정비 아님) 골라야 상신 — 이중 계상 방지
       const missRules = await ruleChoiceMissing(q, id);
       if (missRules) throw new Stop('bad_input', { detail: 'fixed_cost_choice_required', rules: missRules });
-      // 0332 수입부대비용·수입운송비는 수입 인보이스, 운반비(매출출고)는 매출 인보이스·고객(또는 공통)을 골라야 상신
+      // 0332 물품구매비용·수입부대비용·수입운송비는 수입 인보이스, 운반비(매출출고)는 매출 인보이스·고객(또는 공통)을 골라야 상신
       await saveCostLink(q, id, undefined);   // 카테고리에 맞지 않는 옛 선택 정리
       const missCost = await costLinkMissing(q, id);
       if (missCost) throw new Stop('bad_input', { detail: missCost });
@@ -1284,7 +1284,7 @@ export default async function approvalRoutes(app) {
     });
   });
 
-  // 0332 작성 화면 목록 — 수입 인보이스(5030·5040) · 운반비 고객/매출 인보이스(6160). 모든 기안자가 쓴다(원가 금액 없음).
+  // 0332 작성 화면 목록 — 수입 인보이스(5010·5030·5040) · 운반비 고객/매출 인보이스(6160). 모든 기안자가 쓴다(원가 금액 없음).
   app.get('/api/approvals/import-invoices', guard, async (req) => {
     if (!(await costLinkReady(query))) return { ready: false, items: [] };
     const include = String(req.query.include || '').split(',').filter((k) => /^[SB]\d+$/.test(k)).slice(0, 30);
