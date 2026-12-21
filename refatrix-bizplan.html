@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1221prev</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1221asg</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -112,6 +112,22 @@ tr.wrow td{color:var(--hi)}
 .cust textarea.xa:disabled{background:#f5f5f5;color:#484848}
 .cust .xmiss{color:#cc0008;font-size:13px;margin:6px 0 0}
 .cust .xmiss:empty{display:none}
+.rp2{display:flex;flex-direction:column;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}
+.rp2:last-child{border-bottom:0}
+.rp2 .rh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;font-weight:700}
+.rp2 .pc{font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.rp2 .pc.ok{background:#e3f3e0;color:#0a6a00}
+.rp2 .pc.bad{background:#fde7e8;color:#b0000a}
+.rp2 .pc.na{background:var(--card2);color:var(--mut)}
+.rp2 .bar2{position:relative;height:14px;border-radius:7px;background:var(--card2)}
+.rp2 .bar2 i{display:block;height:100%;border-radius:7px;max-width:100%}
+.rp2 .bar2 .tgm{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;background:#111;border-radius:2px}
+.rp2 .rv{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--mut)}
+.rp2 .rv b{color:#111;font-variant-numeric:tabular-nums}
+.rp2 .rv .sh{color:#b0000a;font-weight:700}
+.rp2 .rv .ex{color:#0a6a00;font-weight:700}
+.rpLeg{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);margin:2px 0 4px}
+.rpLeg i{display:inline-block;width:3px;height:12px;background:#111;border-radius:2px}
 </style>
 </head>
 <body>
@@ -619,7 +635,11 @@ function drawTop(){
  $('annual').textContent=fmt(total);
  const dT=sum(dAmt);$('annualSub').textContent='Meta de la empresa '+fmt(dT)+' · avance '+(dT?Math.round(total/dT*100):0)+'% · '+per.reduce((n,p)=>n+(S.data[p.id]||[]).length,0)+' clientes';
  const topRep=Math.max(...per.map(p=>sum(p.m)),1);
- $('repBars').innerHTML=per.length?per.map(p=>`<div class="rp"><span>${esc(p.n)}</span><span class="bar"><i style="width:${sum(p.m)/topRep*100}%;background:${p.c}"></i></span><span class="num">${fmt(sum(p.m))}</span></div>`).join(''):'<p class="note">Aún no hay vendedores en el plan.</p>';
+ const asgOf=id=>{const T=sum(dAmt);if(S.dir.rep&&S.dir.rep[id]!=null&&(typeof isDirUser!=='function'||isDirUser()||S.dir.rep[id]))return T*(+S.dir.rep[id]||0)/100;if(id===S.me&&S.myPct!=null)return T*S.myPct/100;return null};
+ $('repBars').innerHTML=per.length?'<div class="rpLeg"><i></i> Meta asignada por la empresa · barra = plan capturado</div>'+per.map(p=>{const cap=sum(p.m),asg=asgOf(p.id),has=asg!=null&&asg>0,sc=Math.max(cap,has?asg:0,1),pc=has?Math.round(cap/asg*100):null,ok=has&&cap>=asg-0.5;
+  return `<div class="rp2"><div class="rh"><span>${esc(p.n)}</span>${has?`<span class="pc ${ok?'ok':'bad'}">${ok?'✓ ':''}${pc}%</span>`:`<span class="pc na">${asg===null?'—':'Sin asignación'}</span>`}</div>
+  <div class="bar2" title="Plan ${fmt(cap)}${has?' · asignado '+fmt(asg)+' · '+pc+'%':''}"><i style="width:${cap/sc*100}%;background:${p.c}"></i>${has?`<b class="tgm" style="left:${asg/sc*100}%"></b>`:''}</div>
+  <div class="rv"><span>Plan <b>${fmt(cap)}</b>${has?` de <b>${fmt(asg)}</b> asignado`:''}</span>${has?(ok?`<span class="ex">${cap-asg>0.5?'+'+fmt(cap-asg)+' arriba':'Meta cubierta'}</span>`:`<span class="sh">Falta ${fmt(asg-cap)}</span>`):''}</div></div>`}).join(''):'<p class="note">Aún no hay vendedores en el plan.</p>';
  const wmT=(isDirV()||S.wf.staff)?willM():z(),raw=Math.max(...dAmt.map((v,i)=>v+wmT[i]),...months,1),stp=niceStep(raw/4),cmax=stp*Math.ceil(raw/stp),kk2=v=>v>=1e6?'$'+(+(v/1e6).toFixed(2))+'M':v>=1e3?'$'+Math.round(v/1e3)+'k':'$'+v;
  $('chart').innerHTML=Array.from({length:Math.round(cmax/stp)+1},(_,k)=>`<div class="yax" style="bottom:${k*stp/cmax*100}%"><span>${kk2(k*stp)}</span></div>`).join('').replace(/^/,'<div class="ylay">')+'</div>'+M.map((_,i)=>`<div class="col2${PEAK[i]?' cpk':''}" title="${M[i]}: meta ${fmt(dAmt[i])} (${r2(S.dir.pct[i])}%)${wmT[i]?' + meta propia del director '+fmt(wmT[i]):''} · capturado ${fmt(months[i])}"><span class="tbw"><i class="tb" style="height:${dAmt[i]/cmax*100}%">${wmT[i]?'':`<em>${r2(S.dir.pct[i])}%</em>`}</i>${wmT[i]?`<i class="twl" style="height:${wmT[i]/cmax*100}%"><em>${r2(S.dir.pct[i])}%</em></i>`:''}</span><span class="st2">${per.map(p=>`<span style="height:${p.m[i]/cmax*100}%;background:${p.c}"></span>`).join('')}</span></div>`).join('');
  $('mlab').innerHTML=M.map((m,i)=>`<span class="${PEAK[i]?'lpk':''}">${m}${EXPO[i]?`<b class="dotx" title="${EXPO[i]}"></b>`:''}${ARR[i]?`<b class="dotx" style="background:var(--o)" title="Llega ${ARR[i].t} · ${ARR[i].d}"></b>`:''}</span>`).join('');
@@ -1087,7 +1107,7 @@ const EX={
 'Hoy, 19 de diciembre, cierra el pedido que llega en abril.':'오늘 12월 19일은 4월 도착분 주문 마감일입니다.',
 'O fija la meta: llegar al equilibrio en':'또는 목표를 정하기: 손익분기 도달 월',
 'Flujo de caja positivo desde':'현금흐름 흑자 전환',
-'Volver':'돌아가기','Actividad para la venta adicional':'추가 판매 활동','Obligatoria en cada mes con monto: escribe qué harás (visitas, promoción, kit, cliente nuevo…) para lograr esa venta.':'금액을 넣은 달은 반드시 작성: 그 매출을 위해 무엇을 할지(방문, 프로모션, 키트, 신규 고객…) 적어 주세요.','OBLIGATORIO: ¿qué harás para vender este monto? (visita, promo, kit, cliente nuevo…)':'필수: 이 금액을 팔기 위해 무엇을 하나요? (방문, 프로모션, 키트, 신규 고객…)','Si pones monto arriba, escribe aquí qué harás para venderlo':'위에 금액을 넣으면 여기에 판매 활동을 적으세요','Cualquiera puede agregar una nota con un evento o plan del mes. Se muestra quién la escribió.':'누구나 월별 행사·계획 메모를 남길 수 있습니다. 작성자가 함께 표시됩니다.','Evento, promoción o plan para este mes…':'이달의 행사·프로모션·계획…','Escribe la nota primero':'메모를 먼저 입력하세요','¿Borrar? Toca otra vez':'삭제할까요? 한 번 더 누르세요','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
+'Volver':'돌아가기','Plan':'계획','de':'/','asignado':'할당','Meta asignada por la empresa · barra = plan capturado':'회사 할당 목표 · 막대 = 입력한 계획','Sin asignación':'할당 없음','Meta cubierta':'목표 달성','Actividad para la venta adicional':'추가 판매 활동','Obligatoria en cada mes con monto: escribe qué harás (visitas, promoción, kit, cliente nuevo…) para lograr esa venta.':'금액을 넣은 달은 반드시 작성: 그 매출을 위해 무엇을 할지(방문, 프로모션, 키트, 신규 고객…) 적어 주세요.','OBLIGATORIO: ¿qué harás para vender este monto? (visita, promo, kit, cliente nuevo…)':'필수: 이 금액을 팔기 위해 무엇을 하나요? (방문, 프로모션, 키트, 신규 고객…)','Si pones monto arriba, escribe aquí qué harás para venderlo':'위에 금액을 넣으면 여기에 판매 활동을 적으세요','Cualquiera puede agregar una nota con un evento o plan del mes. Se muestra quién la escribió.':'누구나 월별 행사·계획 메모를 남길 수 있습니다. 작성자가 함께 표시됩니다.','Evento, promoción o plan para este mes…':'이달의 행사·프로모션·계획…','Escribe la nota primero':'메모를 먼저 입력하세요','¿Borrar? Toca otra vez':'삭제할까요? 한 번 더 누르세요','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
 'Clientes y montos que tú mismo vas a trabajar. No se suma a la meta que se reparte entre los vendedores.':'디렉터가 직접 챙길 고객과 금액입니다. 영업사원에게 배분되는 목표에는 더해지지 않습니다.',
 'No se suma a tu meta asignada.':'내 할당 목표에는 포함되지 않습니다.',
 'Sin clientes todavía.':'아직 고객이 없습니다.',
@@ -1158,6 +1178,9 @@ const RULES=[
  [/^Total si se venden los (\d+) kits \(con (\d+)%\)$/,(m,n,d)=>`키트 ${n}세트 전량 판매 시 합계 (${d}% 할인)`],
  [/^Venta real (\d{4}) \(ERP, sin IVA(?:, al ([\d/]+))?\)( · ejemplo)?$/,(m,y,t,e)=>`${y} 실제 매출 (ERP, IVA 제외${t?', '+t+' 기준':''})${e?' · 예시':''}`],
  [/^Meta (\d{4}) vs real (\d{4}): (.+)$/,(m,a,b,p)=>`${a} 목표 vs ${b} 실적: ${p}`],
+ [/^Plan (\$[\d,.]+) de (\$[\d,.]+) asignado$/,(m,a,b)=>`계획 ${a} / 할당 ${b}`],
+ [/^\+(\$[\d,.]+) arriba$/,(m,a)=>`+${a} 초과`],
+ [/^Falta (\$[\d,.]+)$/,(m,a)=>`${a} 부족`],
  [/^(\d+) productos para «(.+)» · ↑↓ y Enter para elegir$/,(m,n,q)=>`«${q}» 제품 ${n}개 · ↑↓ 후 Enter로 선택`],
  [/^llega (Ene|Feb|Mar|Abr|May|Jun|Jul|Ago|Sep|Oct|Nov|Dic)$/,(m,a)=>MESL[MES.indexOf(a)]+' 도착'],
  [/^Hola, (.+): tu meta (\d{4})$/,(m,n,y)=>`${n}님의 ${y} 목표`],
