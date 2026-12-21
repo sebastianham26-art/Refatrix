@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1220will</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1220days</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -69,6 +69,9 @@ button.arm{color:#fff!important;background:var(--r)!important;border-color:var(-
 .wtbl td.wc{min-width:280px;text-align:left}
 .wtbl td.wc select,.wtbl td.wc input{display:block;width:100%;max-width:none;box-sizing:border-box;margin:0}
 .wtbl td.wc input{margin-top:6px;text-align:left}
+.wtbl td.wc label.wd{display:flex;align-items:center;gap:6px;margin-top:6px;white-space:nowrap}
+.wtbl td.wc label.wd input{display:inline-block;width:76px;margin:0;text-align:right}
+.wtbl .wm{font-size:12px;background:var(--y);padding:1px 6px;border-radius:4px;color:#111}
 .wtbl input.money{min-width:104px}
 tr.wrow td{color:#8a4b00}
 .sch .b .stk{display:flex;flex-direction:column-reverse;width:100%;height:100%}
@@ -770,7 +773,7 @@ $('presets').addEventListener('click',e=>{const b=e.target.closest('[data-pre]')
 $('cbar').addEventListener('click',async e=>{const b=e.target.closest('[data-cf]');if(!b)return;b.disabled=true;
  try{await saveDir();for(const c of Object.values(S.data).flat())if(c._dirty)await saveRow(c);for(const w of S.will||[])if(w._dirty)await saveWill(w);const r=await api('POST','/api/bizplan/'+YEAR+'/confirm',{confirmed:b.dataset.cf==='ok'});S.ver=r.version;await reload(true);toast(b.dataset.cf==='ok'?'Plan confirmado: la captura quedó bloqueada':'Plan reabierto')}catch(err){toast('No se pudo: '+err.message);b.disabled=false}});
 
-function willFrom(r){return{id:'w'+r.id,rowId:r.id,kind:r.customer_id?'exist':(r.tmp_no?'new':''),cid:r.customer_id,tmp:r.tmp_no,note:r.note||'',amt:(r.extra||z()).map(Number)}}
+function willFrom(r){return{id:'w'+r.id,rowId:r.id,kind:r.customer_id?'exist':(r.tmp_no?'new':''),cid:r.customer_id,tmp:r.tmp_no,note:r.note||'',days:r.pay_days!=null?+r.pay_days:null,amt:(r.extra||z()).map(Number)}}
 function markWill(w){w._dirty=true;setSync();clearTimeout(saveTimers[w.id]);saveTimers[w.id]=setTimeout(()=>saveWill(w),700)}
 async function saveWill(w){if(!w._dirty)return;w._dirty=false;w._saving=true;inflight++;setSync();
  try{const r=await api('PUT','/api/bizplan/customers/'+w.rowId,{mode:w.kind||'none',customer_id:w.cid,note:w.note,pay_days:willDays(w),extra:w.amt});S.ver=r.version;lastSaved=new Date();lastErr=null;
@@ -788,7 +791,7 @@ const WILL={cid:v=>+v,newTmp:()=>{},save:w=>markWill(w),
 //   Clientes + monto por mes. NO se suma a la meta que se reparte entre los vendedores (S.dir).
 //   S.wf.staff = mostrar a los vendedores · S.wf.scen = incluir en la gráfica de equilibrio · S.wf.purchase = incluir en flujo y compra
 function willM(){const m=z();(S.will||[]).forEach(w=>w.amt.forEach((v,i)=>m[i]+=+v||0));return m}
-function willDays(w){const m=w.kind==='exist'&&CBY[w.cid];return m?(+m.days||0):30}
+function willDays(w){if(w.days!=null&&w.days!=='')return Math.max(0,+w.days||0);const m=w.kind==='exist'&&CBY[w.cid];return m?(+m.days||0):30}
 function wName(w){return w.kind==='new'?tmpName(w.tmp)+(w.note?' · '+w.note:''):w.kind==='exist'?(CBY[w.cid]?.n||'Cliente '+w.cid):'(sin cliente)'}
 function willIs(cid){return (S.will||[]).some(w=>w.kind==='exist'&&String(w.cid)===String(cid))||(S.willTaken||[]).some(x=>String(x)===String(cid))}
 function canWill(){return S.me==='dir'&&!S.conf&&(typeof isDirUser!=='function'||isDirUser())}
@@ -797,19 +800,20 @@ function drawWill(force){const box=$('willBox');if(!box)return;const ed=canWill(
  [['wfStaff','staff'],['wfScen','scen'],['wfBuy','purchase']].forEach(([id,k])=>{const e=$(id);if(e){e.checked=!!S.wf[k];e.disabled=!canFlag()}});
  if(!force&&box.contains(document.activeElement)&&box.dataset.n===String(L.length)){refreshWill();return}
  box.dataset.n=String(L.length);const wm=willM();
- box.innerHTML=`<div class="scroll"><table class="wtbl"><thead><tr><th style="text-align:left">Cliente</th>${MH()}<th>Total</th><th></th></tr></thead><tbody>${L.map(w=>`<tr data-w="${w.id}"><td class="wc"><select data-wf="pick" aria-label="Cliente" ${dis}><option value="" ${!w.kind?'selected':''}>— Elegir cliente —</option><option value="new" ${w.kind==='new'?'selected':''}>${w.kind==='new'?tmpName(w.tmp)+' (cliente nuevo temporal)':'+ Cliente nuevo (temporal)'}</option><optgroup label="Clientes del ERP">${CUSTS.map(m=>{const mine=w.kind==='exist'&&String(w.cid)===String(m.id),o=mine?null:ownerOf(m.id);return `<option value="${esc(String(m.id))}" ${mine?'selected':''} ${o?'disabled':''}>${esc(m.n)}${m.code?' ('+esc(m.code)+')':''}${o?' · asignado a '+esc(o==='__will'?'Director':(REPS.find(x=>x.id===o)?.n||'')):''}</option>`}).join('')}</optgroup></select>${w.kind==='new'?`<input class="note2" value="${esc(w.note||'')}" data-wf="note" placeholder="Referencia: nombre, zona…" aria-label="Referencia del cliente nuevo" ${dis}>`:''}</td>${w.amt.map((v,i)=>`<td><input class="money" type="number" min="0" step="1000" value="${v||''}" data-wf="a" data-m="${i}" aria-label="${M[i]} monto" ${dis}></td>`).join('')}<td class="num" data-wo="t">${fmt(sum(w.amt))}</td><td>${ed?`<button class="x" data-wact="del" aria-label="Quitar cliente">✕</button>`:''}</td></tr>`).join('')||`<tr><td colspan="15" class="note" style="text-align:left">Sin clientes todavía.</td></tr>`}
+ box.innerHTML=`<div class="scroll"><table class="wtbl"><thead><tr><th style="text-align:left">Cliente</th>${MH()}<th>Total</th><th></th></tr></thead><tbody>${L.map(w=>`<tr data-w="${w.id}"><td class="wc"><select data-wf="pick" aria-label="Cliente" ${dis}><option value="" ${!w.kind?'selected':''}>— Elegir cliente —</option><option value="new" ${w.kind==='new'?'selected':''}>${w.kind==='new'?tmpName(w.tmp)+' (cliente nuevo temporal)':'+ Cliente nuevo (temporal)'}</option><optgroup label="Clientes del ERP">${CUSTS.map(m=>{const mine=w.kind==='exist'&&String(w.cid)===String(m.id),o=mine?null:ownerOf(m.id);return `<option value="${esc(String(m.id))}" ${mine?'selected':''} ${o?'disabled':''}>${esc(m.n)}${m.code?' ('+esc(m.code)+')':''}${o?' · asignado a '+esc(o==='__will'?'Director':(REPS.find(x=>x.id===o)?.n||'')):''}</option>`}).join('')}</optgroup></select>${w.kind==='new'?`<input class="note2" value="${esc(w.note||'')}" data-wf="note" placeholder="Referencia: nombre, zona…" aria-label="Referencia del cliente nuevo" ${dis}>`:''}${w.kind?`<label class="wd note">Crédito <input type="number" min="0" max="365" step="1" value="${willDays(w)}" data-wf="days" aria-label="Días de crédito" ${dis}> días${w.kind==='exist'&&CBY[w.cid]&&willDays(w)!==(+CBY[w.cid].days||0)?` <span class="wm">ERP: ${+CBY[w.cid].days||0}</span>`:''}</label>`:''}</td>${w.amt.map((v,i)=>`<td><input class="money" type="number" min="0" step="1000" value="${v||''}" data-wf="a" data-m="${i}" aria-label="${M[i]} monto" ${dis}></td>`).join('')}<td class="num" data-wo="t">${fmt(sum(w.amt))}</td><td>${ed?`<button class="x" data-wact="del" aria-label="Quitar cliente">✕</button>`:''}</td></tr>`).join('')||`<tr><td colspan="15" class="note" style="text-align:left">Sin clientes todavía.</td></tr>`}
  <tr class="sum"><td>Total meta propia</td>${wm.map((v,i)=>`<td class="num" data-wo="m${i}">${fmt(v)}</td>`).join('')}<td class="num" data-wo="mt">${fmt(sum(wm))}</td><td></td></tr></tbody></table></div>${ed?`<div class="acts"><button class="add" data-wact="add">+ Agregar cliente</button></div>`:''}`;
  shade(box)}
 function refreshWill(){const box=$('willBox');if(!box)return;(S.will||[]).forEach(w=>{const t=box.querySelector(`tr[data-w="${w.id}"] [data-wo=t]`);if(t)t.textContent=fmt(sum(w.amt))});const wm=willM();wm.forEach((v,i)=>{const e=box.querySelector(`[data-wo=m${i}]`);if(e)e.textContent=fmt(v)});const t=box.querySelector('[data-wo=mt]');if(t)t.textContent=fmt(sum(wm))}
 function willNums(){const wm=willM(),team=teamMonths(),st=(id,t)=>{const e=$(id);if(e)e.textContent=t};wm.forEach((v,i)=>{st('dw'+i,fmt(v));st('dt'+i,fmt(v+team[i]))});st('dwT',fmt(sum(wm)));st('dtT',fmt(sum(wm)+sum(team)))}
 function drawWillStaff(){const e=$('shWill');if(!e)return;const L=S.will||[],show=!isDirV()&&!!S.wf.staff&&L.length>0;e.style.display=show?'':'none';if(!show)return;const wm=willM();
- e.innerHTML=`<h3 class="sub2" style="margin:0">Meta propia del director · ${fmt(sum(wm))}</h3><p class="note" style="margin:4px 0 8px">No se suma a tu meta asignada.</p><div class="scroll"><table><thead><tr><th style="text-align:left">Cliente</th>${MH()}<th>Total</th></tr></thead><tbody>${L.map(w=>`<tr><td style="text-align:left">${esc(wName(w))}</td>${w.amt.map(v=>`<td class="num">${v?fmt(v):''}</td>`).join('')}<td class="num">${fmt(sum(w.amt))}</td></tr>`).join('')}<tr class="sum"><td>Total meta propia</td>${wm.map(v=>`<td class="num">${fmt(v)}</td>`).join('')}<td class="num">${fmt(sum(wm))}</td></tr></tbody></table></div>`;shade(e)}
+ e.innerHTML=`<h3 class="sub2" style="margin:0">Meta propia del director · ${fmt(sum(wm))}</h3><p class="note" style="margin:4px 0 8px">No se suma a tu meta asignada.</p><div class="scroll"><table><thead><tr><th style="text-align:left">Cliente</th>${MH()}<th>Total</th></tr></thead><tbody>${L.map(w=>`<tr><td style="text-align:left">${esc(wName(w))} <span class="note">· ${willDays(w)} días</span></td>${w.amt.map(v=>`<td class="num">${v?fmt(v):''}</td>`).join('')}<td class="num">${fmt(sum(w.amt))}</td></tr>`).join('')}<tr class="sum"><td>Total meta propia</td>${wm.map(v=>`<td class="num">${fmt(v)}</td>`).join('')}<td class="num">${fmt(sum(wm))}</td></tr></tbody></table></div>`;shade(e)}
 {const _ds=drawStaff;drawStaff=function(){_ds();drawWillStaff()};const _dn=drawDirNums;drawDirNums=function(){_dn();willNums()};
  const _dt=drawTop;drawTop=function(){_dt();const t=sum(willM());if(isDirV()&&t&&$('annualSub'))$('annualSub').textContent+=' · meta propia del director '+fmt(t)};
  const _al=all;all=function(){_al();drawWill()}}
 $('willBox').addEventListener('input',e=>{const el=e.target,f=el.dataset.wf;if(!f)return;const tr=el.closest('tr[data-w]'),w=(S.will||[]).find(x=>x.id===tr?.dataset.w);if(!w)return;
- if(f==='pick'){const v=el.value;if(v==='new'){if(w.kind!=='new'){w.kind='new';w.cid=null;w.note='';WILL.newTmp(w)}}else if(v){w.kind='exist';w.cid=WILL.cid(v);w.note=''}else{w.kind='';w.cid=null}WILL.save(w);all();return}
+ if(f==='pick'){const v=el.value;if(v==='new'){if(w.kind!=='new'){w.kind='new';w.cid=null;w.note='';w.days=30;WILL.newTmp(w)}}else if(v){w.kind='exist';w.cid=WILL.cid(v);w.note='';w.days=+(CBY[w.cid]?.days)||0}else{w.kind='';w.cid=null}WILL.save(w);all();drawWill(true);$('willBox').querySelector(`tr[data-w="${w.id}"] select`)?.focus();return}
  if(f==='note'){w.note=el.value;WILL.save(w);return}
+ if(f==='days'){w.days=Math.max(0,Math.round(+el.value||0));WILL.save(w);drawTop();return}
  if(f==='a'){w.amt[+el.dataset.m]=Math.max(0,+el.value||0);WILL.save(w);refreshWill();drawTop()}});
 $('willBox').addEventListener('click',async e=>{const b=e.target.closest('[data-wact]');if(!b)return;
  if(b.dataset.wact==='add'){b.disabled=true;try{await WILL.add();all();const s=$('willBox').querySelectorAll('select');s[s.length-1]?.focus()}catch(err){toast('No se pudo agregar: '+err.message);b.disabled=false}return}
