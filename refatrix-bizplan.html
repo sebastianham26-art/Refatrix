@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1221po</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1221top20</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -280,7 +280,7 @@ select.name{flex:1 1 260px;min-height:44px;border-radius:10px;border:1px solid v
 </section>
 <section class="wrap" id="stkBox">
  <div class="tgh"><h2 style="font-size:22px;margin:4px 0 4px">Stock vs plan 2027</h2><label class="wtg"><input type="checkbox" id="tgStk" checked> Mostrar</label></div>
- <p class="note" style="margin:0 0 10px">Las 10 piezas con más stock de cada categoría. Disponible = stock de hoy + lo que viene en tránsito + lo comprado que aún no se embarca (pedidos registrados en Compras). Plan = piezas de todo 2027 que los vendedores capturaron por cliente (los kits se cuentan por sus piezas). No incluye las compras futuras del borrador.</p>
+ <p class="note" style="margin:0 0 10px">Las 20 piezas con más stock de cada categoría. Disponible = stock de hoy + lo que viene en tránsito + lo comprado que aún no se embarca (pedidos registrados en Compras). Plan = piezas de todo 2027 que los vendedores capturaron por cliente (los kits se cuentan por sus piezas). No incluye las compras futuras del borrador.</p>
  <div id="stkBody"></div>
 </section>
 
@@ -971,7 +971,7 @@ function xMissHtml(c){const m=xMiss(c);return m.length?`<b>Falta describir la ac
 function xPh(v){return +v>0?'OBLIGATORIO: ¿qué harás para vender este monto? (visita, promo, kit, cliente nuevo…)':'Si pones monto arriba, escribe aquí qué harás para venderlo'}
 function updXRow(card,c,m){const ta=card.querySelector(`[data-f=xn][data-m="${m}"]`);if(ta){const req=+c.extra[m]>0&&!ta.value.trim();ta.classList.toggle('req',req);ta.placeholder=xPh(c.extra[m])}const e=card.querySelector('[data-o=xmiss]');if(e)e.innerHTML=xMissHtml(c)}
 
-const STKSRC=()=>api('GET','/api/bizplan/stock/top?per=10');
+const STKN=20;const STKSRC=()=>api('GET','/api/bizplan/stock/top?per='+STKN);
 // ---------- 1221j: stock vs plan — 6 categorías · top 10 por stock ----------
 const SCAT=[['HORQUILLA','Horquilla'],['RÓTULA','Rótula'],['TERMINAL EXTERIOR','Terminal exterior'],['TERMINAL INTERIOR','Terminal interior'],['TORNILLO ESTABILIZADOR','Tornillo estabilizador'],['BUJE','Buje']];
 function kindOf(t){const n=String(t||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');if(n.includes('GOMA'))return'BUJE';if(n.includes('TORNILLO')||n.includes('ESTABILIZADOR'))return'TORNILLO ESTABILIZADOR';if(n.includes('HORQUILLA'))return'HORQUILLA';if(n.includes('ROTULA'))return'RÓTULA';if(n.includes('TERMINAL'))return n.includes('INTERIOR')?'TERMINAL INTERIOR':'TERMINAL EXTERIOR';if(n.includes('BARRA AXIAL'))return'TERMINAL INTERIOR';if(n.includes('BUJE'))return'BUJE';return''}
@@ -989,7 +989,7 @@ function drawStk(){const box=$('stkBody');if(!box||!UI.stk)return;if(!STK){box.i
   <td class="num bal ${bal<0?'bad':pl?'ok':'idle'}">${bal<0?`Falta ${(-bal).toLocaleString('es-MX')}`:`Sobra ${bal.toLocaleString('es-MX')}`}${av?`<div class="note">${pl?Math.round(pl/av*100)+'% del disponible':'sin plan'}</div>`:''}</td></tr>`}).join('');
  const tot=(cur?.items||[]).reduce((a,p)=>{const av=(+p.stock||0)+(+p.incoming||0)+(+p.ordered||0),pl=(D[p.code]?.t)||0;a.av+=av;a.pl+=pl;if(pl>av)a.f+=pl-av;else a.s+=av-pl;return a},{av:0,pl:0,f:0,s:0});
  box.innerHTML=tabs+`<div class="scroll"><table class="stkT"><thead><tr><th>#</th><th>Código</th><th style="text-align:left">Producto</th><th>Stock hoy</th><th>En tránsito</th><th>Comprado (sin embarcar)</th><th>Disponible</th><th>Plan 2027 (pzas)</th><th style="text-align:left">Clientes con este ítem en su plan</th><th>Sobra / Falta</th></tr></thead><tbody>${rows||'<tr><td colspan="10" class="note">Sin productos en esta categoría.</td></tr>'}
-  <tr class="sum"><td colspan="6">Total top 10 · ${esc(cur?.es||'')}</td><td class="num">${tot.av.toLocaleString('es-MX')}</td><td class="num">${tot.pl.toLocaleString('es-MX')}</td><td></td><td class="num"><span class="bad">Falta ${tot.f.toLocaleString('es-MX')}</span> · <span class="ok">Sobra ${tot.s.toLocaleString('es-MX')}</span></td></tr></tbody></table></div>`}
+  <tr class="sum"><td colspan="6">Total top ${STKN} · ${esc(cur?.es||'')}</td><td class="num">${tot.av.toLocaleString('es-MX')}</td><td class="num">${tot.pl.toLocaleString('es-MX')}</td><td></td><td class="num"><span class="bad">Falta ${tot.f.toLocaleString('es-MX')}</span> · <span class="ok">Sobra ${tot.s.toLocaleString('es-MX')}</span></td></tr></tbody></table></div>`}
 $('stkBody').addEventListener('click',e=>{const b=e.target.closest('[data-sk]');if(!b)return;stkTab=b.dataset.sk;drawStk()});
 {const c=$('tgStk');if(c){c.checked=UI.stk!==false;if(UI.stk===undefined)UI.stk=true;c.addEventListener('change',()=>{UI.stk=c.checked;try{localStorage.setItem(UIK,JSON.stringify(UI))}catch(e){}$('stkBody').style.display=UI.stk?'':'none';drawStk()});$('stkBody').style.display=UI.stk?'':'none'}}
 {const _dt3=drawTop;drawTop=function(){_dt3();drawStk()}}
@@ -1149,7 +1149,7 @@ const EX={
 'Hoy, 19 de diciembre, cierra el pedido que llega en abril.':'오늘 12월 19일은 4월 도착분 주문 마감일입니다.',
 'O fija la meta: llegar al equilibrio en':'또는 목표를 정하기: 손익분기 도달 월',
 'Flujo de caja positivo desde':'현금흐름 흑자 전환',
-'Volver':'돌아가기','Stock vs plan 2027':'재고 vs 2027 계획','Las 10 piezas con más stock de cada categoría. Disponible = stock de hoy + lo que viene en tránsito + lo comprado que aún no se embarca (pedidos registrados en Compras). Plan = piezas de todo 2027 que los vendedores capturaron por cliente (los kits se cuentan por sus piezas). No incluye las compras futuras del borrador.':'카테고리별 재고 상위 10개 품목. 가용 = 현재 재고 + 운송 중 + 구매 등록했지만 아직 선적 전인 수량. 계획 = 영업사원이 고객별로 입력한 2027년 전체 수량(키트는 구성 부품으로 환산). 구매 초안의 향후 주문은 포함하지 않습니다.','Stock hoy':'현재 재고','Comprado (sin embarcar)':'구매 등록 (선적 전)','Disponible':'가용','Plan 2027 (pzas)':'2027 계획 (개)','Clientes con este ítem en su plan':'이 품목을 계획에 넣은 고객','Sobra / Falta':'남음 / 부족','Ningún cliente lo tiene en su plan':'계획에 넣은 고객 없음','Producto':'제품','sin plan':'계획 없음','Sin productos en esta categoría.':'이 카테고리에 제품이 없습니다.','Plan':'계획','de':'/','asignado':'할당','Meta asignada por la empresa · barra = plan capturado':'회사 할당 목표 · 막대 = 입력한 계획','Sin asignación':'할당 없음','Meta cubierta':'목표 달성','Actividad para la venta adicional':'추가 판매 활동','Obligatoria en cada mes con monto: escribe qué harás (visitas, promoción, kit, cliente nuevo…) para lograr esa venta.':'금액을 넣은 달은 반드시 작성: 그 매출을 위해 무엇을 할지(방문, 프로모션, 키트, 신규 고객…) 적어 주세요.','OBLIGATORIO: ¿qué harás para vender este monto? (visita, promo, kit, cliente nuevo…)':'필수: 이 금액을 팔기 위해 무엇을 하나요? (방문, 프로모션, 키트, 신규 고객…)','Si pones monto arriba, escribe aquí qué harás para venderlo':'위에 금액을 넣으면 여기에 판매 활동을 적으세요','Cualquiera puede agregar una nota con un evento o plan del mes. Se muestra quién la escribió.':'누구나 월별 행사·계획 메모를 남길 수 있습니다. 작성자가 함께 표시됩니다.','Evento, promoción o plan para este mes…':'이달의 행사·프로모션·계획…','Escribe la nota primero':'메모를 먼저 입력하세요','¿Borrar? Toca otra vez':'삭제할까요? 한 번 더 누르세요','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
+'Volver':'돌아가기','Stock vs plan 2027':'재고 vs 2027 계획','Las 20 piezas con más stock de cada categoría. Disponible = stock de hoy + lo que viene en tránsito + lo comprado que aún no se embarca (pedidos registrados en Compras). Plan = piezas de todo 2027 que los vendedores capturaron por cliente (los kits se cuentan por sus piezas). No incluye las compras futuras del borrador.':'카테고리별 재고 상위 20개 품목. 가용 = 현재 재고 + 운송 중 + 구매 등록했지만 아직 선적 전인 수량. 계획 = 영업사원이 고객별로 입력한 2027년 전체 수량(키트는 구성 부품으로 환산). 구매 초안의 향후 주문은 포함하지 않습니다.','Stock hoy':'현재 재고','Comprado (sin embarcar)':'구매 등록 (선적 전)','Disponible':'가용','Plan 2027 (pzas)':'2027 계획 (개)','Clientes con este ítem en su plan':'이 품목을 계획에 넣은 고객','Sobra / Falta':'남음 / 부족','Ningún cliente lo tiene en su plan':'계획에 넣은 고객 없음','Producto':'제품','sin plan':'계획 없음','Sin productos en esta categoría.':'이 카테고리에 제품이 없습니다.','Plan':'계획','de':'/','asignado':'할당','Meta asignada por la empresa · barra = plan capturado':'회사 할당 목표 · 막대 = 입력한 계획','Sin asignación':'할당 없음','Meta cubierta':'목표 달성','Actividad para la venta adicional':'추가 판매 활동','Obligatoria en cada mes con monto: escribe qué harás (visitas, promoción, kit, cliente nuevo…) para lograr esa venta.':'금액을 넣은 달은 반드시 작성: 그 매출을 위해 무엇을 할지(방문, 프로모션, 키트, 신규 고객…) 적어 주세요.','OBLIGATORIO: ¿qué harás para vender este monto? (visita, promo, kit, cliente nuevo…)':'필수: 이 금액을 팔기 위해 무엇을 하나요? (방문, 프로모션, 키트, 신규 고객…)','Si pones monto arriba, escribe aquí qué harás para venderlo':'위에 금액을 넣으면 여기에 판매 활동을 적으세요','Cualquiera puede agregar una nota con un evento o plan del mes. Se muestra quién la escribió.':'누구나 월별 행사·계획 메모를 남길 수 있습니다. 작성자가 함께 표시됩니다.','Evento, promoción o plan para este mes…':'이달의 행사·프로모션·계획…','Escribe la nota primero':'메모를 먼저 입력하세요','¿Borrar? Toca otra vez':'삭제할까요? 한 번 더 누르세요','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
 'Clientes y montos que tú mismo vas a trabajar. No se suma a la meta que se reparte entre los vendedores.':'디렉터가 직접 챙길 고객과 금액입니다. 영업사원에게 배분되는 목표에는 더해지지 않습니다.',
 'No se suma a tu meta asignada.':'내 할당 목표에는 포함되지 않습니다.',
 'Sin clientes todavía.':'아직 고객이 없습니다.',
@@ -1228,7 +1228,7 @@ const RULES=[
  [/^(\d+) faltan$/,(m,a)=>`${a}개 부족`],
  [/^(\d+)% del disponible$/,(m,a)=>`가용의 ${a}%`],
  [/^\+(\d+) clientes más$/,(m,a)=>`외 ${a}곳`],
- [/^Total top 10 · (.+)$/,(m,a)=>`상위 10 합계 · ${a}`],
+ [/^Total top (\d+) · (.+)$/,(m,n,a)=>`상위 ${n} 합계 · ${a}`],
  [/^desde (\d{4}-\d{2}-\d{2})$/,(m,a)=>`${a} 발주`],
  [/^(\d+) productos para «(.+)» · ↑↓ y Enter para elegir$/,(m,n,q)=>`«${q}» 제품 ${n}개 · ↑↓ 후 Enter로 선택`],
  [/^llega (Ene|Feb|Mar|Abr|May|Jun|Jul|Ago|Sep|Oct|Nov|Dic)$/,(m,a)=>MESL[MES.indexOf(a)]+' 도착'],
