@@ -12,6 +12,7 @@
 // =====================================================================
 import { query, withTx } from '../db.js';
 import { authGuard } from '../middleware/authGuard.js';
+import { partKind } from '../salesTrend.js';
 
 const LEVELS = new Set(['', 'Platino', 'Oro', 'Plata', 'Bronce', 'Otro']);
 const MAX_ITEMS = 300;
@@ -19,7 +20,7 @@ const isDir = (req) => req.ctx?.perm?.role === 'director';
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1221h-previvity';
+const BIZPLAN_API_BUILD = 'bizplan-api-1221j-stockivity';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -146,6 +147,25 @@ async function prevSales(year) {
     return { year, monthly: Array(12).fill(0), through: null, error: 'unavailable' };
   }
 }
+// 1221j: 재고 vs 계획 — 6대 카테고리별 재고 수량 상위 N (재고 + 운송 중)
+export const STOCK_CATS = [
+  { key: 'HORQUILLA', es: 'Horquilla' }, { key: 'RÓTULA', es: 'Rótula' },
+  { key: 'TERMINAL EXTERIOR', es: 'Terminal exterior' }, { key: 'TERMINAL INTERIOR', es: 'Terminal interior' },
+  { key: 'TORNILLO ESTABILIZADOR', es: 'Tornillo estabilizador' }, { key: 'BUJE', es: 'Buje' },
+];
+export function topByCat(rows, per = 10) {
+  const out = STOCK_CATS.map((c) => ({ ...c, items: [] }));
+  const at = new Map(out.map((c) => [c.key, c]));
+  for (const r of rows) {
+    const k = partKind(r.name, r.code); const c = at.get(k);
+    if (c) c.items.push(r);
+  }
+  for (const c of out) {
+    c.items.sort((a, b) => (Number(b.stock_qty) || 0) - (Number(a.stock_qty) || 0) || String(a.code).localeCompare(String(b.code)));
+    c.items = c.items.slice(0, per).map((r) => productOut(r));
+  }
+  return out;
+}
 function noteOut(r) {
   return { id: Number(r.id), month: Number(r.month), body: r.body, author_id: Number(r.created_by), author: r.author || '',
     created_at: r.created_at, updated_at: r.updated_at };
@@ -236,6 +256,13 @@ export default async function bizplanRoutes(app) {
   }));
 
   // 제품 찾기: 코드 · SYD · 차종 + 연식 (예: "versa 2016", "jetta horquilla")
+  app.get('/api/bizplan/stock/top', gate, wrap(async (req) => {
+    const per = Math.min(30, Math.max(1, Math.round(Number(req.query?.per) || 10)));
+    const r = await query(`SELECT ${PRODUCT_COLS} FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id
+                            WHERE p.deleted_at IS NULL AND COALESCE(p.is_active, true)
+                              AND (COALESCE(p.stock_qty,0) > 0 OR COALESCE(inc.incoming_qty,0) > 0)`);
+    return { per, categories: topByCat(r.rows, per) };
+  }));
   app.get('/api/bizplan/products/search', gate, wrap(async (req) => {
     const { tx, yr } = splitQuery(req.query.q || '');
     if (!tx.length && !yr) return { items: [] };
