@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1221psi</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1221cpsi</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -194,6 +194,21 @@ tr.wrow td{color:var(--hi)}
 .psok{color:#0a6a00;font-weight:700}
 .stkW{max-height:72vh;overflow:auto}
 .stkT thead th{position:sticky;top:0;background:#f5f5f5;z-index:2}
+.cust table.ctab{width:100%;table-layout:fixed;min-width:1180px}
+.ctab col.c-code{width:118px}.ctab col.c-desc{width:15%}.ctab col.c-list{width:66px}.ctab col.c-net{width:66px}.ctab col.c-pz{width:58px}.ctab col.c-v{width:92px}.ctab col.c-x{width:30px}
+.ctab th,.ctab td{padding:4px 3px!important}
+.ctab thead th{font-size:12px}
+.ctab input{width:100%!important;min-width:0!important;box-sizing:border-box;padding:6px 4px!important;font-size:14px;text-align:right}
+.ctab input.code{text-align:left;font-size:13px}
+.ctab td.desc{font-size:12px;line-height:1.25;white-space:normal;overflow:hidden;text-align:left}
+.ctab td.desc .via{font-size:11px}
+.ctab textarea.xa{min-width:0!important;font-size:11px!important;padding:4px 5px!important}
+.ctab tr.xact td:first-child,.ctab tr.extra td:first-child{white-space:normal}
+.ctab td.pz-bad{background:#fde7e8!important}.ctab td.pz-bad input{border:2px solid #cc0008!important;color:#b0000a;font-weight:700}
+.ctab td.pz-ok input{border-color:#7cc477!important;background:#f3fbf2}
+.ctab .psil{font-size:11px;font-weight:700;margin-top:2px}.ctab .psil.bad{color:#b0000a}.ctab .psil.ok{color:#0a6a00}
+.pzlg{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mut);margin:0 0 8px}
+.pzlg b{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
 </style>
 </head>
 <body>
@@ -787,7 +802,7 @@ function drawRep(){
     <div class="mst" data-o="mst">${mst(c,own)}</div>
     <div class="xmiss" data-o="xmiss">${xMissHtml(c)}</div>
    </div>
-   <div class="scroll"><table>
+   <div class="scroll"><table class="ctab"><colgroup><col class="c-code"><col class="c-desc"><col class="c-list"><col class="c-net">${M.map(()=>'<col>').join('')}<col class="c-pz"><col class="c-v"><col class="c-x"></colgroup>
     <thead><tr><th>Código</th><th style="text-align:left">Descripción</th><th>Lista</th><th>Neto</th>${MH()}<th>Piezas</th><th>Venta</th><th></th></tr></thead>
     <tbody>${rows}
      <tr class="extra" data-c="${c.id}"><td colspan="4">Venta adicional (otros productos) $</td>
@@ -1108,6 +1123,19 @@ $('psiBody').addEventListener('change',e=>{if(e.target.id==='psiOnly'){psiOnlySh
 {const _dt4=drawTop;drawTop=function(){_dt4();drawPsi()}}
 {const _ld=drawStk;drawStk=function(){_ld();drawPsi()}}
 
+
+// ---------- 1221q: PSI por cliente e ítem (color en cada mes) ----------
+function markPsi(){const root=$('rep');if(!root)return;const rows=psiData();const SH={},SS={};rows.forEach(r=>{SH[r.code]=r.SH;SS[r.code]=r.S});
+ root.querySelectorAll('tr[data-i]').forEach(tr=>{const c=findC(tr.dataset.c)||findC(+tr.dataset.c);if(!c)return;const it=c.items.find(x=>String(x.id)===tr.dataset.i);if(!it)return;const rs=resolve(it.code);
+  const k=rs&&KITS.find(x=>x.k===rs.ctr),comps=!rs?[]:k?[...new Set(k.comp.map(([cc])=>cc))]:[rs.ctr];const badM=[];
+  tr.querySelectorAll('input[data-f=q]').forEach(inp=>{const m=+inp.dataset.m,q=+inp.value||0,td=inp.parentElement;td.classList.remove('pz-ok','pz-bad');td.removeAttribute('title');if(!q||!comps.length)return;
+   const bad=comps.filter(cc=>SH[cc]&&SH[cc][m]>0);
+   if(bad.length){badM.push(m);td.classList.add('pz-bad');td.title=`Stock insuficiente en ${M[m]}: `+bad.map(cc=>`${cc} faltan ${SH[cc][m].toLocaleString('es-MX')} de ${SS[cc][m].toLocaleString('es-MX')} (todo el equipo)`).join(' · ')}else{td.classList.add('pz-ok');td.title=`Stock suficiente en ${M[m]}`}});
+  const d=tr.querySelector('td.desc');if(d){let e=d.querySelector('.psil');if(!e){e=document.createElement('div');e.className='psil';d.appendChild(e)}const any=sum(it.qty.map(v=>+v||0))>0&&comps.length;e.className='psil '+(badM.length?'bad':any?'ok':'');e.textContent=!any?'':badM.length?(badM.length===it.qty.filter(v=>+v>0).length?'Falta stock en todos los meses con venta':'Falta stock: '+badM.map(m=>M[m]).join(', ')):'Stock OK todo el año'}});}
+{const _dt5=drawTop;drawTop=function(){_dt5();markPsi()}}
+{const _dr=drawRep;drawRep=function(){_dr();markPsi()}}
+$('rep').addEventListener('input',e=>{if(e.target.matches('input[data-f=q],input[data-f=code]')){clearTimeout(window.__mpT);window.__mpT=setTimeout(markPsi,250)}});
+
 function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
 $('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});
 $('eS0').addEventListener('blur',()=>drawScen());
@@ -1262,7 +1290,7 @@ const EX={
 'Hoy, 19 de diciembre, cierra el pedido que llega en abril.':'오늘 12월 19일은 4월 도착분 주문 마감일입니다.',
 'O fija la meta: llegar al equilibrio en':'또는 목표를 정하기: 손익분기 도달 월',
 'Flujo de caja positivo desde':'현금흐름 흑자 전환',
-'Volver':'돌아가기','PSI y stock vs plan 2027':'PSI · 재고 vs 2027 계획','Top 10 por stock de cada categoría':'카테고리별 재고 상위 10','PSI 2027 de los códigos que capturó el equipo':'영업팀이 입력한 코드의 2027 PSI','Solo códigos con faltante':'부족 코드만 보기','P = compra que llega (tránsito en su mes de ETA; comprado sin embarcar 4 meses después del pedido) · S = venta que capturaron los vendedores · I = inventario al cierre del mes. En rojo: no alcanza el stock (la venta que falta no se pasa al mes siguiente).':'P = 입고(운송 중은 ETA 월, 구매 등록 선적 전은 발주 4개월 후) · S = 영업사원이 입력한 판매 · I = 월말 재고. 빨간색: 재고 부족(못 판 수량은 다음 달로 넘기지 않음).','Compra (P)':'입고 (P)','Venta (S)':'판매 (S)','Inventario (I)':'재고 (I)','Faltante pzas':'부족 수량','Faltante $':'부족 금액','Todos los códigos del plan':'계획의 전체 코드','Estrategia por mes: vender otros productos donde no alcanza el stock':'월별 전략: 재고가 모자라는 만큼 다른 제품으로 판매','Estos meses el stock no cubre los códigos que capturó el equipo. La diferencia se tiene que vender con otros productos. Sugerencia: piezas de la misma categoría con stock y sin plan.':'이 달들은 영업팀이 입력한 코드를 재고로 맞출 수 없습니다. 차이는 다른 제품으로 팔아야 합니다. 제안: 같은 카테고리에서 재고가 있고 계획이 없는 품목.','✓ El stock alcanza todos los meses para los códigos capturados.':'✓ 입력된 코드는 모든 달 재고가 충분합니다.','Todavía no hay códigos capturados por los vendedores.':'아직 영업사원이 입력한 코드가 없습니다.','Comprado':'구매 등록','Pedidos registrados en Compras que aún no se embarcan':'구매 메뉴에 등록했지만 아직 선적 전인 발주','Código · vehículo':'코드 · 차종','Pasa el cursor sobre un código, una fecha o los clientes para ver el detalle.':'코드·날짜·고객에 마우스를 올리면 자세한 내용이 보입니다.','¿Alcanza el stock? (piezas del plan)':'재고로 충분한가? (계획 품목)','Stock suficiente':'재고 충분','Falta hasta 10% de la venta de piezas':'품목 매출의 10% 이하 부족','Falta más de 10%':'10% 초과 부족','Stock = hoy + tránsito (según ETA) + comprado sin embarcar (llega 4 meses después del pedido). La venta adicional sin código no se revisa. Pasa el cursor sobre el mes para ver los códigos.':'재고 = 현재 + 운송 중(ETA 기준) + 구매 등록 선적 전(발주 4개월 후 도착 가정). 코드 없는 추가 판매는 점검하지 않습니다. 월에 마우스를 올리면 부족 코드가 보입니다.','Stock vs plan 2027':'재고 vs 2027 계획','Las 10 piezas con más stock de cada categoría. Disponible = stock de hoy + lo que viene en tránsito + lo comprado que aún no se embarca (pedidos registrados en Compras). Plan = piezas de todo 2027 que los vendedores capturaron por cliente (los kits se cuentan por sus piezas). No incluye las compras futuras del borrador.':'카테고리별 재고 상위 10개 품목. 가용 = 현재 재고 + 운송 중 + 구매 등록했지만 아직 선적 전인 수량. 계획 = 영업사원이 고객별로 입력한 2027년 전체 수량(키트는 구성 부품으로 환산). 구매 초안의 향후 주문은 포함하지 않습니다.','Stock hoy':'현재 재고','Comprado (sin embarcar)':'구매 등록 (선적 전)','Disponible':'가용','Plan 2027 (pzas)':'2027 계획 (개)','Clientes con este ítem en su plan':'이 품목을 계획에 넣은 고객','Sobra / Falta':'남음 / 부족','Ningún cliente lo tiene en su plan':'계획에 넣은 고객 없음','Producto':'제품','sin plan':'계획 없음','Sin productos en esta categoría.':'이 카테고리에 제품이 없습니다.','Plan':'계획','de':'/','asignado':'할당','Meta asignada por la empresa · barra = plan capturado':'회사 할당 목표 · 막대 = 입력한 계획','Sin asignación':'할당 없음','Meta cubierta':'목표 달성','Actividad para la venta adicional':'추가 판매 활동','Obligatoria en cada mes con monto: escribe qué harás (visitas, promoción, kit, cliente nuevo…) para lograr esa venta.':'금액을 넣은 달은 반드시 작성: 그 매출을 위해 무엇을 할지(방문, 프로모션, 키트, 신규 고객…) 적어 주세요.','OBLIGATORIO: ¿qué harás para vender este monto? (visita, promo, kit, cliente nuevo…)':'필수: 이 금액을 팔기 위해 무엇을 하나요? (방문, 프로모션, 키트, 신규 고객…)','Si pones monto arriba, escribe aquí qué harás para venderlo':'위에 금액을 넣으면 여기에 판매 활동을 적으세요','Cualquiera puede agregar una nota con un evento o plan del mes. Se muestra quién la escribió.':'누구나 월별 행사·계획 메모를 남길 수 있습니다. 작성자가 함께 표시됩니다.','Evento, promoción o plan para este mes…':'이달의 행사·프로모션·계획…','Escribe la nota primero':'메모를 먼저 입력하세요','¿Borrar? Toca otra vez':'삭제할까요? 한 번 더 누르세요','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
+'Volver':'돌아가기','Stock OK todo el año':'연중 재고 충분','Falta stock en todos los meses con venta':'판매하는 모든 달 재고 부족','PSI y stock vs plan 2027':'PSI · 재고 vs 2027 계획','Top 10 por stock de cada categoría':'카테고리별 재고 상위 10','PSI 2027 de los códigos que capturó el equipo':'영업팀이 입력한 코드의 2027 PSI','Solo códigos con faltante':'부족 코드만 보기','P = compra que llega (tránsito en su mes de ETA; comprado sin embarcar 4 meses después del pedido) · S = venta que capturaron los vendedores · I = inventario al cierre del mes. En rojo: no alcanza el stock (la venta que falta no se pasa al mes siguiente).':'P = 입고(운송 중은 ETA 월, 구매 등록 선적 전은 발주 4개월 후) · S = 영업사원이 입력한 판매 · I = 월말 재고. 빨간색: 재고 부족(못 판 수량은 다음 달로 넘기지 않음).','Compra (P)':'입고 (P)','Venta (S)':'판매 (S)','Inventario (I)':'재고 (I)','Faltante pzas':'부족 수량','Faltante $':'부족 금액','Todos los códigos del plan':'계획의 전체 코드','Estrategia por mes: vender otros productos donde no alcanza el stock':'월별 전략: 재고가 모자라는 만큼 다른 제품으로 판매','Estos meses el stock no cubre los códigos que capturó el equipo. La diferencia se tiene que vender con otros productos. Sugerencia: piezas de la misma categoría con stock y sin plan.':'이 달들은 영업팀이 입력한 코드를 재고로 맞출 수 없습니다. 차이는 다른 제품으로 팔아야 합니다. 제안: 같은 카테고리에서 재고가 있고 계획이 없는 품목.','✓ El stock alcanza todos los meses para los códigos capturados.':'✓ 입력된 코드는 모든 달 재고가 충분합니다.','Todavía no hay códigos capturados por los vendedores.':'아직 영업사원이 입력한 코드가 없습니다.','Comprado':'구매 등록','Pedidos registrados en Compras que aún no se embarcan':'구매 메뉴에 등록했지만 아직 선적 전인 발주','Código · vehículo':'코드 · 차종','Pasa el cursor sobre un código, una fecha o los clientes para ver el detalle.':'코드·날짜·고객에 마우스를 올리면 자세한 내용이 보입니다.','¿Alcanza el stock? (piezas del plan)':'재고로 충분한가? (계획 품목)','Stock suficiente':'재고 충분','Falta hasta 10% de la venta de piezas':'품목 매출의 10% 이하 부족','Falta más de 10%':'10% 초과 부족','Stock = hoy + tránsito (según ETA) + comprado sin embarcar (llega 4 meses después del pedido). La venta adicional sin código no se revisa. Pasa el cursor sobre el mes para ver los códigos.':'재고 = 현재 + 운송 중(ETA 기준) + 구매 등록 선적 전(발주 4개월 후 도착 가정). 코드 없는 추가 판매는 점검하지 않습니다. 월에 마우스를 올리면 부족 코드가 보입니다.','Stock vs plan 2027':'재고 vs 2027 계획','Las 10 piezas con más stock de cada categoría. Disponible = stock de hoy + lo que viene en tránsito + lo comprado que aún no se embarca (pedidos registrados en Compras). Plan = piezas de todo 2027 que los vendedores capturaron por cliente (los kits se cuentan por sus piezas). No incluye las compras futuras del borrador.':'카테고리별 재고 상위 10개 품목. 가용 = 현재 재고 + 운송 중 + 구매 등록했지만 아직 선적 전인 수량. 계획 = 영업사원이 고객별로 입력한 2027년 전체 수량(키트는 구성 부품으로 환산). 구매 초안의 향후 주문은 포함하지 않습니다.','Stock hoy':'현재 재고','Comprado (sin embarcar)':'구매 등록 (선적 전)','Disponible':'가용','Plan 2027 (pzas)':'2027 계획 (개)','Clientes con este ítem en su plan':'이 품목을 계획에 넣은 고객','Sobra / Falta':'남음 / 부족','Ningún cliente lo tiene en su plan':'계획에 넣은 고객 없음','Producto':'제품','sin plan':'계획 없음','Sin productos en esta categoría.':'이 카테고리에 제품이 없습니다.','Plan':'계획','de':'/','asignado':'할당','Meta asignada por la empresa · barra = plan capturado':'회사 할당 목표 · 막대 = 입력한 계획','Sin asignación':'할당 없음','Meta cubierta':'목표 달성','Actividad para la venta adicional':'추가 판매 활동','Obligatoria en cada mes con monto: escribe qué harás (visitas, promoción, kit, cliente nuevo…) para lograr esa venta.':'금액을 넣은 달은 반드시 작성: 그 매출을 위해 무엇을 할지(방문, 프로모션, 키트, 신규 고객…) 적어 주세요.','OBLIGATORIO: ¿qué harás para vender este monto? (visita, promo, kit, cliente nuevo…)':'필수: 이 금액을 팔기 위해 무엇을 하나요? (방문, 프로모션, 키트, 신규 고객…)','Si pones monto arriba, escribe aquí qué harás para venderlo':'위에 금액을 넣으면 여기에 판매 활동을 적으세요','Cualquiera puede agregar una nota con un evento o plan del mes. Se muestra quién la escribió.':'누구나 월별 행사·계획 메모를 남길 수 있습니다. 작성자가 함께 표시됩니다.','Evento, promoción o plan para este mes…':'이달의 행사·프로모션·계획…','Escribe la nota primero':'메모를 먼저 입력하세요','¿Borrar? Toca otra vez':'삭제할까요? 한 번 더 누르세요','Venta acumulada 2027':'2027 누적 매출','Mostrar':'보이기','a) Meta + meta propia del director':'a) 디렉터 목표 + 의지치','b) Meta del director':'b) 디렉터 목표','c) Plan capturado por el equipo':'c) 영업팀 입력 목표','El equipo ya cubre la meta del director':'영업팀 입력이 디렉터 목표를 채웠습니다',
 'Clientes y montos que tú mismo vas a trabajar. No se suma a la meta que se reparte entre los vendedores.':'디렉터가 직접 챙길 고객과 금액입니다. 영업사원에게 배분되는 목표에는 더해지지 않습니다.',
 'No se suma a tu meta asignada.':'내 할당 목표에는 포함되지 않습니다.',
 'Sin clientes todavía.':'아직 고객이 없습니다.',
@@ -1350,6 +1378,9 @@ const RULES=[
  [/^(\d+) códigos · (\d+) con faltante$/,(m,a,b)=>`${a}개 코드 · 부족 ${b}개`],
  [/^([\d,]+) pzas sin stock$/,(m,a)=>`${a}개 재고 없음`],
  [/^([\d,]+) disp\.$/,(m,a)=>`가용 ${a}`],
+ [/^Falta stock: (.+)$/,(m,a)=>'재고 부족: '+a],
+ [/^Stock insuficiente en (\S+): (.*)$/,(m,a,b)=>`${a} 재고 부족: `+b.replace(/faltan ([\d,]+) de ([\d,]+) \(todo el equipo\)/g,'$2개 중 $1개 부족 (팀 전체)')],
+ [/^Stock suficiente en (\S+)$/,(m,a)=>`${a} 재고 충분`],
  [/^(\d+) productos para «(.+)» · ↑↓ y Enter para elegir$/,(m,n,q)=>`«${q}» 제품 ${n}개 · ↑↓ 후 Enter로 선택`],
  [/^llega (Ene|Feb|Mar|Abr|May|Jun|Jul|Ago|Sep|Oct|Nov|Dic)$/,(m,a)=>MESL[MES.indexOf(a)]+' 도착'],
  [/^Hola, (.+): tu meta (\d{4})$/,(m,n,y)=>`${n}님의 ${y} 목표`],
