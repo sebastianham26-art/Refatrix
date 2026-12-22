@@ -202,6 +202,14 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: false });
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/customers/${wid}`)).code, 200);
 
+  // 1221u socio = 디렉터 화면 읽기 전용
+  { const so = await mkUser('bp_socio', 'socio'); T.socio = tok(so, 'socio');
+    const g = await call('socio', 'GET', `/api/bizplan/${Y}`);
+    assert.equal(g.code, 200); assert.equal(g.body.me.view_all, true); assert.equal(g.body.me.is_director, false); assert.equal(g.body.me.is_socio, true);
+    assert.ok(g.body.plan.params && g.body.plan.rep_alloc && g.body.plan.will_flags.scen !== undefined, '디렉터와 같은 계획 데이터');
+    assert.equal((await call('socio', 'PUT', `/api/bizplan/${Y}/plan`, { dir_total: 1 })).code, 403, 'socio 는 수정 불가');
+    assert.equal((await call('socio', 'PUT', `/api/bizplan/${Y}/will_flags`, { staff: true })).code, 403);
+    assert.equal((await call('socio', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: true })).code, 403); }
   // 캘린더 메모(0406) — 누구나 작성 · 작성자 표시 · 수정/삭제는 작성자 또는 디렉터
   const note1 = await call('oscar', 'POST', `/api/bizplan/${Y}/notes`, { month: 2, body: '  Visita a Expo Manufactura con 5 clientes  ' });
   assert.equal(note1.code, 201); assert.equal(note1.body.note.body, 'Visita a Expo Manufactura con 5 clientes'); assert.equal(note1.body.note.month, 2);
@@ -219,7 +227,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1221t-arrivalsivity');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1221u-socioivity');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');

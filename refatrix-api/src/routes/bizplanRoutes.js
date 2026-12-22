@@ -17,10 +17,13 @@ import { partKind } from '../salesTrend.js';
 const LEVELS = new Set(['', 'Platino', 'Oro', 'Plata', 'Bronce', 'Otro']);
 const MAX_ITEMS = 300;
 const isDir = (req) => req.ctx?.perm?.role === 'director';
+// 1221u: socio(파트너)는 디렉터 화면을 그대로 본다 — 읽기 전용(쓰기는 여전히 디렉터만)
+const isSocio = (req) => req.ctx?.perm?.role === 'socio';
+const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1221t-arrivalsivity';
+const BIZPLAN_API_BUILD = 'bizplan-api-1221u-socioivity';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -249,7 +252,7 @@ export default async function bizplanRoutes(app) {
               WHERE n.year = $1 AND n.deleted_at IS NULL ORDER BY n.month, n.created_at, n.id`, [year]),
       prevSales(year - 1),
     ]);
-    const uid = me(req), dir = isDir(req);
+    const uid = me(req), dir = canViewAll(req);
     const repList = reps.rows.map((r) => ({ user_id: Number(r.user_id), name: r.name, color: r.color || null }));
     const pct = Array.isArray(plan.dir_pct) && plan.dir_pct.length === 12 ? plan.dir_pct.map(Number) : Array(12).fill(100 / 12);
     const total = Number(plan.dir_total) || 0;
@@ -264,7 +267,7 @@ export default async function bizplanRoutes(app) {
     const customers = showWill ? all : all.filter((c) => c.kind !== 'will');
     const will_taken = showWill ? [] : all.filter((c) => c.kind === 'will' && c.customer_id).map((c) => c.customer_id);
     return {
-      me: { user_id: uid, role: req.ctx.perm.role, is_director: dir, is_rep: repList.some((r) => r.user_id === uid) },
+      me: { user_id: uid, role: req.ctx.perm.role, is_director: isDir(req), is_socio: isSocio(req), view_all: dir, is_rep: repList.some((r) => r.user_id === uid) },
       plan: planOut, reps: repList, customers, will_taken, notes: notes.rows.map(noteOut), prev_sales: prev,
       version: await versionOf(year),
     };
