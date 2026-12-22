@@ -20,7 +20,7 @@ const isDir = (req) => req.ctx?.perm?.role === 'director';
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1221k-poivity';
+const BIZPLAN_API_BUILD = 'bizplan-api-1221t-arrivalsivity';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -80,12 +80,19 @@ const catRank = (name) => { const n = norm(name); const i = CAT_ORDER.findIndex(
 const UNACC = (col) => `translate(lower(COALESCE(${col},'')), 'áéíóúüñ-_,', 'aeiouun   ')`;
 const PRODUCT_COLS = `p.id, p.code, p.name, p.app, p.list_price, p.stock_qty, p.avg_cost,
   COALESCE(inc.incoming_qty,0) AS incoming_qty, inc.incoming_eta::text AS incoming_eta,
-  (SELECT string_agg(sc.syd_code, ' · ' ORDER BY sc.syd_code) FROM product_syd_codes sc WHERE sc.product_id = p.id) AS syd`;
+  (SELECT string_agg(sc.syd_code, ' · ' ORDER BY sc.syd_code) FROM product_syd_codes sc WHERE sc.product_id = p.id) AS syd,
+  GREATEST(COALESCE(bo.backorder,0) - COALESCE(inc.incoming_qty,0), 0) AS ordered_qty, bo.first_order::text AS first_order`;
+// 구매 등록(발주) 중 아직 선적에 안 담긴 잔량 = backorder − 운송 중 (구매 › 입고 예정 화면과 같은 계산)
+const BO_JOIN = `LEFT JOIN (SELECT l.product_id, SUM(l.qty - l.received_qty) AS backorder, MIN(po.order_date) AS first_order
+    FROM purchase_order_lines l JOIN purchase_orders po ON po.id = l.po_id
+   WHERE po.deleted_at IS NULL AND po.status <> 'cancelled' AND l.product_id IS NOT NULL AND (l.qty - l.received_qty) > 0
+   GROUP BY l.product_id) bo ON bo.product_id = p.id`;
 function productOut(r, via) {
   return {
     code: r.code, name: r.name || '', app: r.app || '', syd: r.syd || '',
     list: Number(r.list_price) || 0, stock: Number(r.stock_qty) || 0, cost: Number(r.avg_cost) || 0,
     incoming: Number(r.incoming_qty) || 0, eta: r.incoming_eta || null, via: via || 'CTR',
+    ordered: Number(r.ordered_qty) || 0, first_order: r.first_order || null,
   };
 }
 
@@ -162,7 +169,43 @@ export function topByCat(rows, per = 10) {
   }
   for (const c of out) {
     c.items.sort((a, b) => (Number(b.stock_qty) || 0) - (Number(a.stock_qty) || 0) || String(a.code).localeCompare(String(b.code)));
-    c.items = c.items.slice(0, per).map((r) => ({ ...productOut(r), ordered: Number(r.ordered_qty) || 0, first_order: r.first_order || null }));
+    c.items = c.items.slice(0, per).map((r) => productOut(r));
+  }
+  return out;
+}
+// 1221t: PSI 입고 일정 — 운송 중은 ETA 월, 구매 등록(선적 전)은 참조번호 규칙에 따른 월
+//   기본: 도착일이 없는 구매 등록분은 3월 / 참조번호 100RA26L… 은 4월 (생산 일정)
+//   운송 중 수량은 발주(PO) 라인을 오래된 순서로 먼저 채운 것으로 보고(FIFO), 남은 수량만 선적 전으로 본다.
+export const PO_NO_ETA_MONTH = 3;
+export const PO_REF_RULES = [{ re: /^100RA26L/i, month: 4, label: '100RA26L' }];
+export function scheduleArrivals({ shipments = [], poLines = [], year }) {
+  const out = {};
+  const push = (code, e) => { (out[code] = out[code] || []).push(e); };
+  const ym = (m) => `${year}-${String(m).padStart(2, '0')}`;
+  const inc = {};
+  for (const r of shipments) {
+    const q = Number(r.qty) || 0; if (!q) continue;
+    inc[r.product_id] = (inc[r.product_id] || 0) + q;
+    let when = ym(1);
+    if (r.eta) { const [y, m] = String(r.eta).slice(0, 10).split('-').map(Number); if (y > year || (y === year && m > 1)) when = `${y}-${String(m).padStart(2, '0')}`; }
+    push(r.code, { ym: when, qty: q, src: 'transit', eta: r.eta ? String(r.eta).slice(0, 10) : null });
+  }
+  const byProd = {};
+  for (const l of poLines) (byProd[l.product_id] = byProd[l.product_id] || []).push(l);
+  for (const [pid, lines] of Object.entries(byProd)) {
+    lines.sort((a, b) => String(a.order_date || '').localeCompare(String(b.order_date || '')) || String(a.ref || '').localeCompare(String(b.ref || '')));
+    let rem = inc[pid] || 0;
+    for (const l of lines) {
+      const open = Number(l.open) || 0; const take = Math.min(open, rem); rem -= take; const left = open - take;
+      if (left <= 0) continue;
+      const rule = PO_REF_RULES.find((x) => x.re.test(String(l.ref || '')));
+      push(l.code, { ym: ym(rule ? rule.month : PO_NO_ETA_MONTH), qty: left, src: 'po', ref: l.ref || null, rule: rule ? rule.label : 'sin_fecha' });
+    }
+  }
+  for (const k of Object.keys(out)) {
+    const m = new Map();
+    for (const e of out[k]) { const key = e.ym + '|' + e.src + '|' + (e.ref || e.eta || ''); const cur = m.get(key); if (cur) cur.qty += e.qty; else m.set(key, { ...e }); }
+    out[k] = [...m.values()].sort((a, b) => a.ym.localeCompare(b.ym));
   }
   return out;
 }
@@ -256,16 +299,23 @@ export default async function bizplanRoutes(app) {
   }));
 
   // 제품 찾기: 코드 · SYD · 차종 + 연식 (예: "versa 2016", "jetta horquilla")
+  app.get('/api/bizplan/:year/arrivals', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year);
+    const [sh, po] = await Promise.all([
+      query(`SELECT pi.product_id, upper(p.code) AS code, s.eta::text AS eta, SUM(pi.qty) AS qty
+               FROM inbound_pallet_items pi JOIN inbound_shipments s ON s.id = pi.shipment_id JOIN products p ON p.id = pi.product_id
+              WHERE s.deleted_at IS NULL AND s.status = ANY (ARRAY['incoming','receiving']) AND pi.product_id IS NOT NULL
+              GROUP BY 1,2,3`),
+      query(`SELECT l.product_id, upper(p.code) AS code, po.ref_no AS ref, po.order_date::text AS order_date, (l.qty - l.received_qty) AS open
+               FROM purchase_order_lines l JOIN purchase_orders po ON po.id = l.po_id JOIN products p ON p.id = l.product_id
+              WHERE po.deleted_at IS NULL AND po.status <> 'cancelled' AND (l.qty - l.received_qty) > 0`),
+    ]);
+    return { year, rules: { no_eta_month: PO_NO_ETA_MONTH, refs: PO_REF_RULES.map((r) => ({ prefix: r.label, month: r.month })) },
+      items: scheduleArrivals({ shipments: sh.rows, poLines: po.rows, year }) };
+  }));
   app.get('/api/bizplan/stock/top', gate, wrap(async (req) => {
     const per = Math.min(30, Math.max(1, Math.round(Number(req.query?.per) || 10)));
-    // 구매 등록(발주) 중 아직 선적에 안 담긴 잔량 = backorder − 운송 중 (구매 › 입고 예정 화면과 같은 계산)
-    const r = await query(`WITH bo AS (
-         SELECT l.product_id, SUM(l.qty - l.received_qty) AS backorder, MIN(po.order_date) AS first_order
-           FROM purchase_order_lines l JOIN purchase_orders po ON po.id = l.po_id
-          WHERE po.deleted_at IS NULL AND po.status <> 'cancelled' AND l.product_id IS NOT NULL AND (l.qty - l.received_qty) > 0
-          GROUP BY l.product_id)
-       SELECT ${PRODUCT_COLS}, GREATEST(COALESCE(bo.backorder,0) - COALESCE(inc.incoming_qty,0), 0) AS ordered_qty, bo.first_order::text AS first_order
-         FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id LEFT JOIN bo ON bo.product_id = p.id
+    const r = await query(`SELECT ${PRODUCT_COLS} FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id ${BO_JOIN}
         WHERE p.deleted_at IS NULL AND COALESCE(p.is_active, true)
           AND (COALESCE(p.stock_qty,0) > 0 OR COALESCE(inc.incoming_qty,0) > 0 OR COALESCE(bo.backorder,0) > 0)`);
     return { per, categories: topByCat(r.rows, per) };
@@ -279,7 +329,7 @@ export default async function bizplanRoutes(app) {
       conds.push(`(${UNACC('p.app')} LIKE ${k} OR ${UNACC('p.name')} LIKE ${k} OR p.code ILIKE ${k}
                    OR EXISTS (SELECT 1 FROM product_syd_codes sc WHERE sc.product_id = p.id AND sc.syd_code ILIKE ${k}))`);
     }
-    const sql = `SELECT ${PRODUCT_COLS} FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id
+    const sql = `SELECT ${PRODUCT_COLS} FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id ${BO_JOIN}
                   WHERE ${conds.join(' AND ')}
                   ORDER BY (p.stock_qty > 0) DESC, p.stock_qty DESC LIMIT 400`;
     const rows = (await query(sql, params)).rows;
@@ -302,10 +352,10 @@ export default async function bizplanRoutes(app) {
     const codes = [...new Set((Array.isArray(req.body?.codes) ? req.body.codes : []).map((c) => String(c || '').trim().toUpperCase()).filter(Boolean))].slice(0, 1000);
     if (!codes.length) return { items: {} };
     const [byCode, bySyd] = await Promise.all([
-      query(`SELECT ${PRODUCT_COLS} FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id
+      query(`SELECT ${PRODUCT_COLS} FROM products p LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id ${BO_JOIN}
               WHERE p.deleted_at IS NULL AND upper(p.code) = ANY($1)`, [codes]),
       query(`SELECT upper(sc.syd_code) AS q, ${PRODUCT_COLS} FROM product_syd_codes sc JOIN products p ON p.id = sc.product_id
-              LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id
+              LEFT JOIN v_incoming_stock inc ON inc.product_id = p.id ${BO_JOIN}
               WHERE p.deleted_at IS NULL AND upper(sc.syd_code) = ANY($1)`, [codes]),
     ]);
     const items = {};

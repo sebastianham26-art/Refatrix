@@ -44,6 +44,12 @@ test('B1 배선 — server.js 등록 · 마이그레이션 · nav 화면키', ()
   assert.match(readFileSync(join(API, 'migrations/0405_bizplan_will.sql'), 'utf8'), /will_flags/);
   assert.match(readFileSync(join(API, 'migrations/0406_bizplan_notes.sql'), 'utf8'), /bizplan_notes/);
   assert.throws(() => B.cleanNote('  '));
+  { const a = B.scheduleArrivals({ year: 2027,
+      shipments: [{ product_id: 1, code: 'CQ0280L', eta: '2027-01-14', qty: 1050 }, { product_id: 2, code: 'X', eta: '2026-12-30', qty: 5 }],
+      poLines: [{ product_id: 1, code: 'CQ0280L', ref: '100RA26I1C', order_date: '2026-09-21', open: 800 }, { product_id: 1, code: 'CQ0280L', ref: '100RA26J1C', order_date: '2026-10-01', open: 500 },
+        { product_id: 1, code: 'CQ0280L', ref: '100RA26L1C', order_date: '2026-11-20', open: 350 }, { product_id: 3, code: 'Y', ref: 'ABC', order_date: '2026-12-01', open: 7 }] });
+    assert.deepEqual(a.CQ0280L.map((e) => [e.ym, e.qty, e.src]), [['2027-01', 1050, 'transit'], ['2027-03', 250, 'po'], ['2027-04', 350, 'po']], 'FIFO: 운송 1050 이 I1C 800 + J1C 250 을 채우고, J1C 남은 250 은 3월, L1C 는 4월');
+    assert.deepEqual(a.X.map((e) => e.ym), ['2027-01']); assert.deepEqual(a.Y.map((e) => [e.ym, e.qty]), [['2027-03', 7]]); }
   { const t = B.topByCat([{ code: 'CQ1', name: 'Horquilla der', stock_qty: 5 }, { code: 'CQ2', name: 'HORQUILLA izq', stock_qty: 9 }, { code: 'CB1', name: 'Rótula inferior', stock_qty: 3 }, { code: 'X', name: 'Amortiguador', stock_qty: 99 }], 1);
     assert.equal(t.length, 6); assert.deepEqual(t[0].items.map((x) => x.code), ['CQ2']); assert.equal(t[1].items[0].code, 'CB1'); assert.equal(t[5].items.length, 0); assert.equal(t[0].items[0].ordered, 0); }
   assert.deepEqual(B.prevSalesFrom([{ ym: '2026-03', revenue: '1234.567' }, { ym: '2025-03', revenue: 9 }], 2026), [0, 0, 1234.57, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -208,11 +214,12 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   assert.equal((await call('maria', 'PUT', `/api/bizplan/notes/${nid}`, { body: 'hack' })).code, 403, '남의 메모 수정 불가');
   assert.equal((await call('maria', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 403);
   assert.equal((await call('oscar', 'PUT', `/api/bizplan/notes/${nid}`, { body: 'Expo: 8 clientes' })).body.note.body, 'Expo: 8 clientes');
+  assert.equal((await call('maria', 'GET', `/api/bizplan/${Y}/arrivals`)).code, 200);
   const st = await call('maria', 'GET', '/api/bizplan/stock/top?per=10'); assert.equal(st.code, 200); assert.equal(st.body.categories.length, 6);
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1221k-poivity');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1221t-arrivalsivity');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');
