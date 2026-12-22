@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1221actions</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1222menuedit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -292,6 +292,14 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 .ach{display:inline-block;font-size:11px;font-weight:800;border-left:4px solid;border-radius:4px;padding:1px 5px;margin:0 3px 3px 0;color:#222;cursor:default}
 .aplus{font:inherit;font-weight:800;font-size:14px;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;flex:none;display:inline-block;vertical-align:top;box-sizing:border-box;border-radius:50%;border:2px dashed #999;background:#fff;color:#555;cursor:pointer;padding:0;line-height:1}
 .aplus:hover{border-color:var(--hi);color:var(--hi)}
+.amc .amib{font:inherit;font-size:13px;border:1px solid #bbb;background:#fff;border-radius:6px;width:28px;height:28px;flex:none;cursor:pointer;color:#444;padding:0}
+.amc .amib:hover{border-color:var(--hi);color:var(--hi)}
+.amc .aed{display:inline-block;margin-left:6px;font-size:11px;background:#fff3c4;color:#6b5000;border-radius:6px;padding:0 5px;font-weight:700}
+.amc li.amed{background:#fff;border-radius:8px;padding:8px;border:2px solid var(--hi)}
+.amef{flex:1;display:grid;gap:6px}.amef label{font-size:12px;font-weight:700;color:#555;display:grid;gap:2px}
+.amef input{font:inherit;font-size:13.5px;font-weight:400;padding:6px 8px;border:1px solid #bbb;border-radius:6px;color:#111}
+.amb{display:flex;gap:8px;justify-content:flex-end}
+.amrst{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--mut)}
 #apk{position:fixed;z-index:9999;background:#fff;border:1px solid #bbb;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;max-height:min(560px,calc(100vh - 24px))}
 #apk .aph{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #ddd;font-size:15px}
 #apk .apb{overflow:auto;padding:6px 14px}#apk h5{margin:10px -14px 4px;padding:4px 14px;font-size:14px;border-left:6px solid}
@@ -1294,8 +1302,10 @@ const AMENU0=[
  AM('N12','new','Plataforma de distribuidor (CIOSA u otra)','유통 플랫폼 입점(CIOSA 등)','Director','디렉터'),
  AM('N13','new','Muestras gratis a un taller líder de la zona','지역 대표 정비소에 무료 샘플','Vendedor · almacén','영업사원 · 창고')];
 let AMENU_X=[];
-const amenu=()=>[...AMENU0,...AMENU_X.map(x=>({...x,rko:x.res}))];
-const amById=id=>amenu().find(x=>x.id===id);
+let AMED=null;
+const amenu=()=>{const ov=new Map(AMENU_X.map(x=>[x.id,x]));const out=AMENU0.filter(b=>!(ov.get(b.id)||{}).del).map(b=>{const o=ov.get(b.id);return o?{...b,es:o.es,ko:o.ko,res:o.res,rko:o.rko||o.res,edited:true}:b});AMENU_X.forEach(x=>{if(!x.del&&!AMENU0.some(b=>b.id===x.id))out.push({...x,rko:x.rko||x.res})});return out};
+const amById=id=>amenu().find(x=>x.id===id)||AMENU0.find(x=>x.id===id);
+const amSet=x=>{AMENU_X=AMENU_X.filter(y=>y.id!==x.id);AMENU_X.push(x)};
 const amName=x=>x?(LG()==='ko'?x.ko||x.es:x.es||x.ko):'';
 const amRes=x=>x?(LG()==='ko'?x.rko||x.res:x.res):'';
 function actOf(c){if(!Array.isArray(c.act)||c.act.length!==12){const o=Array.isArray(c.act)?c.act:[];c.act=Array.from({length:12},(_,i)=>Array.isArray(o[i])?o[i].filter(a=>a&&a.m):[])}return c.act}
@@ -1375,12 +1385,13 @@ function drawIns(){const box=$('insBody');if(!box)return;if(!UI.ins){box.innerHT
    <ul>${repTips(x).map(([es,ko])=>`<li>${LG()==='ko'?ko:es}</li>`).join('')}</ul></div>`}).join('')||`<p class="note">${tt('Sin vendedores.','영업사원 없음.')}</p>`}</div>`;
  if(box.__h!==h){box.__h=h;box.innerHTML=h}}
 
-function drawAct(){const box=$('actBody');if(!box)return;if(!UI.act){box.innerHTML='';return}
+function drawAct(){const box=$('actBody');if(!box)return;if(AMED&&box.querySelector('.amed')&&box.contains(document.activeElement)&&!drawAct.force)return;if(!UI.act){box.innerHTML='';return}
  const use=actUse(),dir=amDir()&&!(typeof isRO==='function'&&isRO());
  let h=`<p class="note" style="margin:0 0 10px">${tt('Tres tipos de plan. Elige acciones de este menú en la fila «Plan de acción» de cada cliente, en el mes que toca. El número gris = cuántas veces ya se usa.','계획의 3가지 종류입니다. 각 고객 표의 「액션 플랜」 줄에서 해당 월에 이 메뉴를 골라 넣으세요. 회색 숫자 = 이미 쓰인 횟수.')}</p><div class="amg">`;
- h+=ATYPES.map(T=>{const its=amenu().filter(x=>x.t===T.t);return `<div class="amc am-${T.t}"><h4>${LG()==='ko'?T.ko:T.es}</h4><p class="note">${LG()==='ko'?T.lko:T.les}</p><ul>${its.map(x=>`<li><span class="aid">${esc(x.id)}</span><span class="anm">${esc(amName(x))}<em>${esc(amRes(x))}</em></span>${use[x.id]?`<span class="aus">${use[x.id]}</span>`:''}${dir&&!x.base?`<button class="x" data-amdel="${esc(x.id)}" aria-label="${tt('Quitar','삭제')}">✕</button>`:''}</li>`).join('')}</ul>
+ h+=ATYPES.map(T=>{const its=amenu().filter(x=>x.t===T.t);return `<div class="amc am-${T.t}"><h4>${LG()==='ko'?T.ko:T.es}</h4><p class="note">${LG()==='ko'?T.lko:T.les}</p><ul>${its.map(x=>AMED===x.id&&dir?`<li class="amed"><span class="aid">${esc(x.id)}</span><div class="amef"><label>${tt('Acción (español)','액션 (스페인어)')}<input data-e="es" maxlength="160" value="${esc(x.es||'')}"></label><label>${tt('Acción (coreano)','액션 (한국어)')}<input data-e="ko" maxlength="160" value="${esc(x.ko||'')}"></label><label>${tt('Recursos (español)','자원 (스페인어)')}<input data-e="res" maxlength="160" value="${esc(x.res||'')}"></label><label>${tt('Recursos (coreano)','자원 (한국어)')}<input data-e="rko" maxlength="160" value="${esc(x.rko||'')}"></label><div class="amb"><button class="add" data-amcancel>${tt('Cancelar','취소')}</button><button class="primary" data-amsave="${esc(x.id)}">${tt('Guardar','저장')}</button></div></div></li>`:`<li><span class="aid">${esc(x.id)}</span><span class="anm">${esc(amName(x))}${x.edited?`<small class="aed">${tt('editado','수정됨')}</small>`:''}<em>${esc(amRes(x))}</em></span>${use[x.id]?`<span class="aus" title="${tt('Veces usado en planes','계획에 쓰인 횟수')}">${use[x.id]}</span>`:''}${dir?`<button class="amib" data-amedit="${esc(x.id)}" aria-label="${tt('Editar','수정')} ${esc(x.id)}">✎</button><button class="amib" data-amdel="${esc(x.id)}" aria-label="${tt('Eliminar','삭제')} ${esc(x.id)}">✕</button>`:''}</li>`).join('')}</ul>
   ${dir?`<div class="amadd" data-t="${T.t}"><input data-f="es" maxlength="160" placeholder="${tt('Nueva acción (español)','새 액션 (스페인어)')}"><input data-f="ko" maxlength="160" placeholder="${tt('Nueva acción (coreano)','새 액션 (한국어)')}"><input data-f="res" maxlength="160" placeholder="${tt('Recursos: quién, stock, presupuesto','자원: 누가·재고·예산')}"><button class="add" data-amadd="${T.t}">+ ${tt('Agregar al menú','메뉴에 추가')}</button></div>`:''}</div>`}).join('');
  h+=`</div>`;
+ {const nd=AMENU_X.filter(x=>x.del&&AMENU0.some(b=>b.id===x.id)).length,ne=AMENU_X.filter(x=>!x.del&&AMENU0.some(b=>b.id===x.id)).length;if(dir&&(nd||ne))h+=`<div class="amrst"><span>${tt(`Menú original: ${ne} editadas · ${nd} eliminadas`,`기본 메뉴: ${ne}개 수정 · ${nd}개 삭제됨`)}</span>${nd?`<button class="add" data-amundel>${tt('Recuperar las eliminadas','삭제한 메뉴 되살리기')}</button>`:''}<button class="add" data-amreset>${tt('Volver al menú original','기본 메뉴 원래대로')}</button></div>`}
  // matriz por mes
  const reps=isDirV()?REPS:REPS.filter(r=>r.id===S.me);const cnt={def:z(),kit:z(),new:z()},tip={def:[[],[],[],[],[],[],[],[],[],[],[],[]],kit:[[],[],[],[],[],[],[],[],[],[],[],[]],new:[[],[],[],[],[],[],[],[],[],[],[],[]]};
  reps.forEach(r=>(S.data[r.id]||[]).forEach(c=>actOf(c).forEach((a,m)=>a.forEach(x=>{const it=amById(x.m);const t=it?it.t:'def';cnt[t][m]++;tip[t][m].push(`${r.n} · ${cname(c)}: ${x.m} ${amName(it)}${x.n?' — '+x.n:''}`)}))));
@@ -1411,9 +1422,14 @@ document.addEventListener('click',e=>{
  const p=e.target.closest('#rep [data-apk]');if(p){const tr=p.closest('tr.aplan');const r=REPS.find(x=>x.id===S.tab);const c=r&&(S.data[r.id]||[]).find(x=>String(x.id)===tr.dataset.c);if(c)openPk(c,+p.dataset.apk,p);return}
  if(APK&&!e.target.closest('#apk'))closePk();
  if(e.target.closest('.bp-lang button'))setTimeout(()=>{drawIns();drawAct();injAct()},0);
- const ad=e.target.closest('[data-amadd]');if(ad){const w=ad.closest('.amadd');const v=k=>w.querySelector(`[data-f=${k}]`).value.trim();if(!v('es')&&!v('ko'))return;const t=ad.dataset.amadd;const pre={def:'D',kit:'K',new:'N'}[t];let n=1;while(amById(pre+'X'+String(n).padStart(2,'0')))n++;AMENU_X.push({id:pre+'X'+String(n).padStart(2,'0'),t,es:v('es')||v('ko'),ko:v('ko')||v('es'),res:v('res')});saveMenu();drawAct();return}
- const dl=e.target.closest('[data-amdel]');if(dl){AMENU_X=AMENU_X.filter(x=>x.id!==dl.dataset.amdel);saveMenu();drawAct()}});
-async function saveMenu(){if(typeof api!=='function'||typeof API==='undefined'||!API)return;try{const r=await api('PUT','/api/bizplan/'+YEAR+'/action_menu',{items:AMENU_X.map(({id,t,es,ko,res})=>({id,t,es,ko,res}))});AMENU_X=r.action_menu||AMENU_X;if(r.version)S.ver=r.version}catch(e){if(typeof toast==='function')toast(tt('No se pudo guardar el menú: ','메뉴를 저장하지 못했습니다: ')+e.message)}}
+ const ad=e.target.closest('[data-amadd]');if(ad){const w=ad.closest('.amadd');const v=k=>w.querySelector(`[data-f=${k}]`).value.trim();if(!v('es')&&!v('ko'))return;const t=ad.dataset.amadd;const pre={def:'D',kit:'K',new:'N'}[t];let n=1;while(amById(pre+'X'+String(n).padStart(2,'0')))n++;AMENU_X.push({id:pre+'X'+String(n).padStart(2,'0'),t,es:v('es')||v('ko'),ko:v('ko')||v('es'),res:v('res'),rko:v('res')});saveMenu();drawAct();return}
+ const dl=e.target.closest('[data-amdel]');if(dl){const id=dl.dataset.amdel,it=amById(id);const n=actUse()[id]||0;if(AMENU0.some(b=>b.id===id))amSet({id,del:true});else AMENU_X=AMENU_X.filter(x=>x.id!==id);if(AMED===id)AMED=null;saveMenu();drawAct();if(typeof toast==='function')toast(tt(`${id} eliminada del menú`+(n?` · sigue en ${n} planes`:''),`${id} 메뉴에서 삭제`+(n?` · 이미 넣은 계획 ${n}건은 그대로`:'')));return}
+ const ed=e.target.closest('[data-amedit]');if(ed){AMED=ed.dataset.amedit;drawAct();setTimeout(()=>{const i=document.querySelector('#actBody .amed input');if(i)i.focus()},0);return}
+ if(e.target.closest('[data-amcancel]')){AMED=null;drawAct();return}
+ const sv=e.target.closest('[data-amsave]');if(sv){const id=sv.dataset.amsave,li=sv.closest('.amed'),g=k=>li.querySelector(`[data-e=${k}]`).value.trim();const it=amById(id);if(!g('es')&&!g('ko'))return;amSet({id,t:it.t,es:g('es')||g('ko'),ko:g('ko')||g('es'),res:g('res')||g('rko'),rko:g('rko')||g('res')});AMED=null;saveMenu();drawAct();injAct();return}
+ if(e.target.closest('[data-amundel]')){AMENU_X=AMENU_X.filter(x=>!x.del);saveMenu();drawAct();return}
+ if(e.target.closest('[data-amreset]')){AMENU_X=AMENU_X.filter(x=>!AMENU0.some(b=>b.id===x.id));AMED=null;saveMenu();drawAct();injAct();return}});
+async function saveMenu(){if(typeof api!=='function'||typeof API==='undefined'||!API)return;try{const r=await api('PUT','/api/bizplan/'+YEAR+'/action_menu',{items:AMENU_X.map(({id,t,es,ko,res,rko,del})=>del?{id,del:true}:{id,t,es,ko,res,rko})});AMENU_X=r.action_menu||AMENU_X;if(r.version)S.ver=r.version}catch(e){if(typeof toast==='function')toast(tt('No se pudo guardar el menú: ','메뉴를 저장하지 못했습니다: ')+e.message)}}
 [['tgIns','ins','insBody'],['tgAct','act','actBody']].forEach(([t,k])=>{const c=$(t);if(!c)return;c.checked=!!UI[k];c.addEventListener('change',()=>{UI[k]=c.checked;saveUI2();k==='ins'?drawIns():drawAct()})});
 {let insT=null;const insSoon=()=>{clearTimeout(insT);insT=setTimeout(()=>{drawIns();drawAct()},250)};
  const _dr=drawRep;drawRep=function(){_dr.apply(this,arguments);injAct()};

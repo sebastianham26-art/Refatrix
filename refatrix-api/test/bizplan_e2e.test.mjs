@@ -35,7 +35,8 @@ test('A4 액션 플랜·메뉴 정리 (0408)', () => {
   assert.equal(a.length, 12); assert.deepEqual(a[0], [{ m: 'D01', n: 'apartar 200 pzas' }]); assert.deepEqual(a[1], []); assert.deepEqual(a[2], [{ m: 'K03', n: '' }]);
   assert.equal(B.actions12([Array.from({ length: 20 }, (_, i) => ({ m: 'N' + i }))])[0].length, 8, '한 달 최대 8개');
   const mn = B.cleanMenu([{ id: 'X1', t: 'kit', es: 'Lanzar amortiguador', ko: '' }, { id: 'X1', t: 'def', es: 'dup' }, { id: 'X2', t: 'zzz', es: 'tipo malo' }, { id: 'X3', t: 'new', ko: '컨사인먼트' }]);
-  assert.deepEqual(mn.map((x) => x.id), ['X1', 'X3']); assert.equal(mn[0].ko, 'Lanzar amortiguador'); assert.equal(mn[1].es, '컨사인먼트');
+  assert.deepEqual(mn.map((x) => x.id), ['X1', 'X3']);
+  assert.deepEqual(B.cleanMenu([{ id: 'D01', del: true }, { id: 'D02', t: 'def', es: 'Visita semanal' }, { id: 'D01', t: 'def', es: 'dup' }]), [{ id: 'D01', del: true }, { id: 'D02', t: 'def', es: 'Visita semanal', ko: 'Visita semanal', res: '', rko: '' }]); assert.equal(mn[0].ko, 'Lanzar amortiguador'); assert.equal(mn[1].es, '컨사인먼트');
 });
 test('A3 입력 검증 — 12개월·음수 거부·정수', () => {
   assert.deepEqual(B.num12(Array(12).fill('3.6'), { int: true }), Array(12).fill(4));
@@ -235,7 +236,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1221x-actions');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1222a-menuedit');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');

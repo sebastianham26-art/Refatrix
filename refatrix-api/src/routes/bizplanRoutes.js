@@ -23,7 +23,7 @@ const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1221x-actions';
+const BIZPLAN_API_BUILD = 'bizplan-api-1222a-menuedit';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -136,16 +136,20 @@ export function actions12(v) {
     return out;
   });
 }
-// 0408: 디렉터가 더한 메뉴 — 최대 80개
+// 0408: 디렉터의 메뉴 설정 — 기본 메뉴 수정(같은 id로 덮어씀)·삭제({id,del:true})·추가, 최대 120개
 export function cleanMenu(v) {
   const a = Array.isArray(v) ? v : [], out = [], seen = new Set();
   for (const x of a) {
     if (!x || typeof x !== 'object') continue;
     const id = String(x.id ?? '').trim().slice(0, 40), t = ['def', 'kit', 'new'].includes(x.t) ? x.t : null;
     const es = String(x.es ?? '').trim().slice(0, 160), ko = String(x.ko ?? '').trim().slice(0, 160);
-    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !t || (!es && !ko) || seen.has(id)) continue;
-    seen.add(id); out.push({ id, t, es: es || ko, ko: ko || es, res: String(x.res ?? '').trim().slice(0, 160) });
-    if (out.length >= 80) break;
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || seen.has(id)) continue;
+    // 기본 메뉴 삭제 표시: {id, del:true}
+    if (x.del === true) { seen.add(id); out.push({ id, del: true }); if (out.length >= 120) break; continue; }
+    if (!t || (!es && !ko)) continue;
+    seen.add(id); const res = String(x.res ?? '').trim().slice(0, 160), rko = String(x.rko ?? '').trim().slice(0, 160);
+    out.push({ id, t, es: es || ko, ko: ko || es, res: res || rko, rko: rko || res });
+    if (out.length >= 120) break;
   }
   return out;
 }
