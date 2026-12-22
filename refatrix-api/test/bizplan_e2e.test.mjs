@@ -236,7 +236,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1222a-menuedit');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1222b-repmenu');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');
@@ -255,7 +255,25 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
     const gO = await call('oscar', 'GET', `/api/bizplan/${Y}`);
     assert.deepEqual(gO.body.plan.action_menu.map((x) => x.id), ['X1'], '직원도 메뉴를 받음');
     assert.equal(gO.body.customers.find((c) => c.id === rowO).actions[3][0].m, 'D01');
-    assert.equal((await call('socio', 'PUT', `/api/bizplan/${Y}/action_menu`, { items: [] })).code, 403); }
+    assert.equal((await call('socio', 'PUT', `/api/bizplan/${Y}/action_menu`, { items: [] })).code, 403);
+    // 1222b: 영업사원 메뉴 추가 · 본인 메뉴만, 남이 안 썼을 때만 수정·삭제
+    const add = await call('maria', 'POST', `/api/bizplan/${Y}/action_menu/items`, { t: 'new', es: 'Visita a talleres de Apodaca', ko: '아포다카 정비소 방문', res: 'Maria' });
+    assert.equal(add.code, 200); const mid = add.body.id; assert.match(mid, /^NX\d\d$/);
+    assert.equal(add.body.action_menu.find((x) => x.id === mid).by_name.length > 0, true, '작성자 이름 저장');
+    assert.equal((await call('socio', 'POST', `/api/bizplan/${Y}/action_menu/items`, { t: 'new', es: 'x' })).code, 403, 'socio는 추가 불가');
+    assert.equal((await call('maria', 'PUT', `/api/bizplan/${Y}/action_menu/items/${mid}`, { es: 'Visita a talleres de Apodaca y Escobedo' })).code, 200, '아무도 안 쓰면 본인 수정 가능');
+    assert.equal((await call('oscar', 'PUT', `/api/bizplan/${Y}/action_menu/items/${mid}`, { es: 'robo' })).code, 403, '남의 메뉴 수정 불가');
+    assert.equal((await call('maria', 'PUT', `/api/bizplan/${Y}/action_menu/items/D01`, { es: 'x', t: 'def' })).code, 403, '기본 메뉴는 디렉터만');
+    const use = Array.from({ length: 12 }, (_, i) => (i === 5 ? [{ m: mid }] : []));
+    assert.equal((await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA, level: 'Oro', discount: 50, pay_days: 45, items: [{ code: 'bpq0001l', qty: months(10) }], extra: months(5000), actions: use })).code, 200);
+    const busy = await call('maria', 'PUT', `/api/bizplan/${Y}/action_menu/items/${mid}`, { es: 'cambio' });
+    assert.equal(busy.code, 409); assert.equal(busy.body.error, 'menu_in_use', 'Oscar가 쓰는 중이면 수정 불가');
+    assert.equal((await call('maria', 'DELETE', `/api/bizplan/${Y}/action_menu/items/${mid}`)).code, 409, '쓰는 중이면 삭제 불가');
+    assert.equal((await call('dir', 'PUT', `/api/bizplan/${Y}/action_menu/items/${mid}`, { es: 'Visita a talleres (director)' })).code, 200, '디렉터는 가능');
+    const dsx = await call('dir', 'DELETE', `/api/bizplan/${Y}/action_menu/items/D05`);
+    assert.equal(dsx.code, 200); assert.deepEqual(dsx.body.action_menu.find((x) => x.id === 'D05'), { id: 'D05', del: true });
+    const keepBy = await call('dir', 'PUT', `/api/bizplan/${Y}/action_menu`, { items: dsx.body.action_menu });
+    assert.equal(keepBy.body.action_menu.find((x) => x.id === mid).by > 0, true, '디렉터 전체 저장 때 작성자 유지'); }
 
   // 삭제
   assert.equal((await call('oscar', 'DELETE', `/api/bizplan/customers/${rowO}`)).code, 200);

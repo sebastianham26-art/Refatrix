@@ -23,7 +23,7 @@ const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1222a-menuedit';
+const BIZPLAN_API_BUILD = 'bizplan-api-1222b-repmenu';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -148,7 +148,10 @@ export function cleanMenu(v) {
     if (x.del === true) { seen.add(id); out.push({ id, del: true }); if (out.length >= 120) break; continue; }
     if (!t || (!es && !ko)) continue;
     seen.add(id); const res = String(x.res ?? '').trim().slice(0, 160), rko = String(x.rko ?? '').trim().slice(0, 160);
-    out.push({ id, t, es: es || ko, ko: ko || es, res: res || rko, rko: rko || res });
+    const o = { id, t, es: es || ko, ko: ko || es, res: res || rko, rko: rko || res };
+    const by = Number(x.by);
+    if (Number.isInteger(by) && by > 0) { o.by = by; o.by_name = String(x.by_name ?? '').trim().slice(0, 60); }
+    out.push(o);
     if (out.length >= 120) break;
   }
   return out;
@@ -456,11 +459,73 @@ export default async function bizplanRoutes(app) {
   app.put('/api/bizplan/:year/action_menu', gate, wrap(async (req) => {
     dirOnly(req);
     const year = parseYear(req.params.year), menu = cleanMenu(req.body?.items);
+    const prev = new Map(cleanMenu((await planRow(year)).action_menu).map((x) => [x.id, x]));
+    for (const x of menu) { const p = prev.get(x.id); if (p && p.by) { x.by = p.by; x.by_name = p.by_name; } else if (!x.del && !p && /X\d+$/.test(x.id) && !x.by) { x.by = me(req); } }
     await query(`INSERT INTO bizplan_plans (year, action_menu, updated_by) VALUES ($1,$2,$3)
                  ON CONFLICT (year) DO UPDATE SET action_menu = EXCLUDED.action_menu, updated_at = now(), updated_by = EXCLUDED.updated_by`,
       [year, JSON.stringify(menu), me(req)]);
     return { ok: true, action_menu: menu, version: await versionOf(year) };
   }));
+
+  // 1222b: 영업사원도 메뉴 추가 · 본인 메뉴는 다른 사람이 쓰지 않았으면 수정·삭제 (디렉터는 전부)
+  async function menuTx(req, fn) {
+    const year = parseYear(req.params.year), uid = me(req), dir = isDir(req);
+    if (!dir && !(await repIds(year)).has(uid)) throw new Bad('forbidden', 403);
+    let out;
+    await withTx(async (c) => {
+      await c.query(`INSERT INTO bizplan_plans (year, updated_by) VALUES ($1,$2) ON CONFLICT (year) DO NOTHING`, [year, uid]);
+      const row = (await c.query(`SELECT action_menu FROM bizplan_plans WHERE year=$1 FOR UPDATE`, [year])).rows[0];
+      const menu = cleanMenu(row?.action_menu);
+      const name = (await c.query(`SELECT name FROM users WHERE id=$1`, [uid])).rows[0]?.name || '';
+      out = await fn({ c, year, uid, dir, menu, name });
+      await c.query(`UPDATE bizplan_plans SET action_menu=$2, updated_at=now(), updated_by=$3 WHERE year=$1`, [year, JSON.stringify(cleanMenu(menu)), uid]);
+    });
+    return { ok: true, ...out, action_menu: cleanMenu((await planRow(parseYear(req.params.year))).action_menu), version: await versionOf(parseYear(req.params.year)) };
+  }
+  const menuText = (b) => ({ es: String(b?.es ?? '').trim().slice(0, 160), ko: String(b?.ko ?? '').trim().slice(0, 160), res: String(b?.res ?? '').trim().slice(0, 160), rko: String(b?.rko ?? '').trim().slice(0, 160) });
+  async function usedByOthers(c, year, id, owner) {
+    const r = await c.query(`SELECT DISTINCT rep_id FROM bizplan_customers WHERE year=$1 AND deleted_at IS NULL AND actions @> $2::jsonb`, [year, JSON.stringify([[{ m: id }]])]);
+    return r.rows.map((x) => Number(x.rep_id)).filter((u) => u !== owner);
+  }
+  async function canTouch(ctx, id) {
+    const it = ctx.menu.find((x) => x.id === id);
+    if (ctx.dir) return it;
+    if (!it || it.del || it.by !== ctx.uid) throw new Bad('not_your_menu', 403);
+    const others = await usedByOthers(ctx.c, ctx.year, id, ctx.uid);
+    if (others.length) throw new Bad('menu_in_use', 409, { rep_ids: others });
+    return it;
+  }
+  app.post('/api/bizplan/:year/action_menu/items', gate, wrap(async (req) => menuTx(req, async (ctx) => {
+    const t = ['def', 'kit', 'new'].includes(req.body?.t) ? req.body.t : null, tx = menuText(req.body);
+    if (!t || (!tx.es && !tx.ko)) throw new Bad('bad_menu');
+    if (ctx.menu.length >= 120) throw new Bad('menu_full', 409);
+    const pre = { def: 'D', kit: 'K', new: 'N' }[t]; let n = 1;
+    while (ctx.menu.some((x) => x.id === `${pre}X${String(n).padStart(2, '0')}`)) n++;
+    const id = `${pre}X${String(n).padStart(2, '0')}`;
+    ctx.menu.push({ id, t, es: tx.es || tx.ko, ko: tx.ko || tx.es, res: tx.res || tx.rko, rko: tx.rko || tx.res, by: ctx.uid, by_name: ctx.name });
+    return { id };
+  })));
+  app.put('/api/bizplan/:year/action_menu/items/:id', gate, wrap(async (req) => menuTx(req, async (ctx) => {
+    const id = String(req.params.id || ''), tx = menuText(req.body);
+    if (!tx.es && !tx.ko) throw new Bad('bad_menu');
+    const it = await canTouch(ctx, id);
+    if (it && !it.del) Object.assign(it, { es: tx.es || tx.ko, ko: tx.ko || tx.es, res: tx.res || tx.rko, rko: tx.rko || tx.res });
+    else {                                                       // 디렉터가 기본 메뉴를 처음 고칠 때: 같은 id 로 덮어쓰기
+      const t = ['def', 'kit', 'new'].includes(req.body?.t) ? req.body.t : null;
+      if (!t || !/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new Bad('bad_menu');
+      ctx.menu.splice(0, ctx.menu.length, ...ctx.menu.filter((x) => x.id !== id), { id, t, es: tx.es || tx.ko, ko: tx.ko || tx.es, res: tx.res || tx.rko, rko: tx.rko || tx.res });
+    }
+    return { id };
+  })));
+  app.delete('/api/bizplan/:year/action_menu/items/:id', gate, wrap(async (req) => menuTx(req, async (ctx) => {
+    const id = String(req.params.id || '');
+    const it = await canTouch(ctx, id);
+    const custom = it && !it.del && it.by;                      // 추가한 메뉴는 지우고, 기본 메뉴는 삭제 표시
+    const rest = ctx.menu.filter((x) => x.id !== id);
+    if (!custom && ctx.dir && !/X\d+$/.test(id)) rest.push({ id, del: true });
+    ctx.menu.splice(0, ctx.menu.length, ...rest);
+    return { id };
+  })));
 
   // 디렉터: 의지치 표시 토글 (영업사원 화면 · 손익분기 그래프 · 구매 초안)
   app.put('/api/bizplan/:year/will_flags', gate, wrap(async (req) => {
