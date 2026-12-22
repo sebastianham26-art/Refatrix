@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1222kits</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1222sum</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -360,6 +360,19 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 .kt small{display:block;font-size:12px;color:var(--mut);font-weight:500}
 .kt .knota{font-size:12.5px;color:#8a5a00;background:#fff7dc;border-radius:6px;padding:4px 8px;margin:2px 0 6px}
 .kt li.koff{opacity:.45}.kt li.koff>span:first-child{text-decoration:line-through}.kt li.koff small{text-decoration:none}
+</style>
+<style>
+#memoPop .mpsum{font-size:15px}
+#memoPop .mpwait{padding:20px 4px;font-weight:700;color:#6b6340}
+#memoPop #mpSumBox h5{margin:12px 0 4px;font-size:14px}#memoPop #mpSumBox ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.45}
+#memoPop .mpsmeta{font-size:12px;color:#777}
+#memoPop .mpsa{display:grid;gap:6px}
+#memoPop .mpsr{display:flex;gap:8px;align-items:flex-start;background:#fff;border:1px solid #e8e2b8;border-radius:8px;padding:7px 9px;font-size:13px;cursor:pointer}
+#memoPop .mpsr input{margin-top:3px;width:18px;height:18px;flex:none}
+#memoPop .mpsr.done{opacity:.6}#memoPop .mpsr.ro{opacity:.75;cursor:default}
+#memoPop .mpsr em{color:#333}#memoPop .mpsr small{color:#777}#memoPop .mpsr small.ok{color:#0a7a00;font-weight:700}
+#memoPop .mpsf{display:flex;gap:8px;justify-content:flex-end;margin:10px 0 14px}
+#memoPop .mpsf button[disabled]{opacity:.5;cursor:not-allowed}
 </style>
 <section class="wrap" id="insWrap" data-noi18n>
  <div class="box"><div class="tgh"><h2 id="insT"></h2><label class="wtg"><input type="checkbox" id="tgIns"> <span id="insTg"></span></label></div><div id="insBody"></div></div>
@@ -1640,6 +1653,49 @@ function drawKits(){const f=1-KDISC/100,hq=KMODE==='hq';
   <div class="kpr"><div><span>Con ${KDISC}% de descuento</span><b class="num">${fmt(k.list*f)}</b></div><div><span data-noi18n>${tt(`Total si se venden los ${k.kit} ${hq?'juegos':'kits'} (con ${KDISC}%)`,`${k.kit}${hq?'세트':'키트'} 모두 판매 시 합계 (${KDISC}% 할인)`)}</span><b class="num">${fmt(k.list*f*k.kit)}</b></div></div>${tr}</div>`}).join('');
  const ts=$('kitTot');if(ts)ts.innerHTML=`${tt(hq?`Total ${tot.n} juegos de horquilla (izq.+der.) con ${KDISC}%: `:`Total ${tot.n} kits completos con ${KDISC}%: `,hq?`컨트롤암 ${tot.n}세트(좌+우) ${KDISC}% 할인 합계: `:`키트 전체 ${tot.n}개 ${KDISC}% 할인 합계: `)}<b>${fmt(tot.v)}</b>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-km]');if(b){KMODE=b.dataset.km;try{localStorage.setItem('rfx_bizplan_kmode',KMODE)}catch(_){}drawKits();return}if(e.target.closest('.bp-lang button'))setTimeout(drawKits,0)});
+
+// ---------- 1222f: ✨ resumen de la junta (Claude) + propuestas al plan de acción ----------
+const SUMX={cur:null,busy:false,sel:new Set()};
+function sumFind(id){for(const r of REPS)for(const c of S.data[r.id]||[])if(String(c.rowId!=null?c.rowId:c.id)===String(id))return{r,c};return null}
+function sumBuild(){const hd=$('mpDrag');if(!hd||$('mpSum'))return;
+ const b=document.createElement('button');b.className='mpb mpsum';b.id='mpSum';hd.insertBefore(b,$('mpDock'));b.addEventListener('click',sumRun);
+ const tab=document.createElement('button');tab.setAttribute('role','tab');tab.dataset.mt='sum';tab.id='mpTabSum';$('memoPop').querySelector('.mpt').appendChild(tab);
+ tab.addEventListener('click',()=>{MEMO.st.tab='sum';memoSaveUI();memoLayout()});
+ const box=document.createElement('div');box.id='mpSumBox';box.className='mpall';$('memoPop').querySelector('.mpbody').appendChild(box);
+ box.addEventListener('change',e=>{const cb=e.target.closest('input[data-si]');if(!cb)return;cb.checked?SUMX.sel.add(cb.dataset.si):SUMX.sel.delete(cb.dataset.si);sumDraw()});
+ box.addEventListener('click',e=>{if(e.target.closest('[data-sapply]'))sumApply();if(e.target.closest('[data-sall]')){sumRows().filter(x=>x.can&&!x.done).forEach(x=>SUMX.sel.add(x.key));sumDraw()}})}
+function sumRows(){const S2=SUMX.cur;if(!S2)return[];return (S2.acciones||[]).map((a,i)=>{const f=sumFind(a.plan_id);const it=amById(a.menu);const key=a.plan_id+'|'+a.mes+'|'+a.menu;
+  const done=!!(f&&actOf(f.c)[a.mes-1].some(x=>x.m===a.menu));return{a,i,key,f,it,done,can:!!(f&&amEdit(f.r))&&!(typeof isRO==='function'&&isRO())}})}
+function sumDraw(){const box=$('mpSumBox');if(!box)return;const s=SUMX.cur;
+ if(SUMX.busy){box.innerHTML=`<p class="mpwait">${tt('Leyendo los memos y preparando el resumen… (hasta 1 minuto)','메모를 읽고 요약하는 중… (최대 1분)')}</p>`;return}
+ if(!s){box.innerHTML=`<p class="note">${tt('Todavía no hay resumen. Pulsa ✨ arriba: Claude lee los memos de todos (también lo transcrito) y propone acciones para el plan.','아직 요약이 없습니다. 위의 ✨를 누르면 Claude가 모두의 메모(받아쓴 내용 포함)를 읽고 요약과 액션 플랜 제안을 만듭니다.')}</p>`;return}
+ const ko=LG()==='ko'&&s.ko;const L=(k)=>(ko&&s.ko[k]&&s.ko[k].length?s.ko[k]:s[k])||[];
+ const sec=(t,a)=>a.length?`<h5>${t}</h5><ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+ const rows=sumRows();const nSel=rows.filter(x=>SUMX.sel.has(x.key)&&x.can&&!x.done).length;
+ box.innerHTML=`<div class="mpsmeta">${tt('Resumen de','요약')} ${esc(hhmm(s.created_at))} · ${esc(s.by||'')}</div>
+  ${sec(tt('Resumen','요약'),L('resumen'))}${sec(tt('Decisiones','결정 사항'),L('decisiones'))}${sec(tt('Pendientes','미결 사항'),L('pendientes'))}
+  <h5>${tt('Propuestas para el plan de acción','액션 플랜 제안')} (${rows.length})</h5>
+  ${rows.length?`<div class="mpsa">${rows.map(x=>`<label class="mpsr ${x.done?'done':''} ${!x.can?'ro':''}"><input type="checkbox" data-si="${esc(x.key)}" ${x.done?'checked disabled':!x.can?'disabled':SUMX.sel.has(x.key)?'checked':''}>
+   <span><b>${mN(x.a.mes-1)} · ${esc(x.f?cname(x.f.c):'#'+x.a.plan_id)}</b> <small>${esc(x.f?x.f.r.n:'')}</small><br><span class="ach am-${x.it?x.it.t:'def'}">${esc(x.a.menu)}</span> ${esc(amName(x.it))}${x.a.nota?`<br><em>${esc(x.a.nota)}</em>`:''}${x.a.por_que?`<br><small>“${esc(x.a.por_que)}”</small>`:''}${x.done?`<br><small class="ok">${tt('Ya está en el plan','이미 반영됨')}</small>`:!x.can?`<br><small>${tt('Solo su vendedor o el director pueden aplicarla','담당 영업사원이나 디렉터만 반영 가능')}</small>`:''}</span></label>`).join('')}</div>
+  <div class="mpsf"><button class="add" data-sall>${tt('Marcar todas','모두 선택')}</button><button class="primary" data-sapply ${nSel?'':'disabled'}>${tt(`Aplicar ${nSel} al plan de acción`,`${nSel}개 액션 플랜에 반영`)}</button></div>`:`<p class="note">${tt('Sin propuestas: las notas no nombran clientes o acciones claras.','제안 없음: 메모에 고객이나 구체적 액션이 없습니다.')}</p>`}`}
+async function sumRun(){if(SUMX.busy)return;
+ if(!memoApi()){if(typeof toast==='function')toast(tt('El resumen funciona en el ERP (usa Claude con la llave del ERP).','요약은 ERP에서 동작합니다 (ERP의 Claude 키 사용).'));return}
+ if(!(ME.dir||ME.rep)){if(typeof toast==='function')toast(tt('Solo el director y los vendedores pueden pedir el resumen.','요약은 디렉터와 영업사원만 실행할 수 있습니다.'));return}
+ await memoFlush();SUMX.busy=true;MEMO.st.tab='sum';memoSaveUI();memoLayout();sumDraw();
+ try{const r=await api('POST','/api/bizplan/'+YEAR+'/memos/summary',{menu:amenu().map(({id,t,es})=>({id,t,es}))});SUMX.cur=r.summary;SUMX.sel=new Set()}
+ catch(e){const m=e.message;if(typeof toast==='function')toast(m==='no_api_key'?tt('Falta la llave de Claude en el ERP (Ajustes › API).','ERP에 Claude API 키가 없습니다 (설정 › API).'):m==='no_memos'?tt('Todavía no hay memos.','아직 메모가 없습니다.'):tt('No se pudo resumir: ','요약하지 못했습니다: ')+m)}
+ finally{SUMX.busy=false;sumDraw();sumLabels()}}
+function sumApply(){let n=0;const dirty=new Set();
+ sumRows().filter(x=>SUMX.sel.has(x.key)&&x.can&&!x.done).forEach(x=>{const cell=actOf(x.f.c)[x.a.mes-1];if(cell.length>=8||cell.some(y=>y.m===x.a.menu))return;cell.push({m:x.a.menu,n:(x.a.nota||'').slice(0,200)});dirty.add(x.f.c);n++});
+ dirty.forEach(c=>{if(typeof markDirty==='function')markDirty(c)});SUMX.sel=new Set();injAct();drawAct();sumDraw();
+ if(typeof toast==='function')toast(tt(`${n} acciones agregadas al plan`,`액션 ${n}개를 플랜에 반영했습니다`))}
+async function sumLoad(){if(!memoApi()||SUMX.busy)return;try{const r=await api('GET','/api/bizplan/'+YEAR+'/memos/summary');if(r.summary&&(!SUMX.cur||SUMX.cur.id!==r.summary.id)){SUMX.cur=r.summary;SUMX.sel=new Set();sumDraw();sumLabels()}}catch(e){}}
+function sumLabels(){const b=$('mpSum');if(!b)return;b.textContent=SUMX.busy?'…':'✨';b.title=tt('Resumir la junta con Claude y proponer acciones','Claude로 회의 요약 + 액션 플랜 제안');b.setAttribute('aria-label',b.title);
+ const t=$('mpTabSum');if(t)t.textContent=tt('✨ Resumen','✨ 요약')+(SUMX.cur&&(SUMX.cur.acciones||[]).length?` (${SUMX.cur.acciones.length})`:'')}
+sumBuild();
+{const _ml=memoLayout;memoLayout=function(){_ml();const box=$('mpSumBox');if(box)box.style.display=MEMO.st.tab==='sum'?'':'none';const t=$('mpTabSum');if(t){const on=MEMO.st.tab==='sum';t.setAttribute('aria-selected',on);t.classList.toggle('on',on)};if(MEMO.st.tab==='sum')sumDraw()}}
+{const _l=memoLabels;memoLabels=function(){_l();sumLabels()}}
+memoLayout();sumLoad();setInterval(()=>{if(!document.hidden)sumLoad()},30000);
 
 function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
 $('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});

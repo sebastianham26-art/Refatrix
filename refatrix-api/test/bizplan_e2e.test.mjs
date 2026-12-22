@@ -53,6 +53,7 @@ test('B1 배선 — server.js 등록 · 마이그레이션 · nav 화면키', ()
   assert.match(readFileSync(join(API, 'migrations/0406_bizplan_notes.sql'), 'utf8'), /bizplan_notes/);
   assert.match(readFileSync(join(API, 'migrations/0408_bizplan_actions.sql'), 'utf8'), /action_menu/);
   assert.match(readFileSync(join(API, 'migrations/0409_bizplan_memos.sql'), 'utf8'), /bizplan_memos/);
+  assert.match(readFileSync(join(API, 'migrations/0410_bizplan_memo_summaries.sql'), 'utf8'), /bizplan_memo_summaries/);
   assert.throws(() => B.cleanNote('  '));
   { const a = B.scheduleArrivals({ year: 2027,
       shipments: [{ product_id: 1, code: 'CQ0280L', eta: '2027-01-14', qty: 1050 }, { product_id: 2, code: 'X', eta: '2026-12-30', qty: 5 }],
@@ -237,7 +238,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1222c-memo');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1222f-memosum');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');
@@ -286,6 +287,22 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
     assert.ok(all.body.memos.some((m) => m.body.startsWith('Reunión') && m.name));
     assert.equal((await call('oscar', 'PUT', `/api/bizplan/${Y}/memos/me`, { body: 'x'.repeat(20001) })).code, 413);
     assert.equal((await call('dir', 'GET', `/api/bizplan/${Y}/version`)).body.version, v0, '메모 저장은 계획 version 을 바꾸지 않음');
+    // 1222f ✨ 요약: AI 호출을 가짜로 바꿔 검증(존재하지 않는 plan_id·menu 는 버림)
+    const AI = await import('../src/bizplanMemoAi.js');
+    let seenPrompt = '';
+    AI.setBizplanAiCaller(async (p) => { seenPrompt = p; return { ok: true, model: 'fake', text: '```json\n' + JSON.stringify({ resumen: ['MBS baja recompra'], decisiones: ['Comprar CL0477'], pendientes: [], acciones: [{ plan_id: rowO, mes: 4, menu: 'D01', nota: 'Apartar CQ1291', por_que: 'MBS 70→30' }, { plan_id: 999999, mes: 4, menu: 'D01' }, { plan_id: rowO, mes: 4, menu: 'ZZZ' }, { plan_id: rowO, mes: 13, menu: 'D02' }], ko: { resumen: ['MBS 재구매 감소'] } }) + '\n```' }; });
+    const menu = [{ id: 'D01', t: 'def', es: 'Apartar stock' }, { id: 'D02', t: 'def', es: 'Visita' }];
+    assert.equal((await call('socio', 'POST', `/api/bizplan/${Y}/memos/summary`, { menu })).code, 403, 'socio는 요약 실행 불가');
+    const sm = await call('oscar', 'POST', `/api/bizplan/${Y}/memos/summary`, { menu });
+    assert.equal(sm.code, 200); assert.ok(seenPrompt.includes('Reunión: CQ1291') && seenPrompt.includes('D01 [def]'));
+    assert.deepEqual(sm.body.summary.acciones, [{ plan_id: rowO, mes: 4, menu: 'D01', nota: 'Apartar CQ1291', por_que: 'MBS 70→30' }], '잘못된 제안은 버림');
+    assert.deepEqual(sm.body.summary.ko.resumen, ['MBS 재구매 감소']);
+    const last = await call('maria', 'GET', `/api/bizplan/${Y}/memos/summary`);
+    assert.equal(last.body.summary.id, sm.body.summary.id, '모두가 최신 요약을 봄');
+    AI.setBizplanAiCaller(async () => ({ ok: true, text: 'no json' }));
+    assert.equal((await call('dir', 'POST', `/api/bizplan/${Y}/memos/summary`, { menu })).code, 502);
+    AI.setBizplanAiCaller(null);
+    await pool.query(`DELETE FROM bizplan_memo_summaries WHERE year=$1`, [Y]);
     await pool.query(`DELETE FROM bizplan_memo_revs WHERE year=$1`, [Y]); await pool.query(`DELETE FROM bizplan_memos WHERE year=$1`, [Y]); }
 
   // 삭제

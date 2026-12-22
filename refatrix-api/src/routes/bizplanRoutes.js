@@ -13,6 +13,7 @@
 import { query, withTx } from '../db.js';
 import { authGuard } from '../middleware/authGuard.js';
 import { partKind } from '../salesTrend.js';
+import { buildMemoPrompt, parseMemoSummary, callMemoAi, MEMO_MAX_TOTAL } from '../bizplanMemoAi.js';
 
 const LEVELS = new Set(['', 'Platino', 'Oro', 'Plata', 'Bronce', 'Otro']);
 const MAX_ITEMS = 300;
@@ -23,7 +24,7 @@ const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1222c-memo';
+const BIZPLAN_API_BUILD = 'bizplan-api-1222f-memosum';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -490,6 +491,40 @@ export default async function bizplanRoutes(app) {
         await c.query(`INSERT INTO bizplan_memo_revs (year, user_id, body) VALUES ($1,$2,$3)`, [year, uid, body]);
     });
     return { ok: true, memo: memoOut(row) };
+  }));
+
+  // 1222f: 회의 메모 「✨ 요약」(0410) — 디렉터·영업사원이 실행 · 결과는 모두가 본다 · 액션 제안은 화면에서 골라 반영
+  const sumOut = (r) => r && ({ id: Number(r.id), created_at: r.created_at, by: r.by_name || '', model: r.model, source_chars: r.source_chars, ...r.result });
+  app.get('/api/bizplan/:year/memos/summary', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year);
+    const r = (await query(`SELECT s.*, u.name AS by_name FROM bizplan_memo_summaries s JOIN users u ON u.id = s.created_by WHERE s.year=$1 ORDER BY s.created_at DESC LIMIT 1`, [year])).rows[0];
+    return { year, summary: sumOut(r) || null };
+  }));
+  app.post('/api/bizplan/:year/memos/summary', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year), uid = me(req);
+    if (!isDir(req) && !(await repIds(year)).has(uid)) throw new Bad('forbidden', 403);
+    const memos = (await query(`SELECT m.user_id, u.name, m.body, m.updated_at FROM bizplan_memos m JOIN users u ON u.id = m.user_id
+                                WHERE m.year=$1 AND length(trim(m.body)) > 0 ORDER BY m.updated_at DESC`, [year])).rows;
+    if (!memos.length) throw new Bad('no_memos', 409);
+    const custs = (await query(`SELECT b.id, b.note, b.tmp_no, b.items, c.name AS cname, u.name AS rep FROM bizplan_customers b
+                                LEFT JOIN customers c ON c.id = b.customer_id JOIN users u ON u.id = b.rep_id
+                                WHERE b.year=$1 AND b.deleted_at IS NULL AND b.kind='rep' ORDER BY u.name, b.id`, [year])).rows;
+    const customers = custs.map((c) => ({ id: Number(c.id), rep: c.rep, name: c.cname || c.note || ('Nuevo ' + (c.tmp_no || c.id)),
+      codes: (Array.isArray(c.items) ? c.items : []).map((i) => String(i.code || '').trim()).filter(Boolean).slice(0, 8).join(' ') }));
+    const menu = (Array.isArray(req.body?.menu) ? req.body.menu : []).slice(0, 200).map((x) => ({ id: String(x?.id ?? '').slice(0, 40), t: String(x?.t ?? ''), es: String(x?.es ?? '').slice(0, 160) }))
+      .filter((x) => /^[A-Za-z0-9_-]{1,40}$/.test(x.id));
+    const reps = (await query(`SELECT u.name FROM bizplan_reps r JOIN users u ON u.id=r.user_id WHERE r.year=$1 ORDER BY r.sort`, [year])).rows.map((r) => r.name);
+    const prompt = buildMemoPrompt({ memos, customers, menu, reps });
+    const ai = await callMemoAi(prompt);
+    if (!ai.ok) throw new Bad(ai.error === 'no_api_key' ? 'no_api_key' : 'ai_failed', ai.code || 502, { detail: ai.error });
+    let result;
+    try { result = parseMemoSummary(ai.text, { planIds: customers.map((c) => c.id), menuIds: menu.map((x) => x.id) }); }
+    catch (e) { throw new Bad('ai_bad_json', 502); }
+    const src = memos.reduce((n, m) => n + String(m.body || '').length, 0);
+    const row = (await query(`INSERT INTO bizplan_memo_summaries (year, created_by, model, source_chars, result) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [year, uid, ai.model || null, Math.min(src, MEMO_MAX_TOTAL), JSON.stringify(result)])).rows[0];
+    row.by_name = (await query(`SELECT name FROM users WHERE id=$1`, [uid])).rows[0]?.name || '';
+    return { ok: true, summary: sumOut(row) };
   }));
 
   // 1222b: 영업사원도 메뉴 추가 · 본인 메뉴는 다른 사람이 쓰지 않았으면 수정·삭제 (디렉터는 전부)
