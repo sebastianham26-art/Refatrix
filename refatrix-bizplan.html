@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1222memo</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1222rec</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -336,6 +336,17 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 #memoPop.dock .mpgrip:hover{background:#e0d78f}
 #memoPill{position:fixed;right:20px;bottom:20px;z-index:9000;font:inherit;font-size:15px;font-weight:800;padding:12px 18px;border-radius:999px;border:2px solid #b9ad5c;background:#fff4b8;box-shadow:0 6px 20px rgba(0,0,0,.2);cursor:pointer;display:none}
 @media print{#memoPop,#memoPill{display:none!important}}
+</style>
+<style>
+#memoPop .mprec{color:#cc0008;font-size:14px}
+#memoPop .mprec.on{background:#cc0008;color:#fff;border-color:#cc0008;animation:mpblink 1.2s infinite}
+@keyframes mpblink{50%{opacity:.6}}
+#memoPop .mprecbar{display:none;align-items:center;gap:8px;padding:6px 10px;background:#fff0f0;border-bottom:1px solid #f3caca;font-size:12.5px;flex-wrap:wrap}
+#memoPop .mprecbar select{font:inherit;font-size:12.5px;padding:2px 4px;border-radius:6px;border:1px solid #d9a0a0}
+#memoPop #mpRecTime{font-weight:800;color:#cc0008;font-variant-numeric:tabular-nums}
+#memoPop .mplive{flex:1;min-width:120px;color:#777;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#memoPop .mpdl{font-weight:800;color:#0058a3}
+@media (prefers-reduced-motion:reduce){#memoPop .mprec.on{animation:none}}
 </style>
 <section class="wrap" id="insWrap" data-noi18n>
  <div class="box"><div class="tgh"><h2 id="insT"></h2><label class="wtg"><input type="checkbox" id="tgIns"> <span id="insTg"></span></label></div><div id="insBody"></div></div>
@@ -1547,6 +1558,50 @@ setInterval(()=>{if(!document.hidden)memoLoad()},20000);
 document.addEventListener('click',e=>{if(e.target.closest('.bp-lang button'))setTimeout(()=>{memoLabels();memoDrawAll()},0)});
 if(memoApi()){const ta=$('mpText');ta.disabled=true;const _ml=memoLoad;memoLoad=async function(){await _ml();if(MEMO.loaded)ta.disabled=false}}
 memoLoad();
+
+// ---------- 1222d: grabar la reunión (audio + transcripción en vivo al memo) ----------
+const REC={on:false,mr:null,chunks:[],sr:null,lang:(()=>{try{return localStorage.getItem('rfx_bizplan_rec_lang')||'es-MX'}catch(e){return 'es-MX'}})(),t0:null,timer:null,interim:'',stream:null};
+const SRC=window.SpeechRecognition||window.webkitSpeechRecognition;
+function recBuild(){const hd=$('mpDrag');if(!hd||$('mpRec'))return;
+ const b=document.createElement('button');b.className='mpb mprec';b.id='mpRec';hd.insertBefore(b,$('mpDock'));
+ const bar=document.createElement('div');bar.id='mpRecBar';bar.className='mprecbar';bar.innerHTML=`<select id="mpRecLang"><option value="es-MX">Español (MX)</option><option value="ko-KR">한국어</option><option value="en-US">English</option></select><span id="mpRecTime"></span><span id="mpRecLive" class="mplive"></span><a id="mpRecDl" class="mpdl" style="display:none"></a>`;
+ $('memoPop').insertBefore(bar,$('memoPop').querySelector('.mpt'));
+ $('mpRecLang').value=REC.lang;$('mpRecLang').addEventListener('change',e=>{REC.lang=e.target.value;try{localStorage.setItem('rfx_bizplan_rec_lang',REC.lang)}catch(_){}if(REC.sr){try{REC.sr.stop()}catch(_){}}});
+ b.addEventListener('click',()=>REC.on?recStop():recStart());recLabels()}
+function recLabels(){const b=$('mpRec');if(!b)return;b.textContent=REC.on?'■':'●';b.title=REC.on?tt('Detener grabación','녹음 중지'):tt('Grabar la reunión (audio + texto al memo)','회의 녹음 (음성 파일 + 메모에 자동 받아쓰기)');b.setAttribute('aria-label',b.title);b.classList.toggle('on',REC.on);
+ const bar=$('mpRecBar');if(bar)bar.style.display=(REC.on||($('mpRecDl')&&$('mpRecDl').style.display!=='none'))?'flex':'none';
+ const dl=$('mpRecDl');if(dl&&dl.href)dl.textContent=tt('⬇ Descargar audio','⬇ 녹음 파일 받기')}
+function recAppend(txt){txt=String(txt||'').trim();if(!txt)return;const ta=$('mpText');const now=new Date();const hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+ const cur=MEMO.mine||'';const line=`[${hm}] ${txt}`;MEMO.mine=cur+(cur&&!cur.endsWith('\n')?'\n':'')+line;if(ta){const foc=document.activeElement===ta,a=ta.selectionStart,b=ta.selectionEnd;ta.value=MEMO.mine;if(foc){try{ta.setSelectionRange(a,b)}catch(_){}}else ta.scrollTop=ta.scrollHeight}
+ MEMO.state='dirty';memoState();clearTimeout(MEMO.t);MEMO.t=setTimeout(memoFlush,1500);if(MEMO.st.tab==='all')memoDrawAll()}
+function recSR(){if(!SRC)return null;const sr=new SRC();sr.lang=REC.lang;sr.continuous=true;sr.interimResults=true;
+ sr.onresult=e=>{let fin='',inter='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript;else inter+=r[0].transcript}if(fin)recAppend(fin);REC.interim=inter;const l=$('mpRecLive');if(l)l.textContent=inter}
+ sr.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){REC.noText=true;if(typeof toast==='function')toast(tt('Sin permiso para transcribir: solo se graba el audio.','받아쓰기 권한이 없어 음성 파일만 녹음합니다.'))}};
+ sr.onend=()=>{if(REC.on&&!REC.noText){setTimeout(()=>{if(REC.on){REC.sr=recSR();try{REC.sr.start()}catch(_){}}},250)}};return sr}
+async function recStart(){if(REC.on)return;
+ if(MEMO.st.tab!=='me'){MEMO.st.tab='me';memoSaveUI();memoLayout()}
+ if(!navigator.mediaDevices||!window.MediaRecorder){if(typeof toast==='function')toast(tt('Este navegador no puede grabar. Usa Chrome.','이 브라우저는 녹음할 수 없습니다. Chrome을 쓰세요.'));return}
+ let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){if(typeof toast==='function')toast(tt('El navegador no dio permiso al micrófono.','브라우저가 마이크 사용을 허락하지 않았습니다.'));return}
+ REC.stream=stream;REC.chunks=[];REC.noText=!SRC;
+ const mt=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+ REC.mr=new MediaRecorder(stream,mt?{mimeType:mt}:undefined);REC.mr.ondataavailable=e=>{if(e.data&&e.data.size)REC.chunks.push(e.data)};
+ REC.mr.onstop=()=>{const type=REC.mr.mimeType||'audio/webm';const blob=new Blob(REC.chunks,{type});const ext=/mp4/.test(type)?'m4a':'webm';const d=new Date(REC.t0||Date.now());
+  const name=`Reunion ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}.${ext}`;
+  const a=$('mpRecDl');if(a.href)URL.revokeObjectURL(a.href);a.href=URL.createObjectURL(blob);a.download=name;a.style.display='';recLabels();
+  try{a.click()}catch(_){}};
+ REC.mr.start(10000);REC.on=true;REC.t0=Date.now();
+ recAppend(tt(`— Inicio de grabación (${REC.lang}) —`,`— 녹음 시작 (${REC.lang}) —`));
+ if(!REC.noText){REC.sr=recSR();try{REC.sr.start()}catch(_){}}else if(typeof toast==='function')toast(tt('Este navegador no transcribe: solo audio. Usa Chrome para el texto.','이 브라우저는 받아쓰기를 못 해 음성만 녹음합니다. 받아쓰기는 Chrome에서 됩니다.'));
+ clearInterval(REC.timer);REC.timer=setInterval(()=>{const s=Math.floor((Date.now()-REC.t0)/1000);const t=$('mpRecTime');if(t)t.textContent='● '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000);
+ recLabels()}
+function recStop(){if(!REC.on)return;REC.on=false;clearInterval(REC.timer);try{REC.sr&&REC.sr.stop()}catch(_){}REC.sr=null;
+ if(REC.interim){recAppend(REC.interim);REC.interim=''}const l=$('mpRecLive');if(l)l.textContent='';
+ const mins=Math.round((Date.now()-REC.t0)/60000);recAppend(tt(`— Fin de grabación (${mins} min) —`,`— 녹음 끝 (${mins}분) —`));memoFlush();
+ try{REC.mr&&REC.mr.state!=='inactive'&&REC.mr.stop()}catch(_){}try{REC.stream.getTracks().forEach(t=>t.stop())}catch(_){}
+ const t=$('mpRecTime');if(t)t.textContent='';recLabels()}
+addEventListener('beforeunload',e=>{if(REC.on){e.preventDefault();e.returnValue=''}});
+recBuild();
+{const _ml=memoLabels;memoLabels=function(){_ml();recLabels()}}
 
 function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
 $('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});
