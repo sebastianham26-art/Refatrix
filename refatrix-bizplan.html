@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1221kitr</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1221fit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -1144,6 +1144,14 @@ function markPsi(){const root=$('rep');if(!root)return;const rows=psiData();cons
 {const _dt5=drawTop;drawTop=function(){_dt5();markPsi()}}
 {const _dr=drawRep;drawRep=function(){_dr();markPsi()}}
 $('rep').addEventListener('input',e=>{if(e.target.matches('input[data-f=q],input[data-f=code]')){clearTimeout(window.__mpT);window.__mpT=setTimeout(markPsi,250)}});
+
+
+// ---------- 1221s: la gráfica mensual usa toda la altura de su caja ----------
+function fitChart(){const ch=$('chart');if(!ch)return;const R=ch.closest('.box');if(!R)return;ch.style.height='';if(innerWidth<900)return;
+ const last=R.lastElementChild;if(!last)return;const pb=parseFloat(getComputedStyle(R).paddingBottom)||0;const extra=R.getBoundingClientRect().bottom-pb-last.getBoundingClientRect().bottom-2;
+ if(extra>8)ch.style.height=Math.min(ch.getBoundingClientRect().height+extra,1000)+'px'}
+{const _dt6=drawTop;drawTop=function(){_dt6();fitChart()}}
+let fitT;addEventListener('resize',()=>{clearTimeout(fitT);fitT=setTimeout(fitChart,120)});
 
 function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
 $('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});
