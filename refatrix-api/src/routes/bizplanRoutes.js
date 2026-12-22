@@ -23,7 +23,7 @@ const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1221u-socioivity';
+const BIZPLAN_API_BUILD = 'bizplan-api-1221x-actions';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -117,8 +117,37 @@ function custOut(r) {
     discount: Number(r.discount) || 0, pay_days: Number(r.pay_days) || 0,
     items: Array.isArray(r.items) ? r.items : [], extra: Array.isArray(r.extra) ? r.extra : Array(12).fill(0),
     extra_notes: notes12(r.extra_notes),
+    actions: actions12(r.actions),
     updated_at: r.updated_at,
   };
+}
+// 0408: 월별 액션 플랜 — 12칸, 칸마다 최대 8개 {m: 메뉴ID, n: 메모 200자}
+export function actions12(v) {
+  const a = Array.isArray(v) ? v : [];
+  return Array.from({ length: 12 }, (_, i) => {
+    const c = Array.isArray(a[i]) ? a[i] : [];
+    const out = [], seen = new Set();
+    for (const x of c) {
+      const m = String((x && x.m) ?? '').trim().slice(0, 40);
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(m) || seen.has(m)) continue;
+      seen.add(m); out.push({ m, n: String((x && x.n) ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 200) });
+      if (out.length >= 8) break;
+    }
+    return out;
+  });
+}
+// 0408: 디렉터가 더한 메뉴 — 최대 80개
+export function cleanMenu(v) {
+  const a = Array.isArray(v) ? v : [], out = [], seen = new Set();
+  for (const x of a) {
+    if (!x || typeof x !== 'object') continue;
+    const id = String(x.id ?? '').trim().slice(0, 40), t = ['def', 'kit', 'new'].includes(x.t) ? x.t : null;
+    const es = String(x.es ?? '').trim().slice(0, 160), ko = String(x.ko ?? '').trim().slice(0, 160);
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !t || (!es && !ko) || seen.has(id)) continue;
+    seen.add(id); out.push({ id, t, es: es || ko, ko: ko || es, res: String(x.res ?? '').trim().slice(0, 160) });
+    if (out.length >= 80) break;
+  }
+  return out;
 }
 // 0407: 「Venta adicional」 월별 활동 — 12칸 문자열, 칸당 300자
 export function notes12(v) {
@@ -260,8 +289,8 @@ export default async function bizplanRoutes(app) {
     const alloc = plan.rep_alloc || {};
     const wf = willFlags(plan.will_flags);
     const planOut = dir
-      ? { year, dir_total: total, dir_pct: pct, rep_alloc: alloc, params: plan.params || {}, scenario: plan.scenario || {}, will_flags: wf, confirmed_at: plan.confirmed_at, company_monthly: company }
-      : { year, company_monthly: company, my_pct: alloc[String(uid)] != null ? Number(alloc[String(uid)]) : null, will_flags: { staff: wf.staff }, confirmed_at: plan.confirmed_at };
+      ? { year, dir_total: total, dir_pct: pct, rep_alloc: alloc, params: plan.params || {}, scenario: plan.scenario || {}, will_flags: wf, confirmed_at: plan.confirmed_at, company_monthly: company, action_menu: cleanMenu(plan.action_menu) }
+      : { year, company_monthly: company, my_pct: alloc[String(uid)] != null ? Number(alloc[String(uid)]) : null, will_flags: { staff: wf.staff }, confirmed_at: plan.confirmed_at, action_menu: cleanMenu(plan.action_menu) };
     const all = custs.rows.map(custOut);
     const showWill = dir || wf.staff;
     const customers = showWill ? all : all.filter((c) => c.kind !== 'will');
@@ -419,6 +448,16 @@ export default async function bizplanRoutes(app) {
     return { ok: true, version: await versionOf(year) };
   }));
 
+  // 0408 디렉터: 액션 메뉴판에 메뉴 추가·삭제 (기본 메뉴는 화면에 고정)
+  app.put('/api/bizplan/:year/action_menu', gate, wrap(async (req) => {
+    dirOnly(req);
+    const year = parseYear(req.params.year), menu = cleanMenu(req.body?.items);
+    await query(`INSERT INTO bizplan_plans (year, action_menu, updated_by) VALUES ($1,$2,$3)
+                 ON CONFLICT (year) DO UPDATE SET action_menu = EXCLUDED.action_menu, updated_at = now(), updated_by = EXCLUDED.updated_by`,
+      [year, JSON.stringify(menu), me(req)]);
+    return { ok: true, action_menu: menu, version: await versionOf(year) };
+  }));
+
   // 디렉터: 의지치 표시 토글 (영업사원 화면 · 손익분기 그래프 · 구매 초안)
   app.put('/api/bizplan/:year/will_flags', gate, wrap(async (req) => {
     dirOnly(req);
@@ -473,11 +512,12 @@ export default async function bizplanRoutes(app) {
     }
     const level = kind === 'will' ? '' : LEVELS.has(String(b.level ?? '')) ? String(b.level ?? '') : '';
     const xnotes = kind === 'will' ? notes12([]) : b.extra_notes !== undefined ? notes12(b.extra_notes) : notes12(cur.extra_notes);
+    const acts = kind === 'will' ? actions12([]) : b.actions !== undefined ? actions12(b.actions) : actions12(cur.actions);
     const r = await query(`UPDATE bizplan_customers SET customer_id=$2, tmp_no=$3, note=$4, level=$5, discount=$6, pay_days=$7,
-                             items=$8, extra=$9, updated_by=$10, extra_notes=$11 WHERE id=$1 RETURNING *`,
+                             items=$8, extra=$9, updated_by=$10, extra_notes=$11, actions=$12 WHERE id=$1 RETURNING *`,
       [id, customerId, tmpNo, mode === 'new' ? String(b.note || '').slice(0, 200) : null, level,
         kind === 'will' ? 0 : clampNum(b.discount, 0, 90, 0), Math.round(clampNum(b.pay_days, 0, 365, 0)),
-        JSON.stringify(kind === 'will' ? [] : cleanItems(b.items ?? [])), JSON.stringify(num12(b.extra ?? Array(12).fill(0))), me(req), JSON.stringify(xnotes)]);
+        JSON.stringify(kind === 'will' ? [] : cleanItems(b.items ?? [])), JSON.stringify(num12(b.extra ?? Array(12).fill(0))), me(req), JSON.stringify(xnotes), JSON.stringify(acts)]);
     return { customer: custOut(r.rows[0]), version: await versionOf(year) };
   }));
 

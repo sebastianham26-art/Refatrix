@@ -30,6 +30,13 @@ test('A1 검색어 분해 — 차종 + 연식(4자리·2자리)', () => {
 test('A2 적용차종 파싱', () => {
   assert.deepEqual(B.parseApps('NISSAN March 2011-2025 // NISSAN V-Drive 2020-2025').map((a) => [a.y1, a.y2]), [[2011, 2025], [2020, 2025]]);
 });
+test('A4 액션 플랜·메뉴 정리 (0408)', () => {
+  const a = B.actions12([[{ m: 'D01', n: '  apartar 200 pzas ' }, { m: 'D01', n: 'dup' }, { m: 'bad id!', n: 'x' }], 'x', [{ m: 'K03' }]]);
+  assert.equal(a.length, 12); assert.deepEqual(a[0], [{ m: 'D01', n: 'apartar 200 pzas' }]); assert.deepEqual(a[1], []); assert.deepEqual(a[2], [{ m: 'K03', n: '' }]);
+  assert.equal(B.actions12([Array.from({ length: 20 }, (_, i) => ({ m: 'N' + i }))])[0].length, 8, '한 달 최대 8개');
+  const mn = B.cleanMenu([{ id: 'X1', t: 'kit', es: 'Lanzar amortiguador', ko: '' }, { id: 'X1', t: 'def', es: 'dup' }, { id: 'X2', t: 'zzz', es: 'tipo malo' }, { id: 'X3', t: 'new', ko: '컨사인먼트' }]);
+  assert.deepEqual(mn.map((x) => x.id), ['X1', 'X3']); assert.equal(mn[0].ko, 'Lanzar amortiguador'); assert.equal(mn[1].es, '컨사인먼트');
+});
 test('A3 입력 검증 — 12개월·음수 거부·정수', () => {
   assert.deepEqual(B.num12(Array(12).fill('3.6'), { int: true }), Array(12).fill(4));
   assert.throws(() => B.num12([1, 2]));
@@ -43,6 +50,7 @@ test('B1 배선 — server.js 등록 · 마이그레이션 · nav 화면키', ()
   assert.match(readFileSync(join(API, 'migrations/0404_bizplan.sql'), 'utf8'), /CREATE UNIQUE INDEX IF NOT EXISTS uq_bizplan_customer_year/);
   assert.match(readFileSync(join(API, 'migrations/0405_bizplan_will.sql'), 'utf8'), /will_flags/);
   assert.match(readFileSync(join(API, 'migrations/0406_bizplan_notes.sql'), 'utf8'), /bizplan_notes/);
+  assert.match(readFileSync(join(API, 'migrations/0408_bizplan_actions.sql'), 'utf8'), /action_menu/);
   assert.throws(() => B.cleanNote('  '));
   { const a = B.scheduleArrivals({ year: 2027,
       shipments: [{ product_id: 1, code: 'CQ0280L', eta: '2027-01-14', qty: 1050 }, { product_id: 2, code: 'X', eta: '2026-12-30', qty: 5 }],
@@ -227,11 +235,26 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1221u-socioivity');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1221x-actions');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');
   assert.deepEqual((await call('maria', 'GET', `/api/bizplan/${Y}`)).body.notes.map((n) => n.month), [7]);
+
+  // 0408 액션 플랜 · 메뉴판
+  { const acts = Array.from({ length: 12 }, (_, i) => (i === 3 ? [{ m: 'D01', n: 'Apartar CQ1291 al llegar' }, { m: 'K01' }] : []));
+    const pa = await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA, level: 'Oro', discount: 50, pay_days: 45, items: [{ code: 'bpq0001l', qty: months(10) }], extra: months(5000), actions: acts });
+    assert.equal(pa.code, 200); assert.deepEqual(pa.body.customer.actions[3], [{ m: 'D01', n: 'Apartar CQ1291 al llegar' }, { m: 'K01', n: '' }]);
+    const keep = await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA, level: 'Oro', discount: 50, pay_days: 45, items: [{ code: 'bpq0001l', qty: months(10) }], extra: months(5000) });
+    assert.equal(keep.body.customer.actions[3].length, 2, 'actions 를 안 보내면 그대로 유지');
+    assert.equal((await call('maria', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'none', actions: acts })).code, 403, '남의 고객 액션 수정 불가');
+    assert.equal((await call('oscar', 'PUT', `/api/bizplan/${Y}/action_menu`, { items: [{ id: 'X1', t: 'kit', es: 'x' }] })).code, 403, '메뉴 추가는 디렉터만');
+    const pm = await call('dir', 'PUT', `/api/bizplan/${Y}/action_menu`, { items: [{ id: 'X1', t: 'kit', es: 'Lanzar amortiguador CTR', ko: 'CTR 쇼바 런칭', res: 'Proveedor CTR' }] });
+    assert.equal(pm.code, 200);
+    const gO = await call('oscar', 'GET', `/api/bizplan/${Y}`);
+    assert.deepEqual(gO.body.plan.action_menu.map((x) => x.id), ['X1'], '직원도 메뉴를 받음');
+    assert.equal(gO.body.customers.find((c) => c.id === rowO).actions[3][0].m, 'D01');
+    assert.equal((await call('socio', 'PUT', `/api/bizplan/${Y}/action_menu`, { items: [] })).code, 403); }
 
   // 삭제
   assert.equal((await call('oscar', 'DELETE', `/api/bizplan/customers/${rowO}`)).code, 200);

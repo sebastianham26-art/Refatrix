@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1221abc</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1221actions</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -259,6 +259,53 @@ header p{margin:6px 0 0;color:var(--mut)}
 </header></div><div class="ikea-strip"></div><div style="height:18px"></div>
 
 <style>
+#insWrap .box{margin-bottom:14px}
+#insWrap .tgh{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#insWrap .tgh h2{font-size:22px;margin:0}
+.ikp{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0}
+.ik{background:var(--card2);border-radius:10px;padding:12px 14px;border-left:5px solid var(--hi)}
+.ik b{display:block;font-size:28px;font-weight:800;line-height:1.1;color:var(--hi)}
+.ik span{display:block;font-size:14px;font-weight:700;margin-top:2px}.ik em{display:block;font-style:normal;color:var(--mut);font-size:13px}
+.ik.bad{border-left-color:#cc0008}.ik.bad b{color:#cc0008}.ik.warn{border-left-color:#e0a000}.ik.warn b{color:#9a6a00}
+.itab{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+.itab th,.itab td{padding:6px 5px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+.itab th:first-child,.itab td:first-child{text-align:left;width:150px;font-weight:700}
+.itab th.pkm{background:#fde8e8}.itab .ihi{color:#0058a3;font-weight:800}.itab .ilo{color:#cc0008;font-weight:800}.itab .iok{color:#0a7a00;font-weight:700}
+.itab td.ilec{font-size:11.5px;color:var(--mut);text-align:left;line-height:1.3;white-space:normal!important;word-break:break-word;overflow-wrap:anywhere}
+.igrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:14px}
+.ili{background:var(--card2);border-radius:10px;padding:12px 14px}.ili h4{margin:0 0 6px;font-size:15px}
+.ili ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.45}.ili li{margin:0 0 6px}
+.ih3{font-size:17px;margin:18px 0 8px}
+.irep{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.irc{border:1px solid var(--line);border-radius:10px;padding:12px 14px}.irh{display:flex;justify-content:space-between;font-size:16px}.irh span{font-weight:800}
+.irh .ilo{color:#cc0008}.irh .iok{color:#0a7a00}.irc ul{margin:6px 0 0;padding-left:18px;font-size:13.5px;line-height:1.45}
+.amg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}@media(max-width:1000px){.amg{grid-template-columns:minmax(0,1fr)}}
+.amc{border-radius:12px;padding:12px 14px;border-top:6px solid}.amc h4{margin:0;font-size:17px}.amc>.note{margin:2px 0 8px}
+.amc ul{list-style:none;margin:0;padding:0}.amc li{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid rgba(0,0,0,.07);font-size:13.5px}
+.amc .aid{font-weight:800;min-width:38px}.amc .anm{flex:1}.amc .anm em{display:block;font-style:normal;color:var(--mut);font-size:12px}
+.amc .aus{background:#e6e6e6;border-radius:9px;padding:0 7px;font-size:12px;font-weight:700;color:#555}
+.am-def{border-color:#0058a3;background:#eef4fb}.am-kit{border-color:#0a8a00;background:#eef8ec}.am-new{border-color:#f28c00;background:#fff4e6}
+.amadd{display:grid;gap:6px;margin-top:8px}.amadd input{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.adot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;border:2px solid;vertical-align:-1px}
+tr.aplan td{background:#fafafa;vertical-align:top}tr.aplan td.acell{text-align:left;padding:4px 3px}
+tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
+.ach{display:inline-block;font-size:11px;font-weight:800;border-left:4px solid;border-radius:4px;padding:1px 5px;margin:0 3px 3px 0;color:#222;cursor:default}
+.aplus{font:inherit;font-weight:800;font-size:14px;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;flex:none;display:inline-block;vertical-align:top;box-sizing:border-box;border-radius:50%;border:2px dashed #999;background:#fff;color:#555;cursor:pointer;padding:0;line-height:1}
+.aplus:hover{border-color:var(--hi);color:var(--hi)}
+#apk{position:fixed;z-index:9999;background:#fff;border:1px solid #bbb;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;max-height:min(560px,calc(100vh - 24px))}
+#apk .aph{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #ddd;font-size:15px}
+#apk .apb{overflow:auto;padding:6px 14px}#apk h5{margin:10px -14px 4px;padding:4px 14px;font-size:14px;border-left:6px solid}
+#apk .asb{font-size:11px;background:#111;color:#fff;border-radius:8px;padding:1px 6px;margin-left:4px}
+#apk .apl{display:flex;gap:8px;align-items:flex-start;padding:4px 0;font-size:13.5px;cursor:pointer}#apk .apl input{margin-top:3px;width:18px;height:18px}
+#apk .apl em{display:block;font-style:normal;color:#777;font-size:12px}
+#apk .apn{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;margin:0 0 6px 26px;max-width:calc(100% - 26px);border:1px solid #bbb;border-radius:6px}
+#apk .apf{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 14px;border-top:1px solid #ddd}#apk .apf .note{margin-right:auto}
+</style>
+<section class="wrap" id="insWrap" data-noi18n>
+ <div class="box"><div class="tgh"><h2 id="insT"></h2><label class="wtg"><input type="checkbox" id="tgIns"> <span id="insTg"></span></label></div><div id="insBody"></div></div>
+ <div class="box"><div class="tgh"><h2 id="actT"></h2><label class="wtg"><input type="checkbox" id="tgAct"> <span id="actTg"></span></label></div><div id="actBody"></div></div>
+</section>
+<style>
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:16px;margin-bottom:18px}
 @media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
 .box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
@@ -360,7 +407,7 @@ select.name{flex:1 1 260px;min-height:44px;border-radius:10px;border:1px solid v
 <section class="wrap">
  <div class="tgh"><h2 style="font-size:22px;margin:4px 0 4px">Kits de promoción con horquilla</h2><label class="wtg"><input type="checkbox" id="tgKits" checked> Mostrar</label></div>
  <div id="kitsBody">
- <p class="note" style="margin:0 0 10px">Stock y precio en vivo del ERP. Las 10 horquillas con más juegos (corte 19-dic-2026) y sus piezas del mismo vehículo. 1 kit = juego delantero: 2 horquillas + 2 de cada pieza. Usa el código KIT-01… en la tabla de cada cliente.</p>
+ <p class="note" style="margin:0 0 10px">Stock y precio en vivo del ERP. 12 kits (corte 21-dic-2026): el Nissan March (CQ0280) y las horquillas con más kits armables. 1 kit = horquilla izq. + der., 2 rótulas, terminal exterior izq. + der. (o 2 si es el mismo código) y 2 terminales interiores, del mismo vehículo. Usa el código KIT-01… en la tabla de cada cliente.</p>
  <div class="kits" id="kits"></div>
  </div>
 </section>
@@ -588,16 +635,18 @@ const LEVELS={Platino:55,Oro:47,Plata:40,Bronce:10};
 const PALETTE=['#0058a3','#ffdb00','#0a8a00','#cc0008','#8c8c8c','#7a3fd1','#f28c00','#00a3a3'];
 // kits de promoción (composición definida 19-dic-2026 · stock y precio en vivo del ERP)
 const KITS=[
- {k:'KIT-01',v:'Nissan March 2011-2025',alt:'V-Drive 2020-25, Versa Note 2012-19',h:'CQ0280L/R',p:[['Rótula','CB0336'],['Terminal exterior','CE0536L/R'],['Tornillo estabilizador','CL0477']]},
- {k:'KIT-02',v:'Chevrolet Spark 2011-2017',alt:'Beat 2018-20',h:'CQ0099L/R',p:[['Rótula','CB0165'],['Terminal exterior','CE0290'],['Tornillo estabilizador','CL0248'],['Terminal interior','CR0243'],['Base de amortiguador','GA0032']]},
- {k:'KIT-03',v:'Nissan NP300 4X2 2009-2015',alt:'Frontier 4X2 98-04, D21, Pickup 94-08, Urvan',h:'CQ0798L/R',p:[['Rótula','CB0315'],['Terminal exterior','CE0601'],['Buje','GV1325']]},
- {k:'KIT-04',v:'Ford Fiesta 2011-2019',alt:'Figo 2016-21, Mazda 2 2011-15, Transit Courier',h:'CQ0736L/R',p:[['Rótula','CB0293'],['Terminal exterior','CE0107L/R'],['Tornillo estabilizador','CL0430'],['Terminal interior','CR0077']]},
- {k:'KIT-05',v:'Chevrolet Aveo 2008-2018',alt:'Pontiac G3 2006-09',h:'CQ0096L/R',p:[['Rótula','CB0161'],['Terminal exterior','CE0287L/R'],['Tornillo estabilizador','CL0240'],['Base de amortiguador','GA0035'],['Buje','GV0130']]},
- {k:'KIT-06',v:'Toyota Hilux 2006-2020',alt:'4X2 y 4X4, Frison T8 2020-25',h:'CQ0464L/R',p:[['Rótula','CB0408'],['Terminal exterior','CE0917'],['Terminal interior','CR0659'],['Buje','GV0471']]},
- {k:'KIT-07',v:'Dodge Attitude 2006-2011',alt:'Hyundai Accent 06-10, Kia Rio 06-11, Sei3 19-23',h:'CQ0129L/R',p:[['Rótula','CB0220'],['Terminal interior','CR0272'],['Buje','GV0041']]},
- {k:'KIT-08',v:'Kia Rio 2012-2017',alt:'',h:'CQ0213L/R',p:[['Rótula','CB0226'],['Terminal exterior','CE0337L/R'],['Tornillo estabilizador','CL0291'],['Terminal interior','CR0282'],['Buje','GV0041']]},
- {k:'KIT-09',v:'Nissan Sentra 2013-2019',alt:'',h:'CQ0285L/R',p:[['Rótula','CB0331'],['Terminal exterior','CE0544L/R'],['Tornillo estabilizador','CL0462'],['Terminal interior','CR0506'],['Base de amortiguador','GA0111L/R'],['Buje','GV0758']]},
- {k:'KIT-10',v:'VW Jetta VII 2015-2018',alt:'Jetta VI 10-14, Golf, Bora, Beetle, Seat León, Audi A3',h:'CQ0341L/R',p:[['Rótula','CB0452L/R'],['Terminal exterior','CE0838L/R'],['Tornillo estabilizador','CL0645'],['Terminal interior','CR0713']]}];
+ {"k": "KIT-01", "v": "Nissan March 2011-2025", "alt": "Nissan V-Drive 2020-2025, Nissan Versa Note 2012-2019", "h": "CQ0280L/R", "p": [["Rótula", "CB0336"], ["Terminal exterior", "CE0536L/R"], ["Terminal interior", "CR0490"]]},
+ {"k": "KIT-02", "v": "Kia Sportage 2016-2022", "alt": "", "h": "CQ0173L/R", "p": [["Rótula", "CB0210L/R"], ["Terminal exterior", "CE0342L/R"], ["Terminal interior", "CR0297"]]},
+ {"k": "KIT-03", "v": "Kia Rio 2012-2017", "alt": "", "h": "CQ0213L/R", "p": [["Rótula", "CB0226"], ["Terminal exterior", "CE0337L/R"], ["Terminal interior", "CR0282"]]},
+ {"k": "KIT-04", "v": "Nissan Frontier 2005-2025", "alt": "Nissan NP300 Frontier 2016-2020, Nissan NP300 Pickup 4X2 2016-2023", "h": "CQ0283L/R", "p": [["Rótula", "CB0334"], ["Terminal exterior", "CE0502"], ["Terminal interior", "CR0474"]]},
+ {"k": "KIT-05", "v": "Audi A3 2013-2019", "alt": "Audi Q2 2017-2018, Audi TT 2015-2018, Seat León 2014-2020", "h": "CQ0336L/R", "p": [["Rótula", "CB0452L/R"], ["Terminal exterior", "CE0838L/R"], ["Terminal interior", "CR0713"]]},
+ {"k": "KIT-06", "v": "Audi A1 2011-2018", "alt": "Audi A3 2004-2012, Audi TT 2007-2014, Seat Altea 2006-2015", "h": "CQ0341L/R", "p": [["Rótula", "CB0451L/R"], ["Terminal exterior", "CE0840L/R"], ["Terminal interior", "CR0769"]]},
+ {"k": "KIT-07", "v": "Nissan Tiida 2006-2018", "alt": "Nissan Cube 2009-2014, Renault Clio 2007-2009", "h": "CQ0273L/R", "p": [["Rótula", "CB0331"], ["Terminal exterior", "CE0507"], ["Terminal interior", "CR0476"]]},
+ {"k": "KIT-08", "v": "Hyundai Elantra 2011-2016", "alt": "Kia Forte 2014-2018", "h": "CQ0161L/R", "p": [["Rótula", "CB0205"], ["Terminal exterior", "CE0339L/R"], ["Terminal interior", "CR0286"]]},
+ {"k": "KIT-09", "v": "Ford Fiesta 2011-2019", "alt": "Ford Figo 2016-2021, Ford Transit Courier 2021-2023, Mazda 2 2011-2015", "h": "CQ0736L/R", "p": [["Rótula", "CB0293"], ["Terminal exterior", "CE0107L/R"], ["Terminal interior", "CR0077"]]},
+ {"k": "KIT-10", "v": "Nissan Rogue 2008-2014", "alt": "Nissan X-Trail 2008-2014, Renault Koleos 2009-2016", "h": "CQ0274L/R", "p": [["Rótula", "CB0332"], ["Terminal exterior", "CE0527"], ["Terminal interior", "CR0486"]]},
+ {"k": "KIT-11", "v": "Nissan Tsuru III 1992-2017", "alt": "Nissan Tsubame 1992-2004", "h": "CQ0271L/R", "p": [["Rótula", "CB0318"], ["Terminal exterior", "CE0579"], ["Terminal interior", "CR0451"]]},
+ {"k": "KIT-12", "v": "Nissan Sentra 2007-2012", "alt": "", "h": "CQ0264L/R", "p": [["Rótula", "CB0331"], ["Terminal exterior", "CE0521"], ["Terminal interior", "CR0484"]]}];
 const expand=code=>code.endsWith('L/R')?[[code.slice(0,-2),1],[code.slice(0,-3)+'R',1]]:[[code,2]];
 KITS.forEach(x=>{x.parts=[['Horquilla',x.h],...x.p];x.comp=x.parts.flatMap(([t,c])=>expand(c))});
 const PEAK={2:'Semana Santa (21–27 mar): mantenimiento antes de viajar',6:'Vacaciones de verano: viajes en carretera',10:'Buen Fin y Black Friday (26 nov; Buen Fin por confirmar)',11:'Vacaciones decembrinas y aguinaldo'};
@@ -1191,6 +1240,190 @@ function roLock(){if(!isRO())return;const keep='#tgKits,#tgCum,#tgStk,#psiOnly,.
 {const _al2=all;all=function(){_al2();roLock()}}
 {const _dt7=drawTop;drawTop=function(){_dt7();roLock()}}
 
+// ---------- 1221x: diagnóstico (ES/KO) + menú de acciones + plan de acción por cliente ----------
+const LG=()=>document.documentElement.getAttribute('data-bp-lang')==='ko'?'ko':'es';
+const tt=(es,ko)=>LG()==='ko'?ko:es;
+const mN=i=>LG()==='ko'?(i+1)+'월':M[i];
+const fMM=v=>(v<0?'−':'')+'$'+(Math.abs(v)/1e6).toFixed(2)+'M';
+const fKK=v=>(v<0?'−':'')+'$'+Math.round(Math.abs(v)/1000).toLocaleString('es-MX')+'K';
+const amDir=()=>typeof isDirUser==='function'?isDirUser():true;
+const amEdit=r=>typeof canEdit==='function'?canEdit(r):true;
+const ATYPES=[
+ {t:'def',es:'Defensa',ko:'방어',les:'Cliente y producto definidos: asegurar esa venta',lko:'고객·품목이 정해진 매출: 반드시 지킨다'},
+ {t:'kit',es:'Kit y desarrollo de producto',ko:'키트 확대·제품 개발',les:'Vender más por cliente: de pieza suelta a kit, y productos nuevos',lko:'고객당 매출 확대: 단품에서 키트로, 새 제품 런칭'},
+ {t:'new',es:'Clientes nuevos',ko:'신규 고객 유치',les:'Marketing y canales para la venta que todavía no tiene cliente',lko:'아직 고객이 없는 매출을 위한 마케팅·채널 개발'}];
+const AM=(id,t,es,ko,res,rko)=>({id,t,es,ko,res,rko,base:true});
+const AMENU0=[
+ AM('D01','def','Apartar stock para el cliente al llegar el contenedor','컨테이너 도착 시 고객 몫 재고 먼저 배정','Almacén · reserva en ERP','창고 · ERP 예약'),
+ AM('D02','def','Visita quincenal con el plan del mes','월 계획을 들고 2주마다 방문','Vendedor · ruta','영업사원 · 방문 루트'),
+ AM('D03','def','Revisar el inventario del cliente (lo que vendió y lo que le falta)','고객 재고 점검(판매분·결품)','Vendedor','영업사원'),
+ AM('D04','def','Pedido programado mensual con fecha fija','매월 정해진 날짜의 정기 주문','Vendedor · cliente','영업사원 · 고객'),
+ AM('D05','def','Precio por volumen trimestral (escalón de descuento)','분기 물량 기준 가격(할인 단계)','Director · lista de precios','디렉터 · 가격표'),
+ AM('D06','def','Igualar precio contra la competencia con evidencia','근거를 확인하고 경쟁사 가격에 대응','Director · cotización del cliente','디렉터 · 고객 견적서'),
+ AM('D07','def','Bono por cumplimiento trimestral (rebate)','분기 목표 달성 리베이트','Director · tesorería','디렉터 · 재무'),
+ AM('D08','def','Capacitar al mostrador del cliente: CTR, OE y garantía','고객 카운터 교육: CTR·OE·보증','Vendedor · material CTR','영업사원 · CTR 자료'),
+ AM('D09','def','Material POP y catálogo CTR en el mostrador','카운터에 POP·CTR 카탈로그 비치','Marketing','마케팅'),
+ AM('D10','def','Cambio de garantía en 48 horas','48시간 안에 보증 교환','Almacén · vendedor','창고 · 영업사원'),
+ AM('D11','def','Ofrecer código alterno del mismo vehículo cuando falta stock','결품 시 같은 차종 대체 코드 제안','Vendedor · PSI','영업사원 · PSI'),
+ AM('D12','def','Crédito o plazo ligado a volumen','물량에 연동한 외상 조건','Tesorería · director','재무 · 디렉터'),
+ AM('D13','def','Seguimiento semanal por WhatsApp del pedido y la entrega','WhatsApp로 주문·배송 주간 확인','Vendedor · WhatsApp ERP','영업사원 · ERP WhatsApp'),
+ AM('D14','def','Entrega prioritaria en temporada pico','성수기 우선 배송','Logística','물류'),
+ AM('K01','kit','Vender el KIT de horquilla (KIT-01…12) en vez de la pieza suelta','단품 대신 컨트롤암 키트(KIT-01…12) 판매','Vendedor · tarjetas de kit','영업사원 · 키트 카드'),
+ AM('K02','kit','Comprar las piezas que le faltan al kit (rótula, terminal, terminal interior)','키트에 모자란 부품 구매(볼조인트·OTR·ITR)','Compras · PSI','구매 · PSI'),
+ AM('K03','kit','Desarrollar y lanzar amortiguador CTR para el kit','키트용 CTR 쇼바 개발·런칭','Director · proveedor CTR','디렉터 · CTR 공급사'),
+ AM('K04','kit','Agregar base de amortiguador y buje al kit','키트에 쇼크 마운트·부싱 추가','Compras','구매'),
+ AM('K05','kit','Kit para los vehículos que más vende el cliente','고객이 가장 많이 파는 차종용 키트','Vendedor · marketing (VIO)','영업사원 · 마케팅(VIO)'),
+ AM('K06','kit','Precio de lanzamiento del kit en el primer pedido','첫 주문 키트 런칭 가격','Director','디렉터'),
+ AM('K07','kit','Kit de mantenimiento antes de viajar (Semana Santa, verano, diciembre)','여행 전 정비 키트(세마나 산타·여름·12월)','Marketing · vendedor','마케팅 · 영업사원'),
+ AM('K08','kit','En cada pedido, ofrecer las piezas del mismo vehículo','주문마다 같은 차종 부품 함께 제안','Vendedor','영업사원'),
+ AM('K09','kit','Pedir a CTR el desarrollo de un código que pide el cliente','고객이 요청한 코드의 개발을 CTR에 요청','Director · CTR','디렉터 · CTR'),
+ AM('K10','kit','Exhibidor de kit en el mostrador del cliente','고객 카운터에 키트 진열대','Marketing','마케팅'),
+ AM('K11','kit','Paquete para taller: kit + guía o video de instalación','정비소용 패키지: 키트 + 장착 안내·영상','Marketing','마케팅'),
+ AM('K12','kit','Pedido de prueba con muestras de un código nuevo','신규 코드 샘플로 시험 주문','Vendedor · almacén','영업사원 · 창고'),
+ AM('N01','new','Campaña Meta (Facebook/Instagram) por zona, con lead asignado','지역별 Meta 광고 + 리드 배정','Marketing · presupuesto de anuncios','마케팅 · 광고 예산'),
+ AM('N02','new','Consignación inicial: stock en el cliente','초기 컨사인먼트: 고객 매장에 재고 비치','Director · almacén · contrato','디렉터 · 창고 · 계약'),
+ AM('N03','new','Visitas en frío a refaccionarias de la ruta','루트 내 부품점 신규 방문','Vendedor','영업사원'),
+ AM('N04','new','Feria o expo (Expo Manufactura, INA PAACE, RUJAC)','전시회(Expo Manufactura·INA PAACE·RUJAC)','Marketing · stand · muestras','마케팅 · 부스 · 샘플'),
+ AM('N05','new','Comisionista o agente por referencia','소개 커미셔너·에이전트','Director · contrato de comisión','디렉터 · 커미션 계약'),
+ AM('N06','new','Venta en Mercado Libre o eBay','Mercado Libre·eBay 판매','Marketing · fotos y fichas','마케팅 · 사진·상품정보'),
+ AM('N07','new','Descuento de bienvenida en el primer pedido','첫 주문 웰컴 할인','Director','디렉터'),
+ AM('N08','new','Reactivar clientes del ERP sin compra en 6 meses','6개월 미구매 ERP 고객 재활성화','Vendedor · lista del ERP','영업사원 · ERP 명단'),
+ AM('N09','new','Día CTR o demostración en taller','CTR 데이·정비소 시연','Marketing · vendedor','마케팅 · 영업사원'),
+ AM('N10','new','WhatsApp con promoción (plantilla aprobada)','승인된 템플릿으로 WhatsApp 프로모션','Marketing · WhatsApp ERP','마케팅 · ERP WhatsApp'),
+ AM('N11','new','Pedido en línea en refatrix.com','refatrix.com 온라인 주문','Marketing · catálogo web','마케팅 · 웹카탈로그'),
+ AM('N12','new','Plataforma de distribuidor (CIOSA u otra)','유통 플랫폼 입점(CIOSA 등)','Director','디렉터'),
+ AM('N13','new','Muestras gratis a un taller líder de la zona','지역 대표 정비소에 무료 샘플','Vendedor · almacén','영업사원 · 창고')];
+let AMENU_X=[];
+const amenu=()=>[...AMENU0,...AMENU_X.map(x=>({...x,rko:x.res}))];
+const amById=id=>amenu().find(x=>x.id===id);
+const amName=x=>x?(LG()==='ko'?x.ko||x.es:x.es||x.ko):'';
+const amRes=x=>x?(LG()==='ko'?x.rko||x.res:x.res):'';
+function actOf(c){if(!Array.isArray(c.act)||c.act.length!==12){const o=Array.isArray(c.act)?c.act:[];c.act=Array.from({length:12},(_,i)=>Array.isArray(o[i])?o[i].filter(a=>a&&a.m):[])}return c.act}
+function actUse(){const u={};for(const r of REPS)for(const c of S.data[r.id]||[])actOf(c).forEach(a=>a.forEach(x=>{u[x.m]=(u[x.m]||0)+1}));return u}
+function aSug(c){const out=[];const its=c.items.filter(i=>sum(i.qty.map(v=>+v||0))).map(i=>resolve(i.code)).filter(Boolean);
+ if(its.length)out.push('def');
+ if(its.some(r=>/^CQ/.test(r.ctr)&&KITS.some(k=>k.comp.some(([cc])=>cc===r.ctr))))out.push('kit');
+ if(c.kind==='new'||!its.length)out.push('new');return out}
+if(typeof UI==='object'){UI={ins:true,act:true,...UI}}
+const saveUI2=()=>{try{localStorage.setItem(UIK,JSON.stringify(UI))}catch(e){}};
+
+// --- cálculo del diagnóstico ---
+function insData(){const rows=psiData();const dm=dirMonths(),tm=teamMonths(),iv=z(),sv=z();
+ rows.forEach(r=>{for(let m=0;m<12;m++){iv[m]+=r.S[m]?r.val*r.S[m]/(sum(r.S)||1):0;sv[m]+=r.SV[m]}});
+ const ex=tm.map((v,m)=>v-iv[m]);
+ // 1er trimestre: con qué se vende
+ const q={stk:0,tr:0,po:0,no:0};const q1n=[];
+ rows.forEach(r=>{const need0=sum(r.S.slice(0,3));if(!need0)return;const up=r.val/(sum(r.S)||1);let need=need0;
+  const A=(ARRV&&ARRV[r.code])||[];let tr=0,po=0;if(ARRV){A.forEach(e=>{const k=arrIdx(e.ym);if(k!=null&&k<=2){if(e.src==='transit')tr+=+e.qty||0;else po+=+e.qty||0}})}else{tr=sum(r.P.slice(0,3))}
+  const a=Math.min(r.st0,need);need-=a;const b=Math.min(tr,need);need-=b;const c2=Math.min(po,need);need-=c2;
+  q.stk+=a*up;q.tr+=b*up;q.po+=c2*up;q.no+=need*up;if(need>0)q1n.push({r,need,need0,tr,po,up})});
+ q1n.sort((a,b)=>b.need*b.up-a.need*a.up);
+ // stock que sobra a diciembre
+ const left=rows.filter(r=>sum(r.P)>0&&r.I[11]>0).map(r=>{const a=sum(r.S.slice(0,3))/3,b=sum(r.S.slice(3))/9;return{r,a,b,drop:a?1-b/a:0,mo:b?r.I[11]/b:99,val:r.I[11]*r.val/(sum(r.S)||1)}}).filter(x=>x.mo>3).sort((a,b)=>b.val-a.val);
+ // por vendedor
+ const T=sum(dm);const reps=REPS.map(rp=>{const cs=S.data[rp.id]||[];const pm=repMonths(rp.id);let it=0,sh=0,shq=0;
+  cs.forEach(c=>c.items.forEach(i=>{const k=rowCells(c,i);it+=k.v}));
+  rows.forEach(r=>{const tot=sum(r.S)||1;Object.entries(r.by).forEach(([w,qq])=>{if(w.startsWith(rp.n+' · ')){const f=qq/tot;sh+=r.sv*f;shq+=sum(r.SV.slice(0,3))*f}})});
+  const pct=S.dir.rep&&S.dir.rep[rp.id]!=null?+S.dir.rep[rp.id]:null;const asg=pct!=null?T*pct/100:null;
+  const miss=cs.reduce((s,c)=>s+xMiss(c).length,0);const noAct=cs.filter(c=>c.kind&&!actOf(c).some(a=>a.length)).length;
+  const q1=sum(pm.slice(0,3)),rest=sum(pm.slice(3));
+  const shortCodes=rows.filter(r=>r.sh>0&&Object.keys(r.by).some(w=>w.startsWith(rp.n+' · '))).sort((a,b)=>b.sv-a.sv).slice(0,4).map(r=>r.code);
+  return{rp,cs,plan:sum(pm),asg,it,amt:sum(pm)-it,sh,shq,miss,noAct,q1m:q1/3,restm:rest/9,shortCodes,nc:cs.filter(c=>c.kind).length,ncItems:cs.filter(c=>c.items.some(i=>sum(i.qty.map(v=>+v||0)))).length}});
+ return{rows,dm,tm,iv,ex,sv,q,q1n,left,reps,T}}
+function repTips(x){const L=[];const p=x.asg?x.plan/x.asg:null;
+ if(x.asg==null)L.push([`Sin meta asignada.`,`할당 목표 없음.`]);
+ else if(p<0.9)L.push([`Tu plan cubre ${Math.round(p*100)}% de tu meta (${fMM(x.plan)} de ${fMM(x.asg)}). Faltan ${fMM(x.asg-x.plan)}: agrega clientes y productos, y usa el menú «Clientes nuevos».`,`할당 대비 ${Math.round(p*100)}%(${fMM(x.plan)} / ${fMM(x.asg)}). ${fMM(x.asg-x.plan)} 부족: 고객·품목을 더하고 「신규 고객 유치」 메뉴를 쓰세요.`]);
+ else L.push([`Tu plan cubre ${Math.round(p*100)}% de tu meta.`,`할당 대비 ${Math.round(p*100)}%로 목표를 채웠습니다.`]);
+ if(x.plan&&x.amt/x.plan>0.6)L.push([`${Math.round(x.amt/x.plan*100)}% de tu plan es monto sin producto. Pon los códigos principales de cada cliente.`,`계획의 ${Math.round(x.amt/x.plan*100)}%가 품목 없는 금액입니다. 고객별 주요 코드를 넣으세요.`]);
+ if(x.sh>1000)L.push([`${fMM(x.sh)} de tu venta no tiene stock${x.shq>1000?` (${fMM(x.shq)} en ene–mar)`:''}. Revisa ${x.shortCodes.join(', ')}: cambia el código o mueve la venta al mes en que llega.`,`${fMM(x.sh)}는 재고가 없습니다${x.shq>1000?`(1~3월 ${fMM(x.shq)})`:''}. ${x.shortCodes.join(', ')}: 코드를 바꾸거나 도착 달 이후로 옮기세요.`]);
+ if(x.q1m>0&&x.restm<x.q1m*0.75)L.push([`De ene–mar a abr–dic tu venta mensual baja ${Math.round((1-x.restm/x.q1m)*100)}%. Planea la recompra de abril a diciembre.`,`1~3월 대비 4~12월 월 매출이 ${Math.round((1-x.restm/x.q1m)*100)}% 줄어듭니다. 4~12월 재구매를 계획하세요.`]);
+ if(x.miss)L.push([`Faltan ${x.miss} actividades de venta adicional.`,`추가 판매 활동 ${x.miss}건 미작성.`]);
+ if(x.nc&&x.noAct)L.push([`${x.noAct} de ${x.nc} clientes no tienen plan de acción. Elige acciones del menú en cada mes.`,`고객 ${x.nc}곳 중 ${x.noAct}곳이 액션 플랜이 없습니다. 메뉴에서 월별 액션을 고르세요.`]);
+ return L}
+
+// --- dibujo ---
+function drawIns(){const box=$('insBody');if(!box)return;if(!UI.ins){box.innerHTML='';return}
+ let d;try{d=insData()}catch(e){box.innerHTML='';return}
+ const dir=isDirV();const tg=sum(d.dm),tp=sum(d.tm),qt=d.q.stk+d.q.tr+d.q.po+d.q.no;
+ const kp=(v,l,s,cls)=>`<div class="ik ${cls||''}"><b>${v}</b><span>${l}</span>${s?`<em>${s}</em>`:''}</div>`;
+ let h='';
+ if(dir){
+  h+=`<div class="ikp">${kp(tg?Math.round(tp/tg*100)+'%':'—',tt('Plan del equipo vs meta','영업팀 계획 / 디렉터 목표'),`${fMM(tp)} / ${fMM(tg)}`,tp<tg*0.95?'bad':'')}
+   ${kp(tp?Math.round(sum(d.ex)/tp*100)+'%':'—',tt('Monto sin producto','품목 없는 금액'),fMM(sum(d.ex)),sum(d.ex)>tp*0.5?'bad':'')}
+   ${kp(qt?Math.round(d.q.stk/qt*100)+'%':'—',tt('Ene–mar con stock de hoy','1~3월 중 현재 재고로 가능'),`${fMM(d.q.stk)} / ${fMM(qt)}`,qt&&d.q.stk<qt*0.5?'bad':'')}
+   ${kp(fMM(sum(d.sv)),tt('Venta sin stock en el año','연간 재고 부족 매출'),tt('según PSI','PSI 기준'),sum(d.sv)>0?'bad':'')}
+   ${kp(fMM(sum(d.left.map(x=>x.val))),tt('Stock que sobra a dic.','12월 말 남는 재고'),tt('más de 3 meses de venta','3개월 판매분 초과'),d.left.length?'warn':'')}</div>`;
+  h+=`<div class="scroll"><table class="itab"><thead><tr><th></th>${M.map((_,i)=>`<th class="${PEAK[i]?'pkm':''}">${mN(i)}</th>`).join('')}<th>${tt('Total','합계')}</th></tr></thead><tbody>
+   <tr><td>${tt('Meta del director','디렉터 목표')}</td>${d.dm.map(v=>`<td class="num">${fKK(v)}</td>`).join('')}<td class="num"><b>${fMM(tg)}</b></td></tr>
+   <tr><td>${tt('Plan del equipo','영업팀 계획')}</td>${d.tm.map(v=>`<td class="num">${fKK(v)}</td>`).join('')}<td class="num"><b>${fMM(tp)}</b></td></tr>
+   <tr><td>% ${tt('de la meta','달성')}</td>${d.tm.map((v,i)=>{const p=d.dm[i]?v/d.dm[i]:0;return `<td class="num ${p>=1.2?'ihi':p<0.9?'ilo':'iok'}">${d.dm[i]?Math.round(p*100)+'%':'—'}</td>`}).join('')}<td class="num"><b>${tg?Math.round(tp/tg*100)+'%':'—'}</b></td></tr>
+   <tr><td>${tt('Sin stock (PSI)','재고 부족 (PSI)')}</td>${d.sv.map(v=>`<td class="num ${v>0?'ilo':''}">${v>0?fKK(v):'✓'}</td>`).join('')}<td class="num"><b>${fMM(sum(d.sv))}</b></td></tr>
+   <tr><td>${tt('Lectura','해석')}</td>${d.tm.map((v,i)=>{const p=d.dm[i]?v/d.dm[i]:0;const a=[];if(p>=1.2)a.push(tt('Muy arriba de la meta: ¿cliente y stock reales?','목표 크게 초과: 실제 고객·재고 확인'));else if(p<0.9)a.push(tt(`Faltan ${fKK(d.dm[i]-v)}`,`${fKK(d.dm[i]-v)} 부족`));if(d.sv[i]>0)a.push(tt('Falta stock','재고 부족'));if(PEAK[i])a.push(tt('Temporada pico','성수기'));return `<td class="ilec">${a.join(' · ')}</td>`}).join('')}<td></td></tr>
+   </tbody></table></div>`;
+  const list=(title,items)=>`<div class="ili"><h4>${title}</h4>${items.length?`<ul>${items.join('')}</ul>`:`<p class="note">${tt('Nada que revisar.','점검할 항목 없음.')}</p>`}</div>`;
+  h+=`<div class="igrid">${list(tt('Stock que sobra a diciembre (llega mucho, el plan baja)','12월 말 남는 재고 (입고는 많은데 계획이 줄어듦)'),d.left.slice(0,6).map(x=>`<li><b>${esc(x.r.code)}</b> ${esc(x.r.veh)}<br>${tt(`Quedan ${x.r.I[11].toLocaleString('es-MX')} pzas (${fMM(x.val)}) · venta/mes ${Math.round(x.a)} → ${Math.round(x.b)}${x.drop>0.2?` (−${Math.round(x.drop*100)}% desde abril)`:''}`,`${x.r.I[11].toLocaleString('es-MX')}개 남음(${fMM(x.val)}) · 월 판매 ${Math.round(x.a)} → ${Math.round(x.b)}${x.drop>0.2?` (4월부터 −${Math.round(x.drop*100)}%)`:''}`)}</li>`))}
+   ${list(tt('Ene–mar: venta sin stock que llegue a tiempo','1~3월: 제때 들어올 재고가 없는 판매'),d.q1n.slice(0,6).map(x=>`<li><b>${esc(x.r.code)}</b> ${esc(x.r.veh)}<br>${tt(`Plan ${x.need0} · stock hoy ${x.r.st0} · llega ${x.tr+x.po} · faltan ${Math.round(x.need)} (${fKK(x.need*x.up)})`,`계획 ${x.need0} · 현재 ${x.r.st0} · 입고 ${x.tr+x.po} · 부족 ${Math.round(x.need)} (${fKK(x.need*x.up)})`)}</li>`))}
+   <div class="ili"><h4>${tt('Ene–mar: con qué se vende','1~3월 판매는 무엇으로')}</h4><ul>
+    <li>${tt('Stock de hoy','현재 재고')}: <b>${fMM(d.q.stk)}</b> (${qt?Math.round(d.q.stk/qt*100):0}%)</li>
+    <li>${tt('En tránsito (llega según ETA)','운송 중 (ETA 도착)')}: <b>${fMM(d.q.tr)}</b> (${qt?Math.round(d.q.tr/qt*100):0}%)</li>
+    <li>${tt('Pedidos sin fecha (supuesto: marzo)','도착일 없는 발주 (3월 가정)')}: <b>${fMM(d.q.po)}</b> (${qt?Math.round(d.q.po/qt*100):0}%)</li>
+    <li>${tt('Sin stock ni pedido','재고·발주 없음')}: <b>${fMM(d.q.no)}</b> (${qt?Math.round(d.q.no/qt*100):0}%)</li></ul></div></div>`;
+ }
+ const reps=dir?d.reps:d.reps.filter(x=>x.rp.id===S.me);
+ h+=`${dir?`<h3 class="ih3">${tt('Comentario para cada vendedor','영업사원별 코멘트')}</h3>`:''}<div class="irep">${reps.map(x=>{const p=x.asg?x.plan/x.asg:null;return `<div class="irc"><div class="irh"><b>${esc(x.rp.n)}</b><span class="${p!=null&&p<0.9?'ilo':'iok'}">${p!=null?Math.round(p*100)+'%':'—'}</span></div>
+   <div class="note">${tt('Meta','할당')} ${x.asg!=null?fMM(x.asg):'—'} · ${tt('Plan','계획')} ${fMM(x.plan)} · ${tt('Con producto','품목')} ${fMM(x.it)} · ${tt('Sin stock','재고 부족')} ${fMM(x.sh)}</div>
+   <ul>${repTips(x).map(([es,ko])=>`<li>${LG()==='ko'?ko:es}</li>`).join('')}</ul></div>`}).join('')||`<p class="note">${tt('Sin vendedores.','영업사원 없음.')}</p>`}</div>`;
+ if(box.__h!==h){box.__h=h;box.innerHTML=h}}
+
+function drawAct(){const box=$('actBody');if(!box)return;if(!UI.act){box.innerHTML='';return}
+ const use=actUse(),dir=amDir()&&!(typeof isRO==='function'&&isRO());
+ let h=`<p class="note" style="margin:0 0 10px">${tt('Tres tipos de plan. Elige acciones de este menú en la fila «Plan de acción» de cada cliente, en el mes que toca. El número gris = cuántas veces ya se usa.','계획의 3가지 종류입니다. 각 고객 표의 「액션 플랜」 줄에서 해당 월에 이 메뉴를 골라 넣으세요. 회색 숫자 = 이미 쓰인 횟수.')}</p><div class="amg">`;
+ h+=ATYPES.map(T=>{const its=amenu().filter(x=>x.t===T.t);return `<div class="amc am-${T.t}"><h4>${LG()==='ko'?T.ko:T.es}</h4><p class="note">${LG()==='ko'?T.lko:T.les}</p><ul>${its.map(x=>`<li><span class="aid">${esc(x.id)}</span><span class="anm">${esc(amName(x))}<em>${esc(amRes(x))}</em></span>${use[x.id]?`<span class="aus">${use[x.id]}</span>`:''}${dir&&!x.base?`<button class="x" data-amdel="${esc(x.id)}" aria-label="${tt('Quitar','삭제')}">✕</button>`:''}</li>`).join('')}</ul>
+  ${dir?`<div class="amadd" data-t="${T.t}"><input data-f="es" maxlength="160" placeholder="${tt('Nueva acción (español)','새 액션 (스페인어)')}"><input data-f="ko" maxlength="160" placeholder="${tt('Nueva acción (coreano)','새 액션 (한국어)')}"><input data-f="res" maxlength="160" placeholder="${tt('Recursos: quién, stock, presupuesto','자원: 누가·재고·예산')}"><button class="add" data-amadd="${T.t}">+ ${tt('Agregar al menú','메뉴에 추가')}</button></div>`:''}</div>`}).join('');
+ h+=`</div>`;
+ // matriz por mes
+ const reps=isDirV()?REPS:REPS.filter(r=>r.id===S.me);const cnt={def:z(),kit:z(),new:z()},tip={def:[[],[],[],[],[],[],[],[],[],[],[],[]],kit:[[],[],[],[],[],[],[],[],[],[],[],[]],new:[[],[],[],[],[],[],[],[],[],[],[],[]]};
+ reps.forEach(r=>(S.data[r.id]||[]).forEach(c=>actOf(c).forEach((a,m)=>a.forEach(x=>{const it=amById(x.m);const t=it?it.t:'def';cnt[t][m]++;tip[t][m].push(`${r.n} · ${cname(c)}: ${x.m} ${amName(it)}${x.n?' — '+x.n:''}`)}))));
+ h+=`<h3 class="ih3">${tt('Acciones por mes','월별 액션')}</h3><div class="scroll"><table class="itab"><thead><tr><th></th>${M.map((_,i)=>`<th class="${PEAK[i]?'pkm':''}">${mN(i)}</th>`).join('')}<th>${tt('Total','합계')}</th></tr></thead><tbody>${ATYPES.map(T=>`<tr><td><span class="adot am-${T.t}"></span>${LG()==='ko'?T.ko:T.es}</td>${cnt[T.t].map((v,m)=>`<td class="num" title="${esc(tip[T.t][m].join('\n'))}">${v||''}</td>`).join('')}<td class="num"><b>${sum(cnt[T.t])||''}</b></td></tr>`).join('')}</tbody></table></div><p class="note">${tt('Pasa el cursor sobre un número para ver cliente, acción y detalle.','숫자에 마우스를 올리면 고객·액션·내용이 보입니다.')}</p>`;
+ if(box.__h!==h){box.__h=h;box.innerHTML=h}}
+
+function actCell(c,m,own){const a=actOf(c)[m];return `${a.map(x=>{const it=amById(x.m);return `<span class="ach am-${it?it.t:'def'}" title="${esc(x.m+' · '+amName(it)+(x.n?'\n'+x.n:''))}">${esc(x.m)}</span>`}).join('')}${own?`<button class="aplus" data-apk="${m}" aria-label="${M[m]} ${tt('agregar acción','액션 추가')}">+</button>`:''}`}
+function injAct(){const r=REPS.find(x=>x.id===S.tab);if(!r)return;const own=amEdit(r);
+ document.querySelectorAll('#rep .cust[data-c]').forEach(card=>{const c=(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(!c)return;const sumTr=card.querySelector('tr.sum');if(!sumTr)return;
+  const old=card.querySelector('tr.aplan');if(old)old.remove();const sg=aSug(c);
+  const tr=document.createElement('tr');tr.className='aplan';tr.dataset.c=c.id;tr.setAttribute('data-noi18n','');
+  tr.innerHTML=`<td colspan="4"><b>${tt('Plan de acción','액션 플랜')}</b><br><span class="note">${tt('Elige del menú qué harás en cada mes.','메뉴에서 월별로 할 일을 고르세요.')}</span><div class="asg">${tt('Sugerido','추천')}: ${sg.map(t=>{const T=ATYPES.find(x=>x.t===t);return `<span class="ach am-${t}">${LG()==='ko'?T.ko:T.es}</span>`}).join(' ')}</div></td>${M.map((_,m)=>`<td class="acell" data-m="${m}">${actCell(c,m,own)}</td>`).join('')}<td colspan="3" class="num note">${actOf(c).reduce((s,a)=>s+a.length,0)||''}</td>`;
+  sumTr.parentNode.insertBefore(tr,sumTr)})}
+let APK=null;
+function openPk(c,m,btn){closePk();const sg=aSug(c);const cur=new Map(actOf(c)[m].map(x=>[x.m,x.n]));
+ const ord=[...ATYPES].sort((a,b)=>(sg.includes(a.t)?0:1)-(sg.includes(b.t)?0:1));
+ const d=document.createElement('div');d.id='apk';d.setAttribute('data-noi18n','');d.setAttribute('role','dialog');d.setAttribute('aria-label',tt('Plan de acción','액션 플랜'));
+ d.innerHTML=`<div class="aph"><b>${mN(m)} · ${esc(cname(c))}</b><button class="x" data-apx aria-label="${tt('Cerrar','닫기')}">✕</button></div><div class="apb">${ord.map(T=>`<h5 class="am-${T.t}">${LG()==='ko'?T.ko:T.es}${sg.includes(T.t)?` <span class="asb">${tt('sugerido','추천')}</span>`:''}</h5>${amenu().filter(x=>x.t===T.t).map(x=>`<label class="apl"><input type="checkbox" value="${esc(x.id)}" ${cur.has(x.id)?'checked':''}><span><b>${esc(x.id)}</b> ${esc(amName(x))}<em>${esc(amRes(x))}</em></span></label><input class="apn" data-for="${esc(x.id)}" maxlength="200" value="${esc(cur.get(x.id)||'')}" placeholder="${tt('Qué exactamente, quién, con qué recursos','무엇을·누가·어떤 자원으로')}" style="${cur.has(x.id)?'':'display:none'}">`).join('')}`).join('')}</div>
+  <div class="apf"><span class="note">${tt('Máximo 8 por mes','월 최대 8개')}</span><button class="add" data-apx>${tt('Cancelar','취소')}</button><button class="primary" data-aps>${tt('Guardar','저장')}</button></div>`;
+ document.body.appendChild(d);APK={c,m,d};
+ const b=btn.getBoundingClientRect();const w=Math.min(520,innerWidth-24);d.style.width=w+'px';d.style.left=Math.max(12,Math.min(b.left-w/2,innerWidth-w-12))+'px';d.style.top=Math.max(12,Math.min(b.bottom+6,innerHeight-Math.min(560,innerHeight-24)-12))+'px';
+ d.addEventListener('change',e=>{const cb=e.target.closest('input[type=checkbox]');if(!cb)return;const n=d.querySelector(`.apn[data-for="${cb.value}"]`);if(n)n.style.display=cb.checked?'':'none';if(d.querySelectorAll('input[type=checkbox]:checked').length>8){cb.checked=false;if(n)n.style.display='none';if(typeof toast==='function')toast(tt('Máximo 8 acciones por mes','월 최대 8개'))}});
+ d.addEventListener('click',e=>{if(e.target.closest('[data-apx]'))return closePk();if(e.target.closest('[data-aps]')){const sel=[...d.querySelectorAll('input[type=checkbox]:checked')].map(cb=>({m:cb.value,n:(d.querySelector(`.apn[data-for="${cb.value}"]`)?.value||'').trim()}));actOf(c)[m]=sel;if(typeof markDirty==='function')markDirty(c);closePk();injAct();drawAct()}});
+ setTimeout(()=>{const f=d.querySelector('input[type=checkbox]');if(f)f.focus()},0)}
+function closePk(){if(APK){APK.d.remove();APK=null}}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePk()});
+document.addEventListener('click',e=>{
+ const p=e.target.closest('#rep [data-apk]');if(p){const tr=p.closest('tr.aplan');const r=REPS.find(x=>x.id===S.tab);const c=r&&(S.data[r.id]||[]).find(x=>String(x.id)===tr.dataset.c);if(c)openPk(c,+p.dataset.apk,p);return}
+ if(APK&&!e.target.closest('#apk'))closePk();
+ if(e.target.closest('.bp-lang button'))setTimeout(()=>{drawIns();drawAct();injAct()},0);
+ const ad=e.target.closest('[data-amadd]');if(ad){const w=ad.closest('.amadd');const v=k=>w.querySelector(`[data-f=${k}]`).value.trim();if(!v('es')&&!v('ko'))return;const t=ad.dataset.amadd;const pre={def:'D',kit:'K',new:'N'}[t];let n=1;while(amById(pre+'X'+String(n).padStart(2,'0')))n++;AMENU_X.push({id:pre+'X'+String(n).padStart(2,'0'),t,es:v('es')||v('ko'),ko:v('ko')||v('es'),res:v('res')});saveMenu();drawAct();return}
+ const dl=e.target.closest('[data-amdel]');if(dl){AMENU_X=AMENU_X.filter(x=>x.id!==dl.dataset.amdel);saveMenu();drawAct()}});
+async function saveMenu(){if(typeof api!=='function'||typeof API==='undefined'||!API)return;try{const r=await api('PUT','/api/bizplan/'+YEAR+'/action_menu',{items:AMENU_X.map(({id,t,es,ko,res})=>({id,t,es,ko,res}))});AMENU_X=r.action_menu||AMENU_X;if(r.version)S.ver=r.version}catch(e){if(typeof toast==='function')toast(tt('No se pudo guardar el menú: ','메뉴를 저장하지 못했습니다: ')+e.message)}}
+[['tgIns','ins','insBody'],['tgAct','act','actBody']].forEach(([t,k])=>{const c=$(t);if(!c)return;c.checked=!!UI[k];c.addEventListener('change',()=>{UI[k]=c.checked;saveUI2();k==='ins'?drawIns():drawAct()})});
+{let insT=null;const insSoon=()=>{clearTimeout(insT);insT=setTimeout(()=>{drawIns();drawAct()},250)};
+ const _dr=drawRep;drawRep=function(){_dr.apply(this,arguments);injAct()};
+ const _dt=drawTop;drawTop=function(){_dt.apply(this,arguments);insSoon()};
+ if(typeof fromRow==='function'){const _f=fromRow;fromRow=function(r){const c=_f(r);c.act=r.actions;return c}}
+ if(typeof toBody==='function'){const _b=toBody;toBody=function(c){const o=_b(c);o.actions=actOf(c);return o}}
+ if(typeof applyState==='function'){const _a=applyState;applyState=function(st){AMENU_X=(st.plan&&Array.isArray(st.plan.action_menu))?st.plan.action_menu:AMENU_X;return _a.apply(this,arguments)}}}
+function insHead(){const s=(id,v)=>{const e=$(id);if(e)e.textContent=v};s('insT',isDirV()?tt('Diagnóstico del plan 2027 (PSI)','2027 계획 진단 (PSI)'):tt('Diagnóstico de mi plan','내 계획 진단'));s('actT',tt('Menú de acciones: 3 tipos de plan','액션 메뉴판: 계획의 3가지 종류'));s('insTg',tt('Mostrar','보이기'));s('actTg',tt('Mostrar','보이기'))}
+{const _di=drawIns;drawIns=function(){insHead();_di()}}
+
 function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
 $('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});
 $('eS0').addEventListener('blur',()=>drawScen());
@@ -1323,9 +1556,9 @@ const EX={
 'Sin clientes capturados todavía.':'아직 입력된 고객이 없습니다.',
 'Todavía no hay piezas que pedir con el plan capturado.':'입력된 계획으로는 아직 주문할 부품이 없습니다.',
 'Sin resultados. Escribe modelo y año, p. ej. «versa 2016» o «jetta horquilla»':'결과 없음. 차종과 연식을 입력하세요. 예: «versa 2016», «jetta horquilla»',
-'Stock real del ERP al 19 de diciembre de 2026. Las 10 horquillas con más juegos en almacén y sus piezas del mismo vehículo. 1 kit = juego delantero: 2 horquillas + 2 de cada pieza. Usa el código KIT-01… en la tabla de cada cliente.':'2026-12-19 기준 ERP 실재고. 재고 세트가 가장 많은 컨트롤암 10종과 같은 차종 부품. 1키트 = 앞 세트: 컨트롤암 2 + 각 부품 2. 고객 표에서 KIT-01… 코드를 쓰세요.',
-'Stock y precio en vivo del ERP. Las 10 horquillas con más juegos (corte 19-dic-2026) y sus piezas del mismo vehículo. 1 kit = juego delantero: 2 horquillas + 2 de cada pieza. Usa el código KIT-01… en la tabla de cada cliente.':'ERP 실시간 재고·가격. 재고 세트가 가장 많은 컨트롤암 10종(2026-12-19 기준)과 같은 차종 부품. 1키트 = 앞 세트: 컨트롤암 2 + 각 부품 2. 고객 표에서 KIT-01… 코드를 쓰세요.',
-'Stock y precios de lista de los kits KIT-01…10: ERP al 19-dic-2026 (precio R igual a L cuando no se consultó). Los demás códigos, su stock y el tránsito (supuesto: llega en enero) son de ejemplo. Montos sin IVA. Sin MOQ ni redondeo por caja.':'KIT-01…10 재고·리스트가: 2026-12-19 ERP 기준(R 가격 미조회 시 L과 동일). 나머지 코드·재고·운송분(1월 도착 가정)은 예시. IVA 제외. MOQ·박스 단위 반올림 없음.',
+'Stock real del ERP al 19 de diciembre de 2026. 12 kits: el Nissan March (CQ0280) y las horquillas con más kits armables. 1 kit = horquilla izq. + der., 2 rótulas, terminal exterior izq. + der. (o 2 si es el mismo código) y 2 terminales interiores, del mismo vehículo. Usa el código KIT-01… en la tabla de cada cliente.':'ERP 실재고 기준. 키트 12종: 닛산 March(CQ0280)와 조립 가능 키트가 많은 컨트롤암. 1키트 = 같은 차종의 컨트롤암 좌·우 각 1, 볼조인트 2, 타이로드 엔드(OTR) 좌·우 각 1(좌우 공용 코드면 2), 이너 타이로드(ITR) 2. 고객 표에서 KIT-01… 코드를 쓰세요.',
+'Stock y precio en vivo del ERP. 12 kits (corte 21-dic-2026): el Nissan March (CQ0280) y las horquillas con más kits armables. 1 kit = horquilla izq. + der., 2 rótulas, terminal exterior izq. + der. (o 2 si es el mismo código) y 2 terminales interiores, del mismo vehículo. Usa el código KIT-01… en la tabla de cada cliente.':'ERP 실시간 재고·가격. 키트 12종(2026-12-21 기준): 닛산 March(CQ0280)와 조립 가능 키트가 많은 컨트롤암. 1키트 = 같은 차종의 컨트롤암 좌·우 각 1, 볼조인트 2, 타이로드 엔드(OTR) 좌·우 각 1(좌우 공용 코드면 2), 이너 타이로드(ITR) 2. 고객 표에서 KIT-01… 코드를 쓰세요.',
+'Stock y precios de lista de los kits KIT-01…12: ERP al 21-dic-2026 (precio R igual a L cuando no se consultó). Los demás códigos, su stock y el tránsito (supuesto: llega en enero) son de ejemplo. Montos sin IVA. Sin MOQ ni redondeo por caja.':'KIT-01…12 재고·리스트가: 2026-12-21 ERP 기준(R 가격 미조회 시 L과 동일). 나머지 코드·재고·운송분(1월 도착 가정)은 예시. IVA 제외. MOQ·박스 단위 반올림 없음.',
 'Stock, tránsito, lista y costo promedio en vivo del ERP (si un código no tiene costo promedio se usa el % de lista). Montos sin IVA. Sin MOQ ni redondeo por caja.':'ERP 실시간 재고·운송분·리스트가·평균원가(평균원가가 없으면 리스트가 %를 사용). IVA 제외. MOQ·박스 단위 반올림 없음.',
 'Las barras son la meta mensual de la empresa (arriba).':'막대 = 위에서 정한 회사 월 목표.',
 'Simular que otros vendedores capturan al mismo tiempo (solo maqueta)':'다른 영업사원 동시 입력 시뮬레이션 (목업 전용)',
