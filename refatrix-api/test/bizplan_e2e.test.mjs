@@ -52,6 +52,7 @@ test('B1 배선 — server.js 등록 · 마이그레이션 · nav 화면키', ()
   assert.match(readFileSync(join(API, 'migrations/0405_bizplan_will.sql'), 'utf8'), /will_flags/);
   assert.match(readFileSync(join(API, 'migrations/0406_bizplan_notes.sql'), 'utf8'), /bizplan_notes/);
   assert.match(readFileSync(join(API, 'migrations/0408_bizplan_actions.sql'), 'utf8'), /action_menu/);
+  assert.match(readFileSync(join(API, 'migrations/0409_bizplan_memos.sql'), 'utf8'), /bizplan_memos/);
   assert.throws(() => B.cleanNote('  '));
   { const a = B.scheduleArrivals({ year: 2027,
       shipments: [{ product_id: 1, code: 'CQ0280L', eta: '2027-01-14', qty: 1050 }, { product_id: 2, code: 'X', eta: '2026-12-30', qty: 5 }],
@@ -236,7 +237,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1222b-repmenu');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1222c-memo');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');
@@ -274,6 +275,18 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
     assert.equal(dsx.code, 200); assert.deepEqual(dsx.body.action_menu.find((x) => x.id === 'D05'), { id: 'D05', del: true });
     const keepBy = await call('dir', 'PUT', `/api/bizplan/${Y}/action_menu`, { items: dsx.body.action_menu });
     assert.equal(keepBy.body.action_menu.find((x) => x.id === mid).by > 0, true, '디렉터 전체 저장 때 작성자 유지'); }
+
+  // 1222c 회의 메모: 본인만 쓰고 모두 읽음 · 계획 version 은 그대로
+  { const v0 = (await call('dir', 'GET', `/api/bizplan/${Y}/version`)).body.version;
+    const m1 = await call('oscar', 'PUT', `/api/bizplan/${Y}/memos/me`, { body: 'Reunión: CQ1291 recompra abril\r\nMBS 70→30' });
+    assert.equal(m1.code, 200); assert.equal(m1.body.memo.body, 'Reunión: CQ1291 recompra abril\nMBS 70→30');
+    assert.equal((await call('socio', 'PUT', `/api/bizplan/${Y}/memos/me`, { body: 'nota del socio' })).code, 200, 'socio도 자기 메모는 씀');
+    const all = await call('maria', 'GET', `/api/bizplan/${Y}/memos`);
+    assert.equal(all.code, 200); assert.equal(all.body.memos.length, 2, '모두의 메모를 읽음');
+    assert.ok(all.body.memos.some((m) => m.body.startsWith('Reunión') && m.name));
+    assert.equal((await call('oscar', 'PUT', `/api/bizplan/${Y}/memos/me`, { body: 'x'.repeat(20001) })).code, 413);
+    assert.equal((await call('dir', 'GET', `/api/bizplan/${Y}/version`)).body.version, v0, '메모 저장은 계획 version 을 바꾸지 않음');
+    await pool.query(`DELETE FROM bizplan_memo_revs WHERE year=$1`, [Y]); await pool.query(`DELETE FROM bizplan_memos WHERE year=$1`, [Y]); }
 
   // 삭제
   assert.equal((await call('oscar', 'DELETE', `/api/bizplan/customers/${rowO}`)).code, 200);

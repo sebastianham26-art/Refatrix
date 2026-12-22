@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1222repmenu</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1222memo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -310,6 +310,32 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 #apk .apl em{display:block;font-style:normal;color:#777;font-size:12px}
 #apk .apn{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;margin:0 0 6px 26px;max-width:calc(100% - 26px);border:1px solid #bbb;border-radius:6px}
 #apk .apf{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 14px;border-top:1px solid #ddd}#apk .apf .note{margin-right:auto}
+</style>
+<style>
+#memoPop{position:fixed;z-index:9000;display:flex;flex-direction:column;background:#fffef5;border:1px solid #c9c29a;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.22);overflow:hidden;min-width:280px}
+#memoPop.dock{border-radius:0;border-width:0 0 0 2px;border-color:#e0d78f;box-shadow:-6px 0 20px rgba(0,0,0,.12);z-index:8000}
+#memoPop .mph{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#fff4b8;cursor:move;user-select:none;touch-action:none}
+#memoPop.dock .mph{cursor:default}
+#memoPop .mph b{font-size:15px;white-space:nowrap}
+#memoPop .mps{flex:1;font-size:12px;color:#6b6340;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#memoPop .mps.err{color:#cc0008;font-weight:700}#memoPop .mps.dirty{color:#9a6a00}
+#memoPop .mpb{font:inherit;font-size:16px;font-weight:800;width:30px;height:30px;border-radius:8px;border:1px solid #c9c29a;background:#fff;cursor:pointer;padding:0;line-height:1}
+#memoPop .mpb:hover{border-color:#111}
+#memoPop .mpt{display:flex;gap:4px;padding:6px 10px 0;background:#fffef5;border-bottom:1px solid #e8e2b8}
+#memoPop .mpt button{font:inherit;font-size:13px;font-weight:700;border:0;background:transparent;padding:6px 10px;border-bottom:3px solid transparent;cursor:pointer;color:#555}
+#memoPop .mpt button.on{border-bottom-color:#111;color:#111}
+#memoPop .mpbody{flex:1;min-height:0;display:flex}
+#memoPop textarea{flex:1;border:0;resize:none;padding:12px 14px;font:inherit;font-size:14.5px;line-height:1.5;background:transparent;outline:none;color:#111}
+#memoPop textarea:disabled{opacity:.5}
+#memoPop .mpall{flex:1;overflow:auto;padding:8px 12px}
+#memoPop .mpm{border:1px solid #e8e2b8;background:#fff;border-radius:8px;padding:8px 10px;margin-bottom:8px}#memoPop .mpm.own{border-color:#b9ad5c}
+#memoPop .mpmh{display:flex;justify-content:space-between;gap:8px;font-size:13px}#memoPop .mpmh span{color:#777;font-size:12px}
+#memoPop .mpmb{white-space:pre-wrap;font-size:13.5px;line-height:1.45;margin-top:4px;word-break:break-word}
+#memoPop .mpgrip{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,#c9c29a 50%,#c9c29a 60%,transparent 60%,transparent 70%,#c9c29a 70%,#c9c29a 80%,transparent 80%)}
+#memoPop.dock .mpgrip{left:0;top:0;right:auto;width:8px;height:100%;cursor:ew-resize;background:transparent}
+#memoPop.dock .mpgrip:hover{background:#e0d78f}
+#memoPill{position:fixed;right:20px;bottom:20px;z-index:9000;font:inherit;font-size:15px;font-weight:800;padding:12px 18px;border-radius:999px;border:2px solid #b9ad5c;background:#fff4b8;box-shadow:0 6px 20px rgba(0,0,0,.2);cursor:pointer;display:none}
+@media print{#memoPop,#memoPill{display:none!important}}
 </style>
 <section class="wrap" id="insWrap" data-noi18n>
  <div class="box"><div class="tgh"><h2 id="insT"></h2><label class="wtg"><input type="checkbox" id="tgIns"> <span id="insTg"></span></label></div><div id="insBody"></div></div>
@@ -1447,6 +1473,80 @@ async function saveMenu(){if(typeof api!=='function'||typeof API==='undefined'||
  if(typeof applyState==='function'){const _a=applyState;applyState=function(st){AMENU_X=(st.plan&&Array.isArray(st.plan.action_menu))?st.plan.action_menu:AMENU_X;if(st.me)ME={uid:st.me.user_id,dir:!!st.me.is_director,rep:!!st.me.is_rep,name:''};return _a.apply(this,arguments)}}}
 function insHead(){const s=(id,v)=>{const e=$(id);if(e)e.textContent=v};s('insT',isDirV()?tt('Diagnóstico del plan 2027 (PSI)','2027 계획 진단 (PSI)'):tt('Diagnóstico de mi plan','내 계획 진단'));s('actT',tt('Menú de acciones: 3 tipos de plan','액션 메뉴판: 계획의 3가지 종류'));s('insTg',tt('Mostrar','보이기'));s('actTg',tt('Mostrar','보이기'))}
 {const _di=drawIns;drawIns=function(){insHead();_di()}}
+
+// ---------- 1222c: memo de la reunión (ventana flotante, siempre activa, guardado automático, todos la ven) ----------
+const MEMO={k:'rfx_bizplan_memo_ui',st:{x:null,y:null,w:400,h:460,min:false,dock:false,tab:'me'},mine:'',saved:'',lastAt:null,state:'idle',all:[],t:null,loaded:false,meId:null};
+try{Object.assign(MEMO.st,JSON.parse(localStorage.getItem(MEMO.k)||'{}'))}catch(e){}
+const memoSaveUI=()=>{try{localStorage.setItem(MEMO.k,JSON.stringify(MEMO.st))}catch(e){}};
+const memoApi=()=>typeof api==='function'&&typeof API!=='undefined'&&!!API;
+const memoMockKey=()=>'rfx_bizplan_memo_mock_'+(S.me||'yo');
+const hhmm=d=>{const x=new Date(d);return isNaN(x)?'':x.toLocaleString(LG()==='ko'?'ko-KR':'es-MX',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})};
+function memoBuild(){if($('memoPop'))return;
+ const d=document.createElement('div');d.id='memoPop';d.setAttribute('data-noi18n','');d.setAttribute('role','dialog');d.setAttribute('aria-label','Memo');
+ d.innerHTML=`<div class="mph" id="mpDrag"><b id="mpTitle"></b><span class="mps" id="mpState"></span><button class="mpb" id="mpDock"></button><button class="mpb" id="mpMin"></button></div>
+ <div class="mpt" role="tablist"><button role="tab" data-mt="me" id="mpTabMe"></button><button role="tab" data-mt="all" id="mpTabAll"></button></div>
+ <div class="mpbody"><textarea id="mpText" maxlength="20000" spellcheck="true"></textarea><div id="mpAll" class="mpall"></div></div>
+ <div class="mpgrip" id="mpGrip" aria-hidden="true"></div>`;
+ document.body.appendChild(d);
+ const pill=document.createElement('button');pill.id='memoPill';pill.setAttribute('data-noi18n','');document.body.appendChild(pill);
+ pill.addEventListener('click',()=>{MEMO.st.min=false;memoSaveUI();memoLayout();setTimeout(()=>$('mpText').focus(),0)});
+ $('mpMin').addEventListener('click',()=>{MEMO.st.min=true;memoSaveUI();memoFlush();memoLayout()});
+ $('mpDock').addEventListener('click',()=>{MEMO.st.dock=!MEMO.st.dock;memoSaveUI();memoLayout()});
+ d.querySelectorAll('[data-mt]').forEach(b=>b.addEventListener('click',()=>{MEMO.st.tab=b.dataset.mt;memoSaveUI();memoLayout();if(MEMO.st.tab==='all')memoLoad()}));
+ const ta=$('mpText');
+ ta.addEventListener('input',()=>{MEMO.mine=ta.value;MEMO.state='dirty';memoState();clearTimeout(MEMO.t);MEMO.t=setTimeout(memoFlush,1200)});
+ ta.addEventListener('blur',memoFlush);
+ // arrastrar
+ const hd=$('mpDrag');let drag=null;
+ hd.addEventListener('pointerdown',e=>{if(e.target.closest('button')||MEMO.st.dock)return;const r=d.getBoundingClientRect();drag={dx:e.clientX-r.left,dy:e.clientY-r.top};hd.setPointerCapture(e.pointerId)});
+ hd.addEventListener('pointermove',e=>{if(!drag)return;MEMO.st.x=Math.max(0,Math.min(innerWidth-120,e.clientX-drag.dx));MEMO.st.y=Math.max(0,Math.min(innerHeight-48,e.clientY-drag.dy));memoLayout()});
+ hd.addEventListener('pointerup',()=>{if(drag){drag=null;memoSaveUI()}});
+ // cambiar tamaño (esquina, o borde izquierdo cuando está fijo a la derecha)
+ const gp=$('mpGrip');let rs=null;
+ gp.addEventListener('pointerdown',e=>{const r=d.getBoundingClientRect();rs={x:e.clientX,y:e.clientY,w:r.width,h:r.height};gp.setPointerCapture(e.pointerId);e.preventDefault()});
+ gp.addEventListener('pointermove',e=>{if(!rs)return;if(MEMO.st.dock){MEMO.st.w=Math.max(280,Math.min(innerWidth*0.6,rs.w-(e.clientX-rs.x)))}else{MEMO.st.w=Math.max(280,Math.min(innerWidth-20,rs.w+(e.clientX-rs.x)));MEMO.st.h=Math.max(220,Math.min(innerHeight-20,rs.h+(e.clientY-rs.y)))}memoLayout()});
+ gp.addEventListener('pointerup',()=>{if(rs){rs=null;memoSaveUI()}});
+ addEventListener('resize',()=>{MEMO_TOP=null;memoLayout()});setTimeout(()=>{MEMO_TOP=null;memoLayout()},1500);
+ addEventListener('beforeunload',()=>{if(MEMO.state==='dirty'&&memoApi()){try{fetch(API+'/api/bizplan/'+YEAR+'/memos/me',{method:'PUT',headers:hdr(),body:JSON.stringify({body:MEMO.mine}),keepalive:true})}catch(e){}}});
+}
+function memoLabels(){if(!$('memoPop'))return;const n=MEMO.all.length;
+ $('mpTitle').textContent=tt('📝 Memo de la reunión','📝 회의 메모');
+ $('mpTabMe').textContent=tt('Mi memo','내 메모');$('mpTabAll').textContent=tt(`Memos de todos (${n})`,`모두의 메모 (${n})`);
+ $('mpDock').textContent=MEMO.st.dock?'⇱':'⇥';$('mpDock').title=MEMO.st.dock?tt('Soltar como ventana','창으로 띄우기'):tt('Fijar a la derecha (la pantalla se ajusta)','오른쪽에 붙이기 (메인 화면이 좁아짐)');$('mpDock').setAttribute('aria-label',$('mpDock').title);
+ $('mpMin').textContent='–';$('mpMin').title=tt('Minimizar','접기');$('mpMin').setAttribute('aria-label',$('mpMin').title);
+ $('mpText').placeholder=tt('Escribe aquí. Se guarda solo. Todos pueden leer tu memo en «Memos de todos».','여기에 적으세요. 자동 저장됩니다. 「모두의 메모」에서 모두가 읽을 수 있습니다.');
+ $('memoPill').textContent=tt('📝 Memo','📝 회의 메모')+(MEMO.state==='dirty'?' •':'');memoState()}
+function memoState(){const e=$('mpState');if(!e)return;e.className='mps '+MEMO.state;
+ e.textContent=MEMO.state==='dirty'?tt('Escribiendo…','입력 중…'):MEMO.state==='saving'?tt('Guardando…','저장 중…'):MEMO.state==='err'?tt('No se guardó: se reintenta','저장 실패: 다시 시도 중'):MEMO.lastAt?tt('Guardado ','저장됨 ')+hhmm(MEMO.lastAt):''}
+function memoTop(){let t=0;document.querySelectorAll('body *').forEach(el=>{if(el.id==='memoPop'||el.id==='memoPill'||el.closest('#memoPop'))return;const cs=getComputedStyle(el);if(cs.position!=='fixed'&&cs.position!=='sticky')return;const r=el.getBoundingClientRect();if(r.top<=2&&r.height>0&&r.height<220&&r.width>innerWidth*0.5)t=Math.max(t,r.bottom)});return Math.round(t)}
+let MEMO_TOP=null;
+function memoLayout(){const d=$('memoPop');if(!d)return;const s=MEMO.st,p=$('memoPill');if(MEMO_TOP==null)MEMO_TOP=memoTop();const T0=MEMO_TOP;
+ d.style.display=s.min?'none':'flex';p.style.display=s.min?'block':'none';
+ d.classList.toggle('dock',!!s.dock);
+ if(s.dock){d.style.left='';d.style.top=T0+'px';d.style.right='0';d.style.width=s.w+'px';d.style.height=`calc(100vh - ${T0}px)`;document.body.style.paddingRight=s.min?'':(s.w+'px')}
+ else{document.body.style.paddingRight='';const w=Math.min(s.w,innerWidth-20),h=Math.min(s.h,innerHeight-20);d.style.width=w+'px';d.style.height=h+'px';d.style.right='';
+  const x=s.x==null?innerWidth-w-20:Math.min(s.x,innerWidth-w),y=s.y==null?innerHeight-h-20:Math.min(s.y,innerHeight-48);d.style.left=Math.max(0,x)+'px';d.style.top=Math.max(T0,y)+'px'}
+ d.querySelectorAll('[data-mt]').forEach(b=>{const on=b.dataset.mt===s.tab;b.setAttribute('aria-selected',on);b.classList.toggle('on',on)});
+ $('mpText').style.display=s.tab==='me'?'':'none';$('mpAll').style.display=s.tab==='all'?'':'none';memoLabels()}
+async function memoFlush(){clearTimeout(MEMO.t);if(MEMO.state!=='dirty'&&MEMO.state!=='err')return;const body=MEMO.mine;MEMO.state='saving';memoState();
+ try{if(memoApi()){const r=await api('PUT','/api/bizplan/'+YEAR+'/memos/me',{body});MEMO.lastAt=r.memo&&r.memo.updated_at}else{localStorage.setItem(memoMockKey(),JSON.stringify({body,at:new Date().toISOString()}));MEMO.lastAt=new Date().toISOString()}
+  MEMO.saved=body;MEMO.state=MEMO.mine===body?'saved':'dirty';if(MEMO.state==='dirty'){MEMO.t=setTimeout(memoFlush,800)}}
+ catch(e){MEMO.state='err';MEMO.t=setTimeout(memoFlush,5000)}memoLabels();if(MEMO.st.tab==='all')memoDrawAll()}
+async function memoLoad(){try{let list=[],meId=null;
+  if(memoApi()){const r=await api('GET','/api/bizplan/'+YEAR+'/memos');list=r.memos||[];meId=r.me}
+  else{const own=JSON.parse(localStorage.getItem(memoMockKey())||'null');const rn=(REPS.find(r=>r.id===S.me)||{}).n||tt('Director','디렉터');
+   list=[{user_id:'me',name:rn,body:own?own.body:'',updated_at:own?own.at:null},{user_id:'x1',name:'Palomino',body:'CQ0282 y CQ1070: confirmar compra o cambiar código.\nMONCIVAIIS: recompra CQ1291 abril–dic.',updated_at:'2026-12-22T15:10:00Z'}].filter(m=>m.body);meId='me'}
+  MEMO.meId=meId;MEMO.all=list;const mine=list.find(m=>String(m.user_id)===String(meId));
+  if(!MEMO.loaded){MEMO.loaded=true;if(mine&&MEMO.state==='idle'){MEMO.mine=mine.body;MEMO.saved=mine.body;MEMO.lastAt=mine.updated_at;MEMO.state='saved';const ta=$('mpText');if(ta&&document.activeElement!==ta)ta.value=mine.body}}
+  memoDrawAll();memoLabels()}catch(e){}}
+function memoDrawAll(){const box=$('mpAll');if(!box)return;const L=MEMO.all.slice().sort((a,b)=>(String(b.user_id)===String(MEMO.meId))-(String(a.user_id)===String(MEMO.meId))||new Date(b.updated_at)-new Date(a.updated_at));
+ const h=L.length?L.map(m=>{const own=String(m.user_id)===String(MEMO.meId);const body=own?MEMO.mine:m.body;return `<div class="mpm ${own?'own':''}"><div class="mpmh"><b>${esc(m.name)}${own?' · '+tt('tú','나'):''}</b><span>${esc(hhmm(own&&MEMO.lastAt?MEMO.lastAt:m.updated_at))}</span></div><div class="mpmb">${esc(body)}</div></div>`}).join(''):`<p class="note">${tt('Todavía nadie ha escrito.','아직 작성한 사람이 없습니다.')}</p>`;
+ if(box.__h!==h){box.__h=h;box.innerHTML=h}}
+memoBuild();memoLayout();
+setInterval(()=>{if(!document.hidden)memoLoad()},20000);
+document.addEventListener('click',e=>{if(e.target.closest('.bp-lang button'))setTimeout(()=>{memoLabels();memoDrawAll()},0)});
+if(memoApi()){const ta=$('mpText');ta.disabled=true;const _ml=memoLoad;memoLoad=async function(){await _ml();if(MEMO.loaded)ta.disabled=false}}
+memoLoad();
 
 function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
 $('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});

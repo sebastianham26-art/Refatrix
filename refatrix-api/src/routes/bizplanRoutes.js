@@ -23,7 +23,7 @@ const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1222b-repmenu';
+const BIZPLAN_API_BUILD = 'bizplan-api-1222c-memo';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -465,6 +465,31 @@ export default async function bizplanRoutes(app) {
                  ON CONFLICT (year) DO UPDATE SET action_menu = EXCLUDED.action_menu, updated_at = now(), updated_by = EXCLUDED.updated_by`,
       [year, JSON.stringify(menu), me(req)]);
     return { ok: true, action_menu: menu, version: await versionOf(year) };
+  }));
+
+  // 1222c: 회의 메모(0409) — 사람마다 1개 · 모두 읽기 · 본인만 쓰기 · 자동저장
+  //   계획 version 에는 넣지 않는다(메모 저장마다 전체 화면이 다시 그려지지 않도록).
+  const memoOut = (r) => ({ user_id: Number(r.user_id), name: r.name || '', body: r.body || '', updated_at: r.updated_at });
+  app.get('/api/bizplan/:year/memos', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year);
+    const r = await query(`SELECT m.user_id, u.name, m.body, m.updated_at FROM bizplan_memos m JOIN users u ON u.id = m.user_id
+                           WHERE m.year = $1 AND length(m.body) > 0 ORDER BY m.updated_at DESC`, [year]);
+    return { year, me: me(req), memos: r.rows.map(memoOut) };
+  }));
+  app.put('/api/bizplan/:year/memos/me', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year), uid = me(req);
+    const body = String(req.body?.body ?? '').replace(/\r\n?/g, '\n');
+    if (body.length > 20000) throw new Bad('memo_too_long', 413);
+    let row;
+    await withTx(async (c) => {
+      row = (await c.query(`INSERT INTO bizplan_memos (year, user_id, body) VALUES ($1,$2,$3)
+                            ON CONFLICT (year, user_id) DO UPDATE SET body = EXCLUDED.body, updated_at = now()
+                            RETURNING user_id, body, updated_at`, [year, uid, body])).rows[0];
+      const last = (await c.query(`SELECT saved_at, body FROM bizplan_memo_revs WHERE year=$1 AND user_id=$2 ORDER BY saved_at DESC LIMIT 1`, [year, uid])).rows[0];
+      if (body.trim() && (!last || (Date.now() - new Date(last.saved_at).getTime() > 10 * 60 * 1000 && last.body !== body)))
+        await c.query(`INSERT INTO bizplan_memo_revs (year, user_id, body) VALUES ($1,$2,$3)`, [year, uid, body]);
+    });
+    return { ok: true, memo: memoOut(row) };
   }));
 
   // 1222b: 영업사원도 메뉴 추가 · 본인 메뉴는 다른 사람이 쓰지 않았으면 수정·삭제 (디렉터는 전부)
