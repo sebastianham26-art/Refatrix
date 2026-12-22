@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1222expo</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1222ko</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -372,6 +372,12 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 #memoPop .mpsr.done{opacity:.6}#memoPop .mpsr.ro{opacity:.75;cursor:default}
 #memoPop .mpsr em{color:#333}#memoPop .mpsr small{color:#777}#memoPop .mpsr small.ok{color:#0a7a00;font-weight:700}
 #memoPop .mpsf{display:flex;gap:8px;justify-content:flex-end;margin:10px 0 14px}
+#memoPop .mplg{margin-left:auto;display:inline-flex;border:1px solid #c9c29a;border-radius:8px;overflow:hidden;align-self:center;margin-bottom:4px}
+#memoPop .mpt .mplg button{border:0;border-bottom:0;padding:3px 9px;font-size:12px;font-weight:800;color:#555;background:#fff}
+#memoPop .mpt .mplg button[aria-pressed=true]{background:#111;color:#fff}
+#memoPop .mptrb{margin-top:6px}#memoPop .mptr{font-size:12px!important;padding:3px 10px!important;min-height:26px}
+#memoPop .mpko{margin-top:6px;background:#f2f7fc;border-left:4px solid #0058a3;border-radius:6px;padding:6px 8px;white-space:pre-wrap;font-size:13.5px;line-height:1.45}
+#memoPop .mpko.err{background:#fff0f0;border-left-color:#cc0008}
 #memoPop .mpsf button[disabled]{opacity:.5;cursor:not-allowed}
 </style>
 <section class="wrap" id="insWrap" data-noi18n>
@@ -1578,7 +1584,7 @@ async function memoLoad(){try{let list=[],meId=null;
   if(!MEMO.loaded){MEMO.loaded=true;if(mine&&MEMO.state==='idle'){MEMO.mine=mine.body;MEMO.saved=mine.body;MEMO.lastAt=mine.updated_at;MEMO.state='saved';const ta=$('mpText');if(ta&&document.activeElement!==ta)ta.value=mine.body}}
   memoDrawAll();memoLabels()}catch(e){}}
 function memoDrawAll(){const box=$('mpAll');if(!box)return;const L=MEMO.all.slice().sort((a,b)=>(String(b.user_id)===String(MEMO.meId))-(String(a.user_id)===String(MEMO.meId))||new Date(b.updated_at)-new Date(a.updated_at));
- const h=L.length?L.map(m=>{const own=String(m.user_id)===String(MEMO.meId);const body=own?MEMO.mine:m.body;return `<div class="mpm ${own?'own':''}"><div class="mpmh"><b>${esc(m.name)}${own?' · '+tt('tú','나'):''}</b><span>${esc(hhmm(own&&MEMO.lastAt?MEMO.lastAt:m.updated_at))}</span></div><div class="mpmb">${esc(body)}</div></div>`}).join(''):`<p class="note">${tt('Todavía nadie ha escrito.','아직 작성한 사람이 없습니다.')}</p>`;
+ const h=L.length?L.map(m=>{const own=String(m.user_id)===String(MEMO.meId);const body=own?MEMO.mine:m.body;const tr=TRC[String(m.user_id)];const stale=tr&&tr.at!==m.updated_at;return `<div class="mpm ${own?'own':''}"><div class="mpmh"><b>${esc(m.name)}${own?' · '+tt('tú','나'):''}</b><span>${esc(hhmm(own&&MEMO.lastAt?MEMO.lastAt:m.updated_at))}</span></div><div class="mpmb">${esc(body)}</div><div class="mptrb"><button class="add mptr" data-trm="${esc(String(m.user_id))}" ${tr&&tr.busy?'disabled':''}>${tr&&tr.busy?'번역 중…':tr&&tr.show&&tr.ko&&!stale?'번역 숨기기':stale?'한국어로 다시 번역':'한국어로 번역'}</button></div>${tr&&tr.show&&!tr.busy?(tr.err?`<div class="mpko err">${esc(tr.err)}</div>`:tr.ko?`<div class="mpko">${stale?'<small>메모가 바뀌었습니다 — 다시 번역하세요</small><br>':''}${esc(tr.ko)}${tr.cut?'<br><small>앞부분이 길어 최근 16,000자만 번역</small>':''}</div>`:''):''}</div>`}).join(''):`<p class="note">${tt('Todavía nadie ha escrito.','아직 작성한 사람이 없습니다.')}</p>`;
  if(box.__h!==h){box.__h=h;box.innerHTML=h}}
 memoBuild();memoLayout();
 setInterval(()=>{if(!document.hidden)memoLoad()},20000);
@@ -1669,14 +1675,14 @@ function sumRows(){const S2=SUMX.cur;if(!S2)return[];return (S2.acciones||[]).ma
 function sumDraw(){const box=$('mpSumBox');if(!box)return;const s=SUMX.cur;
  if(SUMX.busy){box.innerHTML=`<p class="mpwait">${tt('Leyendo los memos y preparando el resumen… (hasta 1 minuto)','메모를 읽고 요약하는 중… (최대 1분)')}</p>`;return}
  if(!s){box.innerHTML=`<p class="note">${tt('Todavía no hay resumen. Pulsa ✨ arriba: Claude lee los memos de todos (también lo transcrito) y propone acciones para el plan.','아직 요약이 없습니다. 위의 ✨를 누르면 Claude가 모두의 메모(받아쓴 내용 포함)를 읽고 요약과 액션 플랜 제안을 만듭니다.')}</p>`;return}
- const ko=LG()==='ko'&&s.ko;const L=(k)=>(ko&&s.ko[k]&&s.ko[k].length?s.ko[k]:s[k])||[];
+ const ko=LGm()==='ko'&&s.ko;const L=(k)=>(ko&&s.ko[k]&&s.ko[k].length?s.ko[k]:s[k])||[];
  const sec=(t,a)=>a.length?`<h5>${t}</h5><ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
  const rows=sumRows();const nSel=rows.filter(x=>SUMX.sel.has(x.key)&&x.can&&!x.done).length;
  box.innerHTML=`<div class="mpsmeta">${tt('Resumen de','요약')} ${esc(hhmm(s.created_at))} · ${esc(s.by||'')}</div>
-  ${sec(tt('Resumen','요약'),L('resumen'))}${sec(tt('Decisiones','결정 사항'),L('decisiones'))}${sec(tt('Pendientes','미결 사항'),L('pendientes'))}
-  <h5>${tt('Propuestas para el plan de acción','액션 플랜 제안')} (${rows.length})</h5>
+  ${sec(LGm()==='ko'?'요약':'Resumen',L('resumen'))}${sec(LGm()==='ko'?'결정 사항':'Decisiones',L('decisiones'))}${sec(LGm()==='ko'?'미결 사항':'Pendientes',L('pendientes'))}
+  <h5>${LGm()==='ko'?'액션 플랜 제안':'Propuestas para el plan de acción'} (${rows.length})${LGm()==='ko'&&rows.some(x=>x.a.nota&&!x.a.nota_ko)?` <button class="add mptr" data-trs ${TRSUM?'disabled':''}>${TRSUM?'번역 중…':'제안 내용 한국어로 번역'}</button>`:''}</h5>
   ${rows.length?`<div class="mpsa">${rows.map(x=>`<label class="mpsr ${x.done?'done':''} ${!x.can?'ro':''}"><input type="checkbox" data-si="${esc(x.key)}" ${x.done?'checked disabled':!x.can?'disabled':SUMX.sel.has(x.key)?'checked':''}>
-   <span><b>${mN(x.a.mes-1)} · ${esc(x.f?cname(x.f.c):'#'+x.a.plan_id)}</b> <small>${esc(x.f?x.f.r.n:'')}</small><br><span class="ach am-${x.it?x.it.t:'def'}">${esc(x.a.menu)}</span> ${esc(amName(x.it))}${x.a.nota?`<br><em>${esc(x.a.nota)}</em>`:''}${x.a.por_que?`<br><small>“${esc(x.a.por_que)}”</small>`:''}${x.done?`<br><small class="ok">${tt('Ya está en el plan','이미 반영됨')}</small>`:!x.can?`<br><small>${tt('Solo su vendedor o el director pueden aplicarla','담당 영업사원이나 디렉터만 반영 가능')}</small>`:''}</span></label>`).join('')}</div>
+   <span><b>${mN(x.a.mes-1)} · ${esc(x.f?cname(x.f.c):'#'+x.a.plan_id)}</b> <small>${esc(x.f?x.f.r.n:'')}</small><br><span class="ach am-${x.it?x.it.t:'def'}">${esc(x.a.menu)}</span> ${esc(amName(x.it))}${(()=>{const k=LGm()==='ko';const n=k&&x.a.nota_ko?x.a.nota_ko:x.a.nota,w=k&&x.a.por_que_ko?x.a.por_que_ko:x.a.por_que;return (n?`<br><em>${esc(n)}</em>`:'')+(w?`<br><small>“${esc(w)}”</small>`:'')})()}${x.done?`<br><small class="ok">${tt('Ya está en el plan','이미 반영됨')}</small>`:!x.can?`<br><small>${tt('Solo su vendedor o el director pueden aplicarla','담당 영업사원이나 디렉터만 반영 가능')}</small>`:''}</span></label>`).join('')}</div>
   <div class="mpsf"><button class="add" data-sall>${tt('Marcar todas','모두 선택')}</button><button class="primary" data-sapply ${nSel?'':'disabled'}>${tt(`Aplicar ${nSel} al plan de acción`,`${nSel}개 액션 플랜에 반영`)}</button></div>`:`<p class="note">${tt('Sin propuestas: las notas no nombran clientes o acciones claras.','제안 없음: 메모에 고객이나 구체적 액션이 없습니다.')}</p>`}`}
 async function sumRun(){if(SUMX.busy)return;
  if(!memoApi()){if(typeof toast==='function')toast(tt('El resumen funciona en el ERP (usa Claude con la llave del ERP).','요약은 ERP에서 동작합니다 (ERP의 Claude 키 사용).'));return}
@@ -1696,6 +1702,28 @@ sumBuild();
 {const _ml=memoLayout;memoLayout=function(){_ml();const box=$('mpSumBox');if(box)box.style.display=MEMO.st.tab==='sum'?'':'none';const t=$('mpTabSum');if(t){const on=MEMO.st.tab==='sum';t.setAttribute('aria-selected',on);t.classList.toggle('on',on)};if(MEMO.st.tab==='sum')sumDraw()}}
 {const _l=memoLabels;memoLabels=function(){_l();sumLabels()}}
 memoLayout();sumLoad();setInterval(()=>{if(!document.hidden)sumLoad()},30000);
+
+// ---------- 1222i: idioma del memo (ES/한) y traducción al coreano ----------
+const LGm=()=>{const v=MEMO.st.lg;return v==='es'||v==='ko'?v:LG()};
+const TRC={};let TRSUM=false;
+function lgBuild(){const t=$('memoPop')&&$('memoPop').querySelector('.mpt');if(!t||$('mpLg'))return;const g=document.createElement('div');g.id='mpLg';g.className='mplg';g.setAttribute('role','group');
+ g.innerHTML='<button type="button" data-lg="es">ES</button><button type="button" data-lg="ko">한</button>';t.appendChild(g);
+ g.addEventListener('click',e=>{const b=e.target.closest('[data-lg]');if(!b)return;MEMO.st.lg=b.dataset.lg;memoSaveUI();memoLayout();memoDrawAll()})}
+function lgMark(){const g=$('mpLg');if(!g)return;g.querySelectorAll('[data-lg]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lg===LGm())));g.title=tt('Idioma del resumen y de las traducciones','요약·번역 언어')}
+async function trMemo(uid){const m=MEMO.all.find(x=>String(x.user_id)===String(uid));if(!m)return;const k=String(uid);
+ if(TRC[k]&&TRC[k].show&&TRC[k].at===m.updated_at&&TRC[k].ko){TRC[k].show=false;memoDrawAll();return}
+ if(TRC[k]&&TRC[k].at===m.updated_at&&TRC[k].ko){TRC[k].show=true;memoDrawAll();return}
+ if(!memoApi()){TRC[k]={at:m.updated_at,ko:'(번역은 ERP에서 동작합니다)',show:true};memoDrawAll();return}
+ if(String(uid)===String(MEMO.meId))await memoFlush();
+ TRC[k]={at:m.updated_at,busy:true,show:true};memoDrawAll();
+ try{const r=await api('POST','/api/bizplan/'+YEAR+'/memos/'+encodeURIComponent(uid)+'/translate');TRC[k]={at:r.updated_at||m.updated_at,ko:r.ko,cut:r.cut,show:true}}
+ catch(e){TRC[k]={at:m.updated_at,err:e.message==='no_api_key'?'ERP에 Claude API 키가 없습니다.':'번역하지 못했습니다: '+e.message,show:true}}memoDrawAll()}
+async function trSummary(){const s=SUMX.cur;if(!s||TRSUM)return;TRSUM=true;sumDraw();
+ try{const r=await api('POST','/api/bizplan/'+YEAR+'/memos/summary/'+s.id+'/translate');SUMX.cur=r.summary}catch(e){if(typeof toast==='function')toast('번역하지 못했습니다: '+e.message)}finally{TRSUM=false;sumDraw()}}
+document.addEventListener('click',e=>{const b=e.target.closest('#mpAll [data-trm]');if(b){trMemo(b.dataset.trm);return}if(e.target.closest('#mpSumBox [data-trs]'))trSummary()});
+lgBuild();
+{const _ml=memoLayout;memoLayout=function(){_ml();lgMark()}}
+memoLayout();
 
 function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
 $('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});

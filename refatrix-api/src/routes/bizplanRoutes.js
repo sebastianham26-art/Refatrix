@@ -13,7 +13,7 @@
 import { query, withTx } from '../db.js';
 import { authGuard } from '../middleware/authGuard.js';
 import { partKind } from '../salesTrend.js';
-import { buildMemoPrompt, parseMemoSummary, callMemoAi, MEMO_MAX_TOTAL } from '../bizplanMemoAi.js';
+import { buildMemoPrompt, parseMemoSummary, callMemoAi, MEMO_MAX_TOTAL, buildMemoTranslatePrompt, buildActionsTranslatePrompt, parseActionsTranslation } from '../bizplanMemoAi.js';
 
 const LEVELS = new Set(['', 'Platino', 'Oro', 'Plata', 'Bronce', 'Otro']);
 const MAX_ITEMS = 300;
@@ -24,7 +24,7 @@ const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1222f-memosum';
+const BIZPLAN_API_BUILD = 'bizplan-api-1222i-ko';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -216,8 +216,8 @@ export function topByCat(rows, per = 10) {
 // 1221t: PSI 입고 일정 — 운송 중은 ETA 월, 구매 등록(선적 전)은 참조번호 규칙에 따른 월
 //   기본: 도착일이 없는 구매 등록분은 3월 / 참조번호 100RA26L… 은 4월 (생산 일정)
 //   운송 중 수량은 발주(PO) 라인을 오래된 순서로 먼저 채운 것으로 보고(FIFO), 남은 수량만 선적 전으로 본다.
-export const PO_NO_ETA_MONTH = 3;
-export const PO_REF_RULES = [{ re: /^100RA26L/i, month: 4, label: '100RA26L' }];
+export const PO_NO_ETA_MONTH = 4;   // 1222g: 도착일 없는 구매 등록분 → 4월 (디렉터 지시 2026-12-22)
+export const PO_REF_RULES = [{ re: /^100RA26L/i, month: 3, label: '100RA26L' }];   // 1222g: 100RA26L 생산 2건 → 3월
 export function scheduleArrivals({ shipments = [], poLines = [], year }) {
   const out = {};
   const push = (code, e) => { (out[code] = out[code] || []).push(e); };
@@ -525,6 +525,32 @@ export default async function bizplanRoutes(app) {
       [year, uid, ai.model || null, Math.min(src, MEMO_MAX_TOTAL), JSON.stringify(result)])).rows[0];
     row.by_name = (await query(`SELECT name FROM users WHERE id=$1`, [uid])).rows[0]?.name || '';
     return { ok: true, summary: sumOut(row) };
+  }));
+
+  // 1222i: 한국어 번역 — 메모 원문(누구 것이든 읽을 수 있으니 누구나 번역 요청) · 요약 액션 제안(저장해 두고 모두가 봄)
+  const aiFail = (ai) => new Bad(ai.error === 'no_api_key' ? 'no_api_key' : 'ai_failed', ai.code || 502, { detail: ai.error });
+  app.post('/api/bizplan/:year/memos/:uid/translate', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year), uid = Number(req.params.uid);
+    const m = (await query(`SELECT body, updated_at FROM bizplan_memos WHERE year=$1 AND user_id=$2`, [year, uid])).rows[0];
+    if (!m || !String(m.body || '').trim()) throw new Bad('no_memo', 404);
+    const ai = await callMemoAi(buildMemoTranslatePrompt(m.body), 8000);
+    if (!ai.ok) throw aiFail(ai);
+    return { ok: true, user_id: uid, updated_at: m.updated_at, ko: String(ai.text || '').trim(), cut: String(m.body).length > 16000 };
+  }));
+  app.post('/api/bizplan/:year/memos/summary/:id/translate', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year), id = Number(req.params.id);
+    const row = (await query(`SELECT * FROM bizplan_memo_summaries WHERE id=$1 AND year=$2`, [id, year])).rows[0];
+    if (!row) throw new Bad('not_found', 404);
+    const res = row.result || {}, acc = Array.isArray(res.acciones) ? res.acciones : [];
+    if (acc.length && acc.some((x) => !x.nota_ko && (x.nota || x.por_que))) {
+      const ai = await callMemoAi(buildActionsTranslatePrompt(acc), 6000);
+      if (!ai.ok) throw aiFail(ai);
+      let tr; try { tr = parseActionsTranslation(ai.text, acc.length); } catch (e) { throw new Bad('ai_bad_json', 502); }
+      acc.forEach((x, i) => { if (tr[i].nota_ko) x.nota_ko = tr[i].nota_ko; if (tr[i].por_que_ko) x.por_que_ko = tr[i].por_que_ko; });
+      await query(`UPDATE bizplan_memo_summaries SET result=$2 WHERE id=$1`, [id, JSON.stringify({ ...res, acciones: acc })]);
+    }
+    const r2 = (await query(`SELECT s.*, u.name AS by_name FROM bizplan_memo_summaries s JOIN users u ON u.id = s.created_by WHERE s.id=$1`, [id])).rows[0];
+    return { ok: true, summary: sumOut(r2) };
   }));
 
   // 1222b: 영업사원도 메뉴 추가 · 본인 메뉴는 다른 사람이 쓰지 않았으면 수정·삭제 (디렉터는 전부)

@@ -33,7 +33,7 @@ TAREA: devuelve SOLO un objeto JSON (sin texto antes ni después, sin \`\`\`), c
  "resumen": ["3 a 8 puntos: de qué se habló, con números y nombres concretos"],
  "decisiones": ["lo que se decidió (quién, qué, cuándo)"],
  "pendientes": ["dudas o temas sin cerrar, con responsable si se dijo"],
- "acciones": [{"plan_id": 123, "mes": 4, "menu": "D01", "nota": "qué exactamente, quién, con qué recursos (máx. 180 caracteres)", "por_que": "frase corta de la nota de donde sale"}],
+ "acciones": [{"plan_id": 123, "mes": 4, "menu": "D01", "nota": "qué exactamente, quién, con qué recursos (máx. 180 caracteres)", "por_que": "frase corta de la nota de donde sale", "nota_ko": "la misma nota en coreano", "por_que_ko": "la misma frase en coreano"}],
  "ko": {"resumen": ["…en coreano"], "decisiones": ["…"], "pendientes": ["…"]}
 }
 
@@ -65,6 +65,7 @@ export function parseMemoSummary(text, { planIds, menuIds }) {
   const acciones = (Array.isArray(j.acciones) ? j.acciones : []).map((x) => ({
     plan_id: Number(x?.plan_id), mes: Number(x?.mes), menu: String(x?.menu ?? '').trim(),
     nota: String(x?.nota ?? '').trim().slice(0, 200), por_que: String(x?.por_que ?? '').trim().slice(0, 200),
+    nota_ko: String(x?.nota_ko ?? '').trim().slice(0, 200), por_que_ko: String(x?.por_que_ko ?? '').trim().slice(0, 200),
   })).filter((x) => pid.has(x.plan_id) && Number.isInteger(x.mes) && x.mes >= 1 && x.mes <= 12 && mid.has(x.menu))
     .filter((x) => { const k = `${x.plan_id}|${x.mes}|${x.menu}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .slice(0, 40);
@@ -75,7 +76,7 @@ export function parseMemoSummary(text, { planIds, menuIds }) {
   };
 }
 
-export async function callMemoAi(prompt) {
+export async function callMemoAi(prompt, maxTokens = 6000) {
   if (callOverride) return callOverride(prompt);
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: 'no_api_key', code: 503 };
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -83,7 +84,7 @@ export async function callMemoAi(prompt) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: aiModel(), max_tokens: 6000, messages: [{ role: 'user', content: prompt }] }),
+      body: JSON.stringify({ model: aiModel(), max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }),
       signal: ctrl.signal,
     });
     const d = await r.json().catch(() => ({}));
@@ -92,4 +93,32 @@ export async function callMemoAi(prompt) {
   } catch (e) {
     return { ok: false, error: e && e.name === 'AbortError' ? 'ai: timeout' : 'ai: network', code: 504 };
   } finally { clearTimeout(t); }
+}
+
+// 1222i: 한국어 번역 — 메모 원문(받아쓰기 포함) · 요약의 액션 제안
+export const TR_MAX = 16000;
+export function buildMemoTranslatePrompt(text) {
+  return `Traduce al coreano el siguiente memo de una junta de ventas de Refatrix (autopartes CTR en México). Parte puede ser transcripción automática de voz con errores: tradúcela con sentido, sin inventar.
+Conserva igual: códigos de producto (CQ0280, CB0336…), números, montos, fechas, nombres de personas, clientes y marcas, y las marcas de hora [10:15].
+Conserva los saltos de línea. Devuelve SOLO la traducción, sin comentarios.
+
+MEMO:
+${String(text || '').slice(-TR_MAX)}`;
+}
+export function buildActionsTranslatePrompt(items) {
+  return `Traduce al coreano los campos "nota" y "por_que" de cada elemento. Conserva códigos, números, nombres y montos.
+Devuelve SOLO un arreglo JSON: [{"i":0,"nota_ko":"…","por_que_ko":"…"}] con el mismo "i".
+
+${JSON.stringify(items.map((x, i) => ({ i, nota: x.nota || '', por_que: x.por_que || '' })))}`;
+}
+export function parseActionsTranslation(text, n) {
+  let s = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  const a = s.indexOf('['), b = s.lastIndexOf(']');
+  if (a < 0 || b < a) throw new Error('ai_bad_json');
+  const out = Array.from({ length: n }, () => ({ nota_ko: '', por_que_ko: '' }));
+  for (const x of JSON.parse(s.slice(a, b + 1))) {
+    const i = Number(x?.i);
+    if (Number.isInteger(i) && i >= 0 && i < n) out[i] = { nota_ko: String(x.nota_ko ?? '').trim().slice(0, 200), por_que_ko: String(x.por_que_ko ?? '').trim().slice(0, 200) };
+  }
+  return out;
 }
