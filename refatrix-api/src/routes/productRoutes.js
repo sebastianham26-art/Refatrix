@@ -21,8 +21,8 @@ import { pushProductsSoon } from '../productSync.js';   // 0302 · 제품 수정
 import { bawReady, formatBaw, normBaw, syncBaw } from '../bawCodes.js';   // 2026-12-14 · 제품 BAW 칸(0385) — 상세 · 수정 · 검색 · 엑셀
 import { searchMaster, normBrand as xmBrand, normCode as xmNorm } from '../xrefMaster.js';   // 0325 · 경쟁사 코드(크로스레퍼런스 마스터)로 제품찾기
 import { dimsReady, tableToRows, previewDims, applyDims, exportDims, previewBoxes, applyBoxes, exportBoxes, boxRowsFromSizes, boxConflicts, dimsMap } from '../productDims.js';   // 0327 · 0328 · 무게 · 포장 박스
-import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL } from '../vehicleMap.js';
-import { extraMakerRows, extraModelRows, extraYears, pfVehReady, listVehicleOe } from '../pfVehicles.js';   // 0346 · 플랫폼 신규 차종도 드롭다운에(제품 연결 없어도)   // 2026-11-27b · 27e(메이커 낱개) · 메이커 · 모델 이름 키(대소문자 · 하이픈 무시)
+import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL, MAKER_COND_ANY_SQL, makerCoreKey, modelGroupKey, modelKeyVariants } from '../vehicleMap.js';
+import { extraMakerRows, extraModelRows, extraYears, pfVehReady, listVehicleOe, makerKeySet } from '../pfVehicles.js';   // 0346 · 플랫폼 신규 차종도 드롭다운에(제품 연결 없어도)   // 2026-11-27b · 27e(메이커 낱개) · 메이커 · 모델 이름 키(대소문자 · 하이픈 무시)
 
 // ── 중국 자동차 브랜드 분류 ──────────────────────────────────────────────
 // 필터 기준은 product_applications.maker(적용차종 앞쪽 대문자 토큰, 대문자로 저장).
@@ -1565,7 +1565,7 @@ export default async function productRoutes(app) {
   //   11-27e · 메이커는 한 칸에 여럿('FORD, MERCURY')이면 낱개로 나눠 묶는다(split=true).
   //   0346 · extra = 플랫폼 신규 차종(pf_vehicles) 줄 [{k, v, n:0, pf:true, y0?, y1?}] — 제품이 아직 없어도 목록에 보인다.
   //   n 은 제품 적용 건수라 0 으로 더한다(대표 표기는 제품 쪽이 있으면 그쪽). 제품이 하나도 없으면 group.pf_only = true.
-  async function nameGroups(col, conds, params, split = false, extra = []) {
+  async function nameGroups(col, conds, params, split = false, extra = [], modelMaker = '') {   // 12-21 · modelMaker = 모델 목록의 메이커(앞 반복 무시)
     const rows0 = split
       ? (await query(
         `SELECT ${NK_SQL('btrim(mkp.x)')} AS k, btrim(mkp.x) AS v, COUNT(*)::int AS n
@@ -1582,9 +1582,11 @@ export default async function productRoutes(app) {
     const rows = rows0.concat(extra || []);
     const by = new Map();
     for (const r of rows) {
-      if (!r.k) continue;
-      if (!by.has(r.k)) by.set(r.k, []);
-      by.get(r.k).push({ v: r.v, n: Number(r.n), y0: r.y0 == null ? null : Number(r.y0), y1: r.y1 == null ? null : Number(r.y1) });
+      // 12-21 · 메이커 목록은 꼬리말 뺀 키로 묶는다 — 'MG'(제품 62) 와 플랫폼 'MG Motor' 가 한 줄 「MG」
+      const gk = split ? makerCoreKey(r.v) : (modelMaker ? modelGroupKey(modelMaker, r.v) : r.k);
+      if (!gk) continue;
+      if (!by.has(gk)) by.set(gk, []);
+      by.get(gk).push({ v: r.v, n: Number(r.n), y0: r.y0 == null ? null : Number(r.y0), y1: r.y1 == null ? null : Number(r.y1) });
     }
     const groups = [...by.entries()].map(([k, vs]) => {
       vs.sort((x, y) => y.n - x.n || (x.v < y.v ? -1 : x.v > y.v ? 1 : 0));
@@ -1596,16 +1598,19 @@ export default async function productRoutes(app) {
     groups.sort((x, y) => String(x.label).localeCompare(String(y.label), 'es', { sensitivity: 'base' }));
     return groups;
   }
-  function nameCond(col, val, conds, params) {
+  function nameCond(col, val, conds, params, maker = '') {
     const k = nameKey(val);
     if (!k) return;
+    // 12-21 · 모델은 메이커 반복('MG MG 5' = 'MG 5')도 같은 모델
+    if (maker) { params.push(modelKeyVariants(maker, val)); conds.push(`${NK_SQL(col)} = ANY($${params.length}::text[])`); return; }
     params.push(k); conds.push(`${NK_SQL(col)} = $${params.length}`);
   }
   // 11-27e · 메이커 조건 — 칸의 낱개 중 하나라도 같으면('FORD' 로 'FORD, MERCURY' 칸도)
-  function makerCond(col, val, conds, params) {
-    const k = nameKey(val);
-    if (!k) return;
-    params.push(k); conds.push(MAKER_COND_SQL(col, params.length));
+  // 12-21 · 꼬리말만 다른 메이커('MG' · 'MG Motor')도 같은 메이커 — makerKeySet 키 배열로
+  async function makerCond(col, val, conds, params) {
+    const ks = await makerKeySet(val);
+    if (!ks.length) return;
+    params.push(ks); conds.push(MAKER_COND_ANY_SQL(col, params.length));
   }
 
   // 차종 드롭다운: 메이커 목록
@@ -1620,11 +1625,11 @@ export default async function productRoutes(app) {
     // 11-27g · 메이커 → 연식 → 모델 순서 — 연식을 주면 그 연식이 적용 범위에 들어가는 모델만
     const yr = req.query.year ? Number(req.query.year) : null;
     const params = []; const conds = [`model IS NOT NULL AND model <> ''`];
-    if (maker) makerCond('maker', maker, conds, params);
+    if (maker) await makerCond('maker', maker, conds, params);
     const yOk = Number.isInteger(yr) && yr >= 1950 && yr <= 2100;
     if (yOk) { params.push(yr); conds.push(`year_from <= $${params.length} AND year_to >= $${params.length}`); }
-    const extra = await extraModelRows({ makerKey: nameKey(maker), year: yOk ? yr : null });   // 0346 · 플랫폼 신규 차종
-    const groups = await nameGroups('model', conds, params, false, extra);
+    const extra = await extraModelRows({ makerKey: maker ? await makerKeySet(maker) : '', year: yOk ? yr : null });   // 0346 · 플랫폼 신규 차종
+    const groups = await nameGroups('model', conds, params, false, extra, maker);
     return { items: groups.map((g) => g.label), groups };
   });
 
@@ -1633,8 +1638,8 @@ export default async function productRoutes(app) {
     const maker = String(req.query.maker || '').trim();
     const model = String(req.query.model || '').trim();
     const params = []; const conds = [`year_from IS NOT NULL AND year_to IS NOT NULL`];
-    if (maker) makerCond('maker', maker, conds, params);
-    if (model) nameCond('model', model, conds, params);
+    if (maker) await makerCond('maker', maker, conds, params);
+    if (model) nameCond('model', model, conds, params, maker);
     // 11-27h · 연식은 1950 ~ 올해+2 안에서만 펼친다(모델명 숫자 3008 · 2500 이 연식으로 잡힌 예전 분해 줄 · 오타 대비).
     //   범위 밖 줄은 목록에서 빼고 odd 로 알려 준다(「분해 데이터 전체 재동기화」 하면 새 규칙으로 다시 분해됨 · 원문은 그대로).
     const Y0 = YEAR_MIN, Y1 = yearMax();
@@ -1648,7 +1653,7 @@ export default async function productRoutes(app) {
         ORDER BY app_text LIMIT 50`, params)).rows;
     // 0346 · 플랫폼 신규 차종의 연식(끝 연식 비면 올해 + 1 까지)도 합친다 — 같은 인정 범위 안만
     const ys = new Set(rows.map((r) => Number(r.y)));
-    for (const y of await extraYears({ makerKey: nameKey(maker), modelKey: nameKey(model) })) if (y >= Y0 && y <= Y1) ys.add(y);
+    for (const y of await extraYears({ makerKey: maker ? await makerKeySet(maker) : '', modelKey: maker ? modelKeyVariants(maker, model) : nameKey(model) })) if (y >= Y0 && y <= Y1) ys.add(y);
     return { items: [...ys].sort((a, b) => b - a), range: [Y0, Y1],
       odd: odd.map((r) => ({ app_text: r.app_text, maker: r.maker, model: r.model, year_from: Number(r.year_from), year_to: Number(r.year_to) })) };
   });
@@ -1661,8 +1666,8 @@ export default async function productRoutes(app) {
     const year = req.query.year ? Number(req.query.year) : null;
     if (!maker && !model && !q && !year) return { items: [] };
     const conds = ['p.deleted_at IS NULL']; const params = [];
-    if (maker) makerCond('a.maker', maker, conds, params);
-    if (model) nameCond('a.model', model, conds, params);
+    if (maker) await makerCond('a.maker', maker, conds, params);
+    if (model) nameCond('a.model', model, conds, params, maker);
     if (q) { params.push(`%${q}%`); conds.push(`(a.app_text ILIKE $${params.length} OR a.model ILIKE $${params.length})`); }
     if (year != null && Number.isFinite(year)) { params.push(year); conds.push(`a.year_from <= $${params.length} AND a.year_to >= $${params.length}`); }
     const rows = (await query(

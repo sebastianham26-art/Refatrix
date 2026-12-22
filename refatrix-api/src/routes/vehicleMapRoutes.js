@@ -30,8 +30,8 @@ import { visibleTeamIds } from '../teams.js';
 import { oeByProduct } from '../oeCodes.js';
 import { rackStockReady, rackMap } from '../rackStock.js';
 import { activeVersionId, normCode } from '../xrefMaster.js';
-import { partCat, posLoose, appMatch, posForVehicle, CAT_LABEL, nameKey, NK_SQL, MAKER_COND_SQL } from '../vehicleMap.js';
-import { vehicleRef } from '../pfVehicles.js';
+import { partCat, posLoose, appMatch, posForVehicle, CAT_LABEL, nameKey, NK_SQL, MAKER_COND_ANY_SQL, modelKeyVariants, modelGroupKey } from '../vehicleMap.js';
+import { vehicleRef, makerKeySet } from '../pfVehicles.js';
 import { parseOe } from '../oeParse.js';   // 12-02d · 플랫폼 OE → 정규화   // 0346 · 플랫폼 신규 차종(연결된 제품 없음 안내 · OE 참고)
 
 const MAX_PRODUCTS = 1500;
@@ -53,15 +53,16 @@ export default async function vehicleMapRoutes(app) {
 
     // 1) 이 차종의 CTR 제품
     // 11-27b · 메이커 · 모델은 이름 키로(대소문자 · 하이픈 · 공백 · 악센트 무시) — 'CR-V' 와 'CRV' 가 같은 모델
-    const params = [nameKey(maker), nameKey(model)];
-    if (!params[0] || !params[1]) return reply.code(400).send({ error: 'maker_model_required' });
+    // 12-21 · 메이커 꼬리말 무시('MG' = 'MG Motor') — 같은 메이커 키 배열
+    const params = [await makerKeySet(maker), modelKeyVariants(maker, model)];
+    if (!params[0].length || !params[1].length) return reply.code(400).send({ error: 'maker_model_required' });
     let yCond = '';
     if (year != null) { params.push(year); yCond = ` AND a.year_from <= $3 AND a.year_to >= $3`; }
     const prods = (await query(
       `SELECT p.id, p.code, p.name, p.scode, COALESCE(p.stock_qty,0) AS stock_qty, p.is_active,
               string_agg(DISTINCT a.app_text, ' // ') AS app_hit
          FROM product_applications a JOIN products p ON p.id = a.product_id AND p.deleted_at IS NULL
-        WHERE ${MAKER_COND_SQL('a.maker', 1)} AND ${NK_SQL('a.model')} = $2${yCond}
+        WHERE ${MAKER_COND_ANY_SQL('a.maker', 1)} AND ${NK_SQL('a.model')} = ANY($2::text[])${yCond}
         GROUP BY p.id, p.code, p.name, p.scode, p.stock_qty, p.is_active
         ORDER BY p.code
         LIMIT ${MAX_PRODUCTS}`, params)).rows;
@@ -239,7 +240,7 @@ export default async function vehicleMapRoutes(app) {
     let xrefScanned = 0;
     if (vid) {
       // 11-27b · 1차 거름 = 기호 · 공백을 지운 글에 모델 키가 들어 있는가(정밀 판정은 appMatch 의 낱말 경계)
-      const like = '%' + nameKey(model) + '%';
+      const like = '%' + modelGroupKey(maker, model) + '%';   // 12-21 · 'MG MG 5' → MG5
       const rows = await safe(() => query(
         `SELECT row_no, codes, descripcion, aplicacion, ubicacion FROM xref_master_rows
           WHERE version_id = $1 AND ${NK_SQL('aplicacion')} LIKE $2 ORDER BY row_no LIMIT ${MAX_XREF_ROWS}`, [vid, like]), { rows: [] });
@@ -247,7 +248,7 @@ export default async function vehicleMapRoutes(app) {
       const makers = await safe(async () => (await query(`SELECT DISTINCT maker FROM product_applications WHERE maker IS NOT NULL AND maker <> ''`)).rows.map((x) => x.maker), []);
       const cand = [];
       for (const r of rows.rows) {
-        const m = appMatch(r.aplicacion, veh, makers);
+        const m = appMatch(r.aplicacion, { ...veh, model: modelGroupKey(maker, model) }, makers);
         if (!m.ok) continue;
         const syd = (r.codes && Array.isArray(r.codes.SYD)) ? r.codes.SYD.map(String) : [];
         const ctr = (r.codes && Array.isArray(r.codes.CTR)) ? r.codes.CTR.map(String) : [];

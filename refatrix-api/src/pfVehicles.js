@@ -12,7 +12,7 @@
 //   가격 · 재고 · 제품 데이터는 읽지도 쓰지도 않는다(oe 매칭 후보 조회만 — 코드만 돌려준다).
 // =====================================================================
 import { query } from './db.js';
-import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL } from './vehicleMap.js';
+import { nameKey, NK_SQL, MK_PARTS_SQL, MAKER_COND_SQL, MAKER_COND_ANY_SQL, makerCoreKey, makerKeys, makerParts, modelKeyVariants } from './vehicleMap.js';
 import { normOe, parseOe } from './oeParse.js';
 
 let readyFlag = false; let probeAt = 0;
@@ -259,7 +259,7 @@ export async function findErpModel(v, exec = query) {
   try {
     const rows = (await exec(
       `SELECT ${NK_SQL('model')} AS k, MIN(model) AS m, COUNT(DISTINCT product_id)::int AS n FROM product_applications
-        WHERE model IS NOT NULL AND model <> '' AND ${MAKER_COND_SQL('maker', 1)} GROUP BY 1`, [v.brand_key])).rows;
+        WHERE model IS NOT NULL AND model <> '' AND ${MAKER_COND_ANY_SQL('maker', 1)} GROUP BY 1`, [await makerKeySet(v.brand, exec)])).rows;   // 12-21 · 꼬리말 무시
     return pickErpModel(rows, v);
   } catch (_) { return null; }
 }
@@ -446,6 +446,35 @@ export async function listVehicleOe({ linked = 'false', q = '', limit, oeOnly = 
 
 // ── 제품찾기 목록 보충 (표가 없으면 빈 목록 — 기존 동작 그대로) ─────────────────────
 const curYear = () => new Date().getFullYear();
+
+// ── 2026-12-21 · 같은 메이커 키 모음 — 'MG' 를 고르면 플랫폼 'MG Motor' 차종도, 'MG Motor' 면 ERP 'MG' 적용차종도 ──
+//   꼬리말(MOTOR · MOTORS · AUTO · CORPORATION …)만 다른 메이커를 하나로 본다(vehicleMap.makerCoreKey).
+//   ERP 적용차종 메이커 · 받은 차종 브랜드 표기를 60초 캐시로 훑어 같은 core 키인 표기의 이름 키를 모은다.
+let mkCache = { at: 0, rows: null };
+export function resetMakerKeyCache() { mkCache = { at: 0, rows: null }; }
+async function knownMakerNames(exec) {
+  if (mkCache.rows && Date.now() - mkCache.at < 60000) return mkCache.rows;
+  const names = new Set();
+  try {
+    for (const r of (await exec(`SELECT DISTINCT maker FROM product_applications WHERE maker IS NOT NULL AND maker <> ''`)).rows)
+      for (const x of makerParts(r.maker)) names.add(x);
+  } catch (_) { /* 표 없음 */ }
+  if (await pfVehReady(exec)) {
+    try { for (const r of (await exec(`SELECT DISTINCT brand FROM pf_vehicles`)).rows) if (r.brand) names.add(r.brand); } catch (_) {}
+  }
+  mkCache = { at: Date.now(), rows: [...names] };
+  return mkCache.rows;
+}
+/** 메이커 원문 → 같은 메이커로 볼 이름 키 배열(원문 키가 맨 앞) */
+export async function makerKeySet(maker, exec = query) {
+  const base = makerKeys(maker);
+  if (!base.length) return [];
+  const core = makerCoreKey(maker);
+  const out = new Set(base);
+  for (const n of await knownMakerNames(exec)) if (makerCoreKey(n) === core) out.add(nameKey(n));
+  return [...out];
+}
+const keyArr = (k) => (Array.isArray(k) ? k : [k]).filter(Boolean);
 /** 메이커 드롭다운 보충 — [{k, v, n:0}] (n 은 제품 적용 건수가 아니므로 0) */
 export async function extraMakerRows(exec = query) {
   if (!(await pfVehReady(exec))) return [];
@@ -457,7 +486,7 @@ export async function extraMakerRows(exec = query) {
 export async function extraModelRows({ makerKey = '', year = null } = {}, exec = query) {
   if (!(await pfVehReady(exec))) return [];
   const params = []; const conds = ['true'];
-  if (makerKey) { params.push(makerKey); conds.push(`brand_key = $${params.length}`); }
+  if (keyArr(makerKey).length) { params.push(keyArr(makerKey)); conds.push(`brand_key = ANY($${params.length}::text[])`); }   // 12-21 · 키 배열도
   if (year != null) { params.push(year); conds.push(`year_from IS NOT NULL AND year_from <= $${params.length} AND (year_to IS NULL OR year_to >= $${params.length})`); }
   try {
     // 11-27i 모델 칸 연식 범위(Versa  2012~2025)와 같은 모양 — 끝 연식이 비면 올해 + 1
@@ -470,8 +499,8 @@ export async function extraModelRows({ makerKey = '', year = null } = {}, exec =
 export async function extraYears({ makerKey = '', modelKey = '' } = {}, exec = query) {
   if (!(await pfVehReady(exec))) return [];
   const params = [curYear() + 1]; const conds = ['year_from IS NOT NULL'];
-  if (makerKey) { params.push(makerKey); conds.push(`brand_key = $${params.length}`); }
-  if (modelKey) { params.push(modelKey); conds.push(`model_key = $${params.length}`); }
+  if (keyArr(makerKey).length) { params.push(keyArr(makerKey)); conds.push(`brand_key = ANY($${params.length}::text[])`); }
+  if (keyArr(modelKey).length) { params.push(keyArr(modelKey)); conds.push(`model_key = ANY($${params.length}::text[])`); }
   try {
     return (await exec(
       `SELECT DISTINCT y FROM pf_vehicles, generate_series(year_from, GREATEST(year_from, COALESCE(year_to, $1::int))) AS y
@@ -484,7 +513,11 @@ export async function vehicleRef({ maker = '', model = '' } = {}, exec = query) 
   const bk = nameKey(maker), mk = nameKey(model);
   if (!bk || !mk) return null;
   try {
-    const r = (await exec(`SELECT ${OUT_COLS} FROM pf_vehicles WHERE brand_key = $1 AND model_key = $2 LIMIT 1`, [bk, mk])).rows[0];
+    // 12-21 · 메이커 꼬리말 무시('MG' ↔ 'MG Motor') · 모델 앞 브랜드 반복 무시('MG MG 5' ↔ 'MG5') — 원문 키가 같은 줄을 먼저
+    const bks = await makerKeySet(maker, exec);
+    const mks = [...new Set([mk, nameKey(stripBrand(maker, model)), nameKey(stripBrand(makerCoreKey(maker), model)), ...modelKeyVariants(maker, model)].filter(Boolean))];
+    const r = (await exec(`SELECT ${OUT_COLS} FROM pf_vehicles WHERE brand_key = ANY($1::text[]) AND model_key = ANY($2::text[])
+                            ORDER BY (brand_key = $3) DESC, (model_key = $4) DESC, id LIMIT 1`, [bks, mks, bk, mk])).rows[0];
     return outRow(r);
   } catch (_) { return null; }
 }

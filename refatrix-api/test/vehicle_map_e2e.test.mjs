@@ -32,6 +32,7 @@ async function cleanup() {
     await query(`DELETE FROM inbound_pallets WHERE order_no LIKE '${TAG}%'`).catch(() => {});
     await query(`DELETE FROM inbound_shipments WHERE id IN (SELECT shipment_id FROM inbound_pallets WHERE order_no LIKE '${TAG}%')`).catch(() => {});
     await query(`DELETE FROM product_positions WHERE ctr_code LIKE '${TAG}%'`).catch(() => {});
+    await query(`DELETE FROM pf_vehicles WHERE brand ILIKE '${TAG}%'`).catch(() => {});   // 12-21
     await query(`DELETE FROM purchase_order_lines WHERE product_id = ANY($1::bigint[])`, [pids]).catch(() => {});
     await query(`DELETE FROM purchase_orders WHERE ref_no LIKE '${TAG}%'`).catch(() => {});
     await query(`DELETE FROM products WHERE id = ANY($1::bigint[])`, [pids]);
@@ -375,4 +376,48 @@ test('⑪ 11-27h · 메이커 소문자 섞임(Nissan) — ERP 수정 저장 · 
   assert.deepEqual(pa2.map((x) => [x.maker, x.model]), [['Great Wall', 'Poer' + RUN]]);
   const g = (await get('/api/products/app-makers')).json().groups;
   assert.ok(g.some((x) => x.key === 'GREATWALL'), "드롭다운에 'Great Wall' 한 줄");
+});
+
+test('⑫ 12-21 · 메이커 꼬리말(MG ↔ MG Motor) · 모델 반복(MG MG 5) 무시 — CTR 미연결 견적 OE 부품도 차종으로 나온다', { skip: SKIP }, async () => {
+  const { normVehicleInput, resetMakerKeyCache, setPfVehReady } = await import('../src/pfVehicles.js');
+  const BR = TAG + 'G';            // ERP 적용차종 메이커 'VMT…G'
+  const M5 = BR + ' Q' + RUN;      // 모델 'VMT…G Q…' (실데이터 'MG 5' 꼴 — 메이커 낱말로 시작)
+  // ERP 제품: 메이커 BR · 모델 'BR Q…' + 'BR BR Q…'(브랜드 반복 표기 · 실데이터 'MG MG 5')
+  const p1 = Number((await query(`INSERT INTO products (code, name, stock_qty) VALUES ($1,'HORQUILLA',5) RETURNING id`, [TAG + '-G1'])).rows[0].id);
+  const p2 = Number((await query(`INSERT INTO products (code, name, stock_qty) VALUES ($1,'ROTULA',2) RETURNING id`, [TAG + '-G2'])).rows[0].id);
+  await query(`INSERT INTO product_applications (product_id, app_text, maker, model, year_from, year_to) VALUES
+    ($1,$3,$4,$5,2020,2026),($2,$6,$4,$7,2015,2019)`, [p1, p2, `${BR} ${M5} 2020-2026`, BR, M5, `${BR} ${BR} ${M5} 2015-2019`, `${BR} ${M5}`]);
+  await query(`INSERT INTO product_oe_codes (product_id, oe_code, oe_norm, rel, source) VALUES ($1,'777-111','777111','oe','master')`, [p1]);
+  // 플랫폼 신규 차종: 브랜드 'BR Motor' · 모델 'Q…' · 견적 OE 2줄(하나는 ERP 제품과 같은 OE, 하나는 미연결)
+  const v = normVehicleInput({ brand: BR + ' Motor', model: M5.replace(/\s+/g, ''), /* 플랫폼 'MG5' 꼴(붙여 씀) */ year_from: 2021, year_to: 2026,
+    oe: [{ cat: 'CONTROL ARM', pos: 'Front Lower LH', oe: '10816674' + RUN, price: 2057 }, { cat: 'BALL JOINT', pos: 'Front', oe: '777-111' }] });
+  await query(`INSERT INTO pf_vehicles (brand, model, brand_key, model_key, norm_key, year_from, year_to, kind, oe_ref, created_by)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,'passenger',$8::jsonb,'test')`,
+    [v.brand, v.model, v.brand_key, v.model_key, v.norm_key, v.year_from, v.year_to, JSON.stringify(v.oe.map((o) => ({ ...o, at: '2026-12-21', by: 'test' })))]);
+  setPfVehReady(true); resetMakerKeyCache();
+  // 드롭다운: 메이커 한 줄(ERP 표기 BR 이 대표) · 모델 'BR Q…' · 'BR BR Q…' · 플랫폼 'BRQ…' 가 한 줄
+  const mk = (await get('/api/products/app-makers')).json().groups.filter((g) => g.variants.some((x) => x.toUpperCase().startsWith(BR.toUpperCase())));
+  assert.equal(mk.length, 1, JSON.stringify(mk));
+  assert.equal(mk[0].label, BR);
+  assert.deepEqual(new Set(mk[0].variants), new Set([BR, BR + ' Motor']));
+  const mods = (await get(`/api/products/app-models?maker=${encodeURIComponent(BR)}`)).json().groups;
+  assert.equal(mods.length, 1, JSON.stringify(mods));
+  assert.equal(mods[0].y_from, 2015, JSON.stringify(mods)); assert.equal(mods[0].y_to, 2026, JSON.stringify(mods));
+  const yrs = (await get(`/api/products/app-years?maker=${encodeURIComponent(BR)}&model=${encodeURIComponent(mods[0].label)}`)).json().items;
+  assert.ok(yrs.includes(2017) && yrs.includes(2024), String(yrs));
+  // 도면: ERP 메이커 BR 로 골라도 플랫폼 차종(BR Motor) 견적 OE — 연결 안 된 OE 는 oe_parts 로
+  for (const maker of [BR, BR + ' Motor', BR.toLowerCase() + '-motors']) {
+    const d = (await get(`/api/products/vehicle-map?maker=${encodeURIComponent(maker)}&model=${encodeURIComponent(M5)}&year=2022`)).json();
+    assert.ok(d.pf_vehicle && d.pf_vehicle.brand === BR + ' Motor', maker + ' pf_vehicle');
+    assert.deepEqual(d.items.map((x) => x.code).sort(), [TAG + '-G1'], maker + ' CTR(2022 → G1 만)');
+    assert.deepEqual(d.oe_parts.map((x) => x.oe.join('/')), ['10816674' + RUN], maker + ' 미연결 OE');
+    assert.equal(d.oe_parts[0].pos_text || d.oe_parts[0].pos?.text || 'Front Lower LH', d.oe_parts[0].pos_text || d.oe_parts[0].pos?.text || 'Front Lower LH');
+  }
+  // 브랜드 반복 표기 모델로 골라도 같은 차종
+  const d2 = (await get(`/api/products/vehicle-map?maker=${encodeURIComponent(BR)}&model=${encodeURIComponent(BR + ' ' + M5)}`)).json();
+  assert.deepEqual(d2.items.map((x) => x.code).sort(), [TAG + '-G1', TAG + '-G2']);
+  assert.equal(d2.oe_parts.length, 1);
+  // 다른 메이커(꼬리말 아닌 낱말이 다름)는 섞이지 않는다
+  const d3 = (await get(`/api/products/vehicle-map?maker=${encodeURIComponent(BR + 'X')}&model=${encodeURIComponent(M5)}`)).json();
+  assert.equal(d3.items.length, 0); assert.equal(d3.pf_vehicle, null);
 });

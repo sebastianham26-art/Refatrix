@@ -84,6 +84,49 @@ export function makerParts(s) {
 export const MK_PARTS_SQL = (col) => `regexp_split_to_array(COALESCE(${col},''), '\\s*[,/&+;]\\s*')`;
 /** SQL 조건: 메이커 칸의 낱개 중 하나가 이름 키 $n 과 같다 */
 export const MAKER_COND_SQL = (col, n) => `EXISTS (SELECT 1 FROM unnest(${MK_PARTS_SQL(col)}) AS mkp(x) WHERE ${NK_SQL('mkp.x')} = $${n})`;
+/** 12-21 · SQL 조건: 메이커 칸의 낱개 중 하나가 키 배열 $n(text[]) 안에 있다 — makerKeys() 와 함께 */
+export const MAKER_COND_ANY_SQL = (col, n) => `EXISTS (SELECT 1 FROM unnest(${MK_PARTS_SQL(col)}) AS mkp(x) WHERE ${NK_SQL('mkp.x')} = ANY($${n}::text[]))`;
+
+// ── 2026-12-21 · 메이커 회사 꼬리말 무시 — 'MG Motor' = 'MG' · 'Great Wall Motors' = 'GREAT WALL' · 'BYD Auto' = 'BYD' ──
+//   플랫폼(VIO)이 보낸 브랜드와 ERP 적용차종 메이커가 꼬리말만 다르면 같은 메이커로 본다(원문은 그대로).
+//   끝에 붙은 낱말만 뺀다 · 다 빼면 아무것도 안 남는 경우와 GENERAL MOTORS 는 빼지 않는다.
+const MAKER_SUFFIX = ['MOTORS', 'MOTOR', 'AUTOMOBILES', 'AUTOMOBILE', 'AUTOMOTIVE', 'AUTOS', 'AUTO', 'CARS', 'CAR',
+  'COMPANY', 'CORPORATION', 'CORP', 'CO', 'GROUP', 'INC', 'LTD', 'SA', 'DE', 'CV', 'MEXICO', 'MX'];
+const MAKER_SUFFIX_SET = new Set(MAKER_SUFFIX);
+const MAKER_KEEP = new Set(['GENERALMOTORS']);
+const mkTokens = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')
+  .toUpperCase().split(/[^A-Z0-9가-힣]+/).filter(Boolean);
+/** 메이커 비교 키(꼬리말 뺀 이름 키) — 'MG Motor' → 'MG' · 'Mazda Motor Corporation' → 'MAZDA' */
+export function makerCoreKey(s) {
+  const full = nameKey(s);
+  if (!full || MAKER_KEEP.has(full)) return full;
+  const ws = mkTokens(s);
+  while (ws.length > 1 && MAKER_SUFFIX_SET.has(ws[ws.length - 1])) ws.pop();
+  return ws.join('') || full;
+}
+/** 12-21 · 모델 앞 메이커 반복 무시 키 — ('MG', 'MG MG 5') → 'MG5' · ('MG', 'MG 5') → 'MG5'(남는 게 없으면 원문 키) */
+export function modelGroupKey(maker, model) {
+  const mk = nameKey(model), core = makerCoreKey(maker);
+  if (!mk || !core) return mk;
+  if (mk.startsWith(core + core) && mk.length > core.length * 2) return mk.slice(core.length);
+  return mk;
+}
+/** 12-21 · 같은 모델로 볼 이름 키들 — 원문 키 · 메이커 반복 한 번 뺀 키 · 메이커 붙인 키 */
+export function modelKeyVariants(maker, model) {
+  const mk = nameKey(model), core = makerCoreKey(maker);
+  if (!mk) return [];
+  const out = new Set([mk, modelGroupKey(maker, model)]);
+  if (core) out.add(core + modelGroupKey(maker, model));
+  return [...out];
+}
+/** 같은 메이커로 볼 이름 키들 — 원문 키 · 꼬리말 뺀 키 · 꼬리말 하나 붙인 키(SQL = ANY 로 쓴다) */
+export function makerKeys(s) {
+  const full = nameKey(s), core = makerCoreKey(s);
+  if (!full) return [];
+  const out = new Set([full, core]);
+  if (!MAKER_KEEP.has(full)) for (const x of MAKER_SUFFIX) out.add(core + x);
+  return [...out];
+}
 
 /** 원문 → 낱말 키 배열('Honda CR-V 2015' → ['HONDA','CR','V','2015']) */
 const tokens = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC').toUpperCase().split(/[^A-Z0-9가-힣]+/).filter(Boolean);
@@ -115,7 +158,11 @@ export function makerWords(maker) {
   const m = norm(maker);
   if (!m) return [];
   const byKey = Object.keys(MAKER_ALIAS).find((k) => nameKey(k) === nameKey(m));
-  return byKey ? MAKER_ALIAS[byKey] : [m];
+  if (byKey) return MAKER_ALIAS[byKey];
+  // 12-21 · 꼬리말 뺀 이름도 내 메이커 낱말로('MG Motor' 를 고르면 'MG 5 2021' 줄도 내 것)
+  const core = mkTokens(m); while (core.length > 1 && MAKER_SUFFIX_SET.has(core[core.length - 1])) core.pop();
+  const c = core.join(' ');
+  return c && nameKey(c) !== nameKey(m) && !MAKER_KEEP.has(nameKey(m)) ? [m, c] : [m];
 }
 // 'Versa 2012-2019' · 'VERSA 12-19' · '2015' → [[2012,2019], …]
 export function yearRanges(text) {
