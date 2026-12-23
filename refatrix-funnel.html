@@ -395,13 +395,14 @@
         t+='<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--gold,#d4a017);border-radius:10px;background:#fffaf0">'
           +'<div style="font-weight:800;color:#9a6512;font-size:12.5px;margin-bottom:8px">매출액 수정 (디렉터 · '+(inv.past_edit_enabled?'<span style="color:#b8860b">마이그레이션: 과거 달 포함</span>':'당월')+')</div>'
           +rpxBoxHtml(id,d)
-          +'<div style="font-weight:700;color:#9a6512;font-size:12px;margin:10px 0 6px;padding-top:8px;border-top:1px dashed #e6d3a3">② 총액 직접 입력 — 총계와 IVA를 입력하면 단가가 자동 역산됩니다</div>'
+          +'<div style="font-weight:700;color:#9a6512;font-size:12px;margin:10px 0 6px;padding-top:8px;border-top:1px dashed #e6d3a3">② 총액 직접 입력 — 총계(IVA 포함)만 입력하면 IVA 16%와 단가가 자동 계산됩니다</div>'
           +'<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">'
           +'<label style="font-size:11.5px;color:var(--muted)">총계(IVA 포함)<br><input id="adj-tot-'+id+'" type="number" step="0.01" min="0" style="font-size:13px;padding:5px 8px;width:130px" value="'+(Number(inv.total_mxn)||0)+'" oninput="adjPreview('+id+')"></label>'
-          +'<label style="font-size:11.5px;color:var(--muted)">IVA<br><input id="adj-iva-'+id+'" type="number" step="0.01" min="0" style="font-size:13px;padding:5px 8px;width:120px" value="'+(Number(inv.iva_mxn)||0)+'" oninput="adjPreview('+id+')"></label>'
-          +'<div style="font-size:12px">→ 총계(IVA 미포함): <b id="adj-sub-'+id+'">'+money(inv.subtotal_mxn)+'</b></div>'
+          +'<label style="font-size:11.5px;color:var(--muted)">IVA<br><input id="adj-iva-'+id+'" type="number" step="0.01" min="0" readonly tabindex="-1" title="총계에서 자동 계산(16%)" style="font-size:13px;padding:5px 8px;width:120px;background:#f3f4f6;color:#374151" value="'+iva16F(Number(inv.total_mxn)||0).iva+'"></label>'
+          +'<div style="font-size:12px">→ 총계(IVA 미포함): <b id="adj-sub-'+id+'">'+money(iva16F(Number(inv.total_mxn)||0).sub)+'</b></div>'
           +'<button class="btn" style="border:1px solid var(--gold,#d4a017);background:var(--gold,#d4a017);color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:700" onclick="adjustTotalF('+id+')">매출액 적용</button>'
           +'<span id="adj-msg-'+id+'" style="font-size:12px"></span></div>'
+          +'<div id="adj-note-'+id+'" class="hint" style="margin-top:4px;color:#9a6512">'+(r2F(Number(inv.iva_mxn)||0)!==iva16F(Number(inv.total_mxn)||0).iva?'현재 저장된 IVA '+money(inv.iva_mxn)+' 는 16%가 아닙니다 — 「매출액 적용」을 누르면 16%로 맞춰집니다.':'')+'</div>'
           +'<div class="hint" style="margin-top:6px">적용 시 모든 라인의 단가가 새 총계에 비례하여 다시 계산되고, 입금예정(미수금) 금액도 함께 수정됩니다.</div></div>';
       }
       if(inv.is_director){
@@ -1052,19 +1053,28 @@
     if(t.hasAttribute('data-rpx-apply')) rpxApply(Number(t.getAttribute('data-rpx-apply')));
     else downloadFinalPriceXls(Number(t.getAttribute('data-pxls')));
   });
+  // 2026-12-23 · 총계(IVA 포함)만 입력 → Subtotal·IVA 16% 자동 계산.
+  //   CFDI 검사(cfdi.js)는 IVA = round2(Subtotal × 0.16) 이므로 같은 식으로 맞춘다.
+  //   총계/1.16 반올림으로 정확히 안 맞으면 Subtotal ±0.01 을 시도하고, 그래도 안 되면 총계를 0.01 보정한다.
+  function r2F(v){ return Math.round((Number(v)+Number.EPSILON)*100)/100; }
+  function iva16F(tot){
+    tot=r2F(tot); const base=r2F(tot/1.16);
+    for(const d of [0,-0.01,0.01]){ const sub=r2F(base+d), iva=r2F(sub*0.16); if(r2F(sub+iva)===tot) return {sub,iva,tot,exact:true}; }
+    const iva=r2F(base*0.16); return {sub:base,iva,tot:r2F(base+iva),exact:false};
+  }
   function adjPreview(id){
     const tot=Number((document.getElementById('adj-tot-'+id)||{}).value)||0;
-    const iva=Number((document.getElementById('adj-iva-'+id)||{}).value)||0;
-    const sub=Math.round((tot-iva)*100)/100;
-    const el=document.getElementById('adj-sub-'+id); if(el){ el.textContent=money(sub); el.style.color=sub<0?'var(--expense)':''; }
+    const c=iva16F(tot);
+    const ivaEl=document.getElementById('adj-iva-'+id); if(ivaEl) ivaEl.value=c.iva.toFixed(2);
+    const el=document.getElementById('adj-sub-'+id); if(el){ el.textContent=money(c.sub); el.style.color=c.sub<0?'var(--expense)':''; }
+    const nt=document.getElementById('adj-note-'+id); if(nt) nt.textContent=c.exact?'':('16%로 정확히 나누어지지 않아 총계가 '+money(c.tot)+' 로 적용됩니다.');
   }
   async function adjustTotalF(id){
     const msg=document.getElementById('adj-msg-'+id);
-    const tot=Math.round((Number((document.getElementById('adj-tot-'+id)||{}).value)||0)*100)/100;
-    const iva=Math.round((Number((document.getElementById('adj-iva-'+id)||{}).value)||0)*100)/100;
+    const c=iva16F(Number((document.getElementById('adj-tot-'+id)||{}).value)||0);
+    const tot=c.tot, iva=c.iva, sub=c.sub;
     if(msg){msg.style.color='';}
-    if(iva>tot){ if(msg){msg.style.color='var(--expense)';msg.textContent='IVA가 총액보다 큽니다.';} return; }
-    const sub=Math.round((tot-iva)*100)/100;
+    if(!(tot>0)){ if(msg){msg.style.color='var(--expense)';msg.textContent='총계를 입력하세요.';} return; }
     if(!confirm('이 인보이스의 매출액을 다음으로 수정합니다.\n\n총계(IVA 미포함): '+money(sub)+'\nIVA: '+money(iva)+'\n총계(IVA 포함): '+money(tot)+'\n\n모든 라인 단가가 비례 재계산되고 입금예정 금액도 함께 수정됩니다. 진행할까요?')) return;
     try{
       const r=await fetch(session.api+'/api/sales/'+id+'/adjust-total',{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify({total_mxn:tot,iva_mxn:iva})});
