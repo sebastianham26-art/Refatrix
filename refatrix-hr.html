@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261223a</title>
+<title>Refatrix ERP · RH · build hr20261223b</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -1715,7 +1715,14 @@
     let d;try{d=await api('GET','/api/hr/payroll/runs/'+runId+'/cfdi');}catch(e){box.innerHTML='<h2 style="margin:0 0 6px">CFDI 수령증</h2><div style="color:var(--bad)">'+esc(errText(e))+'</div>';return;}
     const done=d.rows.filter(x=>x.doc&&x.doc.status==='stamped').length,todo=d.rows.filter(x=>!(x.doc&&x.doc.status==='stamped'));
     let h='<h2 style="margin:0 0 6px">CFDI 수령증 (Recibo de nómina · SAT) <span class="muted" style="font-weight:400;font-size:13px">발행 '+done+' / '+d.rows.length+'명</span>'+(d.env==='test'?' <span class="pill" style="background:#fde2c8">FiscalAPI 시험(test) — SAT 에 안 감</span>':'')+'</h2>';
-    h+='<div class="hint" style="margin-bottom:8px">'+(d.eligible?'✔ 발행 대상입니다 (급여 확정 + 디렉터 결재 완료).'+(d.settings.auto&&d.next_auto?' 자동 발행: <b>'+esc(d.next_auto.date)+' '+esc(d.next_auto.time)+'</b> (몬테레이)':' 자동 발행이 꺼져 있어 「지금 발행」을 눌러야 합니다.'):'⏸ 아직 발행하지 않습니다 — '+esc(d.why_not||''))+(d.ready?'':' · <b style="color:var(--bad)">FiscalAPI 키가 없습니다</b>')+'</div>';
+    h+='<div class="hint" style="margin-bottom:8px">'+(d.eligible?'✔ 발행 대상입니다 (급여 확정 + 디렉터 결재 완료).'+(d.next_auto&&(d.next_auto.custom||d.settings.auto)?' 자동 발행: <b>'+esc(d.next_auto.date)+' '+esc(d.next_auto.time)+'</b> (몬테레이'+(d.next_auto.custom?' · 이 회차 지정 날짜':'')+')':' 자동 발행이 꺼져 있어 「지금 발행」을 눌러야 합니다.'):'⏸ 아직 발행하지 않습니다 — '+esc(d.why_not||''))+(d.ready?'':' · <b style="color:var(--bad)">FiscalAPI 키가 없습니다</b>')+'</div>';
+    // 0411 이 회차 자동 발행 날짜 지정
+    if(!d.run.cfdi_external&&todo.length){const cu=d.run.cfdi_auto_date;
+      h+='<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 8px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px">'+
+        '<b style="font-size:13px">📅 이 회차 자동 발행 날짜</b>'+
+        '<input type="date" id="cAutoD" value="'+esc(cu||'')+'" style="width:auto"><input type="time" id="cAutoT" value="'+esc(d.run.cfdi_auto_time||d.settings.time||'10:00')+'" style="width:auto">'+
+        '<button type="button" class="btn sm" id="cAutoSave">저장</button>'+(cu?'<button type="button" class="btn ghost sm" id="cAutoClr">지정 해제 (매주 '+NDOW[d.settings.dow]+'요일로)</button>':'')+
+        '<span class="muted" style="font-size:12px">'+(cu?'지정됨 — 그날 그 시각 이후, 전자결재에서 디렉터 결재가 끝나 있으면 자동으로 SAT 에 보냅니다. 결재가 그 뒤에 끝나면 끝나는 대로 보냅니다.':'비워 두면 설정의 매주 '+NDOW[d.settings.dow]+'요일 '+esc(d.settings.time||'')+' 규칙을 따릅니다. 날짜를 지정하면 그 날짜가 우선합니다(자동 발행이 꺼져 있어도).')+'</span></div>';}
     h+='<div class="tblwrap"><table><thead><tr><th>직원</th><th class="n">급여 실수령</th><th class="n">CFDI 실수령</th><th>상태</th><th>점검</th><th></th></tr></thead><tbody>'+
       d.rows.map(x=>{const doc=x.doc,st=doc?CFDI_ST[doc.status]||[doc.status,'#555']:['미발행','#777'];
         return '<tr><td>'+(x.staff_no?'<b>'+esc(x.staff_no)+'</b> ':'')+esc(x.name)+'<div class="muted" style="font-size:11px">'+esc(x.rfc||'RFC 없음')+'</div></td><td class="n">'+M(x.net)+'</td><td class="n">'+(x.cfdi_net==null?'—':M(x.cfdi_net))+'</td>'+
@@ -1731,6 +1738,9 @@
     box.querySelectorAll('[data-cxml]').forEach(b=>b.addEventListener('click',()=>blobSave('/api/hr/cfdi/'+b.dataset.cxml+'/file/xml',b.dataset.cxname+'.xml')));
     box.querySelectorAll('[data-cretry]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;try{const r=await api('POST','/api/hr/cfdi/'+b.dataset.cretry+'/retry');say(!r.error,r.error?'발행 실패: '+(r.note||r.error)+(r.hints&&r.hints.length?' → '+r.hints.join(' / '):''):'✔ 발행했습니다');}catch(e){say(false,errText(e));}loadRunCfdi(runId);}));
     if($('cAllPdf'))$('cAllPdf').addEventListener('click',()=>blobOpen('/api/hr/payroll/runs/'+runId+'/cfdi/pdf'));
+    if($('cAutoSave'))$('cAutoSave').addEventListener('click',async()=>{const dt=$('cAutoD').value;if(!dt){say(false,'날짜를 고르세요.');return;}
+      try{await api('PUT','/api/hr/payroll/runs/'+runId+'/cfdi-auto',{date:dt,time:$('cAutoT').value||null});say(true,'자동 발행 날짜를 '+dt+' '+($('cAutoT').value||'')+' 로 저장했습니다.');}catch(e){say(false,errText(e));}loadRunCfdi(runId);});
+    if($('cAutoClr'))$('cAutoClr').addEventListener('click',async()=>{try{await api('PUT','/api/hr/payroll/runs/'+runId+'/cfdi-auto',{date:null});say(true,'날짜 지정을 해제했습니다.');}catch(e){say(false,errText(e));}loadRunCfdi(runId);});
     if($('cStamp'))$('cStamp').addEventListener('click',async()=>{
       const bad=todo.filter(x=>x.checks.errors.length);
       if(!await askOk((d.env==='test'?'[시험 환경] ':'')+(d.run.kind==='aguinaldo'?'Aguinaldo '+(d.run.agui_year||d.run.pay_date.slice(0,4)):'Week '+weekNo(d.run.period_start))+' 수령증 '+todo.length+'명을 지금 발행(SAT 전송)할까요?'+(bad.length?'\n\n점검 오류가 있는 '+bad.length+'명('+bad.map(x=>x.name).join(', ')+')은 발행되지 않습니다.':'')))return;

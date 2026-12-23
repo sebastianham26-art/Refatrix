@@ -1320,6 +1320,21 @@ export default async function hrRoutes(app) {
     return reply.header('Content-Type', f.mime_type || 'application/octet-stream')
       .header('Content-Disposition', `attachment; filename="${String(f.file_name || 'file').replace(/[^\w.\-]+/g, '_')}"`).send(buf);
   };
+  // 0411 이 회차 CFDI 자동 발행 날짜 지정 — { date:'YYYY-MM-DD'|null, time:'HH:MM'|null } · null 이면 매주 요일 규칙으로
+  app.put('/api/hr/payroll/runs/:id/cfdi-auto', hg, async (req, reply) => run(reply, async () => {
+    const b = req.body || {}, id = Number(req.params.id);
+    const r = (await query(`SELECT id, deleted_at, (to_jsonb(x)->>'cfdi_external') = 'true' AS ext, (to_jsonb(x)->>'cfdi_auto_date') AS d0, (to_jsonb(x)->>'cfdi_auto_time') AS t0
+                              FROM hr_payroll_runs x WHERE id=$1`, [id])).rows[0];
+    if (!r || r.deleted_at) stop(404, 'not_found');
+    if (r.ext) stop(409, 'cfdi_external', { note: 'CONTPAQi 에서 발행한 회차로 표시되어 있습니다' });
+    const date = b.date == null || b.date === '' ? null : String(b.date);
+    if (date && !isYmd(date)) stop(400, 'bad_date');
+    const time = date && b.time ? String(b.time).trim() : null;
+    if (time && !isHm(time)) stop(400, 'bad_time', { note: '시각은 HH:MM' });
+    await query(`UPDATE hr_payroll_runs SET cfdi_auto_date=$2, cfdi_auto_time=$3, updated_at=now() WHERE id=$1`, [id, date, time]);
+    await hrLog({ userId: uidOf(req), kind: 'hr_payroll_cfdi_auto', target: `hr_payroll_run:${id}`, detail: { from: { date: r.d0, time: r.t0 }, to: { date, time } } });
+    return { ok: true, date, time };
+  }));
   app.get('/api/hr/payroll/runs/:id/cfdi', hg, async (req, reply) => run(reply, async () => {
     const st = await runCfdiState(Number(req.params.id));
     if (st.error) stop(404, st.error);

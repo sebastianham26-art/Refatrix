@@ -93,7 +93,8 @@ export const NOM_OK_PHASES = ['director_ok', 'approved', 'paid'];
 async function loadRun(q, runId) {
   return (await q(`SELECT id, status, document_id, to_char(period_start,'YYYY-MM-DD') AS period_start, to_char(period_end,'YYYY-MM-DD') AS period_end,
                           to_char(pay_date,'YYYY-MM-DD') AS pay_date, deleted_at,
-                          COALESCE(to_jsonb(r)->>'kind','weekly') AS kind, (to_jsonb(r)->>'agui_year') AS agui_year, (to_jsonb(r)->>'cfdi_external') = 'true' AS cfdi_external
+                          COALESCE(to_jsonb(r)->>'kind','weekly') AS kind, (to_jsonb(r)->>'agui_year') AS agui_year, (to_jsonb(r)->>'cfdi_external') = 'true' AS cfdi_external,
+                          (to_jsonb(r)->>'cfdi_auto_date') AS cfdi_auto_date, (to_jsonb(r)->>'cfdi_auto_time') AS cfdi_auto_time
                      FROM hr_payroll_runs r WHERE id=$1`, [runId])).rows[0] || null;   // 0392 kind · cfdi_external
 }
 async function loadLines(q, runId) {
@@ -302,7 +303,16 @@ export async function runCfdiState(runId) {
     why_not: run.cfdi_external ? 'CONTPAQi 에서 이미 발행한 회차로 표시되어 ERP 는 발행하지 않습니다'
       : run.status !== 'confirmed' ? '급여가 확정되지 않았습니다' : !NOM_OK_PHASES.includes(phase) ? '지급승인 전자결재에서 디렉터가 아직 결재하지 않았습니다'
       : set.from && run.period_start < set.from ? `ERP 발행 시작 주(${set.from}) 이전 — CONTPAQi 발행분` : null,
-    rows, next_auto: nextAutoSlot(set) };
+    rows, next_auto: runAutoSlot(run, set) };
+}
+// 0411 회차별 자동 발행 날짜 — 지정했으면 그 날짜·시각(설정의 자동 발행 켜짐 여부와 상관없이), 아니면 매주 요일·시각
+export function runAutoSlot(run, set, now = new Date()) {
+  if (run && run.cfdi_auto_date) {
+    const t = mtyNow(now), time = run.cfdi_auto_time || (set && set.time) || '10:00';
+    return { date: run.cfdi_auto_date, time, custom: true, today: run.cfdi_auto_date === t.ymd, due: run.cfdi_auto_date < t.ymd || (run.cfdi_auto_date === t.ymd && t.hm >= time) };
+  }
+  const s = nextAutoSlot(set, now);
+  return s ? { ...s, custom: false } : null;
 }
 
 // ── 발행 ────────────────────────────────────────────────────────────────
@@ -503,9 +513,14 @@ export async function autoTick(log = null, now = new Date()) {
   // 결과 모름(pending) 재확인은 요일과 상관없이
   const pend = (await query(`SELECT * FROM cfdi_documents WHERE kind='N' AND status='pending' AND created_at < now() - interval '3 minutes' AND created_at > now() - interval '3 days' ORDER BY id LIMIT 20`)).rows;
   for (const d of pend) { if (d.env !== faConfig().env) continue; await sendNomina(d, { userId: d.created_by }).catch(() => {}); }
-  if (!set.auto) return { skipped: 'auto_off' };
   const t = mtyNow(now);
-  if (t.dow !== set.dow || t.hm < set.time) return { skipped: 'not_time' };
+  const weeklyDue = set.auto && t.dow === set.dow && t.hm >= set.time;
+  // 0411 날짜를 지정한 회차는 그 날짜·시각부터만(매주 요일 규칙은 안 씀), 지정 안 한 회차는 매주 요일·시각
+  const hasDate = (await query(`SELECT 1 FROM information_schema.columns WHERE table_name='hr_payroll_runs' AND column_name='cfdi_auto_date'`)).rows.length > 0;
+  const dateCond = hasDate
+    ? `AND ((r.cfdi_auto_date IS NULL AND $2::boolean) OR (r.cfdi_auto_date IS NOT NULL AND (r.cfdi_auto_date < $3::date OR (r.cfdi_auto_date = $3::date AND $4 >= COALESCE(r.cfdi_auto_time, $5)))))`
+    : `AND $2::boolean AND $3::text IS NOT NULL AND $4::text IS NOT NULL AND $5::text IS NOT NULL`;
+  if (!weeklyDue && !hasDate) return { skipped: set.auto ? 'not_time' : 'auto_off' };
   const runs = (await query(
     `SELECT r.id FROM hr_payroll_runs r
       WHERE r.deleted_at IS NULL AND r.status='confirmed' AND r.document_id IS NOT NULL AND COALESCE(to_jsonb(r)->>'cfdi_external','false') <> 'true'
@@ -513,7 +528,9 @@ export async function autoTick(log = null, now = new Date()) {
         AND r.period_end >= now()::date - 60
         AND EXISTS (SELECT 1 FROM hr_payroll_lines l WHERE l.run_id=r.id AND NOT EXISTS (
               SELECT 1 FROM cfdi_documents d WHERE d.kind='N' AND d.payroll_line_id=l.id AND d.status IN ('stamped','pending','error','cancel_requested')))
-      ORDER BY r.period_start`, [set.from])).rows;
+        ${dateCond}
+      ORDER BY r.period_start`, [set.from, weeklyDue, t.ymd, t.hm, set.time])).rows;
+  if (!runs.length) return { skipped: weeklyDue ? 'none' : set.auto ? 'not_time' : 'auto_off', ran: [] };
   const done = [];
   for (const r of runs) {
     const res = await stampRun(Number(r.id), { userId: null }, { auto: true }).catch((e) => ({ error: String(e && e.message || e) }));
