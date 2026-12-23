@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · RH · build hr20261221a</title>
+<title>Refatrix ERP · RH · build hr20261223a</title>
 <style>
   :root{--paper:#FFFFFF;--card:#fff;--ink:#111;--muted:#484848;--line:#DFDFDF;--brand:#0058A3;--gold:#8A6D00;
     --ok:#0A8A00;--ok-bg:#E8F5E6;--bad:#CC0008;--bad-bg:#FDECEC;--warn:#A35F00;--warn-bg:#FFF4DE;--info-bg:#E6F0F8;--yel:#FFDB00;--yel-bg:#FFF8CC;--surf:#F5F5F5}
@@ -1395,7 +1395,7 @@
       (draft?'<button type="button" class="btn danger sm" id="rDel">삭제</button><button type="button" class="btn" id="rConfirm">확정</button>':'')+
       (!draft&&['none','rejected','deleted'].includes(ph)?'<button type="button" class="btn ghost sm" id="rReopen">확정 풀기</button><button type="button" class="btn gold" id="rDoc">지급승인 문서 만들기</button>':'')+
       (d.doc&&!['none','deleted'].includes(ph)?'<a class="btn ghost sm" href="refatrix-approval.html#doc='+d.doc.id+'" target="_blank">전자결재 열기</a>':'')+
-      '</div><div class="hint" style="margin-top:10px">• <b>자동</b>: 기본 = 재직일 일급 합(séptimo día 포함 7일) · 무단 결근 = 일급 + séptimo 비례(일급 ÷ 주 근무일 '+Object.keys(B.settings.schedule).length+'일) · 무급 허가·Incapacidad = 일급 · 연장 = 시급(주급÷'+B.settings.week_hours_eff+'h) × 2배, 주 9시간 초과분 3배 · Prima vacacional = 휴가일 × 일급 × '+B.settings.prima_vac_pct+'%.<br>'+
+      '</div><div class="hint" style="margin-top:10px">• <b>자동</b>: 기본 = 재직일 일급 합(séptimo día 포함 7일) · 무단 결근 = 일급 + séptimo 비례(일급 ÷ 주 근무일 '+Object.keys(B.settings.schedule).length+'일) · 무급 허가·Incapacidad = 일급 · 연장 = 시급(주급÷'+B.settings.week_hours_eff+'h) × 2배, 주 9시간 초과분 3배 · Prima vacacional = 휴가일 × 일급 × '+B.settings.prima_vac_pct+'% (입사 1년이 지난 뒤의 휴가만 · 1년 전 앞당겨 쓴 휴가는 prima 없음).<br>'+
       (auto?'• <b>자동 nómina</b>: ISR·IMSS·Infonavit·회사 부담은 일급과 직원 정보(SBC·Infonavit)로 자동 계산됩니다. ISR·IMSS 칸에 다른 숫자를 넣으면 그 직원만 「수동」으로 고정, 「↺ 자동」을 누르면 다시 자동. 세법 값은 설정 › 급여 자동 계산.<br>':'')+
       '• <b>입력</b>: '+(auto?'(자동 계산을 끈 경우) ':'')+'ISR·IMSS(노란 칸)는 회계사무소 숫자 — 직접 입력하거나 엑셀(열: RFC 또는 직원번호·지문기 번호 또는 이름 · ISR · IMSS · 기타공제)로 올립니다. 모두 입력해야 확정됩니다(없으면 0). 연장 시간을 고치면 수동(파란 칸)으로 고정, 비우면 자동으로 돌아갑니다.<br>'+
       '• 확정 → 「지급승인 문서 만들기」 → 전자결재 「급여」 임시저장(실수령 합계, 계좌이체) → 결재선 확인 후 상신 → 승인·집행. 확정 후에는 근태·급여 기준을 그 주로 소급해 고칠 수 없습니다.</div></div>';

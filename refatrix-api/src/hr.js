@@ -212,7 +212,7 @@ export function dailyFromBasis(basis, amount) {
 //     기본 = 재직일 일급 합(séptimo día 포함 7일)
 //     무단 결근 = 그날 일급 + séptimo 비례분(일급 ÷ 주 근무일수)            (art. 72)
 //     무급 허가·incapacidad = 그날 일급만 공제(incapacidad 는 IMSS 가 지급)
-//     휴가 = 유급 + prima vacacional(일급 × 비율)                           (art. 80)
+//     휴가 = 유급 + prima vacacional(일급 × 비율, 입사 1년 이후 휴가만)      (art. 80)
 //     연장 = 시급(일급 × 7 ÷ 주 기준 시간) × 2, 주 9시간 초과분 × 3          (art. 67·68)
 //   manual: { ot_hours(수동이면), other_earn, isr, imss, other_ded }
 export function calcWeek(days, settings, wdpw, manual = {}) {
@@ -240,7 +240,8 @@ export function calcWeek(days, settings, wdpw, manual = {}) {
       case 'incomplete': r.worked_days++; r.incomplete_days++; break;
       case 'absent': r.absent_days++; r.absence_ded += rate + rate / W; break;
       case 'permiso_sin_goce': case 'incapacidad': r.unpaid_days++; r.unpaid_ded += rate; break;
-      case 'vacation': r.vacation_days++; r.prima_vac += rate * pct; break;
+      // prima vacacional 은 입사 1년(첫 기념일) 이후 휴가에만 — 1년 미만에 앞당겨 쓴 휴가는 유급이지만 prima 없음
+      case 'vacation': r.vacation_days++; if (!d.no_prima) r.prima_vac += rate * pct; break;
       case 'permiso_con_goce': r.paid_leave_days++; break;
       case 'holiday': r.holiday_days++; break;
       default: break;

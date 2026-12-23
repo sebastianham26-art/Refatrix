@@ -18,7 +18,7 @@ import { calcNomina, normParams, NOM_DEFAULTS, TABLE_YEAR, weekPreview, grossSdF
 import {
   forcedPresentApplies, weekHoursOf, scheduleSpanHours,
   n, round2, isYmd, isHm, addDays, dateRange, isoDow, weekOf, parseSchedule, workdaysPerWeek,
-  vacationBalance, leaveWorkdays, evaluateDay, rateOn, dailyFromBasis, calcWeek, docPhase, leavePhase,
+  vacationBalance, leaveWorkdays, evaluateDay, rateOn, anniversary, dailyFromBasis, calcWeek, docPhase, leavePhase,
   normPunch, normRfc, RFC_RE, LEAVE_LABEL, CONTRACT_LABEL, fm,
 } from '../hr.js';
 
@@ -495,7 +495,9 @@ async function computeRun(q, runRow, uid) {
   const keep = new Set();
   for (const row of att.rows) {
     const s = sal.get(row.employee_id) || [];
-    const days = row.days.map((d) => ({ ...d, rate: d.status === 'na' ? 0 : rateOn(s, d.date) }));
+    const emp0 = emps.find((e) => e.id === row.employee_id) || {};
+    const firstAnniv = isYmd(emp0.hire_date) ? anniversary(emp0.hire_date, 1) : null;   // 입사 1년 되는 날 — 이전 휴가는 prima 없음
+    const days = row.days.map((d) => ({ ...d, rate: d.status === 'na' ? 0 : rateOn(s, d.date), no_prima: d.status === 'vacation' && (!firstAnniv || d.date < firstAnniv) }));
     if (days.some((d) => d.status !== 'na' && !(d.rate > 0))) { skipped.push({ employee_id: row.employee_id, name: row.name, reason: 'no_salary' }); continue; }
     const p = prev.get(row.employee_id);
     const manual = p ? {
