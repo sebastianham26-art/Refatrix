@@ -24,7 +24,7 @@ const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1222i-ko';
+const BIZPLAN_API_BUILD = 'bizplan-api-1226a-confirm';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -119,6 +119,7 @@ function custOut(r) {
     items: Array.isArray(r.items) ? r.items : [], extra: Array.isArray(r.extra) ? r.extra : Array(12).fill(0),
     extra_notes: notes12(r.extra_notes),
     actions: actions12(r.actions),
+    extra_notes_meta: notesMeta12(r.extra_notes_meta),
     updated_at: r.updated_at,
   };
 }
@@ -131,11 +132,37 @@ export function actions12(v) {
     for (const x of c) {
       const m = String((x && x.m) ?? '').trim().slice(0, 40);
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(m) || seen.has(m)) continue;
-      seen.add(m); out.push({ m, n: String((x && x.n) ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 200) });
+      seen.add(m);
+      const o = { m, n: String((x && x.n) ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 200) };
+      const by = Number(x && x.by);
+      if (Number.isInteger(by) && by > 0) { o.by = by; o.by_name = String(x.by_name ?? '').slice(0, 60); o.at = String(x.at ?? '').slice(0, 40); }
+      out.push(o);
       if (out.length >= 8) break;
     }
     return out;
   });
+}
+// 1226a: 작성자·시각 도장 — 바뀐 칸·항목에만 새 도장, 그대로인 것은 이전 도장 유지(클라이언트가 보낸 도장은 믿지 않음)
+export function notesMeta12(v) {
+  const a = Array.isArray(v) ? v : [];
+  return Array.from({ length: 12 }, (_, i) => {
+    const x = a[i];
+    const by = Number(x && x.by);
+    return Number.isInteger(by) && by > 0 ? { by, by_name: String(x.by_name ?? '').slice(0, 60), at: String(x.at ?? '').slice(0, 40) } : null;
+  });
+}
+export function stampNotes(oldNotes, oldMeta, newNotes, who) {
+  const o = Array.isArray(oldNotes) ? oldNotes : [], om = notesMeta12(oldMeta);
+  return newNotes.map((t, i) => (String(t || '') === String(o[i] ?? '') ? om[i] : (String(t || '').trim() ? { ...who } : null)));
+}
+export function stampActions(oldActs, newActs, who) {
+  const o = Array.isArray(oldActs) ? oldActs : [];
+  return newActs.map((cell, i) => cell.map((x) => {
+    const prev = (Array.isArray(o[i]) ? o[i] : []).find((p) => p && p.m === x.m);
+    const base = { m: x.m, n: x.n };
+    if (prev && String(prev.n ?? '') === x.n && Number(prev.by) > 0) return { ...base, by: Number(prev.by), by_name: String(prev.by_name ?? ''), at: String(prev.at ?? '') };
+    return { ...base, ...who };
+  }));
 }
 // 0408: 디렉터의 메뉴 설정 — 기본 메뉴 수정(같은 id로 덮어씀)·삭제({id,del:true})·추가, 최대 120개
 export function cleanMenu(v) {
@@ -297,7 +324,7 @@ export default async function bizplanRoutes(app) {
     const alloc = plan.rep_alloc || {};
     const wf = willFlags(plan.will_flags);
     const planOut = dir
-      ? { year, dir_total: total, dir_pct: pct, rep_alloc: alloc, params: plan.params || {}, scenario: plan.scenario || {}, will_flags: wf, confirmed_at: plan.confirmed_at, company_monthly: company, action_menu: cleanMenu(plan.action_menu) }
+      ? { year, dir_total: total, dir_pct: pct, rep_alloc: alloc, params: plan.params || {}, scenario: plan.scenario || {}, will_flags: wf, confirmed_at: plan.confirmed_at, company_monthly: company, action_menu: cleanMenu(plan.action_menu), targets_sync: plan.targets_sync || null }
       : { year, company_monthly: company, my_pct: alloc[String(uid)] != null ? Number(alloc[String(uid)]) : null, will_flags: { staff: wf.staff }, confirmed_at: plan.confirmed_at, action_menu: cleanMenu(plan.action_menu) };
     const all = custs.rows.map(custOut);
     const showWill = dir || wf.staff;
@@ -446,14 +473,17 @@ export default async function bizplanRoutes(app) {
   app.post('/api/bizplan/:year/confirm', gate, wrap(async (req) => {
     dirOnly(req);
     const year = parseYear(req.params.year), on = !!req.body?.confirmed;
-    if (on) {
-      const miss = missingActivities((await query(`SELECT id, rep_id, kind, extra, extra_notes FROM bizplan_customers WHERE year=$1 AND deleted_at IS NULL`, [year])).rows);
-      if (miss.length) throw new Bad('missing_activity', 409, { missing: miss });
-    }
-    await query(`INSERT INTO bizplan_plans (year, confirmed_at, confirmed_by, updated_by) VALUES ($1, CASE WHEN $2 THEN now() END, CASE WHEN $2 THEN $3::bigint END, $3)
-                 ON CONFLICT (year) DO UPDATE SET confirmed_at = CASE WHEN $2 THEN now() END, confirmed_by = CASE WHEN $2 THEN $3::bigint END, updated_at=now(), updated_by=$3`,
-      [year, on, me(req)]);
-    return { ok: true, version: await versionOf(year) };
+    // 1226a: 확정은 숫자 확정 — 비어 있는 활동 메모는 막지 않고 알려만 준다(확정 뒤에도 입력 가능).
+    const rowsNow = (await query(`SELECT id, rep_id, kind, customer_id, discount, items, extra, extra_notes FROM bizplan_customers WHERE year=$1 AND deleted_at IS NULL`, [year])).rows;
+    const miss = on ? missingActivities(rowsNow) : [];
+    let sync = null;
+    await withTx(async (c) => {
+      await c.query(`INSERT INTO bizplan_plans (year, confirmed_at, confirmed_by, updated_by) VALUES ($1, CASE WHEN $2 THEN now() END, CASE WHEN $2 THEN $3::bigint END, $3)
+                   ON CONFLICT (year) DO UPDATE SET confirmed_at = CASE WHEN $2 THEN now() END, confirmed_by = CASE WHEN $2 THEN $3::bigint END, updated_at=now(), updated_by=$3`,
+        [year, on, me(req)]);
+      if (on) sync = await syncTargets(c, year, rowsNow, req.body?.rows, me(req));
+    });
+    return { ok: true, version: await versionOf(year), missing_activity: miss.length, targets: sync };
   }));
 
   // 0408 디렉터: 액션 메뉴판에 메뉴 추가·삭제 (기본 메뉴는 화면에 고정)
@@ -626,6 +656,72 @@ export default async function bizplanRoutes(app) {
     return { ok: true, will_flags: next, version: await versionOf(year) };
   }));
 
+  // 1226a: 확정한 숫자 → 영업 › 매출목표 (회사·팀·고객 월 목표). 오더·자금계획에는 반영하지 않는다.
+  //   회사 = 디렉터 목표(월 %) · 팀 = 그 팀 영업사원들의 계획 합 · 고객 = ERP 고객별 계획 합
+  //   금액은 화면이 계산해 보낸 고객 행별 12개월(키트·할인 포함)을 쓰고, 없으면 서버가 근사 계산(리스트가×할인 + 추가금액).
+  async function syncTargets(c, year, rowsNow, sent, uid) {
+    const plan = (await c.query(`SELECT * FROM bizplan_plans WHERE year=$1`, [year])).rows[0] || {};
+    const total = Number(plan.dir_total) || 0, pct = Array.isArray(plan.dir_pct) ? plan.dir_pct : [];
+    const ym = (m) => `${year}-${String(m + 1).padStart(2, '0')}`;
+    const sentMap = new Map((Array.isArray(sent) ? sent : []).map((x) => [Number(x?.id), Array.isArray(x?.months) ? x.months : null]));
+    const reps = rowsNow.filter((r) => (r.kind || 'rep') === 'rep');
+    // 서버 근사 계산용 단가
+    const codes = [...new Set(reps.flatMap((r) => (Array.isArray(r.items) ? r.items : []).map((i) => String(i.code || '').trim().toUpperCase()).filter(Boolean)))];
+    const price = {};
+    if (codes.length) for (const p of (await c.query(`SELECT upper(code) AS code, list_price FROM products WHERE deleted_at IS NULL AND upper(code)=ANY($1)`, [codes])).rows) price[p.code] = Number(p.list_price) || 0;
+    const monthsOf = (r) => {
+      const s2 = sentMap.get(Number(r.id));
+      if (s2 && s2.length === 12) return s2.map((v) => Math.max(0, Math.min(1e10, Number(v) || 0)));
+      const f = 1 - (Number(r.discount) || 0) / 100, out = Array(12).fill(0);
+      for (const it of Array.isArray(r.items) ? r.items : []) {
+        const p = Number(it.list) > 0 ? Number(it.list) : price[String(it.code || '').trim().toUpperCase()] || 0;
+        (it.qty || []).forEach((q, i) => { if (i < 12) out[i] += (Number(q) || 0) * p * f; });
+      }
+      (Array.isArray(r.extra) ? r.extra : []).forEach((v, i) => { if (i < 12) out[i] += Number(v) || 0; });
+      return out;
+    };
+    const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+    // 회사
+    for (let m = 0; m < 12; m++) {
+      await c.query(`INSERT INTO monthly_targets (ym, amount, updated_by) VALUES ($1,$2,$3) ON CONFLICT (ym) DO UPDATE SET amount=$2, updated_by=$3, updated_at=now()`,
+        [ym(m), r2(total * (Number(pct[m]) || 0) / 100), uid]);
+    }
+    // 고객 · 팀
+    const teamOf = {};
+    const repUsers = [...new Set(reps.map((r) => Number(r.rep_id)))];
+    if (repUsers.length) for (const u of (await c.query(`SELECT id, name, team_id FROM users WHERE id=ANY($1)`, [repUsers])).rows) teamOf[Number(u.id)] = { team: u.team_id == null ? null : Number(u.team_id), name: u.name };
+    const byCust = {}, byTeam = {}, noTeam = new Set();
+    let newRows = 0;
+    for (const r of reps) {
+      const mm = monthsOf(r);
+      if (r.customer_id) { const k = Number(r.customer_id); byCust[k] = (byCust[k] || Array(12).fill(0)).map((v, i) => v + mm[i]); } else newRows++;
+      const t = teamOf[Number(r.rep_id)]?.team;
+      if (t == null) { noTeam.add(teamOf[Number(r.rep_id)]?.name || String(r.rep_id)); continue; }
+      byTeam[t] = (byTeam[t] || Array(12).fill(0)).map((v, i) => v + mm[i]);
+    }
+    for (const [cid, mm] of Object.entries(byCust)) for (let m = 0; m < 12; m++)
+      await c.query(`INSERT INTO target_customer_months (customer_id, ym, amount, updated_by) VALUES ($1,$2,$3,$4) ON CONFLICT (customer_id, ym) DO UPDATE SET amount=$3, updated_by=$4, updated_at=now()`,
+        [Number(cid), ym(m), r2(mm[m]), uid]);
+    for (const [tid, mm] of Object.entries(byTeam)) {
+      for (let m = 0; m < 12; m++)
+        await c.query(`INSERT INTO target_team_months (team_id, ym, amount, updated_by) VALUES ($1,$2,$3,$4) ON CONFLICT (team_id, ym) DO UPDATE SET amount=$3, updated_by=$4, updated_at=now()`,
+          [Number(tid), ym(m), r2(mm[m]), uid]);
+      await c.query(`INSERT INTO target_team_status (team_id, status, note, decided_by, decided_at, updated_at) VALUES ($1,'approved',$2,$3,now(),now())
+                     ON CONFLICT (team_id) DO UPDATE SET status='approved', note=$2, decided_by=$3, decided_at=now(), updated_at=now()`,
+        [Number(tid), `Plan de negocio ${year} confirmado`, uid]);
+    }
+    const out = { at: new Date().toISOString(), company_total: r2(total), customers: Object.keys(byCust).length, teams: Object.keys(byTeam).length,
+      new_customer_rows: newRows, reps_without_team: [...noTeam], from_screen: sentMap.size > 0 };
+    await c.query(`UPDATE bizplan_plans SET targets_synced_at=now(), targets_sync=$2 WHERE year=$1`, [year, JSON.stringify(out)]);
+    return out;
+  }
+
+  async function whoStamp(req) {
+    const uid = me(req);
+    const name = (await query(`SELECT name FROM users WHERE id=$1`, [uid])).rows[0]?.name || '';
+    return { by: uid, by_name: String(name).slice(0, 60), at: new Date().toISOString() };
+  }
+
   async function guardRow(req, year, repId, kind = 'rep') {
     const plan = await planRow(year);
     if (plan.confirmed_at) throw new Bad('plan_confirmed', 409);
@@ -667,12 +763,32 @@ export default async function bizplanRoutes(app) {
     }
     const level = kind === 'will' ? '' : LEVELS.has(String(b.level ?? '')) ? String(b.level ?? '') : '';
     const xnotes = kind === 'will' ? notes12([]) : b.extra_notes !== undefined ? notes12(b.extra_notes) : notes12(cur.extra_notes);
-    const acts = kind === 'will' ? actions12([]) : b.actions !== undefined ? actions12(b.actions) : actions12(cur.actions);
+    const who = await whoStamp(req);
+    const acts = kind === 'will' ? actions12([]) : b.actions !== undefined ? stampActions(cur.actions, actions12(b.actions), who) : actions12(cur.actions);
+    const xmeta = kind === 'will' ? notesMeta12([]) : stampNotes(cur.extra_notes, cur.extra_notes_meta, xnotes, who);
     const r = await query(`UPDATE bizplan_customers SET customer_id=$2, tmp_no=$3, note=$4, level=$5, discount=$6, pay_days=$7,
-                             items=$8, extra=$9, updated_by=$10, extra_notes=$11, actions=$12 WHERE id=$1 RETURNING *`,
+                             items=$8, extra=$9, updated_by=$10, extra_notes=$11, actions=$12, extra_notes_meta=$13 WHERE id=$1 RETURNING *`,
       [id, customerId, tmpNo, mode === 'new' ? String(b.note || '').slice(0, 200) : null, level,
         kind === 'will' ? 0 : clampNum(b.discount, 0, 90, 0), Math.round(clampNum(b.pay_days, 0, 365, 0)),
-        JSON.stringify(kind === 'will' ? [] : cleanItems(b.items ?? [])), JSON.stringify(num12(b.extra ?? Array(12).fill(0))), me(req), JSON.stringify(xnotes), JSON.stringify(acts)]);
+        JSON.stringify(kind === 'will' ? [] : cleanItems(b.items ?? [])), JSON.stringify(num12(b.extra ?? Array(12).fill(0))), me(req), JSON.stringify(xnotes), JSON.stringify(acts), JSON.stringify(xmeta)]);
+    return { customer: custOut(r.rows[0]), version: await versionOf(year) };
+  }));
+
+  // 1226a: 활동 메모 · 액션 플랜만 저장 — 계획을 확정한 뒤에도 쓸 수 있다(숫자는 건드리지 않음)
+  app.put('/api/bizplan/customers/:id/activity', gate, wrap(async (req) => {
+    const id = Number(req.params.id); if (!Number.isInteger(id)) throw new Bad('bad_id');
+    const cur = (await query(`SELECT * FROM bizplan_customers WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0];
+    if (!cur) throw new Bad('not_found', 404);
+    if ((cur.kind || 'rep') === 'will') throw new Bad('not_for_will', 400);
+    const year = Number(cur.year), repId = Number(cur.rep_id);
+    if (!(await repIds(year)).has(repId)) throw new Bad('not_a_rep', 403);
+    if (!isDir(req) && repId !== me(req)) throw new Bad('not_your_row', 403);
+    const b = req.body || {}, who = await whoStamp(req);
+    const xnotes = b.extra_notes !== undefined ? notes12(b.extra_notes) : notes12(cur.extra_notes);
+    const xmeta = stampNotes(cur.extra_notes, cur.extra_notes_meta, xnotes, who);
+    const acts = b.actions !== undefined ? stampActions(cur.actions, actions12(b.actions), who) : actions12(cur.actions);
+    const r = await query(`UPDATE bizplan_customers SET extra_notes=$2, extra_notes_meta=$3, actions=$4, updated_by=$5 WHERE id=$1 RETURNING *`,
+      [id, JSON.stringify(xnotes), JSON.stringify(xmeta), JSON.stringify(acts), me(req)]);
     return { customer: custOut(r.rows[0]), version: await versionOf(year) };
   }));
 

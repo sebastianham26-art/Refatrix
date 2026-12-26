@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1222ko</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1226confirm</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -289,6 +289,8 @@ header p{margin:6px 0 0;color:var(--mut)}
 .adot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;border:2px solid;vertical-align:-1px}
 tr.aplan td{background:#fafafa;vertical-align:top}tr.aplan td.acell{text-align:left;padding:4px 3px}
 tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
+.xwho{font-size:10.5px;color:#6b7280;margin-top:2px;line-height:1.2}
+.ach .aby2{font-size:8.5px;font-weight:600;color:#555;margin-left:3px;opacity:.85}
 .ach{display:inline-block;font-size:11px;font-weight:800;border-left:4px solid;border-radius:4px;padding:1px 5px;margin:0 3px 3px 0;color:#222;cursor:default}
 .aplus{font:inherit;font-weight:800;font-size:14px;width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;flex:none;display:inline-block;vertical-align:top;box-sizing:border-box;border-radius:50%;border:2px dashed #999;background:#fff;color:#555;cursor:pointer;padding:0;line-height:1}
 .aplus:hover{border-color:var(--hi);color:var(--hi)}
@@ -771,7 +773,7 @@ async function flushResolve(){const codes=[...pendingCodes];pendingCodes.clear()
 
 // ---------- servidor → estado ----------
 function fromRow(r){return{id:'b'+r.id,rowId:r.id,rep:repKey(r.rep_id),kind:r.customer_id?'exist':(r.tmp_no?'new':''),cid:r.customer_id,tmp:r.tmp_no,note:r.note||'',lvl:r.level||'',disc:+r.discount||0,days:+r.pay_days||0,
- items:(r.items||[]).map(i=>({id:nid(),code:i.code||'',qty:(i.qty||z()).map(Number),list:i.list})),extra:(r.extra||z()).map(Number),xn:Array.from({length:12},(_,i)=>String((r.extra_notes||[])[i]??''))}}
+ items:(r.items||[]).map(i=>({id:nid(),code:i.code||'',qty:(i.qty||z()).map(Number),list:i.list})),extra:(r.extra||z()).map(Number),xn:Array.from({length:12},(_,i)=>String((r.extra_notes||[])[i]??'')),xm:Array.isArray(r.extra_notes_meta)?r.extra_notes_meta:[]}}
 function toBody(c){return{mode:c.kind||'none',customer_id:c.cid,note:c.note,level:c.lvl,discount:c.disc,pay_days:c.days,items:c.items.map(i=>({code:i.code,qty:i.qty,list:i.list})),extra:c.extra,extra_notes:xnOf(c)}}
 function applyState(st){S.my=st.me;S.ver=st.version;
  REPS=st.reps.map((r,i)=>({id:repKey(r.user_id),uid:r.user_id,n:r.name,c:r.color||PALETTE[i%PALETTE.length]}));
@@ -781,7 +783,7 @@ function applyState(st){S.my=st.me;S.ver=st.version;
  // conservar ediciones locales que aún no se guardan
  for(const r in S.data)S.data[r].forEach(c=>{if(c._dirty||c._saving){const L=data[c.rep]||[];const i=L.findIndex(x=>x.rowId===c.rowId);if(i>=0)L[i]=c}});
  S.data=data;
- const pl=st.plan;S.prev=st.prev_sales||null;S.uid=st.me.user_id;S.isDirU=!!st.me.is_director;S.notes=st.notes||[];S.wf={staff:false,scen:true,purchase:true,...(pl.will_flags||{})};S.conf=pl.confirmed_at?new Date(pl.confirmed_at).toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):null;
+ const pl=st.plan;S.tsync=pl.targets_sync||null;S.prev=st.prev_sales||null;S.uid=st.me.user_id;S.isDirU=!!st.me.is_director;S.notes=st.notes||[];S.wf={staff:false,scen:true,purchase:true,...(pl.will_flags||{})};S.conf=pl.confirmed_at?new Date(pl.confirmed_at).toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'}):null;
  S.company=(pl.company_monthly||z()).map(Number);
  if((st.me.is_director||st.me.view_all)&&!S._dirDirty){S.dir.total=+pl.dir_total||0;S.dir.pct=(pl.dir_pct&&pl.dir_pct.length===12)?pl.dir_pct.map(Number):Array(12).fill(100/12);
   S.dir.rep={};for(const [k,v] of Object.entries(pl.rep_alloc||{}))S.dir.rep[repKey(k)]=+v||0;
@@ -1021,7 +1023,7 @@ function drawPlan(){if(!$('cash'))return;const p=plan(),P=S.P;
  shade($('cash'));
  const nMet=Object.values(S.data).reduce((n,l)=>n+l.length,0);
  $('cbar').className='cbar'+(S.conf?' ok':'');
- $('cbar').innerHTML=S.conf?`<span><b>Plan ${YEAR} confirmado</b> el ${esc(S.conf)} · captura bloqueada (${nMet} clientes · ${vis.length} líneas de compra).</span><button data-cf="open">Reabrir plan</button>`
+ $('cbar').innerHTML=S.conf?`<span><b>Plan ${YEAR} confirmado</b> el ${esc(S.conf)} · números bloqueados (${nMet} clientes · ${vis.length} líneas de compra) y enviados a Ventas › Metas${S.tsync&&S.tsync.at?' el '+esc(new Date(S.tsync.at).toLocaleString('es-MX',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):''}. Las actividades y el plan de acción siguen abiertos.</span><button data-cf="open">Reabrir plan</button>`
   :`<span>Plan en captura. Cuando el equipo termine, confírmalo para bloquear la captura.</span><button class="primary" data-cf="ok">Confirmar plan ${YEAR}</button>`}
 function drawParams(){const P=S.P,m=v=>Math.round(+v||0).toLocaleString('es-MX'),a=document.activeElement;
  [['pFijo',m(P.fijo)],['pVar',m(P.vr)],['pCost',P.cost],['pCostX',P.costx],['pSS',P.ss],['pPay',P.pay],['pCaja',m(P.caja)],['pAR',m(P.ar)]].forEach(([id,v])=>{if(a!==$(id))$(id).value=v});
@@ -1109,8 +1111,8 @@ $('presets').addEventListener('click',e=>{const b=e.target.closest('[data-pre]')
  if(b.dataset.pre==='norm'){const t=sum(d.pct);d.pct=t?d.pct.map(p=>p/t*100):Array(12).fill(100/12)}
  markDir();drawDirTable();drawTop()});
 [['pFijo','fijo',1],['pVar','vr',1],['pCost','cost'],['pCostX','costx'],['pSS','ss'],['pPay','pay'],['pCaja','caja',1],['pAR','ar',1]].forEach(([id,k,money])=>{$(id).addEventListener('input',e=>{S.P[k]=money?pm(e.target.value):(+e.target.value||0);markDir();drawPlan();drawScen()});if(money)$(id).addEventListener('blur',e=>e.target.value=Math.round(+S.P[k]||0).toLocaleString('es-MX'))});
-$('cbar').addEventListener('click',async e=>{const b=e.target.closest('[data-cf]');if(!b)return;if(b.dataset.cf==='ok'){const am=allMiss();if(am.length){toast('No se puede confirmar: faltan actividades de venta adicional — '+am.map(x=>x.rep+' · '+x.cust+' ('+x.m.map(i=>M[i]).join(', ')+')').join(' / '));return}}b.disabled=true;
- try{await saveDir();for(const c of Object.values(S.data).flat())if(c._dirty)await saveRow(c);for(const w of S.will||[])if(w._dirty)await saveWill(w);const r=await api('POST','/api/bizplan/'+YEAR+'/confirm',{confirmed:b.dataset.cf==='ok'});S.ver=r.version;await reload(true);toast(b.dataset.cf==='ok'?'Plan confirmado: la captura quedó bloqueada':'Plan reabierto')}catch(err){toast(err.body?.error==='missing_activity'?'No se puede confirmar: faltan actividades de venta adicional ('+(err.body.missing||[]).length+' meses). Recarga la página para verlas.':'No se pudo: '+err.message);b.disabled=false}});
+$('cbar').addEventListener('click',async e=>{const b=e.target.closest('[data-cf]');if(!b)return;b.disabled=true;
+ try{await saveDir();for(const c of Object.values(S.data).flat())if(c._dirty)await saveRow(c);for(const w of S.will||[])if(w._dirty)await saveWill(w);const ok=b.dataset.cf==='ok';const rows=ok?REPS.flatMap(rp=>(S.data[rp.id]||[]).filter(c=>c.rowId&&c.kind).map(c=>({id:c.rowId,months:custMonths(c).map(v=>Math.round(v*100)/100)}))):undefined;const r=await api('POST','/api/bizplan/'+YEAR+'/confirm',{confirmed:ok,rows});S.ver=r.version;await reload(true);toast(ok?('Plan confirmado: números bloqueados y enviados a Ventas › Metas'+(r.targets?` (${r.targets.customers} clientes · ${r.targets.teams} equipos)`:'')+(r.missing_activity?` · faltan ${r.missing_activity} actividades: se pueden escribir después`:'')):'Plan reabierto')}catch(err){toast(err.body?.error==='missing_activity'?'No se puede confirmar: faltan actividades de venta adicional ('+(err.body.missing||[]).length+' meses). Recarga la página para verlas.':'No se pudo: '+err.message);b.disabled=false}});
 
 function willFrom(r){return{id:'w'+r.id,rowId:r.id,kind:r.customer_id?'exist':(r.tmp_no?'new':''),cid:r.customer_id,tmp:r.tmp_no,note:r.note||'',days:r.pay_days!=null?+r.pay_days:null,amt:(r.extra||z()).map(Number)}}
 function markWill(w){w._dirty=true;setSync();clearTimeout(saveTimers[w.id]);saveTimers[w.id]=setTimeout(()=>saveWill(w),700)}
@@ -1327,7 +1329,7 @@ const mN=i=>LG()==='ko'?(i+1)+'월':M[i];
 const fMM=v=>(v<0?'−':'')+'$'+(Math.abs(v)/1e6).toFixed(2)+'M';
 const fKK=v=>(v<0?'−':'')+'$'+Math.round(Math.abs(v)/1000).toLocaleString('es-MX')+'K';
 const amDir=()=>typeof isDirUser==='function'?isDirUser():true;
-const amEdit=r=>typeof canEdit==='function'?canEdit(r):true;
+const amEdit=r=>typeof canAct==='function'?canAct(r):(typeof canEdit==='function'?canEdit(r):true);
 const ATYPES=[
  {t:'def',es:'Defensa',ko:'방어',les:'Cliente y producto definidos: asegurar esa venta',lko:'고객·품목이 정해진 매출: 반드시 지킨다'},
  {t:'kit',es:'Kit y desarrollo de producto',ko:'키트 확대·제품 개발',les:'Vender más por cliente: de pieza suelta a kit, y productos nuevos',lko:'고객당 매출 확대: 단품에서 키트로, 새 제품 런칭'},
@@ -1476,7 +1478,7 @@ function drawAct(){const box=$('actBody');if(!box)return;if(AMED&&box.querySelec
  h+=`<h3 class="ih3">${tt('Acciones por mes','월별 액션')}</h3><div class="scroll"><table class="itab"><thead><tr><th></th>${M.map((_,i)=>`<th class="${PEAK[i]?'pkm':''}">${mN(i)}</th>`).join('')}<th>${tt('Total','합계')}</th></tr></thead><tbody>${ATYPES.map(T=>`<tr><td><span class="adot am-${T.t}"></span>${LG()==='ko'?T.ko:T.es}</td>${cnt[T.t].map((v,m)=>`<td class="num" title="${esc(tip[T.t][m].join('\n'))}">${v||''}</td>`).join('')}<td class="num"><b>${sum(cnt[T.t])||''}</b></td></tr>`).join('')}</tbody></table></div><p class="note">${tt('Pasa el cursor sobre un número para ver cliente, acción y detalle.','숫자에 마우스를 올리면 고객·액션·내용이 보입니다.')}</p>`;
  if(box.__h!==h){box.__h=h;box.innerHTML=h}}
 
-function actCell(c,m,own){const a=actOf(c)[m];return `${a.map(x=>{const it=amById(x.m);return `<span class="ach am-${it?it.t:'def'}" title="${esc(x.m+' · '+amName(it)+(x.n?'\n'+x.n:''))}">${esc(x.m)}</span>`}).join('')}${own?`<button class="aplus" data-apk="${m}" aria-label="${M[m]} ${tt('agregar acción','액션 추가')}">+</button>`:''}`}
+function actCell(c,m,own){const a=actOf(c)[m];return `${a.map(x=>{const it=amById(x.m);return `<span class="ach am-${it?it.t:'def'}" title="${esc(x.m+' · '+amName(it)+(x.n?'\n'+x.n:'')+(x.by_name?'\n✎ '+whoAt(x):''))}">${esc(x.m)}${x.by_name?`<small class="aby2">${esc(String(x.by_name).replace(/^bp_/i,'').split(/[\s_]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</small>`:''}</span>`}).join('')}${own?`<button class="aplus" data-apk="${m}" aria-label="${M[m]} ${tt('agregar acción','액션 추가')}">+</button>`:''}`}
 function injAct(){const r=REPS.find(x=>x.id===S.tab);if(!r)return;const own=amEdit(r);
  document.querySelectorAll('#rep .cust[data-c]').forEach(card=>{const c=(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(!c)return;const sumTr=card.querySelector('tr.sum');if(!sumTr)return;
   const old=card.querySelector('tr.aplan');if(old)old.remove();const sg=aSug(c);
@@ -1724,6 +1726,19 @@ document.addEventListener('click',e=>{const b=e.target.closest('#mpAll [data-trm
 lgBuild();
 {const _ml=memoLayout;memoLayout=function(){_ml();lgMark()}}
 memoLayout();
+
+// ---------- 1226a: tras confirmar, actividades y plan de acción siguen abiertos (con autor y fecha) ----------
+const canAct=r=>{if(typeof isRO==='function'&&isRO())return false;if(typeof isDirUser!=='function')return true;return isDirUser()?(S.me==='dir'||S.me===r.id):!!(S.my&&S.my.user_id===r.uid)};
+const whoAt=x=>x&&x.by_name?`${x.by_name} · ${new Date(x.at).toLocaleString(LG()==='ko'?'ko-KR':'es-MX',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`:'';
+function confAct(){const r=REPS.find(x=>x.id===S.tab);if(!r)return;const ok=canAct(r);
+ document.querySelectorAll('#rep .cust[data-c]').forEach(card=>{const c=(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(!c)return;
+  card.querySelectorAll('textarea.xa').forEach(t=>{if(S.conf&&ok)t.disabled=false;const m=+t.dataset.m;let w=t.parentNode.querySelector('.xwho');const txt=whoAt((c.xm||[])[m]);
+   if(!w){w=document.createElement('div');w.className='xwho';w.setAttribute('data-noi18n','');t.parentNode.appendChild(w)}w.textContent=txt?'✎ '+txt:''})})}
+{const _sr=saveRow;saveRow=async function(c){if(!S.conf)return _sr(c);if(!c._dirty)return;c._dirty=false;c._saving=true;inflight++;setSync();
+ try{const r=await api('PUT','/api/bizplan/customers/'+c.rowId+'/activity',{extra_notes:xnOf(c),actions:actOf(c)});S.ver=r.version;lastSaved=new Date();lastErr=null;c.xm=r.customer.extra_notes_meta||c.xm;c.act=r.customer.actions||c.act;confAct();injAct();confAct()}
+ catch(e){if(e.status===401)toast('Tu sesión terminó: vuelve a entrar al ERP');else{lastErr=e;c._dirty=true;clearTimeout(saveTimers[c.id]);saveTimers[c.id]=setTimeout(()=>saveRow(c),5000)}}
+ finally{c._saving=false;inflight--;setSync()}}}
+{const _dr=drawRep;drawRep=function(){_dr.apply(this,arguments);confAct()}}
 
 function applyGen(){const s0=+S.E.s0||0,g=(+S.E.g||0)/100,arr=M.map((_,m)=>s0*(1+g)**m),t=sum(arr);if(!t)return;S.dir.total=t;S.dir.pct=arr.map(v=>v/t*100);markDir();drawDirTable();drawTop()}
 $('eS0').addEventListener('input',e=>{S.E.s0=pm(e.target.value);S.E.g=Math.round(scen().gD*1000)/10;if(S.E.tm)solveG();applyGen()});

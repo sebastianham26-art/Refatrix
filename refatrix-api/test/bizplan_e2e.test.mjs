@@ -158,9 +158,11 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   assert.equal((await call('dir', 'PUT', `/api/bizplan/${Y}/reps`, { reps: [{ user_id: oscar }] })).code, 409);
 
   // 0407 「Venta adicional」 활동: 금액이 있는 달은 활동을 써야 확정 가능
+  // 1226a: 확정은 숫자 확정 — 활동이 비어도 확정되고, 빈 활동 수만 알려 준다
   const mcX = await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: true });
-  assert.equal(mcX.code, 409); assert.equal(mcX.body.error, 'missing_activity');
-  assert.ok(mcX.body.missing.some((x) => x.id === rowO && x.month === 1), '활동 없는 달 목록');
+  assert.equal(mcX.code, 200); assert.ok(mcX.body.missing_activity > 0, '빈 활동 수');
+  assert.deepEqual(B.missingActivities([{ id: rowO, rep_id: 1, kind: 'rep', extra: [5], extra_notes: [''] }]).length, 1);
+  await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: false });
   const actsX = months(0).map((_, i) => (i === 0 ? '  Visita semanal + promo kit  ' : 'Promo ' + (i + 1)));
   const saX = await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA, items: [{ code: 'BPQ0001L', qty: months(10) }], extra: months(5000), extra_notes: actsX });
   assert.equal(saX.code, 200); assert.equal(saX.body.customer.extra_notes[0], 'Visita semanal + promo kit'); assert.equal(saX.body.customer.extra_notes.length, 12);
@@ -170,8 +172,26 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   assert.deepEqual(B.missingActivities([{ id: 1, rep_id: 2, kind: 'rep', extra: [100, 0], extra_notes: [''] }, { id: 3, rep_id: 2, kind: 'will', extra: [100], extra_notes: [] }]), [{ id: 1, rep_id: 2, month: 1 }]);
 
   // 확정하면 잠김, 다시 열면 풀림
-  await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: true });
+  const cfm = await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: true, rows: [{ id: rowO, months: months(7000) }] });
+  assert.equal(cfm.code, 200);
   assert.equal((await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA })).code, 409);
+  // 1226a: 확정 → 영업 › 매출목표 반영 (회사 = 디렉터 월 목표, 고객 = 화면이 보낸 월 금액)
+  assert.equal(cfm.body.targets.customers >= 1, true);
+  const ymJan = `${Y}-01`;
+  const tc = (await pool.query(`SELECT amount FROM target_customer_months WHERE customer_id=$1 AND ym=$2`, [cA, ymJan])).rows[0];
+  assert.equal(Number(tc.amount), 7000, '고객 월 목표 반영');
+  const mt = (await pool.query(`SELECT amount FROM monthly_targets WHERE ym=$1`, [ymJan])).rows[0];
+  assert.ok(mt, '회사 월 목표 반영');
+  // 1226a: 확정 뒤에도 활동 메모·액션 플랜은 입력 가능 + 작성자·시각 도장
+  const act1 = await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}/activity`, { extra_notes: months(0).map((_, i) => (i === 2 ? 'Visita + kit March' : 'Promo ' + (i + 1))), actions: Array.from({ length: 12 }, (_, i) => (i === 2 ? [{ m: 'D01', n: 'Apartar', by: 999, at: 'falso' }] : [])) });
+  assert.equal(act1.code, 200);
+  assert.equal(act1.body.customer.extra_notes[2], 'Visita + kit March');
+  assert.ok(act1.body.customer.extra_notes_meta[2].by_name && act1.body.customer.extra_notes_meta[2].at, '활동 메모 작성자·시각');
+  const a3 = act1.body.customer.actions[2][0];
+  assert.equal(a3.m, 'D01'); assert.notEqual(a3.by, 999, '보낸 도장은 무시'); assert.ok(a3.at && a3.at !== 'falso');
+  const act2 = await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}/activity`, { actions: Array.from({ length: 12 }, (_, i) => (i === 2 ? [{ m: 'D01', n: 'Apartar' }, { m: 'K01', n: 'kit' }] : [])) });
+  assert.equal(act2.body.customer.actions[2][0].at, a3.at, '그대로인 항목은 도장 유지');
+  assert.equal((await call('maria', 'PUT', `/api/bizplan/customers/${rowO}/activity`, { extra_notes: months(0).map(() => 'x') })).code, 403, '남의 고객 활동은 불가');
   await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: false });
   assert.equal((await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA, items: [{ code: 'BPQ0001L', qty: months(10) }] })).code, 200);
 
@@ -238,7 +258,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1222i-ko');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1226a-confirm');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');
@@ -247,7 +267,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   // 0408 액션 플랜 · 메뉴판
   { const acts = Array.from({ length: 12 }, (_, i) => (i === 3 ? [{ m: 'D01', n: 'Apartar CQ1291 al llegar' }, { m: 'K01' }] : []));
     const pa = await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA, level: 'Oro', discount: 50, pay_days: 45, items: [{ code: 'bpq0001l', qty: months(10) }], extra: months(5000), actions: acts });
-    assert.equal(pa.code, 200); assert.deepEqual(pa.body.customer.actions[3], [{ m: 'D01', n: 'Apartar CQ1291 al llegar' }, { m: 'K01', n: '' }]);
+    assert.equal(pa.code, 200); assert.deepEqual(pa.body.customer.actions[3].map(({ m, n }) => ({ m, n })), [{ m: 'D01', n: 'Apartar CQ1291 al llegar' }, { m: 'K01', n: '' }]); assert.ok(pa.body.customer.actions[3][0].by_name, '액션 작성자');
     const keep = await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA, level: 'Oro', discount: 50, pay_days: 45, items: [{ code: 'bpq0001l', qty: months(10) }], extra: months(5000) });
     assert.equal(keep.body.customer.actions[3].length, 2, 'actions 를 안 보내면 그대로 유지');
     assert.equal((await call('maria', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'none', actions: acts })).code, 403, '남의 고객 액션 수정 불가');
