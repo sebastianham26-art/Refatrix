@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1228cnote</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1228cnote2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -490,6 +490,12 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 #rep textarea.qnt{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;line-height:1.35;min-height:44px;resize:vertical;border:1px solid #e6d690;border-radius:8px;padding:5px 8px;background:#fff}
 #rep textarea.qnt:focus{outline:2px solid #e0b400;border-color:#e0b400}
 #rep th.qmh{cursor:pointer}
+</style>
+<style>
+#rep tr.qsum td{background:#fffbea;vertical-align:middle;border-top:2px solid #f0dc8a}
+#rep tr.qsum td:first-child{text-align:left;font-size:13px;line-height:1.3}
+#rep tr.qsum .dmb{width:100%;justify-content:center;text-align:center}
+#rep tr.qsum td.qnc{font-size:13px;line-height:1.4;text-align:left}
 </style>
 <section class="wrap" id="insWrap" data-noi18n>
  <div class="box"><div class="tgh"><h2 id="insT"></h2><label class="wtg"><input type="checkbox" id="tgIns"> <span id="insTg"></span></label></div><div id="insBody"></div></div>
@@ -1706,7 +1712,8 @@ function injNotes(){const r=REPS.find(x=>x.id===S.tab);if(!r)return;const own=ty
    tr.querySelectorAll('input[data-f=q]').forEach(inp=>{const m=+inp.dataset.m;const td=inp.parentNode;td.classList.add('qcell');qnCell(c,it,k,td,m,own);if(it.notes&&it.notes[m]){rn=true;NMc.add(m)}});tr.classList.toggle('qrn',rn)});
   const ths=card.querySelectorAll('thead th');ths.forEach(th=>th.classList.remove('qmh'));const hd=[...ths].slice(4,16);hd.forEach((th,m)=>th.classList.toggle('qmh',NMc.has(m)));
   // resumen de notas del cliente
-  let box=card.querySelector('.qnl');const L=[];for(let m=0;m<12;m++)c.items.forEach(it=>{const n=it.notes&&it.notes[m];if(n)L.push(`<li><b>${mN(m)}</b> · <span class="qcode">${esc(it.code)}</span> ${esc(n)}</li>`)});
+  let box=card.querySelector('.qnl');const L=[];for(let m=0;m<12;m++){c.items.forEach(it=>{const n=it.notes&&it.notes[m];if(n)L.push(`<li><b>${mN(m)}</b> · <span class="qcode">${esc(it.code)}</span> ${esc(n)}</li>`)});const a=(xnOf(c)[m]||'').trim();if(a)L.push(`<li><b>${mN(m)}</b> · <span class="qcode">${tt('Actividad','활동')}</span> ${esc(a)}</li>`)}
+  qsumRow(card,c);
   if(CF.has(c.id))cfApply(card,c,CF.get(c.id),own);
   if(!L.length){if(box)box.remove();return}
   if(!box){box=document.createElement('div');box.className='qnl';box.setAttribute('data-noi18n','');const tb=card.querySelector('table');(tb&&tb.closest('.scroll')||tb||card).insertAdjacentElement('afterend',box)}
@@ -1725,6 +1732,10 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches
 {const _dr=drawRep;drawRep=function(){_dr.apply(this,arguments);try{injNotes()}catch(e){console.warn('qn',e)}}}
 // ---------- 1228c: notas en la tarjeta — al anotar se ocultan los meses siguientes y la columna de notas llena la pantalla ----------
 const CF=new Map();
+function qsumRow(card,c){const tb=card.querySelector('table');if(!tb)return;const body=tb.tBodies[tb.tBodies.length-1]||tb;const old=tb.querySelector('tr.qsum');if(old)old.remove();
+ const hr=tb.tHead&&tb.tHead.rows[0];const tot=hr?[...hr.cells].reduce((n,x)=>n+x.colSpan,0):20;
+ const cells=M.map((_,m)=>{const L=noteSum([c],m);return `<td class="qsc">${L.length?`<button type="button" class="dmb" data-qsm="${m}" title="${esc(L.join('\n'))}">📝 ${L.length}</button>`:''}</td>`}).join('');
+ const tr=document.createElement('tr');tr.className='qsum';tr.setAttribute('data-noi18n','');tr.innerHTML=`<td colspan="4"><b>📝 ${tt('Resumen de notas del mes','월별 메모 요약')}</b><br><span class="note">${tt('Notas por producto + actividad. Toca 📝 para leerlas completas.','품목 메모 + 추가 판매 활동. 📝를 누르면 전체를 봅니다.')}</span></td>${cells}${tot>16?`<td colspan="${tot-16}"></td>`:''}`;body.appendChild(tr)}
 function cfReapply(){const r=REPS.find(x=>x.id===S.tab);if(!r||!CF.size)return;const own=typeof canAct==='function'?canAct(r):true;document.querySelectorAll('#rep .cust[data-c]').forEach(card=>{const c=(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(c&&CF.has(c.id))cfApply(card,c,CF.get(c.id),own)})}
 {const _ia=injAct;injAct=function(){_ia.apply(this,arguments);try{cfReapply()}catch(e){}}}
 function cfExit(cid){CF.delete(cid);if(typeof keepScroll==='function')keepScroll(drawRep);else drawRep()}
@@ -1735,12 +1746,17 @@ function cfApply(card,c,m,own){const tb=card.querySelector('table');if(!tb)retur
   if(!after)return;const isTh=tr.parentNode.tagName==='THEAD';const td=document.createElement(isTh?'th':'td');td.className='qnc';td.setAttribute('data-noi18n','');
   if(isTh){td.innerHTML=`<div class="qnch"><b>📝 ${tt('Notas de','메모')} ${esc(mN(m))}</b><button type="button" class="qnx" data-cfx="${esc(c.id)}">↔ ${tt('Ver todos los meses','모든 달 보기')}</button></div>`}
   else if(tr.dataset.i){const it=c.items.find(x=>x.id===tr.dataset.i);if(it){const v=it.notes&&it.notes[m]||'';td.innerHTML=`<textarea class="qnt" data-qm="${m}" maxlength="300" rows="2" ${own?'':'readonly'} placeholder="${own?tt(`${it.code}: qué pasa este mes (entrega, promoción, precio, competencia…)`,`${it.code}: 이 달 기록 (납품·프로모션·가격·경쟁…)`):''}" aria-label="${esc(it.code)} · ${esc(M[m])}">${esc(v)}</textarea>`}}
+  else if(tr.classList.contains('xact')){const v=xnOf(c)[m]||'';td.innerHTML=`<textarea class="qnt qna" data-f="xn" data-m="${m}" maxlength="300" rows="3" ${own?'':'readonly'} placeholder="${own?tt('Venta adicional: qué harás este mes (visitas, promoción, kit, cliente nuevo…)','추가 판매 활동: 이 달에 할 일 (방문·프로모션·키트·신규 고객…)'):''}" aria-label="${tt('Actividad de venta adicional','추가 판매 활동')} · ${esc(M[m])}">${esc(v)}</textarea>`}
+  else if(tr.classList.contains('qsum')){const L=noteSum([c],m);td.innerHTML=L.length?L.map(x=>`<div class="dml">• ${esc(x)}</div>`).join(''):`<span class="note">${tt('Sin notas este mes','이 달 메모 없음')}</span>`}
   after.insertAdjacentElement('afterend',td)})}
-document.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches('#rep textarea.qnt'))return;const tr=t.closest('tr[data-i]'),card=t.closest('.cust[data-c]');const r=REPS.find(x=>x.id===S.tab);const c=r&&(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(!c)return;
+document.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches('#rep textarea.qnt')||t.matches('.qna'))return;const tr=t.closest('tr[data-i]'),card=t.closest('.cust[data-c]');const r=REPS.find(x=>x.id===S.tab);const c=r&&(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(!c)return;
  const k=c.items.findIndex(x=>x.id===tr.dataset.i),it=c.items[k];if(!it)return;const m=+t.dataset.qm;it.notes=it.notes&&it.notes.length===12?it.notes:Array(12).fill('');it.notes[m]=t.value.slice(0,300);markDirty(c);
  const inp=tr.querySelector(`input[data-f=q][data-m="${m}"]`);if(inp)qnCell(c,it,k,inp.parentNode,m,true)});
+document.addEventListener('input',e=>{const t=e.target;if(!t.matches)return;if(t.matches('#rep textarea.qna')){const tr=t.closest('tr');const o=tr&&tr.querySelector(`textarea.xa[data-m="${t.dataset.m}"]`);if(o&&o.value!==t.value){o.value=t.value;o.classList.toggle('req',false)}}
+ else if(t.matches('#rep textarea.xa')){const tr=t.closest('tr');const o=tr&&tr.querySelector(`textarea.qna[data-m="${t.dataset.m}"]`);if(o&&o.value!==t.value)o.value=t.value}});
 document.addEventListener('focusout',e=>{if(e.target.matches&&e.target.matches('#rep textarea.qnt'))setTimeout(()=>{if(!document.activeElement||!document.activeElement.matches('#rep textarea.qnt'))injNotes()},0)});
 document.addEventListener('click',e=>{const x=e.target.closest('#rep [data-cfx]');if(x){cfExit(x.dataset.cfx);return}
+ const q=e.target.closest('#rep [data-qsm]');if(q){const card=q.closest('.cust[data-c]');const m=+q.dataset.qsm;const tb=card.querySelector('table');CF.set(card.dataset.c,m);if(tb&&tb.dataset.qf!=null&&tb.dataset.qf!==String(m))keepScroll(drawRep);else injNotes();return}
  const h=e.target.closest('#rep th.qmh');if(h){const card=h.closest('.cust[data-c]');const ths=[...card.querySelectorAll('thead th')].slice(4,16);const m=ths.indexOf(h);if(m>=0){CF.set(card.dataset.c,m);injNotes()}}},true);
 
 // ---------- 1227g: del resumen → tarjeta del cliente (y volver) ----------
