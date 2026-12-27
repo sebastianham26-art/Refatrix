@@ -13,7 +13,7 @@
 import { query, withTx } from '../db.js';
 import { authGuard } from '../middleware/authGuard.js';
 import { partKind } from '../salesTrend.js';
-import { buildMemoPrompt, parseMemoSummary, callMemoAi, MEMO_MAX_TOTAL, buildMemoTranslatePrompt, buildActionsTranslatePrompt, parseActionsTranslation } from '../bizplanMemoAi.js';
+import { buildMemoPrompt, parseMemoSummary, callMemoAi, MEMO_MAX_TOTAL, buildMemoTranslatePrompt, buildActionsTranslatePrompt, parseActionsTranslation, buildDaySummaryPrompt, parseDaySummary, DAY_MAX_TOTAL } from '../bizplanMemoAi.js';
 
 const LEVELS = new Set(['', 'Platino', 'Oro', 'Plata', 'Bronce', 'Otro']);
 const MAX_ITEMS = 300;
@@ -24,7 +24,7 @@ const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1227d-actuals';
+const BIZPLAN_API_BUILD = 'bizplan-api-1228-junta';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -51,6 +51,11 @@ export function cleanItems(a) {
       const l = Number(it.list);
       if (!Number.isFinite(l) || l < 0 || l > 1e8) throw new Bad('bad_list');
       out.list = Math.round(l * 100) / 100;
+    }
+    // 1227m: 품목 × 월 메모 (빈 것만이면 저장하지 않음)
+    if (Array.isArray(it?.notes)) {
+      const n = Array.from({ length: 12 }, (_, i) => String(it.notes[i] ?? '').replace(/\r/g, '').slice(0, 300).trim());
+      if (n.some(Boolean)) out.notes = n;
     }
     return out;
   });
@@ -648,6 +653,96 @@ export default async function bizplanRoutes(app) {
     return { ok: true, summary: sumOut(r2) };
   }));
 
+  // 1228: 날짜별 회의 (0412) — 메모 · 받아쓰기(분리) · 그날 요약 · 확인 체크
+  const parseDay = (v) => { const d = String(v || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d + 'T00:00:00Z'))) throw new Bad('bad_day'); return d; };
+  const dstr = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+  const todayMx = async () => (await query(`SELECT to_char((now() AT TIME ZONE 'America/Monterrey')::date,'YYYY-MM-DD') AS d`)).rows[0].d;
+  const daySum = async (year, day) => {
+    const r = (await query(`SELECT s.*, u.name AS by_name FROM bizplan_day_summaries s JOIN users u ON u.id=s.created_by WHERE s.year=$1 AND s.day=$2 ORDER BY s.created_at DESC LIMIT 1`, [year, day])).rows[0];
+    if (!r) return null;
+    const rv = (await query(`SELECT r.user_id, u.name, r.reviewed_at FROM bizplan_day_reviews r JOIN users u ON u.id=r.user_id WHERE r.summary_id=$1 ORDER BY r.reviewed_at`, [r.id])).rows;
+    return { ...sumOut(r), day: dstr(r.day), reviews: rv.map((x) => ({ user_id: Number(x.user_id), name: x.name, at: x.reviewed_at })) };
+  };
+  app.get('/api/bizplan/:year/days', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year);
+    const r = await query(`SELECT d::text AS day, (SELECT count(*) FROM bizplan_day_memos m WHERE m.year=$1 AND m.day=x.d AND length(trim(m.body))>0)::int AS memos,
+                                  (SELECT count(*) FROM bizplan_day_transcripts t WHERE t.year=$1 AND t.day=x.d AND length(trim(t.body))>0)::int AS transcripts,
+                                  (SELECT max(created_at) FROM bizplan_day_summaries s WHERE s.year=$1 AND s.day=x.d) AS summary_at
+                             FROM (SELECT day AS d FROM bizplan_day_memos WHERE year=$1 AND length(trim(body))>0 UNION SELECT day FROM bizplan_day_transcripts WHERE year=$1 AND length(trim(body))>0
+                                   UNION SELECT day FROM bizplan_day_summaries WHERE year=$1) x ORDER BY d DESC LIMIT 400`, [year]);
+    return { year, today: await todayMx(), days: r.rows };
+  }));
+  app.get('/api/bizplan/:year/days/:day', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year), day = parseDay(req.params.day);
+    const m = await query(`SELECT m.user_id, u.name, m.body, m.updated_at FROM bizplan_day_memos m JOIN users u ON u.id=m.user_id WHERE m.year=$1 AND m.day=$2 AND length(m.body)>0 ORDER BY m.updated_at DESC`, [year, day]);
+    const t = await query(`SELECT t.user_id, u.name, t.body, t.updated_at FROM bizplan_day_transcripts t JOIN users u ON u.id=t.user_id WHERE t.year=$1 AND t.day=$2 AND length(t.body)>0 ORDER BY t.updated_at DESC`, [year, day]);
+    const summary = await daySum(year, day);
+    // 확인할 사람 = 계획의 영업사원 + 그날 메모·녹음을 남긴 사람 + 요약한 사람
+    const ex = (await query(`SELECT DISTINCT u.id, u.name FROM users u WHERE u.id IN (
+                                SELECT user_id FROM bizplan_reps WHERE year=$1
+                                UNION SELECT user_id FROM bizplan_day_memos WHERE year=$1 AND day=$2 AND length(trim(body))>0
+                                UNION SELECT user_id FROM bizplan_day_transcripts WHERE year=$1 AND day=$2 AND length(trim(body))>0
+                                UNION SELECT created_by FROM bizplan_day_summaries WHERE year=$1 AND day=$2) ORDER BY u.name`, [year, day])).rows;
+    return { year, day, me: me(req), today: await todayMx(), memos: m.rows.map(memoOut), transcripts: t.rows.map(memoOut), summary,
+      expected: ex.map((x) => ({ user_id: Number(x.id), name: x.name })) };
+  }));
+  const dayPut = (table, max) => wrap(async (req) => {
+    const year = parseYear(req.params.year), day = parseDay(req.params.day), uid = me(req);
+    const body = String(req.body?.body ?? '').replace(/\r\n?/g, '\n');
+    if (body.length > max) throw new Bad('memo_too_long', 413);
+    const row = (await query(`INSERT INTO ${table} (year, day, user_id, body) VALUES ($1,$2,$3,$4)
+                              ON CONFLICT (year, day, user_id) DO UPDATE SET body=EXCLUDED.body, updated_at=now() RETURNING user_id, body, updated_at`, [year, day, uid, body])).rows[0];
+    return { ok: true, memo: memoOut(row) };
+  });
+  app.put('/api/bizplan/:year/days/:day/memo', gate, dayPut('bizplan_day_memos', 20000));
+  app.put('/api/bizplan/:year/days/:day/transcript', gate, dayPut('bizplan_day_transcripts', 80000));
+  app.post('/api/bizplan/:year/days/:day/summary', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year), day = parseDay(req.params.day), uid = me(req);
+    if (!isDir(req) && !(await repIds(year)).has(uid)) throw new Bad('forbidden', 403);
+    const memos = (await query(`SELECT m.user_id, u.name, m.body FROM bizplan_day_memos m JOIN users u ON u.id=m.user_id WHERE m.year=$1 AND m.day=$2 AND length(trim(m.body))>0 ORDER BY m.updated_at`, [year, day])).rows;
+    const transcripts = (await query(`SELECT t.user_id, u.name, t.body FROM bizplan_day_transcripts t JOIN users u ON u.id=t.user_id WHERE t.year=$1 AND t.day=$2 AND length(trim(t.body))>0 ORDER BY t.updated_at`, [year, day])).rows;
+    if (!memos.length && !transcripts.length) throw new Bad('no_memos', 409);
+    const custs = (await query(`SELECT b.id, b.note, b.tmp_no, b.items, b.extra_notes, c.name AS cname, u.name AS rep FROM bizplan_customers b
+                                LEFT JOIN customers c ON c.id = b.customer_id JOIN users u ON u.id = b.rep_id
+                                WHERE b.year=$1 AND b.deleted_at IS NULL AND b.kind='rep' ORDER BY u.name, b.id`, [year])).rows;
+    const customers = [], notes = [];
+    for (const c of custs) {
+      const name = c.cname || c.note || ('Nuevo ' + (c.tmp_no || c.id)), items = Array.isArray(c.items) ? c.items : [];
+      customers.push({ id: Number(c.id), rep: c.rep, name, codes: items.map((i) => String(i.code || '').trim()).filter(Boolean).slice(0, 8).join(' ') });
+      items.forEach((i) => (Array.isArray(i.notes) ? i.notes : []).forEach((n, m) => { if (String(n || '').trim()) notes.push({ plan_id: Number(c.id), rep: c.rep, cliente: name, mes: m + 1, tipo: 'producto', codigo: i.code, nota: String(n).slice(0, 300) }); }));
+      notes12(c.extra_notes).forEach((n, m) => { if (String(n || '').trim()) notes.push({ plan_id: Number(c.id), rep: c.rep, cliente: name, mes: m + 1, tipo: 'actividad', nota: String(n).slice(0, 300) }); });
+    }
+    const menu = (Array.isArray(req.body?.menu) ? req.body.menu : []).slice(0, 200).map((x) => ({ id: String(x?.id ?? '').slice(0, 40), t: String(x?.t ?? ''), es: String(x?.es ?? '').slice(0, 160) }))
+      .filter((x) => /^[A-Za-z0-9_-]{1,40}$/.test(x.id));
+    const reps = (await query(`SELECT u.name FROM bizplan_reps r JOIN users u ON u.id=r.user_id WHERE r.year=$1 ORDER BY r.sort`, [year])).rows.map((r) => r.name);
+    const ai = await callMemoAi(buildDaySummaryPrompt({ day, memos, transcripts, notes, customers, menu, reps }), 8000);
+    if (!ai.ok) throw new Bad(ai.error === 'no_api_key' ? 'no_api_key' : 'ai_failed', ai.code || 502, { detail: ai.error });
+    let result;
+    try { result = parseDaySummary(ai.text, { planIds: customers.map((c) => c.id), menuIds: menu.map((x) => x.id) }); }
+    catch (e) { throw new Bad('ai_bad_json', 502); }
+    const src = [...memos, ...transcripts].reduce((n, m) => n + String(m.body || '').length, 0);
+    await query(`INSERT INTO bizplan_day_summaries (year, day, created_by, model, source_chars, result) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [year, day, uid, ai.model || null, Math.min(src, DAY_MAX_TOTAL), JSON.stringify(result)]);
+    return { ok: true, summary: await daySum(year, day) };
+  }));
+  app.post('/api/bizplan/:year/days/:day/summary/:id/review', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year), day = parseDay(req.params.day), id = Number(req.params.id);
+    const ok = (await query(`SELECT 1 FROM bizplan_day_summaries WHERE id=$1 AND year=$2 AND day=$3`, [id, year, day])).rows[0];
+    if (!ok) throw new Bad('not_found', 404);
+    if (req.body?.ok === false) await query(`DELETE FROM bizplan_day_reviews WHERE summary_id=$1 AND user_id=$2`, [id, me(req)]);
+    else await query(`INSERT INTO bizplan_day_reviews (summary_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [id, me(req)]);
+    return { ok: true, summary: await daySum(year, day) };
+  }));
+  app.post('/api/bizplan/:year/days/:day/memos/:uid/translate', gate, wrap(async (req) => {
+    const year = parseYear(req.params.year), day = parseDay(req.params.day), uid = Number(req.params.uid);
+    const kind = req.body?.kind === 'transcript' ? 'bizplan_day_transcripts' : 'bizplan_day_memos';
+    const m = (await query(`SELECT body, updated_at FROM ${kind} WHERE year=$1 AND day=$2 AND user_id=$3`, [year, day, uid])).rows[0];
+    if (!m || !String(m.body || '').trim()) throw new Bad('no_memo', 404);
+    const ai = await callMemoAi(buildMemoTranslatePrompt(m.body), 8000);
+    if (!ai.ok) throw aiFail(ai);
+    return { ok: true, user_id: uid, updated_at: m.updated_at, ko: String(ai.text || '').trim(), cut: String(m.body).length > 16000 };
+  }));
+
   // 1222b: 영업사원도 메뉴 추가 · 본인 메뉴는 다른 사람이 쓰지 않았으면 수정·삭제 (디렉터는 전부)
   async function menuTx(req, fn) {
     const year = parseYear(req.params.year), uid = me(req), dir = isDir(req);
@@ -861,8 +956,19 @@ export default async function bizplanRoutes(app) {
     const xnotes = b.extra_notes !== undefined ? notes12(b.extra_notes) : notes12(cur.extra_notes);
     const xmeta = stampNotes(cur.extra_notes, cur.extra_notes_meta, xnotes, who);
     const acts = b.actions !== undefined ? stampActions(cur.actions, actions12(b.actions), who) : actions12(cur.actions);
-    const r = await query(`UPDATE bizplan_customers SET extra_notes=$2, extra_notes_meta=$3, actions=$4, updated_by=$5 WHERE id=$1 RETURNING *`,
-      [id, JSON.stringify(xnotes), JSON.stringify(xmeta), JSON.stringify(acts), me(req)]);
+    // 1227n: 품목 × 월 메모 — 숫자(수량)는 그대로 두고 메모만 바꾼다. 같은 순서·같은 코드의 품목에만 붙는다.
+    let items = Array.isArray(cur.items) ? cur.items : [];
+    if (Array.isArray(b.item_notes)) {
+      items = items.map((it, k) => {
+        const src = b.item_notes[k];
+        if (!src || String(src.code || '').trim().toUpperCase() !== String(it.code || '').trim().toUpperCase()) return it;
+        const { notes, ...rest } = it;
+        const n = Array.from({ length: 12 }, (_, i) => String((Array.isArray(src.notes) ? src.notes[i] : '') ?? '').replace(/\r/g, '').slice(0, 300).trim());
+        return n.some(Boolean) ? { ...rest, notes: n } : rest;
+      });
+    }
+    const r = await query(`UPDATE bizplan_customers SET extra_notes=$2, extra_notes_meta=$3, actions=$4, items=$6, updated_by=$5 WHERE id=$1 RETURNING *`,
+      [id, JSON.stringify(xnotes), JSON.stringify(xmeta), JSON.stringify(acts), me(req), JSON.stringify(items)]);
     return { customer: custOut(r.rows[0]), version: await versionOf(year) };
   }));
 

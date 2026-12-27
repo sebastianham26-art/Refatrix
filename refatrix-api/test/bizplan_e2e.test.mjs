@@ -174,7 +174,14 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   // 확정하면 잠김, 다시 열면 풀림
   const cfm = await call('dir', 'POST', `/api/bizplan/${Y}/confirm`, { confirmed: true, rows: [{ id: rowO, months: months(7000) }] });
   assert.equal(cfm.code, 200);
-  assert.equal((await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA })).code, 409);
+  assert.equal((await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}`, { mode: 'exist', customer_id: cA })).code, 409, '확정 뒤 숫자는 잠김');
+  // 1227n: 확정 뒤에도 품목 월 메모는 기록 가능(수량은 그대로)
+  const g0 = (await call('oscar', 'GET', `/api/bizplan/${Y}`)).body.customers.find((c) => c.id === rowO);
+  const inotes = g0.items.map((it, k) => ({ code: it.code, notes: months(0).map((_, i) => (k === 0 && i === 0 ? 'Entrega 15 ene' : '')) }));
+  const nr = await call('oscar', 'PUT', `/api/bizplan/customers/${rowO}/activity`, { item_notes: inotes });
+  assert.equal(nr.code, 200);
+  if (g0.items.length) { assert.equal(nr.body.customer.items[0].notes[0], 'Entrega 15 ene'); assert.deepEqual(nr.body.customer.items[0].qty, g0.items[0].qty, '수량은 그대로'); }
+  assert.equal(B.cleanItems([{ code: 'x', qty: months(1), notes: ['', ''] }])[0].notes, undefined, '빈 메모는 저장 안 함');
   // 1226a: 확정 → 영업 › 매출목표 반영 (회사 = 디렉터 월 목표, 고객 = 화면이 보낸 월 금액)
   assert.equal(cfm.body.targets.customers >= 1, true);
   const ymJan = `${Y}-01`;
@@ -183,6 +190,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const mt = (await pool.query(`SELECT amount FROM monthly_targets WHERE ym=$1`, [ymJan])).rows[0];
   assert.ok(mt, '회사 월 목표 반영');
   // 1227d: 실제 매출(세부 진단)
+  await pool.query(`DELETE FROM sales_invoices WHERE customer_id=$1 AND EXTRACT(YEAR FROM inv_date)=$2`, [cA, Y]);
   await pool.query(`INSERT INTO sales_invoices (customer_id, inv_date, subtotal_mxn, total_mxn, status, owner_id) VALUES ($1, make_date($2,1,10), 1500, 1740, 'posted', $3)`, [cA, Y, oscar]);
   const ac = await call('dir', 'GET', `/api/bizplan/${Y}/actuals`);
   assert.equal(ac.code, 200); assert.equal(ac.body.scope, 'all');
@@ -273,7 +281,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1227d-actuals');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1228-junta');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');
@@ -344,6 +352,26 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
     assert.equal((await call('maria', 'GET', `/api/bizplan/${Y}/memos/summary`)).body.summary.acciones[0].nota_ko, 'CQ1291 확보');
     AI.setBizplanAiCaller(async () => ({ ok: true, text: 'no json' }));
     assert.equal((await call('dir', 'POST', `/api/bizplan/${Y}/memos/summary`, { menu })).code, 502);
+    // 1228 날짜별 회의: 메모 · 받아쓰기(분리) · 그날 요약(사실→대안→액션→펜딩) · 확인 체크
+    const D = `${Y - 1}-12-28`;
+    assert.equal((await call('oscar', 'PUT', `/api/bizplan/${Y}/days/2026-13-40/memo`, { body: 'x' })).code, 400);
+    assert.equal((await call('oscar', 'PUT', `/api/bizplan/${Y}/days/${D}/memo`, { body: 'MONCIVAIIS bajó CQ1291: 100→60' })).code, 200);
+    assert.equal((await call('dir', 'PUT', `/api/bizplan/${Y}/days/${D}/transcript`, { body: '[10:02] proponen kit Versa para recuperar' })).code, 200);
+    const dd = await call('maria', 'GET', `/api/bizplan/${Y}/days/${D}`);
+    assert.equal(dd.code, 200); assert.equal(dd.body.memos.length, 1); assert.equal(dd.body.transcripts.length, 1, '받아쓰기는 메모와 따로');
+    assert.ok(dd.body.expected.some((x) => x.user_id === oscar));
+    let dp = '';
+    AI.setBizplanAiCaller(async (p) => { dp = p; return { ok: true, model: 'fake', text: JSON.stringify({ hechos: [{ texto: 'MONCIVAIIS bajó CQ1291', vendedor: 'Oscar', cliente: 'MONCIVAIIS', producto: 'CQ1291', texto_ko: 'CQ1291 감소' }], alternativas: [{ texto: 'Kit Versa' }], acciones: [{ que: 'Ofrecer kit', quien: 'Oscar', cuando: '5 ene', plan_id: rowO, mes: 1, menu: 'D01' }, { que: 'Revisar precio', quien: 'Dir', cuando: 'hoy', plan_id: 999, mes: 1, menu: 'D01' }], pendientes: [{ texto: 'Confirmar stock', responsable: 'Maria' }] }) }; });
+    const ds = await call('oscar', 'POST', `/api/bizplan/${Y}/days/${D}/summary`, { menu });
+    assert.equal(ds.code, 200); assert.ok(dp.includes('MONCIVAIIS bajó') && dp.includes('kit Versa') && dp.includes('HECHOS'));
+    assert.equal(ds.body.summary.hechos[0].producto, 'CQ1291'); assert.equal(ds.body.summary.acciones[0].plan_id, rowO);
+    assert.equal(ds.body.summary.acciones[1].plan_id, null, '없는 plan_id 는 일반 액션으로'); assert.equal(ds.body.summary.pendientes[0].responsable, 'Maria');
+    const rv = await call('maria', 'POST', `/api/bizplan/${Y}/days/${D}/summary/${ds.body.summary.id}/review`, {});
+    assert.equal(rv.body.summary.reviews.length, 1);
+    assert.equal((await call('maria', 'POST', `/api/bizplan/${Y}/days/${D}/summary/${ds.body.summary.id}/review`, { ok: false })).body.summary.reviews.length, 0);
+    const dl = await call('dir', 'GET', `/api/bizplan/${Y}/days`);
+    assert.ok(dl.body.days.some((x) => x.day === D && x.memos === 1 && x.transcripts === 1 && x.summary_at));
+    await pool.query(`DELETE FROM bizplan_day_summaries WHERE year=$1`, [Y]); await pool.query(`DELETE FROM bizplan_day_memos WHERE year=$1`, [Y]); await pool.query(`DELETE FROM bizplan_day_transcripts WHERE year=$1`, [Y]);
     AI.setBizplanAiCaller(null);
     await pool.query(`DELETE FROM bizplan_memo_summaries WHERE year=$1`, [Y]);
     await pool.query(`DELETE FROM bizplan_memo_revs WHERE year=$1`, [Y]); await pool.query(`DELETE FROM bizplan_memos WHERE year=$1`, [Y]); }

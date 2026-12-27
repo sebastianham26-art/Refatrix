@@ -122,3 +122,72 @@ export function parseActionsTranslation(text, n) {
   }
   return out;
 }
+
+
+// 1228: 그날 회의 요약 — 사실(누가·어떤 고객·어떤 제품) → 거론된 대안·해결·발전 방안 → 액션 플랜 → 펜딩
+export const DAY_MAX_TOTAL = 60000;
+export function buildDaySummaryPrompt({ day, memos, transcripts, notes, customers, menu, reps }) {
+  let budget = DAY_MAX_TOTAL;
+  const take = (t, each) => { let b = String(t || '').slice(-each); if (b.length > budget) b = b.slice(-budget); budget -= b.length; return b; };
+  const ms = memos.map((m) => `### Memo de ${m.name}\n${take(m.body, MEMO_MAX_EACH)}`).filter((x) => budget > 0 || x);
+  const tr = transcripts.map((t) => `### Transcripción automática (grabó ${t.name})\n${take(t.body, 20000)}`);
+  const ns = notes.slice(0, 400).map((n) => `${n.plan_id} | ${n.rep} | ${n.cliente} | ${n.mes} | ${n.tipo}${n.codigo ? ' ' + n.codigo : ''} | ${n.nota}`).join('\n');
+  const cs = customers.map((c) => `${c.id} | ${c.rep} | ${c.name}${c.codes ? ' | ' + c.codes : ''}`).join('\n');
+  const mn = menu.map((x) => `${x.id} [${x.t}] ${x.es}`).join('\n');
+  return `Eres el asistente de la Dirección General de Refatrix (distribuidor de autopartes CTR en México: horquillas, rótulas, terminales, tornillos estabilizadores).
+Hoy (${day}) hubo junta diaria de seguimiento del plan de ventas 2027. Abajo están: los memos que escribió cada quien en la junta, la transcripción automática de voz (con errores; interprétala con sentido común) y las notas por cliente y producto que los vendedores tienen en el plan.
+
+TAREA: arma el RESUMEN DEL DÍA en este orden:
+1) "hechos": primero los HECHOS — qué pasó, con qué vendedor, qué cliente y qué producto (código CTR si se dijo), con números. Solo lo que dicen las notas.
+2) "alternativas": qué alternativas, soluciones o ideas de mejora se mencionaron para esos hechos (quién lo propuso si se sabe).
+3) "acciones": el plan de acción — qué hay que hacer, quién, para cuándo. Si la acción es para un cliente de la lista y encaja en un ítem del menú, pon plan_id, mes (1..12) y menu; si no, déjalos en null.
+4) "pendientes": lo que quedó por confirmar o investigar, con responsable si se dijo.
+
+Devuelve SOLO un objeto JSON (sin texto antes ni después, sin \`\`\`), con esta forma exacta:
+{
+ "hechos": [{"texto": "…", "vendedor": "nombre o ''", "cliente": "nombre o ''", "producto": "código/producto o ''", "texto_ko": "lo mismo en coreano"}],
+ "alternativas": [{"texto": "…", "texto_ko": "…"}],
+ "acciones": [{"que": "qué exactamente (máx. 180 caracteres)", "quien": "responsable", "cuando": "fecha o plazo", "plan_id": 123, "mes": 4, "menu": "D01", "que_ko": "lo mismo en coreano"}],
+ "pendientes": [{"texto": "…", "responsable": "nombre o ''", "texto_ko": "…"}]
+}
+
+REGLAS:
+- No inventes clientes, cifras, productos ni acuerdos. Si algo no se dijo, déjalo vacío.
+- plan_id y menu, si los pones, DEBEN existir en las listas; si dudas, null.
+- Máximo 15 hechos, 12 alternativas, 30 acciones, 15 pendientes. Español de México; coreano en los campos *_ko.
+
+VENDEDORES: ${reps.join(', ')}
+
+CLIENTES DEL PLAN (plan_id | vendedor | cliente | códigos):
+${cs || '(sin clientes)'}
+
+MENÚ DE ACCIONES (id [tipo] acción):
+${mn || '(sin menú)'}
+
+NOTAS DEL PLAN POR CLIENTE Y PRODUCTO (plan_id | vendedor | cliente | mes | tipo código | nota):
+${ns || '(sin notas)'}
+
+MEMOS DE LA JUNTA:
+${ms.join('\n\n') || '(vacío)'}
+
+TRANSCRIPCIÓN:
+${tr.join('\n\n') || '(sin grabación)'}`;
+}
+const s2 = (v, n) => String(v ?? '').trim().slice(0, n);
+export function parseDaySummary(text, { planIds, menuIds }) {
+  let s = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('ai_bad_json');
+  const j = JSON.parse(s.slice(a, b + 1));
+  const pid = new Set(planIds.map(Number)), mid = new Set(menuIds);
+  const L = (v, n) => (Array.isArray(v) ? v : []).slice(0, n);
+  const hechos = L(j.hechos, 15).map((x) => ({ texto: s2(x?.texto, 400), vendedor: s2(x?.vendedor, 60), cliente: s2(x?.cliente, 120), producto: s2(x?.producto, 80), texto_ko: s2(x?.texto_ko, 400) })).filter((x) => x.texto);
+  const alternativas = L(j.alternativas, 12).map((x) => ({ texto: s2(x?.texto, 400), texto_ko: s2(x?.texto_ko, 400) })).filter((x) => x.texto);
+  const acciones = L(j.acciones, 30).map((x) => {
+    const p = Number(x?.plan_id), m = Number(x?.mes), mn = s2(x?.menu, 40);
+    const ok = pid.has(p) && Number.isInteger(m) && m >= 1 && m <= 12 && mid.has(mn);
+    return { que: s2(x?.que, 200), quien: s2(x?.quien, 60), cuando: s2(x?.cuando, 60), que_ko: s2(x?.que_ko, 200), plan_id: ok ? p : null, mes: ok ? m : null, menu: ok ? mn : null };
+  }).filter((x) => x.que);
+  const pendientes = L(j.pendientes, 15).map((x) => ({ texto: s2(x?.texto, 400), responsable: s2(x?.responsable, 60), texto_ko: s2(x?.texto_ko, 400) })).filter((x) => x.texto);
+  return { v: 2, hechos, alternativas, acciones, pendientes };
+}

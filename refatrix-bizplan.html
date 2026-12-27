@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1227detail2</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1228junta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -388,7 +388,7 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 #insBody .dmode button[aria-pressed=true]{background:#0058a3;color:#fff}
 #insBody .dmode .note{margin-left:8px}
 .dwrap{max-height:70vh;overflow:auto}
-.itab.dtab{table-layout:fixed;width:2924px;min-width:0;font-size:12px;border-collapse:separate;border-spacing:0}
+.itab.dtab{table-layout:fixed;min-width:0;font-size:12px;border-collapse:separate;border-spacing:0}
 .itab.dtab col.cl{width:220px}.itab.dtab col.cp{width:80px}.itab.dtab col.cr{width:80px}.itab.dtab col.cq{width:48px}
 .itab.dtab th,.itab.dtab td{padding:0 6px;height:28px;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:clip;vertical-align:middle;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .itab.dtab td+td,.itab.dtab th+th{border-left:1px solid #e6ebf2}
@@ -412,6 +412,68 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 .itab.dtab .dtg{border:0;background:none;font:inherit;font-size:13px;width:18px;height:18px;min-height:0!important;min-width:0!important;line-height:18px;cursor:pointer;color:#0058a3;padding:0!important;margin:0 2px 0 0;vertical-align:middle;box-shadow:none}
 .itab.dtab .ddot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:middle}
 .dnote{margin-top:6px}
+</style>
+<style>
+.dfbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 6px;min-height:28px}
+.dmb{font:inherit;font-size:11.5px;font-weight:700;border:1px solid #e0b400;background:#fff8d6;color:#5a4500;border-radius:12px;padding:0 8px;min-height:24px!important;line-height:22px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.dmb.on{background:#e0b400;color:#111}
+.itab.dtab col.cp{width:104px}.itab.dtab col.cm{width:150px}.itab.dtab col.cmw{width:460px}
+.itab.dtab td.dm{text-align:left!important;background:#fffdf0;font-size:11.5px}
+.itab.dtab td.dm .dmb{width:100%}
+.itab.dtab td.dm.wide{white-space:normal!important;line-height:1.35;height:auto;padding:4px 8px;color:#3b3000}
+.itab.dtab th.dhn{background:#fff4c2}
+.itab.dtab th.dmh2{text-align:left!important;color:#8a6d00}
+.itab.dtab tr.drn td.dlab{box-shadow:inset 4px 0 0 #e0b400}
+.itab.dtab s.dbase{font-size:10px;color:#8a8f99;margin-right:4px;font-weight:500}
+#rep td.qcell{position:relative}
+#rep td.qcell .qn{position:absolute;right:2px;bottom:2px;width:20px;height:20px;min-height:0!important;min-width:0!important;padding:0!important;border-radius:6px;border:1px solid #cfd6e0;background:#fff;font-size:11px;line-height:18px;cursor:pointer;opacity:0;box-shadow:none}
+@media (hover:none){#rep td.qcell .qn{opacity:.6}}
+#rep td.qcell .qn.on{opacity:1;background:#fff4c2;border-color:#e0b400}
+#rep td.qcell:hover .qn,#rep td.qcell .qn:focus{opacity:1}
+#rep td.qcell.qhn{box-shadow:inset 0 -3px 0 #e0b400}
+#rep td.qcell .qb{position:absolute;left:4px;top:1px;font-size:10px;color:#8a8f99;line-height:1;pointer-events:none}
+#rep tr.qrn td:first-child{box-shadow:inset 4px 0 0 #e0b400}
+#rep th.qmh{background:#fff4c2!important}
+#rep th.qmh::after{content:' 📝'}
+.qnl{margin:8px 0 4px;padding:8px 12px;background:#fffbea;border:1px solid #f0dc8a;border-radius:10px}
+.qnl h4{margin:0 0 4px;font-size:13.5px}
+.qnl ul{margin:0;padding-left:18px;font-size:13px;line-height:1.45}
+.qnl .qcode{font-family:ui-monospace,monospace;font-size:12px;background:#fff;border:1px solid #eee;border-radius:4px;padding:0 4px}
+#qnp{position:fixed;z-index:9999;background:#fff;border:1px solid #c9d2df;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.18);padding:10px}
+#qnp textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;margin:6px 0}
+#qnp .apf{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+#qnp .apf .note{margin-right:auto}
+#qnp .aph{display:flex;justify-content:space-between;align-items:center;gap:8px}
+</style>
+<style>
+.itab.dtab .dgo{border:0;background:none;font:inherit;color:inherit;padding:0!important;min-height:0!important;cursor:pointer;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;box-shadow:none}
+.itab.dtab .dgo:hover,.itab.dtab .dgo:focus-visible{color:#0058a3;text-decoration:underline}
+#detBack{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9998;display:flex;gap:6px;align-items:center;background:#0b2a5b;border-radius:26px;padding:5px;box-shadow:0 10px 26px rgba(0,0,0,.25)}
+#detBack button{font:inherit;font-size:15px;font-weight:800;border:0;border-radius:22px;min-height:44px;padding:0 20px;background:#ffd21f;color:#111;cursor:pointer}
+#detBack .dbx{background:transparent;color:#fff;padding:0 12px;font-size:16px}
+@keyframes dflash{0%{box-shadow:0 0 0 0 rgba(224,180,0,.0)}20%{box-shadow:0 0 0 5px rgba(224,180,0,.85)}100%{box-shadow:0 0 0 0 rgba(224,180,0,0)}}
+.cust.dflash{animation:dflash 2.2s ease-out}
+</style>
+<style>
+#memoPop .mpday{display:flex;gap:6px;align-items:center;padding:6px 10px;background:#fffbe0;border-bottom:1px solid #eee3a8}
+#memoPop .mpday select{flex:1;min-width:0;font:inherit;font-size:13.5px;font-weight:700;min-height:32px;border:1px solid #d9cf8f;border-radius:8px;background:#fff;padding:0 6px}
+#memoPop .mpdb{font:inherit;font-size:15px;font-weight:800;min-height:32px!important;min-width:32px;border:1px solid #d9cf8f;border-radius:8px;background:#fff;cursor:pointer;padding:0 8px}
+#memoPop .mpdb[disabled]{opacity:.35;cursor:default}
+#memoPop .mptoday{font-size:12.5px;background:#ffd21f;border-color:#c9a800}
+#memoPop .mptn{margin:0 0 6px}
+#memoPop .mpmb.mptr{font-size:12.5px;color:#444;max-height:none}
+#memoPop .mptlive{position:sticky;top:0;background:#fff0f0;border:1px solid #f3b4b4;color:#b00010;border-radius:8px;padding:5px 8px;margin-bottom:6px;font-size:12.5px;font-weight:700}
+#memoPop .mptlive span{font-weight:400;color:#555}
+#memoPop [data-mt].need{color:#b00010}
+#memoPop h5 .mpn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:10px;background:#0b2a5b;color:#fff;font-size:11.5px;margin-right:6px}
+#memoPop ul.mpl{padding-left:18px;margin:4px 0 10px}#memoPop ul.mpl li{margin-bottom:6px;line-height:1.4}
+#memoPop .mpchip{display:inline-block;font-size:11px;font-weight:700;border-radius:10px;padding:0 7px;margin:2px 4px 0 0;line-height:18px}
+#memoPop .mpchip.v{background:#e8f0ff;color:#0b3a8a}#memoPop .mpchip.c{background:#e9f7ec;color:#0a5a1e}#memoPop .mpchip.p{background:#fff1d6;color:#6b4300;font-family:ui-monospace,monospace}#memoPop .mpchip.w{background:#f1ecff;color:#4b2a8a}#memoPop .mpchip.m{background:#eee;color:#333}
+#memoPop .mprev{margin-top:12px;border-top:2px solid #e0d78f;padding-top:8px}
+#memoPop .mprl{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+#memoPop .mprp{font-size:12.5px;border:1px solid #ddd;border-radius:12px;padding:1px 9px;background:#fafafa;color:#777}
+#memoPop .mprp.ok{background:#e6f6e9;border-color:#9fd3a9;color:#0a5a1e;font-weight:700}
+#memoPop .mprvb{width:100%;min-height:40px}
 </style>
 <section class="wrap" id="insWrap" data-noi18n>
  <div class="box"><div class="tgh"><h2 id="insT"></h2><label class="wtg"><input type="checkbox" id="tgIns"> <span id="insTg"></span></label></div><div id="insBody"></div></div>
@@ -1054,7 +1116,7 @@ function drawPlan(){if(!$('cash'))return;const p=plan(),P=S.P;
  shade($('cash'));
  const nMet=Object.values(S.data).reduce((n,l)=>n+l.length,0);
  $('cbar').className='cbar'+(S.conf?' ok':'');
- $('cbar').innerHTML=S.conf?`<span><b>Plan ${YEAR} confirmado</b> el ${esc(S.conf)} · números bloqueados (${nMet} clientes · ${vis.length} líneas de compra) y enviados a Ventas › Metas${S.tsync&&S.tsync.at?' el '+esc(new Date(S.tsync.at).toLocaleString('es-MX',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):''}. Las actividades y el plan de acción siguen abiertos.</span><button data-cf="open">Reabrir plan</button>`
+ $('cbar').innerHTML=S.conf?`<span><b>Plan ${YEAR} confirmado</b> el ${esc(S.conf)} · números bloqueados (${nMet} clientes · ${vis.length} líneas de compra) enviados a Ventas › Metas${S.tsync&&S.tsync.at?' el '+esc(new Date(S.tsync.at).toLocaleString('es-MX',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):''}. Los números quedan bloqueados; las actividades, el plan de acción y las notas por producto siguen abiertos.</span><button data-cf="open">Reabrir plan</button>`
   :`<span>Plan en captura. Cuando el equipo termine, confírmalo para bloquear la captura.</span><button class="primary" data-cf="ok">Confirmar plan ${YEAR}</button>`}
 function drawParams(){const P=S.P,m=v=>Math.round(+v||0).toLocaleString('es-MX'),a=document.activeElement;
  [['pFijo',m(P.fijo)],['pVar',m(P.vr)],['pCost',P.cost],['pCostX',P.costx],['pSS',P.ss],['pPay',P.pay],['pCaja',m(P.caja)],['pAR',m(P.ar)]].forEach(([id,v])=>{if(a!==$(id))$(id).value=v});
@@ -1556,36 +1618,6 @@ const DET={act:null,at:0,busy:false,closed:new Set(JSON.parse(localStorage.getIt
 function detLoad(force){if(typeof api!=='function'||typeof API==='undefined'||!API)return;if(DET.busy)return;if(!force&&Date.now()-DET.at<55000)return;DET.busy=true;
  api('GET','/api/bizplan/'+YEAR+'/actuals').then(r=>{DET.act=r;DET.at=Date.now();detDraw()}).catch(()=>{}).finally(()=>{DET.busy=false})}
 function detCur(){const a=DET.act&&DET.act.as_of;if(!a)return -1;const y=+a.slice(0,4),m=+a.slice(5,7)-1;return y<YEAR?-1:y>YEAR?11:m}
-function detRows(){const A=DET.act||{},bc=A.by_customer||{},up=A.unplanned||{},zz=()=>z();
- const get=(o,k)=>(o[k]||zz()).map(Number);const add=(a,b)=>a.map((v,i)=>v+(+b[i]||0));const sub=(a,b)=>a.map((v,i)=>v-(+b[i]||0));
- const out=[];const dm=dirMonths();const comp=A.monthly?A.monthly.map(Number):null;
- // A. meta del director: solo la meta; real = toda la venta de la empresa
- out.push({k:'sec',l:tt('Meta del director','디렉터 목표')});
- out.push({k:'tot',l:tt('Meta del director','디렉터 목표'),p:dm,r:comp||z(),nog:1});
- // B. plan del equipo: vendedor → clientes (sin cliente = clientes nuevos)
- out.push({k:'sec',l:tt('Plan del equipo','영업팀 계획')});
- const reps=REPS.map(rp=>{const cs=S.data[rp.id]||[];let rr=get(up,rp.uid),nwp=z(),nwn=0;const ch=[];
-  cs.forEach(c=>{const p=custMonths(c);if(c.kind==='exist'&&c.cid){const r=get(bc,c.cid);rr=add(rr,r);ch.push({k:'c',l:cname(c),p,r})}else{nwp=add(nwp,p);nwn++}});
-  ch.sort((a,b)=>sum(b.p)-sum(a.p));ch.push({k:'c',nw:1,l:tt('Clientes nuevos','신규고객')+(nwn?` (${nwn})`:''),p:nwp,r:get(up,rp.uid)});
-  return{rp,p:repMonths(rp.id),r:rr,ch}});
- const tp=reps.reduce((a,x)=>add(a,x.p),z()),tr=reps.reduce((a,x)=>add(a,x.r),z());
- out.push({k:'tot',g:'team',l:tt('Plan del equipo','영업팀 계획'),p:tp,r:tr,open:true,nog:1});
- reps.forEach(x=>{const g='r'+x.rp.uid,op=!DET.closed.has(g);out.push({k:'rep',g,l:x.rp.n,col:x.rp.c,p:x.p,r:x.r,open:op});if(op)x.ch.forEach(c=>out.push(c))});
- return out}
-function detHtml(){const cur=detCur(),rows=detRows();const has=!!DET.act;
- const pc=(r,p)=>p>0?r/p:null;const cls=v=>v==null?'':v>=1?'iok':v>=0.9?'':'ilo';
- const cell=(p,r,m)=>{const fut=m>cur;const v=fut?null:pc(r,p);return `<td class="num dp">${p?fKK(p):''}</td><td class="num dr">${fut||!has?'':(r?fKK(r):'$0')}</td><td class="num dq ${cls(v)}${m===cur?' dcur':''}">${v==null?'':Math.round(v*100)+'%'}</td>`};
- const tot=(p,r)=>{const lim=Math.max(cur,-1);let pp=0,rr=0;for(let m=0;m<=lim;m++){pp+=+p[m]||0;rr+=+r[m]||0}const v=pc(rr,pp);return `<td class="num dp"><b>${fMM(sum(p))}</b></td><td class="num dr"><b>${has&&cur>=0?fMM(rr):''}</b></td><td class="num dq ${cls(v)}"><b>${v==null?'':Math.round(v*100)+'%'}</b></td>`};
- const NC=1+13*3;
- let h=`<div class="scroll dwrap"><table class="itab dtab"><colgroup><col class="cl">${Array.from({length:13},()=>'<col class="cp"><col class="cr"><col class="cq">').join('')}</colgroup><thead><tr><th rowspan="2" class="dlab"></th>${M.map((_,i)=>`<th colspan="3" class="dmh ${PEAK[i]?'pkm':''}${i===cur?' dcurh':''}">${mN(i)}</th>`).join('')}<th colspan="3" class="dmh">${tt('Total','합계')}</th></tr>
-  <tr>${Array.from({length:13},()=>`<th class="dsh sp">${tt('Plan','계획')}</th><th class="dsh">${tt('Real','실적')}</th><th class="dsh">%</th>`).join('')}</tr></thead><tbody>`;
- rows.forEach(x=>{
-  if(x.k==='sec')return;
-  const tg=x.g&&!x.nog?`<button class="dtg" data-dg="${x.g}" aria-expanded="${x.open}" aria-label="${tt('Ver clientes','고객 보기')}">${x.open?'▾':'▸'}</button>`:'';
-  const dot=x.col?`<span class="ddot" style="background:${x.col}"></span>`:'';
-  h+=`<tr class="d-${x.k}${x.nw?' dnew':''}"><td class="dlab">${tg}${dot}${esc(x.l)}</td>${M.map((_,m)=>cell(+x.p[m]||0,+x.r[m]||0,m)).join('')}${tot(x.p,x.r)}</tr>`});
- h+=`</tbody></table></div><p class="note dnote">${has?tt(`Venta real = facturas publicadas en el ERP (sin IVA), al ${DET.act.as_of}. En «Meta del director» el real es toda la venta de la empresa. Se actualiza sola cada minuto. % = real ÷ plan; el total compara solo los meses que ya empezaron. Venta de un cliente que no está en ningún plan cuenta en «Clientes nuevos» del vendedor que facturó.`,`실적 = ERP에 게시된 송장(IVA 제외), ${DET.act.as_of} 기준. 「디렉터 목표」 실적은 회사 전체 매출. 1분마다 자동 갱신. % = 실적 ÷ 계획, 합계는 이미 시작한 달만 비교. 어느 계획에도 없는 고객 매출은 송장을 낸 영업사원의 「신규고객」에 들어갑니다.`):tt('Cargando la venta real…','실적을 불러오는 중…')}</p>`;
- return h}
 function detDraw(){const box=$('insBody');if(!box||!UI.ins||!isDirV())return;const simple=box.querySelector('.ikp~.scroll');if(!simple)return;
  let bar=box.querySelector('.dmode');if(!bar){bar=document.createElement('div');bar.className='dmode';bar.setAttribute('role','group');bar.setAttribute('aria-label',tt('Vista de la tabla','표 보기'));simple.parentNode.insertBefore(bar,simple)}
  const on=!!UI.insd;const bh=`<button type="button" data-dm="0" aria-pressed="${!on}">${tt('Simple','간단')}</button><button type="button" data-dm="1" aria-pressed="${on}">${tt('Detalle','세부')}</button>${on&&DET.act?`<span class="note">${tt('Real al','실적 기준')} ${esc(DET.act.as_of)}</span>`:''}`;if(bar.__h!==bh){bar.__h=bh;bar.innerHTML=bh}
@@ -1600,10 +1632,97 @@ document.addEventListener('click',e=>{const b=e.target.closest('#insBody [data-d
  const g=e.target.closest('#insDet [data-dg]');if(g){const k=g.dataset.dg;DET.closed.has(k)?DET.closed.delete(k):DET.closed.add(k);try{localStorage.setItem('rfx_bizplan_detc',JSON.stringify([...DET.closed]))}catch(x){}detDraw()}});
 setInterval(()=>{if(UI.ins&&UI.insd&&!document.hidden&&isDirV())detLoad(true)},60000);
 window.__bpDet={DET,detDraw};
+function noteSum(cs,m){const L=[];(cs||[]).forEach(c=>{const pre=cs.length>1?cname(c)+' — ':'';(c.items||[]).forEach(it=>{const n=it.notes&&it.notes[m];if(n)L.push(pre+(it.code||'?')+': '+n)});const a=(c.xn||[])[m];if(a)L.push(pre+tt('Actividad','활동')+': '+a)});return L}
+function detRows(){const A=DET.act||{},bc=A.by_customer||{},up=A.unplanned||{},zz=()=>z();
+ const get=(o,k)=>(o[k]||zz()).map(Number);const add=(a,b)=>a.map((v,i)=>v+(+b[i]||0));
+ const out=[];const dm=dirMonths();const comp=A.monthly?A.monthly.map(Number):null;const conf=false;
+ const TS=(S.tsync&&Array.isArray(S.tsync.reps))?S.tsync.reps:null;
+ out.push({k:'tot',l:tt('Meta del director','디렉터 목표'),p:dm,r:comp||z(),nog:1});
+ const reps=REPS.map(rp=>{const cs=S.data[rp.id]||[];let rr=get(up,rp.uid),nwp=z(),nwb=z(),nwc=[];const ch=[];
+  cs.forEach(c=>{const p=custMonths(c),b=conf?(Array.isArray(c.bm)?c.bm.map(Number):z()):null;if(c.kind==='exist'&&c.cid){const r=get(bc,c.cid);rr=add(rr,r);ch.push({k:'c',l:cname(c),p,r,b,cs:[c],go:rp.id,cc:c.id})}else{nwp=add(nwp,p);if(b)nwb=add(nwb,b);nwc.push(c)}});
+  ch.sort((a,b)=>sum(b.p)-sum(a.p));ch.push({k:'c',nw:1,l:tt('Clientes nuevos','신규고객')+(nwc.length?` (${nwc.length})`:''),p:nwp,r:get(up,rp.uid),b:conf?nwb:null,cs:nwc,go:rp.id,cc:nwc[0]?nwc[0].id:''});
+  const t=TS&&TS.find(x=>Number(x.uid)===Number(rp.uid));const b=conf?(t?t.months.map(Number):(TS?z():null)):null;
+  return{rp,p:repMonths(rp.id),r:rr,ch,b,cs}});
+ const tp=reps.reduce((a,x)=>add(a,x.p),z()),tr=reps.reduce((a,x)=>add(a,x.r),z());const tb=conf&&reps.every(x=>x.b)?reps.reduce((a,x)=>add(a,x.b),z()):null;
+ out.push({k:'tot',g:'team',l:tt('Plan del equipo','영업팀 계획'),p:tp,r:tr,b:tb,nog:1});
+ reps.forEach(x=>{const g='r'+x.rp.uid,op=!DET.closed.has(g);out.push({k:'rep',g,l:x.rp.n,col:x.rp.c,p:x.p,r:x.r,b:x.b,open:op,cs:x.cs,cnt:1,go:x.rp.id});if(op)x.ch.forEach(c=>out.push(c))});
+ return out}
+function detHtml(){const cur=detCur(),rows=detRows();const has=!!DET.act;
+ const pc=(r,p)=>p>0?r/p:null;const cls=v=>v==null?'':v>=1?'iok':v>=0.9?'':'ilo';
+ // meses con notas (en las filas de cliente visibles o de vendedores cerrados)
+ const NM=new Set();rows.forEach(x=>{if(x.cs)for(let m=0;m<12;m++)if(noteSum(x.cs,m).length)NM.add(m)});
+ const fm=DET.fm!=null&&NM.has(DET.fm)?DET.fm:null;const MS=M.map((_,i)=>i).filter(i=>fm==null||i<=fm);
+ const pl=(p,b)=>{const ch=b&&Math.abs((+b||0)-(+p||0))>=1;return ch?`<s class="dbase" title="${tt('Confirmado','확정값')}">${fKK(+b||0)}</s>${p?fKK(p):'$0'}`:(p?fKK(p):'')};
+ const memo=(x,m)=>{if(!NM.has(m))return '';if(!x.cs)return `<td class="dm"></td>`;const L=noteSum(x.cs,m);if(!L.length)return `<td class="dm"></td>`;
+  if(x.cnt)return `<td class="dm has" title="${esc(L.join('\n'))}"><button type="button" class="dmb" data-fm="${m}">📝 ${L.length}</button></td>`;
+  return `<td class="dm has${fm===m?' wide':''}" title="${esc(L.join('\n'))}">${fm===m?esc(L.join(' · ')):`<button type="button" class="dmb" data-fm="${m}">📝 ${esc(L.join(' · '))}</button>`}</td>`};
+ const cell=(x,m)=>{const p=+x.p[m]||0,r=+x.r[m]||0,fut=m>cur;const v=fut?null:pc(r,p);return `<td class="num dp">${pl(p,x.b&&x.b[m])}</td><td class="num dr">${fut||!has?'':(r?fKK(r):'$0')}</td><td class="num dq ${cls(v)}${m===cur?' dcur':''}">${v==null?'':Math.round(v*100)+'%'}</td>${memo(x,m)}`};
+ const tot=(x)=>{const lim=Math.max(cur,-1);let pp=0,rr=0;for(let m=0;m<=lim;m++){pp+=+x.p[m]||0;rr+=+x.r[m]||0}const v=pc(rr,pp);const sb=x.b?sum(x.b):null,sp=sum(x.p);return `<td class="num dp"><b>${sb!=null&&Math.abs(sb-sp)>=1?`<s class="dbase">${fMM(sb)}</s>`:''}${fMM(sp)}</b></td><td class="num dr"><b>${has&&cur>=0?fMM(rr):''}</b></td><td class="num dq ${cls(v)}"><b>${v==null?'':Math.round(v*100)+'%'}</b></td>`};
+ const cols=MS.map(i=>'<col class="cp"><col class="cr"><col class="cq">'+(NM.has(i)?`<col class="${fm===i?'cmw':'cm'}">`:'')).join('')+(fm==null?'<col class="cp"><col class="cr"><col class="cq">':'');
+ let h=`<div class="dfbar">${NM.size?`<span class="note">📝 ${tt('Meses con notas','메모가 있는 달')}: ${[...NM].sort((a,b)=>a-b).map(m=>`<button type="button" class="dmb${fm===m?' on':''}" data-fm="${m}">${mN(m)}</button>`).join(' ')}</span>`:''}${fm!=null?`<button type="button" class="dmb on" data-fm="-1">↔ ${tt('Ver todos los meses','모든 달 보기')}</button>`:''}</div>`;
+ const TW=220+MS.reduce((t,i)=>t+232+(NM.has(i)?(fm===i?460:150):0),0)+(fm==null?232:0);
+ h+=`<div class="scroll dwrap"><table class="itab dtab" style="width:${TW}px"><colgroup><col class="cl">${cols}</colgroup><thead><tr><th rowspan="2" class="dlab"></th>${MS.map(i=>`<th colspan="${NM.has(i)?4:3}" class="dmh ${PEAK[i]?'pkm':''}${i===cur?' dcurh':''}${NM.has(i)?' dhn':''}">${mN(i)}${NM.has(i)?' 📝':''}</th>`).join('')}${fm==null?`<th colspan="3" class="dmh">${tt('Total','합계')}</th>`:''}</tr>
+  <tr>${MS.map(i=>`<th class="dsh sp">${tt('Plan','계획')}</th><th class="dsh">${tt('Real','실적')}</th><th class="dsh">%</th>${NM.has(i)?`<th class="dsh dmh2">${tt('Notas','메모')}</th>`:''}`).join('')}${fm==null?`<th class="dsh sp">${tt('Plan','계획')}</th><th class="dsh">${tt('Real','실적')}</th><th class="dsh">%</th>`:''}</tr></thead><tbody>`;
+ rows.forEach(x=>{
+  const tg=x.g&&!x.nog?`<button class="dtg" data-dg="${x.g}" aria-expanded="${x.open}" aria-label="${tt('Ver clientes','고객 보기')}">${x.open?'▾':'▸'}</button>`:'';
+  const dot=x.col?`<span class="ddot" style="background:${x.col}"></span>`:'';
+  const hn=x.cs&&!x.cnt&&M.some((_,m)=>noteSum(x.cs,m).length);
+  h+=`<tr class="d-${x.k}${x.nw?' dnew':''}${hn?' drn':''}"><td class="dlab">${tg}${dot}${hn?'📝 ':''}${x.go?`<button type="button" class="dgo" data-go="${esc(x.go)}" data-cc="${esc(x.cc||'')}" title="${tt('Ver el plan de este cliente abajo','아래 고객별 계획에서 보기')}">${esc(x.l)}</button>`:esc(x.l)}</td>${MS.map(m=>cell(x,m)).join('')}${fm==null?tot(x):''}</tr>`});
+ h+=`</tbody></table></div><p class="note dnote">${has?tt(`Venta real = facturas publicadas en el ERP (sin IVA), al ${DET.act.as_of}. En «Meta del director» el real es toda la venta de la empresa. Se actualiza sola cada minuto. % = real ÷ plan; el total compara solo los meses que ya empezaron. Venta de un cliente que no está en ningún plan cuenta en «Clientes nuevos» del vendedor que facturó. Toca 📝 para leer las notas de ese mes (se ocultan los meses siguientes).`,`실적 = ERP에 게시된 송장(IVA 제외), ${DET.act.as_of} 기준. 「디렉터 목표」 실적은 회사 전체 매출. 1분마다 자동 갱신. % = 실적 ÷ 계획, 합계는 이미 시작한 달만 비교. 어느 계획에도 없는 고객 매출은 송장을 낸 영업사원의 「신규고객」에 들어갑니다. 📝를 누르면 그 달 메모를 펼쳐 보고, 뒤의 달은 잠시 숨깁니다.`):tt('Cargando la venta real…','실적을 불러오는 중…')}</p>`;
+ return h}
+document.addEventListener('click',e=>{const b=e.target.closest('#insDet [data-fm]');if(!b)return;const m=+b.dataset.fm;DET.fm=(m<0||DET.fm===m)?null:m;DET.sl=DET.fm!=null?99999:null;detDraw()});
+
+// ---------- 1227m: notas por producto y mes en la tarjeta del cliente + cambios contra lo confirmado ----------
+{const _f=fromRow;fromRow=function(r){const c=_f(r);(r.items||[]).forEach((i,k)=>{if(c.items[k]&&Array.isArray(i.notes))c.items[k].notes=i.notes.map(String)});return c}}
+{const _b=toBody;toBody=function(c){const o=_b(c);o.items=o.items.map((x,k)=>{const n=c.items[k]&&c.items[k].notes;return n&&n.some(Boolean)?{...x,notes:n}:x});return o}}
+function baseQty(c,it,k,m){return null;let b=c.bi[k];if(!b||String(b.code).toUpperCase()!==String(it.code).toUpperCase())b=c.bi.find(x=>String(x.code).toUpperCase()===String(it.code).toUpperCase());return b?(+(b.qty||[])[m]||0):0}
+function qnCell(c,it,k,td,m,own){const v=+it.qty[m]||0,n=it.notes&&it.notes[m]||'';let b=td.querySelector('.qn');
+ if(v||n){if(!b){b=document.createElement('button');b.type='button';b.className='qn';td.appendChild(b)}b.dataset.m=m;b.classList.toggle('on',!!n);b.textContent=n?'📝':'+';b.title=n||tt('Agregar nota','메모 추가');b.setAttribute('aria-label',(n?tt('Nota: ','메모: ')+n:tt('Agregar nota','메모 추가'))+' · '+M[m]);b.disabled=!own&&!n}else if(b)b.remove();
+ const bq=baseQty(c,it,k,m);let s=td.querySelector('.qb');if(bq!=null&&bq!==v){if(!s){s=document.createElement('s');s.className='qb';td.appendChild(s)}s.textContent=bq;s.title=tt('Confirmado','확정값')+': '+bq}else if(s)s.remove();
+ td.classList.toggle('qhn',!!n)}
+function injNotes(){const r=REPS.find(x=>x.id===S.tab);if(!r)return;const own=typeof canAct==='function'?canAct(r):true;
+ document.querySelectorAll('#rep .cust[data-c]').forEach(card=>{const c=(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(!c)return;const NMc=new Set();
+  card.querySelectorAll('tr[data-i]').forEach(tr=>{const k=c.items.findIndex(x=>x.id===tr.dataset.i);const it=c.items[k];if(!it)return;let rn=false;
+   tr.querySelectorAll('input[data-f=q]').forEach(inp=>{const m=+inp.dataset.m;const td=inp.parentNode;td.classList.add('qcell');qnCell(c,it,k,td,m,own);if(it.notes&&it.notes[m]){rn=true;NMc.add(m)}});tr.classList.toggle('qrn',rn)});
+  const ths=card.querySelectorAll('thead th');ths.forEach(th=>th.classList.remove('qmh'));const hd=[...ths].slice(4,16);hd.forEach((th,m)=>th.classList.toggle('qmh',NMc.has(m)));
+  // resumen de notas del cliente
+  let box=card.querySelector('.qnl');const L=[];for(let m=0;m<12;m++)c.items.forEach(it=>{const n=it.notes&&it.notes[m];if(n)L.push(`<li><b>${mN(m)}</b> · <span class="qcode">${esc(it.code)}</span> ${esc(n)}</li>`)});
+  if(!L.length){if(box)box.remove();return}
+  if(!box){box=document.createElement('div');box.className='qnl';box.setAttribute('data-noi18n','');const tb=card.querySelector('table');(tb&&tb.closest('.scroll')||tb||card).insertAdjacentElement('afterend',box)}
+  const h=`<h4>📝 ${tt('Notas de este cliente','이 고객 메모')} (${L.length})</h4><ul>${L.join('')}</ul>`;if(box.__h!==h){box.__h=h;box.innerHTML=h}})}
+let QNP=null;function qnClose(){if(QNP){QNP.d.remove();QNP=null}}
+function qnOpen(c,it,m,btn,own){qnClose();const d=document.createElement('div');d.id='qnp';d.setAttribute('role','dialog');d.setAttribute('data-noi18n','');d.setAttribute('aria-label',tt('Nota','메모'));
+ const v=it.notes&&it.notes[m]||'';d.innerHTML=`<div class="aph"><b>${mN(m)} · ${esc(it.code)} · ${(+it.qty[m]||0)} ${tt('pzas','개')}</b><button class="x" data-qx aria-label="${tt('Cerrar','닫기')}">✕</button></div><textarea maxlength="300" rows="4" ${own?'':'disabled'} placeholder="${tt('Qué pasa con este producto este mes: entrega, promoción, precio, competencia…','이 달 이 품목 기록: 납품·프로모션·가격·경쟁…')}">${esc(v)}</textarea><div class="apf"><span class="note">${tt('Máx. 300','최대 300자')}</span>${own?`${v?`<button class="add" data-qdel>${tt('Borrar','삭제')}</button>`:''}<button class="primary" data-qs>${tt('Guardar','저장')}</button>`:''}</div>`;
+ document.body.appendChild(d);QNP={c,it,m,d};const b=btn.getBoundingClientRect(),w=Math.min(360,innerWidth-24);d.style.width=w+'px';d.style.left=Math.max(12,Math.min(b.left-w/2,innerWidth-w-12))+'px';d.style.top=Math.max(12,Math.min(b.bottom+6,innerHeight-240))+'px';
+ const set=t=>{it.notes=it.notes&&it.notes.length===12?it.notes:Array(12).fill('');it.notes[m]=t;markDirty(c);qnClose();injNotes();if(UI.insd)detDraw()};
+ d.addEventListener('click',e=>{if(e.target.closest('[data-qx]'))return qnClose();if(e.target.closest('[data-qdel]'))return set('');if(e.target.closest('[data-qs]'))return set(d.querySelector('textarea').value.trim().slice(0,300))});
+ setTimeout(()=>d.querySelector('textarea').focus(),0)}
+document.addEventListener('click',e=>{const b=e.target.closest('#rep .qn');if(b){const tr=b.closest('tr[data-i]'),card=b.closest('.cust[data-c]');const r=REPS.find(x=>x.id===S.tab);const c=r&&(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);const it=c&&c.items.find(x=>x.id===tr.dataset.i);if(it)qnOpen(c,it,+b.dataset.m,b,canAct(r));return}
+ if(QNP&&!e.target.closest('#qnp'))qnClose()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')qnClose()});
+document.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches('#rep input[data-f=q]'))return;setTimeout(()=>{const tr=t.closest('tr[data-i]'),card=t.closest('.cust[data-c]');const r=REPS.find(x=>x.id===S.tab);const c=r&&(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(!c)return;const k=c.items.findIndex(x=>x.id===tr.dataset.i);if(k<0)return;qnCell(c,c.items[k],k,t.parentNode,+t.dataset.m,canAct(r))},0)});
+{const _dr=drawRep;drawRep=function(){_dr.apply(this,arguments);try{injNotes()}catch(e){console.warn('qn',e)}}}
+// ---------- 1227g: del resumen → tarjeta del cliente (y volver) ----------
+function detGo(rep,cc){DET.back={y:window.scrollY,x:window.scrollX};if(S.tab!==rep){S.tab=rep;all()}
+ requestAnimationFrame(()=>{const card=cc?document.querySelector(`#rep .cust[data-c="${CSS.escape(cc)}"]`):null;const el=card||document.getElementById('rep');if(!el)return;
+  const top=el.getBoundingClientRect().top+window.scrollY-(typeof memoTop==='function'?memoTop():0)-70;window.scrollTo({top:Math.max(0,top),behavior:'smooth'});
+  if(card){card.classList.remove('dflash');void card.offsetWidth;card.classList.add('dflash')}
+  let b=document.getElementById('detBack');if(!b){b=document.createElement('div');b.id='detBack';b.setAttribute('data-noi18n','');document.body.appendChild(b)}
+  b.innerHTML=`<button type="button" data-dback>↑ ${tt('Volver al resumen','요약 표로 돌아가기')}</button><button type="button" class="dbx" data-dbx aria-label="${tt('Cerrar','닫기')}">✕</button>`;
+  setTimeout(()=>{const f=b.querySelector('[data-dback]');if(f)f.focus({preventScroll:true})},400)})}
+function detBack(){const b=document.getElementById('detBack');if(b)b.remove();const p=DET.back;DET.back=null;
+ if(p)window.scrollTo({top:p.y,left:p.x,behavior:'smooth'});else{const d=document.getElementById('insDet');if(d)d.scrollIntoView({behavior:'smooth',block:'start'})}}
+document.addEventListener('click',e=>{const g=e.target.closest('#insDet [data-go]');if(g){detGo(g.dataset.go,g.dataset.cc||'');return}
+ if(e.target.closest('#detBack [data-dback]'))return detBack();
+ if(e.target.closest('#detBack [data-dbx]')){const b=document.getElementById('detBack');if(b)b.remove();DET.back=null}});
+document.addEventListener('keydown',e=>{if(e.key==='Backspace'&&e.altKey&&document.getElementById('detBack'))detBack()});
+
+
 
 
 // ---------- 1222c: memo de la reunión (ventana flotante, siempre activa, guardado automático, todos la ven) ----------
-const MEMO={k:'rfx_bizplan_memo_ui',st:{x:null,y:null,w:400,h:460,min:false,dock:false,tab:'me'},mine:'',saved:'',lastAt:null,state:'idle',all:[],t:null,loaded:false,meId:null};
+const mxDay=()=>{try{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Monterrey',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()),o={};p.forEach(x=>o[x.type]=x.value);return o.year+'-'+o.month+'-'+o.day}catch(e){return new Date().toISOString().slice(0,10)}};
+const MEMO={k:'rfx_bizplan_memo_ui',st:{x:null,y:null,w:400,h:460,min:false,dock:false,tab:'me'},mine:'',saved:'',lastAt:null,state:'idle',all:[],t:null,loaded:false,meId:null,day:mxDay(),today:mxDay(),days:[],expected:[]};
 try{Object.assign(MEMO.st,JSON.parse(localStorage.getItem(MEMO.k)||'{}'))}catch(e){}
 const memoSaveUI=()=>{try{localStorage.setItem(MEMO.k,JSON.stringify(MEMO.st))}catch(e){}};
 const memoApi=()=>typeof api==='function'&&typeof API!=='undefined'&&!!API;
@@ -1635,14 +1754,14 @@ function memoBuild(){if($('memoPop'))return;
  gp.addEventListener('pointermove',e=>{if(!rs)return;if(MEMO.st.dock){MEMO.st.w=Math.max(280,Math.min(innerWidth*0.6,rs.w-(e.clientX-rs.x)))}else{MEMO.st.w=Math.max(280,Math.min(innerWidth-20,rs.w+(e.clientX-rs.x)));MEMO.st.h=Math.max(220,Math.min(innerHeight-20,rs.h+(e.clientY-rs.y)))}memoLayout()});
  gp.addEventListener('pointerup',()=>{if(rs){rs=null;memoSaveUI()}});
  addEventListener('resize',()=>{MEMO_TOP=null;memoLayout()});setTimeout(()=>{MEMO_TOP=null;memoLayout()},1500);
- addEventListener('beforeunload',()=>{if(MEMO.state==='dirty'&&memoApi()){try{fetch(API+'/api/bizplan/'+YEAR+'/memos/me',{method:'PUT',headers:hdr(),body:JSON.stringify({body:MEMO.mine}),keepalive:true})}catch(e){}}});
+ addEventListener('beforeunload',()=>{if(MEMO.state==='dirty'&&memoApi()){try{fetch(API+'/api/bizplan/'+YEAR+'/days/'+MEMO.day+'/memo',{method:'PUT',headers:hdr(),body:JSON.stringify({body:MEMO.mine}),keepalive:true})}catch(e){}}});
 }
 function memoLabels(){if(!$('memoPop'))return;const n=MEMO.all.length;
- $('mpTitle').textContent=tt('📝 Memo de la reunión','📝 회의 메모');
- $('mpTabMe').textContent=tt('Mi memo','내 메모');$('mpTabAll').textContent=tt(`Memos de todos (${n})`,`모두의 메모 (${n})`);
+ $('mpTitle').textContent=tt('📝 Junta diaria','📝 일일 회의');
+ $('mpTabMe').textContent=tt('Mi memo','내 메모');$('mpTabAll').textContent=tt(`Todos (${n})`,`모두 (${n})`);
  $('mpDock').textContent=MEMO.st.dock?'⇱':'⇥';$('mpDock').title=MEMO.st.dock?tt('Soltar como ventana','창으로 띄우기'):tt('Fijar a la derecha (la pantalla se ajusta)','오른쪽에 붙이기 (메인 화면이 좁아짐)');$('mpDock').setAttribute('aria-label',$('mpDock').title);
  $('mpMin').textContent='–';$('mpMin').title=tt('Minimizar','접기');$('mpMin').setAttribute('aria-label',$('mpMin').title);
- $('mpText').placeholder=tt('Escribe aquí. Se guarda solo. Todos pueden leer tu memo en «Memos de todos».','여기에 적으세요. 자동 저장됩니다. 「모두의 메모」에서 모두가 읽을 수 있습니다.');
+ $('mpText').placeholder=tt('Lo que se habló hoy: hechos, cliente, producto, qué haremos. Se guarda solo, por fecha. La grabación va aparte, en «🎙 Grabación».','오늘 회의 내용: 사실·고객·제품·할 일. 날짜별로 자동 저장됩니다. 녹음 받아쓰기는 「🎙 받아쓰기」에 따로 쌓입니다.');
  $('memoPill').textContent=tt('📝 Memo','📝 회의 메모')+(MEMO.state==='dirty'?' •':'');memoState()}
 function memoState(){const e=$('mpState');if(!e)return;e.className='mps '+MEMO.state;
  e.textContent=MEMO.state==='dirty'?tt('Escribiendo…','입력 중…'):MEMO.state==='saving'?tt('Guardando…','저장 중…'):MEMO.state==='err'?tt('No se guardó: se reintenta','저장 실패: 다시 시도 중'):MEMO.lastAt?tt('Guardado ','저장됨 ')+hhmm(MEMO.lastAt):''}
@@ -1656,12 +1775,12 @@ function memoLayout(){const d=$('memoPop');if(!d)return;const s=MEMO.st,p=$('mem
   const x=s.x==null?innerWidth-w-20:Math.min(s.x,innerWidth-w),y=s.y==null?innerHeight-h-20:Math.min(s.y,innerHeight-48);d.style.left=Math.max(0,x)+'px';d.style.top=Math.max(T0,y)+'px'}
  d.querySelectorAll('[data-mt]').forEach(b=>{const on=b.dataset.mt===s.tab;b.setAttribute('aria-selected',on);b.classList.toggle('on',on)});
  $('mpText').style.display=s.tab==='me'?'':'none';$('mpAll').style.display=s.tab==='all'?'':'none';memoLabels()}
-async function memoFlush(){clearTimeout(MEMO.t);if(MEMO.state!=='dirty'&&MEMO.state!=='err')return;const body=MEMO.mine;MEMO.state='saving';memoState();
- try{if(memoApi()){const r=await api('PUT','/api/bizplan/'+YEAR+'/memos/me',{body});MEMO.lastAt=r.memo&&r.memo.updated_at}else{localStorage.setItem(memoMockKey(),JSON.stringify({body,at:new Date().toISOString()}));MEMO.lastAt=new Date().toISOString()}
+async function memoFlush(){clearTimeout(MEMO.t);if(MEMO.state!=='dirty'&&MEMO.state!=='err')return;const body=MEMO.mine;MEMO.flushDay=MEMO.day;MEMO.state='saving';memoState();
+ try{if(memoApi()){const r=await api('PUT','/api/bizplan/'+YEAR+'/days/'+MEMO.flushDay+'/memo',{body});MEMO.lastAt=r.memo&&r.memo.updated_at}else{localStorage.setItem(memoMockKey(),JSON.stringify({body,at:new Date().toISOString()}));MEMO.lastAt=new Date().toISOString()}
   MEMO.saved=body;MEMO.state=MEMO.mine===body?'saved':'dirty';if(MEMO.state==='dirty'){MEMO.t=setTimeout(memoFlush,800)}}
  catch(e){MEMO.state='err';MEMO.t=setTimeout(memoFlush,5000)}memoLabels();if(MEMO.st.tab==='all')memoDrawAll()}
 async function memoLoad(){try{let list=[],meId=null;
-  if(memoApi()){const r=await api('GET','/api/bizplan/'+YEAR+'/memos');list=r.memos||[];meId=r.me}
+  if(memoApi()){const dq=MEMO.day;const r=await api('GET','/api/bizplan/'+YEAR+'/days/'+dq);if(dq!==MEMO.day)return;list=r.memos||[];meId=r.me;if(typeof dayApply==='function')dayApply(r)}
   else{const own=JSON.parse(localStorage.getItem(memoMockKey())||'null');const rn=(REPS.find(r=>r.id===S.me)||{}).n||tt('Director','디렉터');
    list=[{user_id:'me',name:rn,body:own?own.body:'',updated_at:own?own.at:null},{user_id:'x1',name:'Palomino',body:'CQ0282 y CQ1070: confirmar compra o cambiar código.\nMONCIVAIIS: recompra CQ1291 abril–dic.',updated_at:'2026-12-22T15:10:00Z'}].filter(m=>m.body);meId='me'}
   MEMO.meId=meId;MEMO.all=list;const mine=list.find(m=>String(m.user_id)===String(meId));
@@ -1685,18 +1804,18 @@ function recBuild(){const hd=$('mpDrag');if(!hd||$('mpRec'))return;
  $('memoPop').insertBefore(bar,$('memoPop').querySelector('.mpt'));
  $('mpRecLang').value=REC.lang;$('mpRecLang').addEventListener('change',e=>{REC.lang=e.target.value;try{localStorage.setItem('rfx_bizplan_rec_lang',REC.lang)}catch(_){}if(REC.sr){try{REC.sr.stop()}catch(_){}}});
  b.addEventListener('click',()=>REC.on?recStop():recStart());recLabels()}
-function recLabels(){const b=$('mpRec');if(!b)return;b.textContent=REC.on?'■':'●';b.title=REC.on?tt('Detener grabación','녹음 중지'):tt('Grabar la reunión (audio + texto al memo)','회의 녹음 (음성 파일 + 메모에 자동 받아쓰기)');b.setAttribute('aria-label',b.title);b.classList.toggle('on',REC.on);
+function recLabels(){const b=$('mpRec');if(!b)return;b.textContent=REC.on?'■':'●';b.title=REC.on?tt('Detener grabación','녹음 중지'):tt('Grabar la junta (audio + transcripción aparte, en «🎙 Grabación»)','회의 녹음 (음성 파일 + 「🎙 받아쓰기」 탭에 따로 기록)');b.setAttribute('aria-label',b.title);b.classList.toggle('on',REC.on);
  const bar=$('mpRecBar');if(bar)bar.style.display=(REC.on||($('mpRecDl')&&$('mpRecDl').style.display!=='none'))?'flex':'none';
  const dl=$('mpRecDl');if(dl&&dl.href)dl.textContent=tt('⬇ Descargar audio','⬇ 녹음 파일 받기')}
-function recAppend(txt){txt=String(txt||'').trim();if(!txt)return;const ta=$('mpText');const now=new Date();const hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
- const cur=MEMO.mine||'';const line=`[${hm}] ${txt}`;MEMO.mine=cur+(cur&&!cur.endsWith('\n')?'\n':'')+line;if(ta){const foc=document.activeElement===ta,a=ta.selectionStart,b=ta.selectionEnd;ta.value=MEMO.mine;if(foc){try{ta.setSelectionRange(a,b)}catch(_){}}else ta.scrollTop=ta.scrollHeight}
- MEMO.state='dirty';memoState();clearTimeout(MEMO.t);MEMO.t=setTimeout(memoFlush,1500);if(MEMO.st.tab==='all')memoDrawAll()}
+function recAppend(txt){txt=String(txt||'').trim();if(!txt)return;const now=new Date();const hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+ const cur=TRANS.mine||'';TRANS.mine=cur+(cur&&!cur.endsWith('\n')?'\n':'')+`[${hm}] ${txt}`;TRANS.state='dirty';clearTimeout(TRANS.t);TRANS.t=setTimeout(transFlush,2000);if(typeof transDraw==='function')transDraw();if(typeof memoLabels==='function')memoLabels()}
 function recSR(){if(!SRC)return null;const sr=new SRC();sr.lang=REC.lang;sr.continuous=true;sr.interimResults=true;
  sr.onresult=e=>{let fin='',inter='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript;else inter+=r[0].transcript}if(fin)recAppend(fin);REC.interim=inter;const l=$('mpRecLive');if(l)l.textContent=inter}
  sr.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){REC.noText=true;if(typeof toast==='function')toast(tt('Sin permiso para transcribir: solo se graba el audio.','받아쓰기 권한이 없어 음성 파일만 녹음합니다.'))}};
  sr.onend=()=>{if(REC.on&&!REC.noText){setTimeout(()=>{if(REC.on){REC.sr=recSR();try{REC.sr.start()}catch(_){}}},250)}};return sr}
 async function recStart(){if(REC.on)return;
- if(MEMO.st.tab!=='me'){MEMO.st.tab='me';memoSaveUI();memoLayout()}
+
+ if(MEMO.day!==MEMO.today&&typeof daySet==='function'){await daySet(MEMO.today)}
  if(!navigator.mediaDevices||!window.MediaRecorder){if(typeof toast==='function')toast(tt('Este navegador no puede grabar. Usa Chrome.','이 브라우저는 녹음할 수 없습니다. Chrome을 쓰세요.'));return}
  let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){if(typeof toast==='function')toast(tt('El navegador no dio permiso al micrófono.','브라우저가 마이크 사용을 허락하지 않았습니다.'));return}
  REC.stream=stream;REC.chunks=[];REC.noText=!SRC;
@@ -1713,7 +1832,7 @@ async function recStart(){if(REC.on)return;
  recLabels()}
 function recStop(){if(!REC.on)return;REC.on=false;clearInterval(REC.timer);try{REC.sr&&REC.sr.stop()}catch(_){}REC.sr=null;
  if(REC.interim){recAppend(REC.interim);REC.interim=''}const l=$('mpRecLive');if(l)l.textContent='';
- const mins=Math.round((Date.now()-REC.t0)/60000);recAppend(tt(`— Fin de grabación (${mins} min) —`,`— 녹음 끝 (${mins}분) —`));memoFlush();
+ const mins=Math.round((Date.now()-REC.t0)/60000);recAppend(tt(`— Fin de grabación (${mins} min) —`,`— 녹음 끝 (${mins}분) —`));transFlush();
  try{REC.mr&&REC.mr.state!=='inactive'&&REC.mr.stop()}catch(_){}try{REC.stream.getTracks().forEach(t=>t.stop())}catch(_){}
  const t=$('mpRecTime');if(t)t.textContent='';recLabels()}
 addEventListener('beforeunload',e=>{if(REC.on){e.preventDefault();e.returnValue=''}});
@@ -1754,34 +1873,47 @@ function sumBuild(){const hd=$('mpDrag');if(!hd||$('mpSum'))return;
  const box=document.createElement('div');box.id='mpSumBox';box.className='mpall';$('memoPop').querySelector('.mpbody').appendChild(box);
  box.addEventListener('change',e=>{const cb=e.target.closest('input[data-si]');if(!cb)return;cb.checked?SUMX.sel.add(cb.dataset.si):SUMX.sel.delete(cb.dataset.si);sumDraw()});
  box.addEventListener('click',e=>{if(e.target.closest('[data-sapply]'))sumApply();if(e.target.closest('[data-sall]')){sumRows().filter(x=>x.can&&!x.done).forEach(x=>SUMX.sel.add(x.key));sumDraw()}})}
-function sumRows(){const S2=SUMX.cur;if(!S2)return[];return (S2.acciones||[]).map((a,i)=>{const f=sumFind(a.plan_id);const it=amById(a.menu);const key=a.plan_id+'|'+a.mes+'|'+a.menu;
+function sumRows(){const S2=SUMX.cur;if(!S2)return[];return (S2.acciones||[]).filter(a=>a.plan_id!=null&&a.menu).map((a,i)=>{const f=sumFind(a.plan_id);const it=amById(a.menu);const key=a.plan_id+'|'+a.mes+'|'+a.menu;
   const done=!!(f&&actOf(f.c)[a.mes-1].some(x=>x.m===a.menu));return{a,i,key,f,it,done,can:!!(f&&amEdit(f.r))&&!(typeof isRO==='function'&&isRO())}})}
-function sumDraw(){const box=$('mpSumBox');if(!box)return;const s=SUMX.cur;
- if(SUMX.busy){box.innerHTML=`<p class="mpwait">${tt('Leyendo los memos y preparando el resumen… (hasta 1 minuto)','메모를 읽고 요약하는 중… (최대 1분)')}</p>`;return}
- if(!s){box.innerHTML=`<p class="note">${tt('Todavía no hay resumen. Pulsa ✨ arriba: Claude lee los memos de todos (también lo transcrito) y propone acciones para el plan.','아직 요약이 없습니다. 위의 ✨를 누르면 Claude가 모두의 메모(받아쓴 내용 포함)를 읽고 요약과 액션 플랜 제안을 만듭니다.')}</p>`;return}
- const ko=LGm()==='ko'&&s.ko;const L=(k)=>(ko&&s.ko[k]&&s.ko[k].length?s.ko[k]:s[k])||[];
- const sec=(t,a)=>a.length?`<h5>${t}</h5><ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+function sumDraw(){const box=$('mpSumBox');if(!box)return;const s=SUMX.cur;const K=LGm()==='ko';
+ if(SUMX.busy){box.innerHTML=`<p class="mpwait">${tt('Leyendo memos, transcripción y notas por cliente… (hasta 1 minuto)','메모·받아쓰기·고객별 메모를 읽는 중… (최대 1분)')}</p>`;return}
+ if(!s){box.innerHTML=`<p class="note">${tt(`Todavía no hay resumen (${dayLbl(MEMO.day)}). Al final de la junta pulsa ✨: Claude lee los memos, la transcripción y las notas por cliente y producto, y arma: hechos → alternativas → plan de acción → pendientes. Luego cada quien lo revisa y marca ✓.`,`${dayLbl(MEMO.day)} 요약이 아직 없습니다. 회의 끝에 ✨를 누르면 Claude가 메모·받아쓰기·고객/제품 메모를 읽고 사실 → 대안 → 액션 플랜 → 펜딩 순서로 정리합니다. 그다음 모두가 읽고 ✓ 확인합니다.`)}</p>`;return}
+ const tx=(x)=>K&&x.texto_ko?x.texto_ko:x.texto;
+ const chip=(v,c)=>v?`<span class="mpchip ${c}">${esc(v)}</span>`:'';
+ let h=`<div class="mpsmeta">${tt('Resumen','요약')} · ${esc(dayLbl(s.day||MEMO.day))} · ${esc(hhmm(s.created_at))} · ${esc(s.by||'')}</div>`;
+ if(s.v===2||s.hechos){
+  const sec=(n,t,items,fn)=>items.length?`<h5><span class="mpn">${n}</span>${t}</h5><ul class="mpl">${items.map(fn).join('')}</ul>`:'';
+  h+=sec(1,tt('Hechos','사실'),s.hechos||[],x=>`<li>${esc(tx(x))}<div>${chip(x.vendedor,'v')}${chip(x.cliente,'c')}${chip(x.producto,'p')}</div></li>`);
+  h+=sec(2,tt('Alternativas y soluciones','대안·해결·발전 방안'),s.alternativas||[],x=>`<li>${esc(tx(x))}</li>`);
+  h+=sec(3,tt('Plan de acción','액션 플랜'),s.acciones||[],x=>`<li><b>${esc(K&&x.que_ko?x.que_ko:x.que)}</b><div>${chip(x.quien,'v')}${chip(x.cuando,'w')}${x.plan_id!=null?chip(x.menu+' · '+mN(x.mes-1),'m'):''}</div></li>`);
+  h+=sec(4,tt('Pendientes por confirmar','펜딩 · 확인할 사항'),s.pendientes||[],x=>`<li>${esc(tx(x))}${x.responsable?`<div>${chip(x.responsable,'v')}</div>`:''}</li>`);
+ }else{const L=(k)=>(K&&s.ko&&s.ko[k]&&s.ko[k].length?s.ko[k]:s[k])||[];const sec=(t,a)=>a.length?`<h5>${t}</h5><ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+  h+=sec(tt('Resumen','요약'),L('resumen'))+sec(tt('Decisiones','결정 사항'),L('decisiones'))+sec(tt('Pendientes','미결 사항'),L('pendientes'))}
+ // al plan de acción del cliente
  const rows=sumRows();const nSel=rows.filter(x=>SUMX.sel.has(x.key)&&x.can&&!x.done).length;
- box.innerHTML=`<div class="mpsmeta">${tt('Resumen de','요약')} ${esc(hhmm(s.created_at))} · ${esc(s.by||'')}</div>
-  ${sec(LGm()==='ko'?'요약':'Resumen',L('resumen'))}${sec(LGm()==='ko'?'결정 사항':'Decisiones',L('decisiones'))}${sec(LGm()==='ko'?'미결 사항':'Pendientes',L('pendientes'))}
-  <h5>${LGm()==='ko'?'액션 플랜 제안':'Propuestas para el plan de acción'} (${rows.length})${LGm()==='ko'&&rows.some(x=>x.a.nota&&!x.a.nota_ko)?` <button class="add mptr" data-trs ${TRSUM?'disabled':''}>${TRSUM?'번역 중…':'제안 내용 한국어로 번역'}</button>`:''}</h5>
-  ${rows.length?`<div class="mpsa">${rows.map(x=>`<label class="mpsr ${x.done?'done':''} ${!x.can?'ro':''}"><input type="checkbox" data-si="${esc(x.key)}" ${x.done?'checked disabled':!x.can?'disabled':SUMX.sel.has(x.key)?'checked':''}>
-   <span><b>${mN(x.a.mes-1)} · ${esc(x.f?cname(x.f.c):'#'+x.a.plan_id)}</b> <small>${esc(x.f?x.f.r.n:'')}</small><br><span class="ach am-${x.it?x.it.t:'def'}">${esc(x.a.menu)}</span> ${esc(amName(x.it))}${(()=>{const k=LGm()==='ko';const n=k&&x.a.nota_ko?x.a.nota_ko:x.a.nota,w=k&&x.a.por_que_ko?x.a.por_que_ko:x.a.por_que;return (n?`<br><em>${esc(n)}</em>`:'')+(w?`<br><small>“${esc(w)}”</small>`:'')})()}${x.done?`<br><small class="ok">${tt('Ya está en el plan','이미 반영됨')}</small>`:!x.can?`<br><small>${tt('Solo su vendedor o el director pueden aplicarla','담당 영업사원이나 디렉터만 반영 가능')}</small>`:''}</span></label>`).join('')}</div>
-  <div class="mpsf"><button class="add" data-sall>${tt('Marcar todas','모두 선택')}</button><button class="primary" data-sapply ${nSel?'':'disabled'}>${tt(`Aplicar ${nSel} al plan de acción`,`${nSel}개 액션 플랜에 반영`)}</button></div>`:`<p class="note">${tt('Sin propuestas: las notas no nombran clientes o acciones claras.','제안 없음: 메모에 고객이나 구체적 액션이 없습니다.')}</p>`}`}
+ if(rows.length)h+=`<h5>${tt('Llevar al plan de acción del cliente','고객 액션 플랜에 반영')} (${rows.length})</h5><div class="mpsa">${rows.map(x=>`<label class="mpsr ${x.done?'done':''} ${!x.can?'ro':''}"><input type="checkbox" data-si="${esc(x.key)}" ${x.done?'checked disabled':!x.can?'disabled':SUMX.sel.has(x.key)?'checked':''}>
+   <span><b>${mN(x.a.mes-1)} · ${esc(x.f?cname(x.f.c):'#'+x.a.plan_id)}</b> <small>${esc(x.f?x.f.r.n:'')}</small><br><span class="ach am-${x.it?x.it.t:'def'}">${esc(x.a.menu)}</span> ${esc(amName(x.it))}${(()=>{const n=K&&(x.a.que_ko||x.a.nota_ko)?(x.a.que_ko||x.a.nota_ko):(x.a.que||x.a.nota);return n?`<br><em>${esc(n)}</em>`:''})()}${x.done?`<br><small class="ok">${tt('Ya está en el plan','이미 반영됨')}</small>`:!x.can?`<br><small>${tt('Solo su vendedor o el director pueden aplicarla','담당 영업사원이나 디렉터만 반영 가능')}</small>`:''}</span></label>`).join('')}</div>
+  <div class="mpsf"><button class="add" data-sall>${tt('Marcar todas','모두 선택')}</button><button class="primary" data-sapply ${nSel?'':'disabled'}>${tt(`Aplicar ${nSel} al plan de acción`,`${nSel}개 액션 플랜에 반영`)}</button></div>`;
+ // revisión: todos lo revisan antes de cerrar la junta
+ const rv=s.reviews||[],ex=MEMO.expected||[];const done=new Set(rv.map(x=>String(x.user_id)));const mine=done.has(String(MEMO.meId));
+ const ppl=[...ex.map(x=>({id:String(x.user_id),n:x.name})),...rv.filter(x=>!ex.some(y=>String(y.user_id)===String(x.user_id))).map(x=>({id:String(x.user_id),n:x.name}))];
+ h+=`<div class="mprev"><h5>${tt('Revisión antes de cerrar la junta','회의 마무리 전 확인')} · ${rv.length}/${ppl.length||rv.length}</h5><div class="mprl">${ppl.map(p=>{const r=rv.find(x=>String(x.user_id)===p.id);return `<span class="mprp ${r?'ok':''}" title="${r?esc(hhmm(r.at)):tt('Falta','미확인')}">${r?'✓':'○'} ${esc(p.n)}</span>`}).join('')}</div>
+  ${memoApi()?`<button type="button" class="${mine?'add':'primary'} mprvb" data-rev="${mine?0:1}">${mine?tt('Quitar mi ✓','내 확인 취소'):tt('✓ Lo leí y estoy de acuerdo','✓ 읽었고 동의합니다')}</button>`:''}</div>`;
+ box.innerHTML=h}
 async function sumRun(){if(SUMX.busy)return;
  if(!memoApi()){if(typeof toast==='function')toast(tt('El resumen funciona en el ERP (usa Claude con la llave del ERP).','요약은 ERP에서 동작합니다 (ERP의 Claude 키 사용).'));return}
  if(!(ME.dir||ME.rep)){if(typeof toast==='function')toast(tt('Solo el director y los vendedores pueden pedir el resumen.','요약은 디렉터와 영업사원만 실행할 수 있습니다.'));return}
  await memoFlush();SUMX.busy=true;MEMO.st.tab='sum';memoSaveUI();memoLayout();sumDraw();
- try{const r=await api('POST','/api/bizplan/'+YEAR+'/memos/summary',{menu:amenu().map(({id,t,es})=>({id,t,es}))});SUMX.cur=r.summary;SUMX.sel=new Set()}
- catch(e){const m=e.message;if(typeof toast==='function')toast(m==='no_api_key'?tt('Falta la llave de Claude en el ERP (Ajustes › API).','ERP에 Claude API 키가 없습니다 (설정 › API).'):m==='no_memos'?tt('Todavía no hay memos.','아직 메모가 없습니다.'):tt('No se pudo resumir: ','요약하지 못했습니다: ')+m)}
+ await transFlush();try{const r=await api('POST','/api/bizplan/'+YEAR+'/days/'+MEMO.day+'/summary',{menu:amenu().map(({id,t,es})=>({id,t,es}))});SUMX.cur=r.summary;SUMX.sel=new Set()}
+ catch(e){const m=e.message;if(typeof toast==='function')toast(m==='no_api_key'?tt('Falta la llave de Claude en el ERP (Ajustes › API).','ERP에 Claude API 키가 없습니다 (설정 › API).'):m==='no_memos'?tt('Todavía no hay memos ni grabación de este día.','이 날짜에는 아직 메모나 녹음이 없습니다.'):tt('No se pudo resumir: ','요약하지 못했습니다: ')+m)}
  finally{SUMX.busy=false;sumDraw();sumLabels()}}
 function sumApply(){let n=0;const dirty=new Set();
  sumRows().filter(x=>SUMX.sel.has(x.key)&&x.can&&!x.done).forEach(x=>{const cell=actOf(x.f.c)[x.a.mes-1];if(cell.length>=8||cell.some(y=>y.m===x.a.menu))return;cell.push({m:x.a.menu,n:(x.a.nota||'').slice(0,200)});dirty.add(x.f.c);n++});
  dirty.forEach(c=>{if(typeof markDirty==='function')markDirty(c)});SUMX.sel=new Set();injAct();drawAct();sumDraw();
  if(typeof toast==='function')toast(tt(`${n} acciones agregadas al plan`,`액션 ${n}개를 플랜에 반영했습니다`))}
-async function sumLoad(){if(!memoApi()||SUMX.busy)return;try{const r=await api('GET','/api/bizplan/'+YEAR+'/memos/summary');if(r.summary&&(!SUMX.cur||SUMX.cur.id!==r.summary.id)){SUMX.cur=r.summary;SUMX.sel=new Set();sumDraw();sumLabels()}}catch(e){}}
-function sumLabels(){const b=$('mpSum');if(!b)return;b.textContent=SUMX.busy?'…':'✨';b.title=tt('Resumir la junta con Claude y proponer acciones','Claude로 회의 요약 + 액션 플랜 제안');b.setAttribute('aria-label',b.title);
- const t=$('mpTabSum');if(t)t.textContent=tt('✨ Resumen','✨ 요약')+(SUMX.cur&&(SUMX.cur.acciones||[]).length?` (${SUMX.cur.acciones.length})`:'')}
+async function sumLoad(){}
+function sumLabels(){const b=$('mpSum');if(!b)return;b.textContent=SUMX.busy?'…':'✨';b.title=tt('Resumen del día con Claude: hechos → alternativas → plan de acción → pendientes','Claude로 오늘 회의 요약: 사실 → 대안 → 액션 플랜 → 펜딩');b.setAttribute('aria-label',b.title);
+ const t=$('mpTabSum');if(t){const need=SUMX.cur&&!(SUMX.cur.reviews||[]).some(x=>String(x.user_id)===String(MEMO.meId));t.textContent=tt('✨ Resumen','✨ 요약')+(need?' •':'');t.classList.toggle('need',!!need)}}
 sumBuild();
 {const _ml=memoLayout;memoLayout=function(){_ml();const box=$('mpSumBox');if(box)box.style.display=MEMO.st.tab==='sum'?'':'none';const t=$('mpTabSum');if(t){const on=MEMO.st.tab==='sum';t.setAttribute('aria-selected',on);t.classList.toggle('on',on)};if(MEMO.st.tab==='sum')sumDraw()}}
 {const _l=memoLabels;memoLabels=function(){_l();sumLabels()}}
@@ -1800,7 +1932,7 @@ async function trMemo(uid){const m=MEMO.all.find(x=>String(x.user_id)===String(u
  if(!memoApi()){TRC[k]={at:m.updated_at,ko:'(번역은 ERP에서 동작합니다)',show:true};memoDrawAll();return}
  if(String(uid)===String(MEMO.meId))await memoFlush();
  TRC[k]={at:m.updated_at,busy:true,show:true};memoDrawAll();
- try{const r=await api('POST','/api/bizplan/'+YEAR+'/memos/'+encodeURIComponent(uid)+'/translate');TRC[k]={at:r.updated_at||m.updated_at,ko:r.ko,cut:r.cut,show:true}}
+ try{const r=await api('POST','/api/bizplan/'+YEAR+'/days/'+MEMO.day+'/memos/'+encodeURIComponent(uid)+'/translate',{});TRC[k]={at:r.updated_at||m.updated_at,ko:r.ko,cut:r.cut,show:true}}
  catch(e){TRC[k]={at:m.updated_at,err:e.message==='no_api_key'?'ERP에 Claude API 키가 없습니다.':'번역하지 못했습니다: '+e.message,show:true}}memoDrawAll()}
 async function trSummary(){const s=SUMX.cur;if(!s||TRSUM)return;TRSUM=true;sumDraw();
  try{const r=await api('POST','/api/bizplan/'+YEAR+'/memos/summary/'+s.id+'/translate');SUMX.cur=r.summary}catch(e){if(typeof toast==='function')toast('번역하지 못했습니다: '+e.message)}finally{TRSUM=false;sumDraw()}}
@@ -1808,6 +1940,50 @@ document.addEventListener('click',e=>{const b=e.target.closest('#mpAll [data-trm
 lgBuild();
 {const _ml=memoLayout;memoLayout=function(){_ml();lgMark()}}
 memoLayout();
+
+// ---------- 1228: junta diaria — memo por fecha · transcripción aparte · resumen del día · revisión de todos ----------
+const TRANS={mine:'',state:'idle',t:null,all:[],loaded:false,flushDay:null};
+function dayLbl(d){if(!d)return '';const x=new Date(d+'T12:00:00');return d===MEMO.today?tt('hoy','오늘')+' '+x.toLocaleDateString(LG()==='ko'?'ko-KR':'es-MX',{day:'numeric',month:'short'}):x.toLocaleDateString(LG()==='ko'?'ko-KR':'es-MX',{weekday:'short',day:'numeric',month:'short'})}
+async function transFlush(){clearTimeout(TRANS.t);if(TRANS.state!=='dirty'&&TRANS.state!=='err')return;const body=TRANS.mine,day=MEMO.day;TRANS.state='saving';
+ try{if(memoApi())await api('PUT','/api/bizplan/'+YEAR+'/days/'+day+'/transcript',{body});TRANS.state=TRANS.mine===body?'saved':'dirty';if(TRANS.state==='dirty')TRANS.t=setTimeout(transFlush,1500)}
+ catch(e){TRANS.state='err';TRANS.t=setTimeout(transFlush,5000)}transDraw()}
+function transDraw(){const box=$('mpTrBox');if(!box)return;const own=String(MEMO.meId);
+ const others=TRANS.all.filter(t=>String(t.user_id)!==own);const live=REC.on?`<div class="mptlive">● ${tt('Grabando','녹음 중')} <span>${esc(REC.interim||'')}</span></div>`:'';
+ const mine=TRANS.mine?`<div class="mpm own"><div class="mpmh"><b>${tt('Mi grabación','내 녹음')}</b><span>${TRANS.state==='saving'?tt('Guardando…','저장 중…'):TRANS.state==='err'?tt('No se guardó','저장 실패'):''}</span></div><div class="mpmb mptr" id="mpTrMine">${esc(TRANS.mine)}</div></div>`:'';
+ const oth=others.map(t=>`<div class="mpm"><div class="mpmh"><b>${esc(t.name)}</b><span>${esc(hhmm(t.updated_at))}</span></div><div class="mpmb mptr">${esc(t.body)}</div></div>`).join('');
+ const h=`<p class="note mptn">${tt('Aquí cae lo que se graba con ● (separado de los memos). El resumen del día lo usa junto con los memos.','● 녹음 받아쓰기는 여기에만 쌓입니다(메모와 분리). 오늘 요약 때 메모와 함께 씁니다.')}</p>${live}${mine}${oth}${!mine&&!oth&&!live?`<p class="note">${tt('Sin grabación este día.','이 날짜에는 녹음이 없습니다.')}</p>`:''}`;
+ if(box.__h!==h){const atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<40;box.__h=h;box.innerHTML=h;if(atEnd||REC.on)box.scrollTop=box.scrollHeight}}
+function dayApply(r){MEMO.today=r.today||MEMO.today;MEMO.expected=r.expected||[];
+ TRANS.all=r.transcripts||[];const mt=TRANS.all.find(t=>String(t.user_id)===String(r.me));if(!TRANS.loaded){TRANS.loaded=true;if(TRANS.state==='idle'||TRANS.state==='saved')TRANS.mine=mt?mt.body:''}
+ const ns=r.summary||null;const was=SUMX.cur;if(!SUMX.busy){if(!ns||!was||ns.id!==was.id){SUMX.sel=new Set()}
+  if(ns&&(!was||ns.id!==was.id)&&was!==undefined&&MEMO.loaded&&MEMO.day===MEMO.today&&typeof toast==='function')toast(tt('✨ Ya está el resumen del día: revísalo y marca ✓','✨ 오늘 회의 요약이 나왔습니다: 읽고 ✓ 확인하세요'));
+  SUMX.cur=ns}
+ transDraw();if(MEMO.st.tab==='sum')sumDraw();sumLabels();dayBar()}
+async function dayList(){if(!memoApi())return;try{const r=await api('GET','/api/bizplan/'+YEAR+'/days');MEMO.today=r.today||MEMO.today;MEMO.days=r.days||[];dayBar()}catch(e){}}
+async function daySet(d){if(!d||d===MEMO.day)return;await memoFlush();await transFlush();
+ MEMO.day=d;MEMO.loaded=false;MEMO.mine='';MEMO.saved='';MEMO.state='idle';MEMO.lastAt=null;MEMO.all=[];TRANS.loaded=false;TRANS.mine='';TRANS.state='idle';TRANS.all=[];SUMX.cur=undefined;SUMX.sel=new Set();
+ const ta=$('mpText');if(ta)ta.value='';dayBar();memoDrawAll();transDraw();sumDraw();memoLabels();await memoLoad();const t2=$('mpText');if(t2&&document.activeElement!==t2)t2.value=MEMO.mine}
+function dayBar(){const b=$('mpDay');if(!b)return;const set=new Map(MEMO.days.map(x=>[x.day,x]));if(!set.has(MEMO.today))set.set(MEMO.today,{day:MEMO.today});if(!set.has(MEMO.day))set.set(MEMO.day,{day:MEMO.day});
+ const L=[...set.values()].sort((a,b)=>a.day<b.day?1:-1);const i=L.findIndex(x=>x.day===MEMO.day);
+ const h=`<button type="button" class="mpdb" data-dstep="1" ${i>=L.length-1?'disabled':''} aria-label="${tt('Día anterior','이전 날')}">‹</button><select id="mpDaySel" aria-label="${tt('Fecha de la junta','회의 날짜')}">${L.map(x=>`<option value="${x.day}" ${x.day===MEMO.day?'selected':''}>${esc(dayLbl(x.day))}${x.summary_at?' ✨':''}${x.memos||x.transcripts?` · ${(x.memos||0)}📝${x.transcripts?' '+x.transcripts+'🎙':''}`:''}</option>`).join('')}</select><button type="button" class="mpdb" data-dstep="-1" ${i<=0?'disabled':''} aria-label="${tt('Día siguiente','다음 날')}">›</button>${MEMO.day!==MEMO.today?`<button type="button" class="mpdb mptoday" data-dtoday>${tt('Hoy','오늘')}</button>`:''}`;
+ if(b.__h!==h){b.__h=h;b.innerHTML=h}}
+function juntaBuild(){const pop=$('memoPop');if(!pop||$('mpDay'))return;
+ const bar=document.createElement('div');bar.id='mpDay';bar.className='mpday';pop.insertBefore(bar,pop.querySelector('.mpt'));
+ bar.addEventListener('change',e=>{if(e.target.id==='mpDaySel')daySet(e.target.value)});
+ bar.addEventListener('click',e=>{const st=e.target.closest('[data-dstep]');if(st){const o=[...$('mpDaySel').options].map(x=>x.value);const i=o.indexOf(MEMO.day)+Number(st.dataset.dstep);if(o[i])daySet(o[i]);return}if(e.target.closest('[data-dtoday]'))daySet(MEMO.today)});
+ const tab=document.createElement('button');tab.setAttribute('role','tab');tab.dataset.mt='tr';tab.id='mpTabTr';const tabs=pop.querySelector('.mpt');tabs.insertBefore(tab,$('mpTabSum'));
+ tab.addEventListener('click',()=>{MEMO.st.tab='tr';memoSaveUI();memoLayout();transDraw()});
+ const box=document.createElement('div');box.id='mpTrBox';box.className='mpall';pop.querySelector('.mpbody').appendChild(box);
+ $('mpSumBox').addEventListener('click',async e=>{const b=e.target.closest('[data-rev]');if(!b||!SUMX.cur)return;b.disabled=true;
+  try{const r=await api('POST','/api/bizplan/'+YEAR+'/days/'+MEMO.day+'/summary/'+SUMX.cur.id+'/review',{ok:b.dataset.rev==='1'});SUMX.cur=r.summary;sumDraw();sumLabels();if(b.dataset.rev==='1'&&typeof toast==='function')toast(tt('Gracias: quedó tu ✓','확인 완료'))}catch(er){if(typeof toast==='function')toast(tt('No se pudo guardar: ','저장하지 못했습니다: ')+er.message);b.disabled=false}});
+ dayBar()}
+juntaBuild();
+{const _ml=memoLayout;memoLayout=function(){_ml();const box=$('mpTrBox');if(box)box.style.display=MEMO.st.tab==='tr'?'':'none';const t=$('mpTabTr');if(t){const on=MEMO.st.tab==='tr';t.setAttribute('aria-selected',on);t.classList.toggle('on',on)}}}
+{const _l=memoLabels;memoLabels=function(){_l();const t=$('mpTabTr');if(t)t.textContent=(REC.on?'● ':'🎙 ')+tt('Grabación','받아쓰기');const ta=$('mpText');if(ta)ta.disabled=memoApi()&&!MEMO.loaded;dayBar()}}
+{const _rs=recSR;recSR=function(){const sr=_rs();if(!sr)return sr;const _o=sr.onresult;sr.onresult=e=>{_o(e);transDraw()};return sr}}
+{const _r1=recStart,_r2=recStop;recStart=async function(){await _r1();transDraw();memoLabels()};recStop=function(){_r2();transDraw();memoLabels()}}
+addEventListener('beforeunload',()=>{if(TRANS.state==='dirty'&&memoApi()){try{fetch(API+'/api/bizplan/'+YEAR+'/days/'+MEMO.day+'/transcript',{method:'PUT',headers:hdr(),body:JSON.stringify({body:TRANS.mine}),keepalive:true})}catch(e){}}});
+memoLayout();dayList();setInterval(()=>{if(!document.hidden){dayList();const t=mxDay();if(t!==MEMO.today){MEMO.today=t;dayBar()}}},60000);
 
 // ---------- 1226a: tras confirmar, actividades y plan de acción siguen abiertos (con autor y fecha) ----------
 const canAct=r=>{if(typeof isRO==='function'&&isRO())return false;if(typeof isDirUser!=='function')return true;return isDirUser()?(S.me==='dir'||S.me===r.id):!!(S.my&&S.my.user_id===r.uid)};
@@ -1817,7 +1993,7 @@ function confAct(){const r=REPS.find(x=>x.id===S.tab);if(!r)return;const ok=canA
   card.querySelectorAll('textarea.xa').forEach(t=>{if(S.conf&&ok)t.disabled=false;const m=+t.dataset.m;let w=t.parentNode.querySelector('.xwho');const txt=whoAt((c.xm||[])[m]);
    if(!w){w=document.createElement('div');w.className='xwho';w.setAttribute('data-noi18n','');t.parentNode.appendChild(w)}w.textContent=txt?'✎ '+txt:''})})}
 {const _sr=saveRow;saveRow=async function(c){if(!S.conf)return _sr(c);if(!c._dirty)return;c._dirty=false;c._saving=true;inflight++;setSync();
- try{const r=await api('PUT','/api/bizplan/customers/'+c.rowId+'/activity',{extra_notes:xnOf(c),actions:actOf(c)});S.ver=r.version;lastSaved=new Date();lastErr=null;c.xm=r.customer.extra_notes_meta||c.xm;c.act=r.customer.actions||c.act;confAct();injAct();confAct()}
+ try{const r=await api('PUT','/api/bizplan/customers/'+c.rowId+'/activity',{extra_notes:xnOf(c),actions:actOf(c),item_notes:c.items.map(i=>({code:i.code,notes:i.notes||[]}))});S.ver=r.version;lastSaved=new Date();lastErr=null;c.xm=r.customer.extra_notes_meta||c.xm;c.act=r.customer.actions||c.act;confAct();injAct();confAct()}
  catch(e){if(e.status===401)toast('Tu sesión terminó: vuelve a entrar al ERP');else{lastErr=e;c._dirty=true;clearTimeout(saveTimers[c.id]);saveTimers[c.id]=setTimeout(()=>saveRow(c),5000)}}
  finally{c._saving=false;inflight--;setSync()}}}
 {const _dr=drawRep;drawRep=function(){_dr.apply(this,arguments);confAct()}}
