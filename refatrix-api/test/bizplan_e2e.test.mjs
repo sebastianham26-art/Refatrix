@@ -198,6 +198,19 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   assert.ok(!(ac.body.unplanned[oscar] && ac.body.unplanned[oscar][0]), '계획 안 고객은 계획 밖에 안 잡힘');
   const acM = await call('maria', 'GET', `/api/bizplan/${Y}/actuals`);
   assert.equal(acM.body.scope, 'mine'); assert.equal(acM.body.by_customer[cA], undefined, '남의 고객 실적은 안 보임');
+  // 1228f: 회의 진행자 — 디렉터가 지정한 영업사원은 전체를 보고, 남의 고객 메모·활동도 쓴다(숫자는 불가)
+  assert.equal((await call('maria', 'PUT', `/api/bizplan/${Y}/facilitators`, { user_ids: [maria] })).code, 403);
+  assert.equal((await call('maria', 'PUT', `/api/bizplan/customers/${rowO}/activity`, { extra_notes: months(0).map(() => 'x') })).code, 403, '지정 전에는 불가');
+  const fx = await call('dir', 'PUT', `/api/bizplan/${Y}/facilitators`, { user_ids: [maria, 999999] });
+  assert.equal(fx.code, 200); assert.deepEqual(fx.body.facilitators, [maria], '계획의 영업사원만');
+  const gm = await call('maria', 'GET', `/api/bizplan/${Y}`);
+  assert.equal(gm.body.me.is_facilitator, true); assert.equal(gm.body.me.view_all, true);
+  assert.ok(gm.body.customers.some((c) => c.id === rowO), '남의 고객도 보임');
+  const fa = await call('maria', 'PUT', `/api/bizplan/customers/${rowO}/activity`, { extra_notes: months(0).map((_, i) => (i === 1 ? 'Junta: seguimiento' : '')) });
+  assert.equal(fa.code, 200); assert.equal(fa.body.customer.extra_notes[1], 'Junta: seguimiento');
+  assert.equal((await call('maria', 'GET', `/api/bizplan/${Y}/actuals`)).body.scope, 'all');
+  await call('dir', 'PUT', `/api/bizplan/${Y}/facilitators`, { user_ids: [] });
+  assert.equal((await call('maria', 'GET', `/api/bizplan/${Y}`)).body.me.is_facilitator, false);
   // 1226i: 인트로 진척도 — 로그인한 누구나, 확정된 영업사원 계획 대비
   const it1 = await call('maria', 'GET', `/api/bizplan/${Y}/intro`);
   assert.equal(it1.code, 200); assert.equal(it1.body.confirmed, true);
@@ -281,7 +294,7 @@ test('C E2E — 권한 · 저장 · 고객 독점 · 임시번호 · 확정 잠�
   const gN = await call('maria', 'GET', `/api/bizplan/${Y}`);
   assert.equal(gN.body.prev_sales.year, Y - 1); assert.equal(gN.body.prev_sales.monthly.length, 12);
   assert.deepEqual(gN.body.notes.map((n) => n.month), [2, 7]); assert.equal(gN.body.notes[0].body, 'Expo: 8 clientes');
-  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1228-junta');
+  const vv = (await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body; assert.equal(vv.build, 'bizplan-api-1228f-fac');
   const v1 = vv.version;
   assert.equal((await call('dir', 'DELETE', `/api/bizplan/notes/${nid}`)).code, 200, '디렉터는 삭제 가능');
   assert.notEqual((await call('maria', 'GET', `/api/bizplan/${Y}/version`)).body.version, v1, '메모 변경 시 version 갱신');

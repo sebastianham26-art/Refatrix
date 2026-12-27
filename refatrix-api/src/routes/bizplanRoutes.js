@@ -24,7 +24,7 @@ const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1228-junta';
+const BIZPLAN_API_BUILD = 'bizplan-api-1228f-fac';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -307,13 +307,17 @@ export default async function bizplanRoutes(app) {
     }
   };
   const dirOnly = (req) => { if (!isDir(req)) throw new Bad('director_only', 403); };
+  // 1228f: 회의 진행자(디렉터가 지정) — 전체 보기 + 모든 고객의 메모·활동·액션 쓰기
+  const facOf = async (year) => new Set(((await query(`SELECT facilitators FROM bizplan_plans WHERE year=$1`, [year])).rows[0]?.facilitators || []).map(Number));
+  const isFac = async (req, year) => !isDir(req) && (await facOf(year)).has(me(req));
+  const viewAll = async (req, year) => canViewAll(req) || (await isFac(req, year));
 
   // 전체 상태 — 계획 · 영업사원 · 고객 행 (직원은 디렉터 가정값 제외)
   // 1227d: 계획 진단(세부) — 그해 실제 매출(ERP 게시 송장, IVA 제외 소계)을 월별로: 회사 · 고객별 · 판매자별 · 판매자별 계획 밖 고객.
   //   판매자 = 송장의 seller_id, 없으면 owner_id. 디렉터·socio만 전부, 영업사원은 자기 것만.
   app.get('/api/bizplan/:year/actuals', gate, wrap(async (req) => {
     const year = Number(req.params.year); if (!Number.isInteger(year) || year < 2020 || year > 2100) throw new Bad('bad_year');
-    const all = canViewAll(req), uid = me(req);
+    const all = await viewAll(req, year), uid = me(req);
     const planned = new Set((await query(`SELECT DISTINCT customer_id FROM bizplan_customers WHERE year=$1 AND deleted_at IS NULL AND customer_id IS NOT NULL`, [year])).rows.map((r) => Number(r.customer_id)));
     const rows = (await query(`SELECT i.customer_id, COALESCE(i.seller_id, i.owner_id) AS seller, EXTRACT(MONTH FROM i.inv_date)::int AS m, SUM(i.subtotal_mxn) AS a
                                  FROM sales_invoices i JOIN customers c ON c.id=i.customer_id
@@ -386,7 +390,7 @@ export default async function bizplanRoutes(app) {
               WHERE n.year = $1 AND n.deleted_at IS NULL ORDER BY n.month, n.created_at, n.id`, [year]),
       prevSales(year - 1),
     ]);
-    const uid = me(req), dir = canViewAll(req);
+    const uid = me(req), fac = await isFac(req, year), dir = canViewAll(req) || fac;
     const repList = reps.rows.map((r) => ({ user_id: Number(r.user_id), name: r.name, color: r.color || null }));
     const pct = Array.isArray(plan.dir_pct) && plan.dir_pct.length === 12 ? plan.dir_pct.map(Number) : Array(12).fill(100 / 12);
     const total = Number(plan.dir_total) || 0;
@@ -394,14 +398,14 @@ export default async function bizplanRoutes(app) {
     const alloc = plan.rep_alloc || {};
     const wf = willFlags(plan.will_flags);
     const planOut = dir
-      ? { year, dir_total: total, dir_pct: pct, rep_alloc: alloc, params: plan.params || {}, scenario: plan.scenario || {}, will_flags: wf, confirmed_at: plan.confirmed_at, company_monthly: company, action_menu: cleanMenu(plan.action_menu), targets_sync: plan.targets_sync || null }
+      ? { year, dir_total: total, dir_pct: pct, rep_alloc: alloc, params: plan.params || {}, scenario: plan.scenario || {}, will_flags: wf, confirmed_at: plan.confirmed_at, company_monthly: company, action_menu: cleanMenu(plan.action_menu), targets_sync: plan.targets_sync || null, facilitators: (plan.facilitators || []).map(Number) }
       : { year, company_monthly: company, my_pct: alloc[String(uid)] != null ? Number(alloc[String(uid)]) : null, will_flags: { staff: wf.staff }, confirmed_at: plan.confirmed_at, action_menu: cleanMenu(plan.action_menu) };
     const all = custs.rows.map(custOut);
     const showWill = dir || wf.staff;
     const customers = showWill ? all : all.filter((c) => c.kind !== 'will');
     const will_taken = showWill ? [] : all.filter((c) => c.kind === 'will' && c.customer_id).map((c) => c.customer_id);
     return {
-      me: { user_id: uid, role: req.ctx.perm.role, is_director: isDir(req), is_socio: isSocio(req), view_all: dir, is_rep: repList.some((r) => r.user_id === uid) },
+      me: { user_id: uid, role: req.ctx.perm.role, is_director: isDir(req), is_socio: isSocio(req), is_facilitator: fac, view_all: dir, is_rep: repList.some((r) => r.user_id === uid) },
       plan: planOut, reps: repList, customers, will_taken, notes: notes.rows.map(noteOut), prev_sales: prev,
       version: await versionOf(year),
     };
@@ -651,6 +655,15 @@ export default async function bizplanRoutes(app) {
     }
     const r2 = (await query(`SELECT s.*, u.name AS by_name FROM bizplan_memo_summaries s JOIN users u ON u.id = s.created_by WHERE s.id=$1`, [id])).rows[0];
     return { ok: true, summary: sumOut(r2) };
+  }));
+
+  app.put('/api/bizplan/:year/facilitators', gate, wrap(async (req) => {
+    dirOnly(req); const year = parseYear(req.params.year);
+    const reps = await repIds(year);
+    const ids = [...new Set((Array.isArray(req.body?.user_ids) ? req.body.user_ids : []).map(Number).filter((x) => Number.isInteger(x) && reps.has(x)))].slice(0, 10);
+    await query(`INSERT INTO bizplan_plans (year, facilitators, updated_by) VALUES ($1,$2,$3)
+                 ON CONFLICT (year) DO UPDATE SET facilitators=$2, updated_at=now(), updated_by=$3`, [year, JSON.stringify(ids), me(req)]);
+    return { ok: true, facilitators: ids, version: await versionOf(year) };
   }));
 
   // 1228: 날짜별 회의 (0412) — 메모 · 받아쓰기(분리) · 그날 요약 · 확인 체크
@@ -951,7 +964,7 @@ export default async function bizplanRoutes(app) {
     if ((cur.kind || 'rep') === 'will') throw new Bad('not_for_will', 400);
     const year = Number(cur.year), repId = Number(cur.rep_id);
     if (!(await repIds(year)).has(repId)) throw new Bad('not_a_rep', 403);
-    if (!isDir(req) && repId !== me(req)) throw new Bad('not_your_row', 403);
+    if (!isDir(req) && repId !== me(req) && !(await isFac(req, year))) throw new Bad('not_your_row', 403);
     const b = req.body || {}, who = await whoStamp(req);
     const xnotes = b.extra_notes !== undefined ? notes12(b.extra_notes) : notes12(cur.extra_notes);
     const xmeta = stampNotes(cur.extra_notes, cur.extra_notes_meta, xnotes, who);
