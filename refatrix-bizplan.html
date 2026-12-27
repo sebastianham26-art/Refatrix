@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1227detail</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1227detail2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -388,28 +388,28 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 #insBody .dmode button[aria-pressed=true]{background:#0058a3;color:#fff}
 #insBody .dmode .note{margin-left:8px}
 .dwrap{max-height:70vh;overflow:auto}
-.itab.dtab{table-layout:auto;min-width:2700px;font-size:12px}
-.itab.dtab th,.itab.dtab td{padding:4px 5px;white-space:nowrap}
-.itab.dtab .dlab{position:sticky;left:0;z-index:2;background:var(--card);min-width:210px;max-width:260px;overflow:hidden;text-overflow:ellipsis;text-align:left;border-right:1px solid var(--line)}
+.itab.dtab{table-layout:fixed;width:2924px;min-width:0;font-size:12px;border-collapse:separate;border-spacing:0}
+.itab.dtab col.cl{width:220px}.itab.dtab col.cp{width:80px}.itab.dtab col.cr{width:80px}.itab.dtab col.cq{width:48px}
+.itab.dtab th,.itab.dtab td{padding:0 6px;height:28px;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:clip;vertical-align:middle;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.itab.dtab td+td,.itab.dtab th+th{border-left:1px solid #e6ebf2}
+.itab.dtab td.dp,.itab.dtab th.dmh{border-left:2px solid #b9c4d6}
+.itab.dtab th.dsh.sp{border-left:2px solid #b9c4d6}
+.itab.dtab .dlab{position:sticky;left:0;z-index:2;background:var(--card);text-align:left!important;text-overflow:ellipsis;border-right:2px solid #b9c4d6}
 .itab.dtab thead th{position:sticky;top:0;z-index:3;background:var(--card)}
-.itab.dtab thead tr:nth-child(2) th{top:27px}
+.itab.dtab thead tr:nth-child(2) th{top:28px}
 .itab.dtab thead th.dlab{z-index:4}
-.itab.dtab th.dmh{text-align:center;border-left:2px solid var(--line)}
+.itab.dtab th.dmh{text-align:center!important;font-weight:800}
 .itab.dtab th.dcurh{background:#fff4c2}
-.itab.dtab th.dsh{font-size:10.5px;color:var(--mut);font-weight:600}
-.itab.dtab td.dp{border-left:2px solid var(--line)}
+.itab.dtab th.dsh{font-size:10.5px;color:var(--mut);font-weight:700;text-align:right}
 .itab.dtab td.dr{color:#0058a3}
 .itab.dtab td.dcur{background:#fffbe6}
-.itab.dtab tr.dsec td{background:#eef3fa;font-weight:800;color:#0b2a5b;text-align:left;position:sticky;left:0}
+.itab.dtab tr.dsec td{background:#eef3fa;font-weight:800;color:#0b2a5b;text-align:left!important}
+.itab.dtab tr.dsec td{border-left:0}
 .itab.dtab tr.d-tot td{font-weight:800;background:#f7f9fc}
-.itab.dtab tr.d-tot td.dlab{background:#f7f9fc}
-.itab.dtab tr.d-rep td{font-weight:700}
+.itab.dtab tr.d-rep td{font-weight:700;background:#fbfcfe}
 .itab.dtab tr.d-c td.dlab{padding-left:30px;font-weight:500}
-.itab.dtab tr.d-tot+tr.d-c td.dlab,.itab.dtab tr.d-c td.dlab{font-weight:500}
 .itab.dtab tr.dnew td.dlab{font-style:italic;color:var(--mut)}
-.itab.dtab tr.d-ach td.dlab{font-weight:600}
-.itab.dtab .dtg{border:0;background:none;font:inherit;font-size:13px;width:20px;height:18px;min-height:0!important;min-width:0!important;line-height:18px;cursor:pointer;color:#0058a3;padding:0!important;margin:0 2px 0 0;vertical-align:middle;box-shadow:none}
-.itab.dtab td,.itab.dtab th{vertical-align:middle}
+.itab.dtab .dtg{border:0;background:none;font:inherit;font-size:13px;width:18px;height:18px;min-height:0!important;min-width:0!important;line-height:18px;cursor:pointer;color:#0058a3;padding:0!important;margin:0 2px 0 0;vertical-align:middle;box-shadow:none}
 .itab.dtab .ddot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:middle}
 .dnote{margin-top:6px}
 </style>
@@ -1559,12 +1559,9 @@ function detCur(){const a=DET.act&&DET.act.as_of;if(!a)return -1;const y=+a.slic
 function detRows(){const A=DET.act||{},bc=A.by_customer||{},up=A.unplanned||{},zz=()=>z();
  const get=(o,k)=>(o[k]||zz()).map(Number);const add=(a,b)=>a.map((v,i)=>v+(+b[i]||0));const sub=(a,b)=>a.map((v,i)=>v-(+b[i]||0));
  const out=[];const dm=dirMonths();const comp=A.monthly?A.monthly.map(Number):null;
- // A. meta del director: clientes con nombre (capa de voluntad) + clientes nuevos = meta
+ // A. meta del director: solo la meta; real = toda la venta de la empresa
  out.push({k:'sec',l:tt('Meta del director','디렉터 목표')});
- const named=(S.will||[]).filter(w=>w.kind==='exist'&&w.cid&&sum(w.amt.map(v=>+v||0))>0);let np=z(),nr=z();
- const kids=named.map(w=>{const p=w.amt.map(v=>+v||0),r=get(bc,w.cid);np=add(np,p);nr=add(nr,r);return{k:'c',l:wName(w),p,r}});
- out.push({k:'tot',g:'dir',l:tt('Meta del director','디렉터 목표'),p:dm,r:comp||z(),open:!DET.closed.has('dir')});
- if(!DET.closed.has('dir')){kids.sort((a,b)=>sum(b.p)-sum(a.p)).forEach(x=>out.push(x));out.push({k:'c',nw:1,l:tt('Clientes nuevos','신규고객'),p:sub(dm,np),r:comp?sub(comp,nr):z()})}
+ out.push({k:'tot',l:tt('Meta del director','디렉터 목표'),p:dm,r:comp||z(),nog:1});
  // B. plan del equipo: vendedor → clientes (sin cliente = clientes nuevos)
  out.push({k:'sec',l:tt('Plan del equipo','영업팀 계획')});
  const reps=REPS.map(rp=>{const cs=S.data[rp.id]||[];let rr=get(up,rp.uid),nwp=z(),nwn=0;const ch=[];
@@ -1574,27 +1571,20 @@ function detRows(){const A=DET.act||{},bc=A.by_customer||{},up=A.unplanned||{},z
  const tp=reps.reduce((a,x)=>add(a,x.p),z()),tr=reps.reduce((a,x)=>add(a,x.r),z());
  out.push({k:'tot',g:'team',l:tt('Plan del equipo','영업팀 계획'),p:tp,r:tr,open:true,nog:1});
  reps.forEach(x=>{const g='r'+x.rp.uid,op=!DET.closed.has(g);out.push({k:'rep',g,l:x.rp.n,col:x.rp.c,p:x.p,r:x.r,open:op});if(op)x.ch.forEach(c=>out.push(c))});
- // C. cumplimiento
- out.push({k:'sec',l:tt('Cumplimiento','달성률')});
- out.push({k:'ach',l:tt('Director · venta de la empresa vs meta','디렉터 · 회사 매출 / 목표'),p:dm,r:comp||z()});
- out.push({k:'ach',l:tt('Equipo de ventas · vs plan','영업팀 · 계획 대비'),p:tp,r:tr});
- const TM=A.teams||{},tg={};reps.forEach(x=>{const t=TM[x.rp.uid];if(!t)return;const o=tg[t.id]=tg[t.id]||{n:t.name||('Equipo '+t.id),p:z(),r:z()};o.p=add(o.p,x.p);o.r=add(o.r,x.r)});
- if(Object.keys(tg).length>1)Object.values(tg).forEach(o=>out.push({k:'ach',l:tt('Equipo','팀')+' '+o.n,p:o.p,r:o.r}));
- reps.forEach(x=>out.push({k:'ach',l:x.rp.n,col:x.rp.c,p:x.p,r:x.r}));
  return out}
 function detHtml(){const cur=detCur(),rows=detRows();const has=!!DET.act;
  const pc=(r,p)=>p>0?r/p:null;const cls=v=>v==null?'':v>=1?'iok':v>=0.9?'':'ilo';
  const cell=(p,r,m)=>{const fut=m>cur;const v=fut?null:pc(r,p);return `<td class="num dp">${p?fKK(p):''}</td><td class="num dr">${fut||!has?'':(r?fKK(r):'$0')}</td><td class="num dq ${cls(v)}${m===cur?' dcur':''}">${v==null?'':Math.round(v*100)+'%'}</td>`};
  const tot=(p,r)=>{const lim=Math.max(cur,-1);let pp=0,rr=0;for(let m=0;m<=lim;m++){pp+=+p[m]||0;rr+=+r[m]||0}const v=pc(rr,pp);return `<td class="num dp"><b>${fMM(sum(p))}</b></td><td class="num dr"><b>${has&&cur>=0?fMM(rr):''}</b></td><td class="num dq ${cls(v)}"><b>${v==null?'':Math.round(v*100)+'%'}</b></td>`};
  const NC=1+13*3;
- let h=`<div class="scroll dwrap"><table class="itab dtab"><thead><tr><th rowspan="2" class="dlab"></th>${M.map((_,i)=>`<th colspan="3" class="dmh ${PEAK[i]?'pkm':''}${i===cur?' dcurh':''}">${mN(i)}</th>`).join('')}<th colspan="3" class="dmh">${tt('Total','합계')}</th></tr>
-  <tr>${Array.from({length:13},()=>`<th class="dsh">${tt('Plan','계획')}</th><th class="dsh">${tt('Real','실적')}</th><th class="dsh">%</th>`).join('')}</tr></thead><tbody>`;
+ let h=`<div class="scroll dwrap"><table class="itab dtab"><colgroup><col class="cl">${Array.from({length:13},()=>'<col class="cp"><col class="cr"><col class="cq">').join('')}</colgroup><thead><tr><th rowspan="2" class="dlab"></th>${M.map((_,i)=>`<th colspan="3" class="dmh ${PEAK[i]?'pkm':''}${i===cur?' dcurh':''}">${mN(i)}</th>`).join('')}<th colspan="3" class="dmh">${tt('Total','합계')}</th></tr>
+  <tr>${Array.from({length:13},()=>`<th class="dsh sp">${tt('Plan','계획')}</th><th class="dsh">${tt('Real','실적')}</th><th class="dsh">%</th>`).join('')}</tr></thead><tbody>`;
  rows.forEach(x=>{
-  if(x.k==='sec'){h+=`<tr class="dsec"><td colspan="${NC}">${esc(x.l)}</td></tr>`;return}
+  if(x.k==='sec')return;
   const tg=x.g&&!x.nog?`<button class="dtg" data-dg="${x.g}" aria-expanded="${x.open}" aria-label="${tt('Ver clientes','고객 보기')}">${x.open?'▾':'▸'}</button>`:'';
   const dot=x.col?`<span class="ddot" style="background:${x.col}"></span>`:'';
   h+=`<tr class="d-${x.k}${x.nw?' dnew':''}"><td class="dlab">${tg}${dot}${esc(x.l)}</td>${M.map((_,m)=>cell(+x.p[m]||0,+x.r[m]||0,m)).join('')}${tot(x.p,x.r)}</tr>`});
- h+=`</tbody></table></div><p class="note dnote">${has?tt(`Venta real = facturas publicadas en el ERP (sin IVA), al ${DET.act.as_of}. Se actualiza sola cada minuto. % = real ÷ plan; el total compara solo los meses que ya empezaron. Venta de un cliente que no está en ningún plan cuenta en «Clientes nuevos» del vendedor que facturó.`,`실적 = ERP에 게시된 송장(IVA 제외), ${DET.act.as_of} 기준. 1분마다 자동 갱신. % = 실적 ÷ 계획, 합계는 이미 시작한 달만 비교. 어느 계획에도 없는 고객 매출은 송장을 낸 영업사원의 「신규고객」에 들어갑니다.`):tt('Cargando la venta real…','실적을 불러오는 중…')}</p>`;
+ h+=`</tbody></table></div><p class="note dnote">${has?tt(`Venta real = facturas publicadas en el ERP (sin IVA), al ${DET.act.as_of}. En «Meta del director» el real es toda la venta de la empresa. Se actualiza sola cada minuto. % = real ÷ plan; el total compara solo los meses que ya empezaron. Venta de un cliente que no está en ningún plan cuenta en «Clientes nuevos» del vendedor que facturó.`,`실적 = ERP에 게시된 송장(IVA 제외), ${DET.act.as_of} 기준. 「디렉터 목표」 실적은 회사 전체 매출. 1분마다 자동 갱신. % = 실적 ÷ 계획, 합계는 이미 시작한 달만 비교. 어느 계획에도 없는 고객 매출은 송장을 낸 영업사원의 「신규고객」에 들어갑니다.`):tt('Cargando la venta real…','실적을 불러오는 중…')}</p>`;
  return h}
 function detDraw(){const box=$('insBody');if(!box||!UI.ins||!isDirV())return;const simple=box.querySelector('.ikp~.scroll');if(!simple)return;
  let bar=box.querySelector('.dmode');if(!bar){bar=document.createElement('div');bar.className='dmode';bar.setAttribute('role','group');bar.setAttribute('aria-label',tt('Vista de la tabla','표 보기'));simple.parentNode.insertBefore(bar,simple)}
@@ -1602,9 +1592,10 @@ function detDraw(){const box=$('insBody');if(!box||!UI.ins||!isDirV())return;con
  let det=box.querySelector('#insDet');
  if(!on){simple.style.display='';if(det)det.remove();return}
  simple.style.display='none';if(!det){det=document.createElement('div');det.id='insDet';simple.parentNode.insertBefore(det,simple.nextSibling)}
- const h=detHtml();if(det.__h!==h){const sc=det.querySelector('.dwrap'),sl=sc?sc.scrollLeft:null;det.__h=h;det.innerHTML=h;const n=det.querySelector('.dwrap');if(n&&sl!=null)n.scrollLeft=sl;else if(n){const c=n.querySelector('.dcurh');if(c)n.scrollLeft=Math.max(0,c.offsetLeft-200)}}
+ const h=detHtml();if(det.__h!==h){det.__h=h;det.innerHTML=h}const n=det.querySelector('.dwrap');if(n){if(DET.sl==null){const c=n.querySelector('.dcurh');DET.sl=c?Math.max(0,c.offsetLeft-230):0}if(n.scrollLeft!==DET.sl)n.scrollLeft=DET.sl;if(n.scrollTop!==(DET.st||0))n.scrollTop=DET.st||0}
  detLoad(false)}
-{const _di=drawIns;drawIns=function(){_di();try{detDraw()}catch(e){console.warn('det',e)}}}
+{const _di=drawIns;drawIns=function(){const y=window.scrollY,x=window.scrollX;_di();try{detDraw()}catch(e){console.warn('det',e)}if(UI.insd&&window.scrollY!==y)window.scrollTo(x,y)}}
+document.addEventListener('scroll',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('dwrap')&&t.closest('#insDet')){DET.sl=t.scrollLeft;DET.st=t.scrollTop}},true);
 document.addEventListener('click',e=>{const b=e.target.closest('#insBody [data-dm]');if(b){UI.insd=b.dataset.dm==='1';saveUI2();detDraw();if(UI.insd)detLoad(true);return}
  const g=e.target.closest('#insDet [data-dg]');if(g){const k=g.dataset.dg;DET.closed.has(k)?DET.closed.delete(k):DET.closed.add(k);try{localStorage.setItem('rfx_bizplan_detc',JSON.stringify([...DET.closed]))}catch(x){}detDraw()}});
 setInterval(()=>{if(UI.ins&&UI.insd&&!document.hidden&&isDirV())detLoad(true)},60000);
