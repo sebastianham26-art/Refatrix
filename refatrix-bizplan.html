@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1228fit</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1228cnote</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -478,6 +478,18 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 #memoPop .mprp{font-size:12.5px;border:1px solid #ddd;border-radius:12px;padding:1px 9px;background:#fafafa;color:#777}
 #memoPop .mprp.ok{background:#e6f6e9;border-color:#9fd3a9;color:#0a5a1e;font-weight:700}
 #memoPop .mprvb{width:100%;min-height:40px}
+</style>
+<style>
+#rep table.qfit{width:100%!important;min-width:0!important}
+#rep .scroll.qfitw{overflow-x:auto}
+#rep table.qfit col.qcolw{width:auto}
+#rep th.qnc{text-align:left;background:#fff4c2;vertical-align:bottom;min-width:300px}
+#rep .qnch{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#rep .qnx{font:inherit;font-size:12.5px;font-weight:700;border:1px solid #0058a3;background:#eaf2fc;color:#0b3a8a;border-radius:14px;min-height:30px;padding:0 12px;cursor:pointer}
+#rep td.qnc{background:#fffdf0;min-width:300px;vertical-align:middle}
+#rep textarea.qnt{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;line-height:1.35;min-height:44px;resize:vertical;border:1px solid #e6d690;border-radius:8px;padding:5px 8px;background:#fff}
+#rep textarea.qnt:focus{outline:2px solid #e0b400;border-color:#e0b400}
+#rep th.qmh{cursor:pointer}
 </style>
 <section class="wrap" id="insWrap" data-noi18n>
  <div class="box"><div class="tgh"><h2 id="insT"></h2><label class="wtg"><input type="checkbox" id="tgIns"> <span id="insTg"></span></label></div><div id="insBody"></div></div>
@@ -1695,6 +1707,7 @@ function injNotes(){const r=REPS.find(x=>x.id===S.tab);if(!r)return;const own=ty
   const ths=card.querySelectorAll('thead th');ths.forEach(th=>th.classList.remove('qmh'));const hd=[...ths].slice(4,16);hd.forEach((th,m)=>th.classList.toggle('qmh',NMc.has(m)));
   // resumen de notas del cliente
   let box=card.querySelector('.qnl');const L=[];for(let m=0;m<12;m++)c.items.forEach(it=>{const n=it.notes&&it.notes[m];if(n)L.push(`<li><b>${mN(m)}</b> · <span class="qcode">${esc(it.code)}</span> ${esc(n)}</li>`)});
+  if(CF.has(c.id))cfApply(card,c,CF.get(c.id),own);
   if(!L.length){if(box)box.remove();return}
   if(!box){box=document.createElement('div');box.className='qnl';box.setAttribute('data-noi18n','');const tb=card.querySelector('table');(tb&&tb.closest('.scroll')||tb||card).insertAdjacentElement('afterend',box)}
   const h=`<h4>📝 ${tt('Notas de este cliente','이 고객 메모')} (${L.length})</h4><ul>${L.join('')}</ul>`;if(box.__h!==h){box.__h=h;box.innerHTML=h}})}
@@ -1705,11 +1718,31 @@ function qnOpen(c,it,m,btn,own){qnClose();const d=document.createElement('div');
  const set=t=>{it.notes=it.notes&&it.notes.length===12?it.notes:Array(12).fill('');it.notes[m]=t;markDirty(c);qnClose();injNotes();if(UI.insd)detDraw()};
  d.addEventListener('click',e=>{if(e.target.closest('[data-qx]'))return qnClose();if(e.target.closest('[data-qdel]'))return set('');if(e.target.closest('[data-qs]'))return set(d.querySelector('textarea').value.trim().slice(0,300))});
  setTimeout(()=>d.querySelector('textarea').focus(),0)}
-document.addEventListener('click',e=>{const b=e.target.closest('#rep .qn');if(b){const tr=b.closest('tr[data-i]'),card=b.closest('.cust[data-c]');const r=REPS.find(x=>x.id===S.tab);const c=r&&(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);const it=c&&c.items.find(x=>x.id===tr.dataset.i);if(it)qnOpen(c,it,+b.dataset.m,b,canAct(r));return}
+document.addEventListener('click',e=>{const b=e.target.closest('#rep .qn');if(b){const tr=b.closest('tr[data-i]'),card=b.closest('.cust[data-c]');const r=REPS.find(x=>x.id===S.tab);const c=r&&(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);const it=c&&c.items.find(x=>x.id===tr.dataset.i);if(it){const m=+b.dataset.m;CF.set(c.id,m);if(card.querySelector('table')?.dataset.qf!=null&&card.querySelector('table').dataset.qf!==String(m)){keepScroll(drawRep)}else injNotes();setTimeout(()=>{const ta=card.isConnected?card.querySelector(`tr[data-i="${tr.dataset.i}"] textarea.qnt`):document.querySelector(`#rep .cust[data-c="${card.dataset.c}"] tr[data-i="${tr.dataset.i}"] textarea.qnt`);if(ta){ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}},30)}return}
  if(QNP&&!e.target.closest('#qnp'))qnClose()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')qnClose()});
 document.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches('#rep input[data-f=q]'))return;setTimeout(()=>{const tr=t.closest('tr[data-i]'),card=t.closest('.cust[data-c]');const r=REPS.find(x=>x.id===S.tab);const c=r&&(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(!c)return;const k=c.items.findIndex(x=>x.id===tr.dataset.i);if(k<0)return;qnCell(c,c.items[k],k,t.parentNode,+t.dataset.m,canAct(r))},0)});
 {const _dr=drawRep;drawRep=function(){_dr.apply(this,arguments);try{injNotes()}catch(e){console.warn('qn',e)}}}
+// ---------- 1228c: notas en la tarjeta — al anotar se ocultan los meses siguientes y la columna de notas llena la pantalla ----------
+const CF=new Map();
+function cfReapply(){const r=REPS.find(x=>x.id===S.tab);if(!r||!CF.size)return;const own=typeof canAct==='function'?canAct(r):true;document.querySelectorAll('#rep .cust[data-c]').forEach(card=>{const c=(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(c&&CF.has(c.id))cfApply(card,c,CF.get(c.id),own)})}
+{const _ia=injAct;injAct=function(){_ia.apply(this,arguments);try{cfReapply()}catch(e){}}}
+function cfExit(cid){CF.delete(cid);if(typeof keepScroll==='function')keepScroll(drawRep);else drawRep()}
+function cfApply(card,c,m,own){const tb=card.querySelector('table');if(!tb)return;const first=tb.dataset.qf!==String(m);tb.dataset.qf=String(m);
+ const lim=4+m;tb.classList.add('qfit');const sc=tb.closest('.scroll');if(sc)sc.classList.add('qfitw');
+ const cg=tb.querySelector('colgroup');if(cg&&first){[...cg.children].forEach((col,i)=>{if(i>lim)col.remove();else if(i>=4)col.style.width='86px'});const nc=document.createElement('col');nc.className='qcolw';cg.appendChild(nc)}
+ tb.querySelectorAll('tr').forEach(tr=>{if(tr.dataset.qf===String(m))return;tr.dataset.qf=String(m);let pos=0,after=null;[...tr.cells].forEach(cell=>{const st=pos,en=pos+cell.colSpan-1;pos=en+1;if(st>lim){cell.style.display='none';cell.dataset.qh='1'}else if(en===lim||(st<=lim&&en>lim))after=cell});
+  if(!after)return;const isTh=tr.parentNode.tagName==='THEAD';const td=document.createElement(isTh?'th':'td');td.className='qnc';td.setAttribute('data-noi18n','');
+  if(isTh){td.innerHTML=`<div class="qnch"><b>📝 ${tt('Notas de','메모')} ${esc(mN(m))}</b><button type="button" class="qnx" data-cfx="${esc(c.id)}">↔ ${tt('Ver todos los meses','모든 달 보기')}</button></div>`}
+  else if(tr.dataset.i){const it=c.items.find(x=>x.id===tr.dataset.i);if(it){const v=it.notes&&it.notes[m]||'';td.innerHTML=`<textarea class="qnt" data-qm="${m}" maxlength="300" rows="2" ${own?'':'readonly'} placeholder="${own?tt(`${it.code}: qué pasa este mes (entrega, promoción, precio, competencia…)`,`${it.code}: 이 달 기록 (납품·프로모션·가격·경쟁…)`):''}" aria-label="${esc(it.code)} · ${esc(M[m])}">${esc(v)}</textarea>`}}
+  after.insertAdjacentElement('afterend',td)})}
+document.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches('#rep textarea.qnt'))return;const tr=t.closest('tr[data-i]'),card=t.closest('.cust[data-c]');const r=REPS.find(x=>x.id===S.tab);const c=r&&(S.data[r.id]||[]).find(x=>String(x.id)===card.dataset.c);if(!c)return;
+ const k=c.items.findIndex(x=>x.id===tr.dataset.i),it=c.items[k];if(!it)return;const m=+t.dataset.qm;it.notes=it.notes&&it.notes.length===12?it.notes:Array(12).fill('');it.notes[m]=t.value.slice(0,300);markDirty(c);
+ const inp=tr.querySelector(`input[data-f=q][data-m="${m}"]`);if(inp)qnCell(c,it,k,inp.parentNode,m,true)});
+document.addEventListener('focusout',e=>{if(e.target.matches&&e.target.matches('#rep textarea.qnt'))setTimeout(()=>{if(!document.activeElement||!document.activeElement.matches('#rep textarea.qnt'))injNotes()},0)});
+document.addEventListener('click',e=>{const x=e.target.closest('#rep [data-cfx]');if(x){cfExit(x.dataset.cfx);return}
+ const h=e.target.closest('#rep th.qmh');if(h){const card=h.closest('.cust[data-c]');const ths=[...card.querySelectorAll('thead th')].slice(4,16);const m=ths.indexOf(h);if(m>=0){CF.set(card.dataset.c,m);injNotes()}}},true);
+
 // ---------- 1227g: del resumen → tarjeta del cliente (y volver) ----------
 function detGo(rep,cc){DET.back={y:window.scrollY,x:window.scrollX};if(S.tab!==rep){S.tab=rep;all()}
  requestAnimationFrame(()=>{const card=cc?document.querySelector(`#rep .cust[data-c="${CSS.escape(cc)}"]`):null;const el=card||document.getElementById('rep');if(!el)return;
