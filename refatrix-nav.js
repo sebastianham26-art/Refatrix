@@ -1803,3 +1803,8 @@
   else init();
   }catch(e){ try{ console.warn('[refatrix-draft] init fail',e); }catch(_){}}
 })();
+
+// 1226i: ERP 인트로 2027 (1월 1~14일, 몬테레이 시간) — 별도 파일을 불러온다. ?intro=1 이면 날짜와 상관없이 보임
+;(function(){try{if(window.__rfxIntroLoader)return;window.__rfxIntroLoader=1;var d=new Date(),q=/[?&]intro=1\b/.test(location.search);
+if(!q&&!(d.getUTCFullYear()===2027&&d.getUTCMonth()===0&&d.getUTCDate()<=15))return;
+var sc=document.createElement('script');sc.src='refatrix-intro.js?v=intro-1226i';sc.defer=true;(document.head||document.documentElement).appendChild(sc);}catch(e){}})();
