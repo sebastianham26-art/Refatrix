@@ -24,7 +24,7 @@ const canViewAll = (req) => isDir(req) || isSocio(req);
 const me = (req) => Number(req.user?.sub);
 
 // 배포 확인용: GET /api/bizplan/2027/version 응답의 build 값
-const BIZPLAN_API_BUILD = 'bizplan-api-1226a-confirm';
+const BIZPLAN_API_BUILD = 'bizplan-api-1227d-actuals';
 class Bad extends Error { constructor(msg, code = 400, extra = {}) { super(msg); this.code = code; this.extra = extra; } }
 
 export function parseYear(v) {
@@ -304,6 +304,71 @@ export default async function bizplanRoutes(app) {
   const dirOnly = (req) => { if (!isDir(req)) throw new Bad('director_only', 403); };
 
   // 전체 상태 — 계획 · 영업사원 · 고객 행 (직원은 디렉터 가정값 제외)
+  // 1227d: 계획 진단(세부) — 그해 실제 매출(ERP 게시 송장, IVA 제외 소계)을 월별로: 회사 · 고객별 · 판매자별 · 판매자별 계획 밖 고객.
+  //   판매자 = 송장의 seller_id, 없으면 owner_id. 디렉터·socio만 전부, 영업사원은 자기 것만.
+  app.get('/api/bizplan/:year/actuals', gate, wrap(async (req) => {
+    const year = Number(req.params.year); if (!Number.isInteger(year) || year < 2020 || year > 2100) throw new Bad('bad_year');
+    const all = canViewAll(req), uid = me(req);
+    const planned = new Set((await query(`SELECT DISTINCT customer_id FROM bizplan_customers WHERE year=$1 AND deleted_at IS NULL AND customer_id IS NOT NULL`, [year])).rows.map((r) => Number(r.customer_id)));
+    const rows = (await query(`SELECT i.customer_id, COALESCE(i.seller_id, i.owner_id) AS seller, EXTRACT(MONTH FROM i.inv_date)::int AS m, SUM(i.subtotal_mxn) AS a
+                                 FROM sales_invoices i JOIN customers c ON c.id=i.customer_id
+                                WHERE i.status='posted' AND c.deleted_at IS NULL AND i.inv_date >= make_date($1,1,1) AND i.inv_date < make_date($1+1,1,1)
+                                GROUP BY 1,2,3`, [year])).rows;
+    const z = () => Array(12).fill(0), add = (o, k, m, v) => { (o[k] = o[k] || z())[m] += v; };
+    const monthly = z(), byCust = {}, bySeller = {}, unplanned = {};
+    for (const r of rows) {
+      const m = Number(r.m) - 1, v = Number(r.a) || 0, cid = Number(r.customer_id), sl = r.seller == null ? 'none' : Number(r.seller);
+      if (m < 0 || m > 11) continue;
+      monthly[m] += v; add(byCust, cid, m, v); add(bySeller, sl, m, v);
+      if (!planned.has(cid)) add(unplanned, sl, m, v);
+    }
+    const rd = (o) => Object.fromEntries(Object.entries(o).map(([k, a]) => [k, a.map((v) => Math.round(v * 100) / 100)]));
+    const teams = {};
+    for (const u of (await query(`SELECT u.id, u.team_id, t.name FROM users u LEFT JOIN sales_teams t ON t.id=u.team_id WHERE u.team_id IS NOT NULL`)).rows) teams[Number(u.id)] = { id: Number(u.team_id), name: u.name };
+    const now = (await query(`SELECT to_char(now() AT TIME ZONE 'America/Monterrey','YYYY-MM-DD HH24:MI') AS t`)).rows[0].t;
+    if (!all) {
+      const mineCust = new Set((await query(`SELECT customer_id FROM bizplan_customers WHERE year=$1 AND rep_id=$2 AND deleted_at IS NULL AND customer_id IS NOT NULL`, [year, uid])).rows.map((r) => Number(r.customer_id)));
+      return { year, as_of: now, scope: 'mine', by_customer: rd(Object.fromEntries(Object.entries(byCust).filter(([k]) => mineCust.has(Number(k))))),
+        by_seller: rd(bySeller[uid] ? { [uid]: bySeller[uid] } : {}), unplanned: rd(unplanned[uid] ? { [uid]: unplanned[uid] } : {}), teams: teams[uid] ? { [uid]: teams[uid] } : {} };
+    }
+    return { year, as_of: now, scope: 'all', monthly: monthly.map((v) => Math.round(v * 100) / 100), by_customer: rd(byCust), by_seller: rd(bySeller), unplanned: rd(unplanned), teams };
+  }));
+
+  // 1226i: ERP 인트로(1월 1~14일) — 확정된 사업계획 대비 이번 달 매출 진척도. 로그인한 모두가 본다.
+  app.get('/api/bizplan/:year/intro', gate, wrap(async (req) => {
+    const year = Number(req.params.year); if (!Number.isInteger(year) || year < 2020 || year > 2100) throw new Bad('bad_year');
+    const plan = (await query(`SELECT * FROM bizplan_plans WHERE year=$1`, [year])).rows[0] || {};
+    const base = { build: BIZPLAN_API_BUILD, year, me: { id: me(req) }, confirmed: !!plan.confirmed_at, confirmed_at: plan.confirmed_at || null };
+    if (!plan.confirmed_at) return base;
+    const t = (await query(`SELECT to_char((now() AT TIME ZONE 'America/Monterrey')::date,'YYYY-MM-DD') AS d`)).rows[0].d;
+    const [ty, tm, td] = t.split('-').map(Number);
+    const inYear = ty === year, m = inYear ? tm - 1 : 0, ym = `${year}-${String(m + 1).padStart(2, '0')}`;
+    const days = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
+    // 지난 날 = 어제까지(오늘 송장은 아직 들어오는 중) — 1일에는 0
+    const day = inYear ? td - 1 : (ty > year ? days : 0);
+    let reps = Array.isArray(plan.targets_sync?.reps) ? plan.targets_sync.reps : null;
+    if (!reps) {
+      const rows = (await query(`SELECT id, rep_id, kind, customer_id, discount, items, extra FROM bizplan_customers WHERE year=$1 AND deleted_at IS NULL AND COALESCE(kind,'rep')='rep'`, [year])).rows;
+      const mo = await rowMonthsFn({ query: (q, p) => query(q, p) }, rows, null), by = {};
+      for (const r of rows) { const u = Number(r.rep_id); by[u] = (by[u] || Array(12).fill(0)).map((v, i) => v + mo(r)[i]); }
+      reps = Object.entries(by).map(([u, months]) => ({ uid: Number(u), months }));
+    }
+    const ids = reps.map((r) => Number(r.uid));
+    const names = {};
+    if (ids.length) for (const u of (await query(`SELECT id, name FROM users WHERE id=ANY($1)`, [ids])).rows) names[Number(u.id)] = u.name;
+    const act = {};
+    for (const a of (await query(`SELECT COALESCE(i.seller_id, i.owner_id) AS uid, COALESCE(SUM(i.subtotal_mxn),0) AS a FROM sales_invoices i JOIN customers c ON c.id=i.customer_id
+                                    WHERE i.status='posted' AND to_char(i.inv_date,'YYYY-MM')=$1 AND c.deleted_at IS NULL GROUP BY 1`, [ym])).rows) act[a.uid == null ? 'none' : Number(a.uid)] = Number(a.a);
+    const companyActual = Object.values(act).reduce((x, y) => x + y, 0);
+    let target = Number((await query(`SELECT COALESCE(amount,0) AS a FROM monthly_targets WHERE ym=$1`, [ym])).rows[0]?.a || 0);
+    const repOut = reps.map((r) => ({ uid: Number(r.uid), name: names[Number(r.uid)] || r.name || '', plan: Math.round(Number(r.months?.[m]) || 0), actual: Math.round(act[Number(r.uid)] || 0) }))
+      .filter((r) => r.plan > 0 || r.actual > 0).sort((a, b) => b.plan - a.plan);
+    const teamPlan = repOut.reduce((x, r) => x + r.plan, 0), teamActual = repOut.reduce((x, r) => x + r.actual, 0);
+    if (!target) target = teamPlan;
+    return { ...base, as_of: t, ym, month: m + 1, day, days, elapsed_pct: Math.round(day / days * 100),
+      company: { target: Math.round(target), actual: Math.round(companyActual) }, team: { plan: teamPlan, actual: teamActual }, reps: repOut };
+  }));
+
   app.get('/api/bizplan/:year', gate, wrap(async (req) => {
     const year = parseYear(req.params.year);
     const [plan, reps, custs, notes, prev] = await Promise.all([
@@ -656,15 +721,9 @@ export default async function bizplanRoutes(app) {
     return { ok: true, will_flags: next, version: await versionOf(year) };
   }));
 
-  // 1226a: 확정한 숫자 → 영업 › 매출목표 (회사·팀·고객 월 목표). 오더·자금계획에는 반영하지 않는다.
-  //   회사 = 디렉터 목표(월 %) · 팀 = 그 팀 영업사원들의 계획 합 · 고객 = ERP 고객별 계획 합
-  //   금액은 화면이 계산해 보낸 고객 행별 12개월(키트·할인 포함)을 쓰고, 없으면 서버가 근사 계산(리스트가×할인 + 추가금액).
-  async function syncTargets(c, year, rowsNow, sent, uid) {
-    const plan = (await c.query(`SELECT * FROM bizplan_plans WHERE year=$1`, [year])).rows[0] || {};
-    const total = Number(plan.dir_total) || 0, pct = Array.isArray(plan.dir_pct) ? plan.dir_pct : [];
-    const ym = (m) => `${year}-${String(m + 1).padStart(2, '0')}`;
+  // 고객 행 → 12개월 금액. 화면이 보낸 값(키트·할인 포함)을 먼저 쓰고, 없으면 리스트가×(1−할인) + 추가금액으로 근사.
+  async function rowMonthsFn(c, reps, sent) {
     const sentMap = new Map((Array.isArray(sent) ? sent : []).map((x) => [Number(x?.id), Array.isArray(x?.months) ? x.months : null]));
-    const reps = rowsNow.filter((r) => (r.kind || 'rep') === 'rep');
     // 서버 근사 계산용 단가
     const codes = [...new Set(reps.flatMap((r) => (Array.isArray(r.items) ? r.items : []).map((i) => String(i.code || '').trim().toUpperCase()).filter(Boolean)))];
     const price = {};
@@ -680,6 +739,19 @@ export default async function bizplanRoutes(app) {
       (Array.isArray(r.extra) ? r.extra : []).forEach((v, i) => { if (i < 12) out[i] += Number(v) || 0; });
       return out;
     };
+    return monthsOf;
+  }
+
+  // 1226a: 확정한 숫자 → 영업 › 매출목표 (회사·팀·고객 월 목표). 오더·자금계획에는 반영하지 않는다.
+  //   회사 = 디렉터 목표(월 %) · 팀 = 그 팀 영업사원들의 계획 합 · 고객 = ERP 고객별 계획 합
+  //   금액은 화면이 계산해 보낸 고객 행별 12개월(키트·할인 포함)을 쓰고, 없으면 서버가 근사 계산(리스트가×할인 + 추가금액).
+  async function syncTargets(c, year, rowsNow, sent, uid) {
+    const plan = (await c.query(`SELECT * FROM bizplan_plans WHERE year=$1`, [year])).rows[0] || {};
+    const total = Number(plan.dir_total) || 0, pct = Array.isArray(plan.dir_pct) ? plan.dir_pct : [];
+    const ym = (m) => `${year}-${String(m + 1).padStart(2, '0')}`;
+    const reps = rowsNow.filter((r) => (r.kind || 'rep') === 'rep');
+    const monthsOf = await rowMonthsFn(c, reps, sent);
+    const sentMap = new Map((Array.isArray(sent) ? sent : []).map((x) => [Number(x?.id), 1]));
     const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
     // 회사
     for (let m = 0; m < 12; m++) {
@@ -690,10 +762,11 @@ export default async function bizplanRoutes(app) {
     const teamOf = {};
     const repUsers = [...new Set(reps.map((r) => Number(r.rep_id)))];
     if (repUsers.length) for (const u of (await c.query(`SELECT id, name, team_id FROM users WHERE id=ANY($1)`, [repUsers])).rows) teamOf[Number(u.id)] = { team: u.team_id == null ? null : Number(u.team_id), name: u.name };
-    const byCust = {}, byTeam = {}, noTeam = new Set();
+    const byCust = {}, byTeam = {}, byRep = {}, noTeam = new Set();
     let newRows = 0;
     for (const r of reps) {
       const mm = monthsOf(r);
+      { const u = Number(r.rep_id); byRep[u] = (byRep[u] || Array(12).fill(0)).map((v, i) => v + mm[i]); }
       if (r.customer_id) { const k = Number(r.customer_id); byCust[k] = (byCust[k] || Array(12).fill(0)).map((v, i) => v + mm[i]); } else newRows++;
       const t = teamOf[Number(r.rep_id)]?.team;
       if (t == null) { noTeam.add(teamOf[Number(r.rep_id)]?.name || String(r.rep_id)); continue; }
@@ -711,7 +784,8 @@ export default async function bizplanRoutes(app) {
         [Number(tid), `Plan de negocio ${year} confirmado`, uid]);
     }
     const out = { at: new Date().toISOString(), company_total: r2(total), customers: Object.keys(byCust).length, teams: Object.keys(byTeam).length,
-      new_customer_rows: newRows, reps_without_team: [...noTeam], from_screen: sentMap.size > 0 };
+      new_customer_rows: newRows, reps_without_team: [...noTeam], from_screen: sentMap.size > 0,
+      reps: Object.entries(byRep).map(([u, mm]) => ({ uid: Number(u), name: teamOf[Number(u)]?.name || '', months: mm.map(r2) })) };
     await c.query(`UPDATE bizplan_plans SET targets_synced_at=now(), targets_sync=$2 WHERE year=$1`, [year, JSON.stringify(out)]);
     return out;
   }
