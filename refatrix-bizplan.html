@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1228focus</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1228fit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -420,6 +420,7 @@ tr.aplan .asg{margin-top:4px;font-size:12px;color:var(--mut)}
 .dmb.dfoc{font-size:12.5px;border-color:#0058a3;background:#eaf2fc;color:#0b3a8a;min-height:30px!important;padding:0 12px}
 .dmb.dfoc.on{background:#0058a3;color:#fff;border-color:#0058a3}
 .itab.dtab col.cp{width:104px}.itab.dtab col.cm{width:150px}.itab.dtab col.cmw{width:460px}
+.itab.dtab.dfit col.cmw{width:auto}
 .itab.dtab td.dm{text-align:left!important;background:#fffdf0;font-size:11.5px}
 .itab.dtab td.dm .dmb{width:100%}
 .itab.dtab td.dm.wide .dml{margin:1px 0}
@@ -1665,7 +1666,7 @@ function detHtml(){const cur=detCur(),rows=detRows();const has=!!DET.act;
  const curM=Math.max(0,cur);
  let h=`<div class="dfbar"><button type="button" class="dmb dfoc${fm!=null?' on':''}" data-fcur="${fm!=null?0:1}">${fm!=null?`↔ ${tt('Mostrar todos los meses','모든 달 보이기')}`:`👁 ${tt(`Solo ${mN(curM)}: notas grandes, ocultar meses siguientes`,`${mN(curM)}만 보기: 메모 크게 · 뒤 달 감추기`)}`}</button>${fm!=null&&fm<11?`<span class="note">${tt(`Ocultos: ${mN(fm+1)}–${mN(11)}`,`숨긴 달: ${mN(fm+1)}~${mN(11)}`)}</span>`:''}${NM.size?`<span class="note">📝 ${tt('Meses con notas','메모가 있는 달')}: ${[...NM].sort((a,b)=>a-b).map(m=>`<button type="button" class="dmb${fm===m?' on':''}" data-fm="${m}">${mN(m)}</button>`).join(' ')}</span>`:''}</div>`;
  const TW=220+MS.reduce((t,i)=>t+232+(NM.has(i)?(fm===i?460:150):0),0)+(fm==null?232:0);
- h+=`<div class="scroll dwrap"><table class="itab dtab" style="width:${TW}px"><colgroup><col class="cl">${cols}</colgroup><thead><tr><th rowspan="2" class="dlab"></th>${MS.map(i=>`<th colspan="${NM.has(i)?4:3}" class="dmh ${PEAK[i]?'pkm':''}${i===cur?' dcurh':''}${NM.has(i)?' dhn':''}">${mN(i)}${NM.has(i)?' 📝':''}</th>`).join('')}${fm==null?`<th colspan="3" class="dmh">${tt('Total','합계')}</th>`:''}</tr>
+ h+=`<div class="scroll dwrap"><table class="itab dtab${fm!=null?' dfit':''}" style="${fm!=null?`width:100%;min-width:${TW-460+360}px`:`width:${TW}px`}"><colgroup><col class="cl">${cols}</colgroup><thead><tr><th rowspan="2" class="dlab"></th>${MS.map(i=>`<th colspan="${NM.has(i)?4:3}" class="dmh ${PEAK[i]?'pkm':''}${i===cur?' dcurh':''}${NM.has(i)?' dhn':''}">${mN(i)}${NM.has(i)?' 📝':''}</th>`).join('')}${fm==null?`<th colspan="3" class="dmh">${tt('Total','합계')}</th>`:''}</tr>
   <tr>${MS.map(i=>`<th class="dsh sp">${tt('Plan','계획')}</th><th class="dsh">${tt('Real','실적')}</th><th class="dsh">%</th>${NM.has(i)?`<th class="dsh dmh2">${tt('Notas','메모')}</th>`:''}`).join('')}${fm==null?`<th class="dsh sp">${tt('Plan','계획')}</th><th class="dsh">${tt('Real','실적')}</th><th class="dsh">%</th>`:''}</tr></thead><tbody>`;
  rows.forEach(x=>{
   const tg=x.g&&!x.nog?`<button class="dtg" data-dg="${x.g}" aria-expanded="${x.open}" aria-label="${tt('Ver clientes','고객 보기')}">${x.open?'▾':'▸'}</button>`:'';
