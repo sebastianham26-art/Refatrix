@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <template id="rfx-theme"></template><!-- 자체 IKEA 디자인: 공통 theme.css 미적용 -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Refatrix ERP · 사업계획 · build bizplan-1228junta</title>
+<title>Refatrix ERP · 사업계획 · build bizplan-1228junta2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -1920,7 +1920,7 @@ sumBuild();
 memoLayout();sumLoad();setInterval(()=>{if(!document.hidden)sumLoad()},30000);
 
 // ---------- 1222i: idioma del memo (ES/한) y traducción al coreano ----------
-const LGm=()=>{const v=MEMO.st.lg;return v==='es'||v==='ko'?v:LG()};
+function LGm(){const v=MEMO.st.lg;return v==='es'||v==='ko'?v:LG()}
 const TRC={};let TRSUM=false;
 function lgBuild(){const t=$('memoPop')&&$('memoPop').querySelector('.mpt');if(!t||$('mpLg'))return;const g=document.createElement('div');g.id='mpLg';g.className='mplg';g.setAttribute('role','group');
  g.innerHTML='<button type="button" data-lg="es">ES</button><button type="button" data-lg="ko">한</button>';t.appendChild(g);
