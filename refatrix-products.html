@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 제품 조회 · ps-1215sr</title>
+<title>Refatrix ERP · 제품 조회 · ph-1231pro</title>
 <style>
   :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#6B6B6B;--line:#DFDFDF;
     --income:#0F6E56;--expense:#B23A2E;--gold:#9A7B16;}
@@ -170,6 +170,18 @@
   .pm-prev{left:8px}.pm-next{right:8px}
   .pm-cap{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--muted);margin-top:6px;min-height:16px;gap:8px}
   .pm-none{color:var(--muted);font-size:12px;text-align:center;padding:20px;line-height:1.6}
+  /* 1231 · PRO 제품 사진 올리기 */
+  .pm-box.pro{max-width:560px}
+  .pm-box.pro .pm-col{min-width:0}
+  .pm-box.pro .pm-stage{height:min(48vh,420px)}
+  .pm-ov.pro{z-index:9500}   /* 휴대폰 하단 메뉴가 「사진 찍기」 단추를 가리지 않게 */
+  .pm-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .pm-acts button{border:1px solid var(--line);background:#fff;color:var(--brand);border-radius:8px;padding:10px 14px;font-size:13px;font-weight:700;cursor:pointer;min-height:42px}
+  .pm-acts button.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+  .pm-acts button.del{color:#B23A2E;margin-left:auto}
+  .pm-acts button:disabled{opacity:.45;cursor:default}
+  .pm-msg{margin-top:8px;font-size:12.5px;line-height:1.5}
+  .pm-msg.err{color:#B23A2E}.pm-msg.ok{color:#0F6E56}
   /* ── 0179 제품 활성/비활성 ─────────────────────────────────────── */
   .stbadge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:10.5px;font-weight:800;line-height:16px;white-space:nowrap}
   .stbadge.on{background:#e7f3ee;color:#0F6E56;border:1px solid #c2e0d4}
@@ -859,7 +871,8 @@
       dr.firstChild.innerHTML=drillHtml(d, appText, pCode, pSyd, pid);
       const pic=dr.querySelector('.photoicon[data-code]');
       if(pic) pic.addEventListener('click',function(e){ e.stopPropagation();
-        openPhotoModal(pic.getAttribute('data-code')||'', pic.getAttribute('data-syd')||''); });
+        if(isProCode(pCode)) openProPhotoModal(pid, pCode);   // 1231 · PRO 제품은 직접 찍은 사진(보기 · 올리기)
+        else openPhotoModal(pic.getAttribute('data-code')||'', pic.getAttribute('data-syd')||''); });
       const eb=dr.querySelector('.editicon');
       if(eb) eb.addEventListener('click',function(e){ e.stopPropagation();
         openProductEditor(Number(eb.getAttribute('data-pid'))); });
@@ -879,7 +892,7 @@
     // 목록 셀은 40자에서 잘리지만, 여기서는 원문 전체를 ' // ' 단위로 칩처럼 모두 표시한다.
     function appSection(txt){
       const list=String(txt||'').split(/\s*\/\/\s*/).map(s=>s.trim()).filter(Boolean);
-      const picBtn='<span class="photoicon" role="button" tabindex="0" data-code="'+escP(pCode||'')+'" data-syd="'+escP(pSyd||'')+'" title="SYD·CTR 제품 사진 보기">📷 사진</span>';
+      const picBtn='<span class="photoicon" role="button" tabindex="0" data-code="'+escP(pCode||'')+'" data-syd="'+escP(pSyd||'')+'" title="'+(isProCode(pCode)?'제품 사진 보기 · 올리기':'SYD·CTR 제품 사진 보기')+'">📷 사진</span>';
       const isDirE=session&&session.user&&session.user.role==='director';
       const editBtn=(isDirE&&pid)?'<span class="photoicon editicon" role="button" tabindex="0" data-pid="'+pid+'" title="이 제품의 마스터 정보를 화면에서 수정합니다 (변경 이력 기록)">✎ 수정</span>':'';
       const newBtn=(isDirE&&pid)?'<span class="photoicon refnewicon" role="button" tabindex="0" data-pid="'+pid+'" title="이 제품의 내용을 그대로 불러와 새 코드로 등록합니다 (코드·바코드·랙 위치는 비워둡니다)">📄 이 코드로 신규</span>':'';
@@ -1108,6 +1121,109 @@
       if(!pmCache[sk]) pmCache[sk]=pmProbeList(pmSydCands(scode));
       pmCache[sk].then(function(list){ pmState.syd.list=list; pmState.syd.empty='SYD 카탈로그에 사진이 없습니다.'; pmRender('syd'); });
     }
+  }
+
+  // ===== 1231 · PRO 제품(마케팅 상품) 사진 — 직접 찍어서 올리고 본다 =====
+  // 저장 위치는 CTR 사진과 같은 규칙(R2 {code}_1.webp ~ _12.webp)이라 다른 화면에도 그대로 나온다. _1 = 대표 사진.
+  function isProCode(c){ return /^PRO/i.test(String(c||'').trim()); }
+
+  // 사진을 긴 변 1600px 로 줄여 dataURL 로. 다시 그리므로 촬영 위치(GPS) 같은 정보는 빠진다.
+  async function ppShrink(file){
+    const u=URL.createObjectURL(file);
+    try{
+      const im=await new Promise(function(res,rej){ const x=new Image(); x.onload=function(){res(x)};
+        x.onerror=function(){rej(new Error('이 브라우저에서 열 수 없는 사진 형식입니다. JPG 로 저장해서 올려 주세요.'))}; x.src=u; });
+      const k=Math.min(1, 1600/Math.max(im.naturalWidth, im.naturalHeight));
+      const cv=document.createElement('canvas');
+      cv.width=Math.max(1,Math.round(im.naturalWidth*k)); cv.height=Math.max(1,Math.round(im.naturalHeight*k));
+      const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(im,0,0,cv.width,cv.height);
+      const d=cv.toDataURL('image/webp',.86);
+      return d.indexOf('data:image/webp')===0?d:cv.toDataURL('image/jpeg',.86);   // iPhone Safari 는 webp 로 못 만든다
+    }finally{ URL.revokeObjectURL(u); }
+  }
+
+  function openProPhotoModal(pid, code){
+    closePhotoModal();
+    const ov=document.createElement('div'); ov.className='pm-ov pro'; ov.id='pmOv';
+    ov.innerHTML='<div class="pm-box pro">'
+      +'<div class="pm-head"><span class="t">📷 제품 사진 · '+escP(code)+'</span>'
+      +'<button type="button" class="pm-x" id="pmX">✕ 닫기</button></div>'
+      +'<div class="pm-cols">'+pmPanelHtml('ctr', escP(code))+'</div>'
+      +'<div class="pm-acts" id="ppActs" style="display:none">'
+      +'<button type="button" class="pri" id="ppCam">📷 사진 찍기</button>'
+      +'<button type="button" id="ppPick">🖼 사진 선택</button>'
+      +'<button type="button" class="del" id="ppDel" style="display:none">🗑 이 사진 삭제</button>'
+      +'<input type="file" id="ppCamIn" accept="image/*" capture="environment" hidden>'
+      +'<input type="file" id="ppPickIn" accept="image/*" multiple hidden></div>'
+      +'<div class="pm-msg" id="ppMsg" role="status"></div>'
+      +'</div>';
+    document.body.appendChild(ov);
+    const el=function(id){ return ov.querySelector('#'+id); };
+    const base=session.api+'/api/products/'+pid+'/photos';
+    const st=pmState.ctr={list:[],idx:0,empty:'아직 올린 사진이 없습니다.'}; pmState.syd={list:[],idx:0};
+    let info={}, busy=false;
+    const alive=function(){ return ov.isConnected; };
+    const say=function(t,c){ el('ppMsg').className='pm-msg'+(c?' '+c:''); el('ppMsg').textContent=t||''; };
+    const close=function(){ if(busy&&!confirm('사진을 처리하는 중입니다. 창을 닫을까요?')) return; closePhotoModal(); };
+    el('pmX').addEventListener('click', close);
+    ov.addEventListener('click', function(e){ if(e.target===ov) close(); });
+    pmEsc=function(e){ if(e.key==='Escape') close(); };
+    document.addEventListener('keydown', pmEsc);
+    ov.querySelectorAll('.pm-nav').forEach(function(b){ b.addEventListener('click', function(){ st.idx+=Number(b.getAttribute('data-d')); pmRender('ctr'); }); });
+
+    function paint(){
+      if(!alive()) return;
+      pmRender('ctr');
+      const full=st.list.length>=(info.max||12), can=!!(info.ready&&info.can_upload);
+      el('ppActs').style.display=(can||(info.can_delete&&st.list.length))?'':'none';
+      const touch=!window.matchMedia||window.matchMedia('(pointer:coarse)').matches;   // PC 에는 카메라 단추가 뜻이 없다
+      el('ppCam').style.display=can&&touch?'':'none'; el('ppPick').style.display=can?'':'none';
+      el('ppPick').className=touch?'':'pri';
+      el('ppCam').disabled=el('ppPick').disabled=busy||full;
+      el('ppDel').style.display=info.can_delete&&info.ready&&st.list.length?'':'none'; el('ppDel').disabled=busy;
+    }
+    async function call(url,opt){
+      const r=await fetch(url,Object.assign({headers:auth()},opt||{}));
+      const d=await r.json().catch(function(){return {};});
+      if(!r.ok) throw new Error(d.note||(r.status===403?'권한이 없습니다.':(d.error||('오류 '+r.status))));
+      return d;
+    }
+    async function load(showN){
+      info=await call(base);
+      st.list=(info.photos||[]).map(function(p){ return {src:p.url, label:code+(p.n===1?' · 대표':' · '+p.n), n:p.n, etag:p.etag}; });
+      if(showN){ const i=st.list.findIndex(function(x){return x.n===showN;}); if(i>=0) st.idx=i; }
+      paint();
+      if(!info.ready&&alive()) say('사진 저장소가 설정되지 않아 올릴 수 없습니다. '+(info.note||''),'err');
+    }
+    async function upload(files){
+      files=Array.from(files||[]); if(!files.length||busy) return;
+      busy=true; paint();
+      let done=0, last=0, err='';
+      for(let i=0;i<files.length;i++){
+        if(alive()) say('사진 올리는 중… '+(i+1)+' / '+files.length);
+        try{
+          const image=await ppShrink(files[i]);
+          const d=await call(base,{method:'POST',headers:Object.assign({'Content-Type':'application/json'},auth()),body:JSON.stringify({image:image})});
+          done++; last=d.n;
+        }catch(e){ err=e.message||String(e); break; }
+      }
+      try{ if(done) await load(last); }catch(e){ err=err||('목록을 다시 읽지 못했습니다: '+e.message); }
+      busy=false; paint(); if(!alive()) return;
+      if(err) say((done?done+'장은 올렸습니다. ':'')+'올리지 못했습니다: '+err,'err'); else say(done+'장을 올렸습니다.','ok');
+    }
+    el('ppCam').addEventListener('click',function(){ el('ppCamIn').click(); });
+    el('ppPick').addEventListener('click',function(){ el('ppPickIn').click(); });
+    ['ppCamIn','ppPickIn'].forEach(function(id){ el(id).addEventListener('change',function(){ const f=Array.from(this.files||[]); this.value=''; upload(f); }); });
+    el('ppDel').addEventListener('click', async function(){
+      const cur=st.list[st.idx]; if(!cur||busy) return;
+      if(!confirm(cur.label+' 사진을 삭제할까요? 되돌릴 수 없습니다.')) return;
+      busy=true; paint(); say('삭제하는 중…');
+      let err='';
+      try{ await call(base+'/'+cur.n+'?etag='+encodeURIComponent(cur.etag),{method:'DELETE'}); }catch(e){ err=e.message; }
+      try{ await load(); }catch(e){ err=err||e.message; }
+      busy=false; paint(); if(alive()) say(err?('삭제하지 못했습니다: '+err):'삭제했습니다.',err?'err':'ok');
+    });
+    load().catch(function(e){ st.empty='사진을 불러오지 못했습니다.'; paint(); if(alive()) say(e.message,'err'); });
   }
 
   // 0228 — FOR 표기 부연설명(디렉터 지정 문구). 서버 oeParse.OE_FOR_NOTE 와 같은 문장.
@@ -2980,7 +3096,7 @@
   if($('stClearBtn')) $('stClearBtn').addEventListener('click', stClearSel);
   if($('qActive'))    $('qActive').addEventListener('change', doSearch);
 
-  try{ console.log('[refatrix-products] build ps-1127vt (차종으로 제품찾기 · 차량 도면 · 이름 키 묶음 · 생산중 백오더 · OE 말풍선 · 공용 모듈)'); }catch(e){}
+  try{ console.log('[refatrix-products] build ph-1231pro (PRO 제품 사진 올리기 · 차종으로 제품찾기 · 차량 도면 · 이름 키 묶음 · 생산중 백오더 · OE 말풍선 · 공용 모듈)'); }catch(e){}
   $('resyncBtn').addEventListener('click',resyncDerived);
   if($('xrFile')) $('xrFile').addEventListener('change',(e)=>{ const f=e.target.files&&e.target.files[0]; if(f) xrReadFile(f); e.target.value=''; });
   if($('xrApply')) $('xrApply').addEventListener('click',xrApply);

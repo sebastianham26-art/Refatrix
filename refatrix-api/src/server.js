@@ -102,6 +102,7 @@ import metaLeadsRoutes from './routes/metaLeadsRoutes.js';   // 0270 · Meta 광
 import positionRoutes from './routes/positionRoutes.js';       // 0292 · 제품 장착 위치(앞/뒤·상/하·좌/우) 업로드·조회
 import vehicleMapRoutes from './routes/vehicleMapRoutes.js';   // 2026-11-27 · 차종으로 제품찾기 차량 도면
 import vioPromoRoutes from './routes/vioPromoRoutes.js';   // 0293 · VIO 프로모션(키트) K0001…
+import productPhotoRoutes from './routes/productPhotoRoutes.js';   // 2026-12-31 · PRO* 제품 사진 올리기
 import promoImgRoutes from './routes/promoImgRoutes.js';       // 2026-10-19 · VIO 제품찾기·프로모션 — 홍보 이미지용 사진 중계(캔버스 CORS)
 import salesTrendRoutes from './routes/salesTrendRoutes.js';     // 2026-10-16 · 구매 › 판매 이력·주기(디렉터·소시오)
 import bizplanRoutes from './routes/bizplanRoutes.js';           // 2026-12-19 · 0404 일정 › 사업계획 (2027 매출계획 · 디렉터 목표 · 가정값)
@@ -237,6 +238,7 @@ export function buildApp() {
   app.register(positionRoutes);     // 0292 · /api/products/positions/*
   app.register(vehicleMapRoutes);   // 2026-11-27 · /api/products/vehicle-map
   app.register(vioPromoRoutes);   // 0293 · /api/vio-promos/*
+  app.register(productPhotoRoutes);  // 2026-12-31 · /api/products/:id/photos (PRO* 만)
   app.register(promoImgRoutes);     // 2026-10-19 · GET /api/promo-img (R2·위키미디어·SYD 사진만)
   app.register(salesTrendRoutes);   // 2026-10-16 · 구매 › 판매 이력·주기 — 월별 판매 흐름·수요유형·예측·구매 제안
   app.register(bizplanRoutes);      // 2026-12-19 · /api/bizplan/* — 사업계획 저장·조회·제품찾기
