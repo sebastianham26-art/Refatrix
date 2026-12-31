@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<!-- __sessbridge --><script>(function(){try{var k="refatrix_session";if(!sessionStorage.getItem(k)){var v=localStorage.getItem(k);if(v)sessionStorage.setItem(k,v);}var _s=sessionStorage.setItem.bind(sessionStorage);sessionStorage.setItem=function(key,val){_s(key,val);if(key===k){try{localStorage.setItem(k,val);}catch(e){}}};}catch(e){}})();</script>
+<!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refatrix ERP · 판매분석 · build sa-1231a</title>
+<!-- 2026-12-31 · 영업 › 판매분석 — API GET /api/sales-analysis · 범위·권한 refatrix-api/src/salesAnalysis.js -->
+<style>
+  :root{--paper:#F5F5F5;--brand:#0058A3;--ink:#1A1A1A;--muted:#5f5f5f;--line:#DFDFDF}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--paper);color:var(--ink);font-family:'IBM Plex Sans KR',system-ui,'Malgun Gothic',sans-serif;padding:20px;font-size:14px;line-height:1.5}
+  .hidden{display:none!important}
+  #sa{max-width:1400px;margin:0 auto}
+  #sa .sa-top{background:var(--brand);color:#fff;border-radius:4px;padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+  #sa h1{margin:0;font-size:20px;line-height:1.25;color:#fff}#sa .sa-top div{font-size:13px}#sa h2{font-size:17px;margin:0}
+  #sa .card{background:#fff;border:1px solid var(--line);padding:16px;margin-top:12px}
+  #sa .r{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#sa .sp{flex:1}
+  #sa .mu{color:var(--muted);font-size:13px}#sa .s2{color:var(--muted);font-size:12.5px;font-weight:400}
+  #sa .btn{border:1px solid var(--brand);background:#fff;color:var(--brand);cursor:pointer;font-size:13.5px}#sa .btn.p{background:var(--brand);color:#fff}
+  #sa .lk{border:0;background:none;color:var(--brand);font-weight:700;padding:6px;cursor:pointer;font-size:13px}
+  #sa .msg{padding:10px 12px;margin-top:12px;border:1px solid var(--line);background:#fff}#sa .msg.err{background:#fbe9e7;color:#B23A2E;border-color:#f0c5bf}
+  #sa .fs{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+  #sa .f{position:relative;min-width:0}
+  #sa .fb,#sa .yr{width:100%;min-height:48px;text-align:left;background:#fff;border:1px solid #929292;border-radius:4px;padding:4px 10px;line-height:1.35;cursor:pointer;display:block}
+  #sa .fb small,#sa .yr small{display:block;color:var(--muted);font-size:12.5px}#sa .fb b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+  #sa .fb.on{border-color:var(--brand);background:#E6F0F8}
+  #sa .yr input{border:0;width:100%;padding:0;font-size:14px;font-weight:700;outline:0;background:none;min-height:0}
+  #sa .pop{position:absolute;z-index:60;top:100%;left:0;margin-top:4px;width:max(100%,300px);max-width:88vw;background:#fff;border:1px solid var(--line);box-shadow:0 8px 24px #0003;padding:10px}
+  #sa .f:nth-child(n+5) .pop{left:auto;right:0}
+  #sa .pop input[type=search]{width:100%;height:40px;padding:0 10px;font-size:16px;border:1px solid #929292}
+  #sa .ls{max-height:280px;overflow:auto;margin:8px 0}#sa .ls label{display:flex;gap:8px;align-items:center;padding:7px 4px;color:var(--ink);font-size:13.5px;margin:0}#sa .ls label:hover{background:#F5F5F5}
+  #sa input[type=checkbox]{width:18px;height:18px;flex:none;margin:0}
+  #sa .chp{border:1px solid var(--brand);background:#E6F0F8;color:var(--brand);border-radius:64px;padding:4px 10px;font-size:13px;font-weight:600;cursor:pointer}
+  #sa .tb{display:flex;gap:4px;margin-top:14px;border-bottom:1px solid var(--line)}
+  #sa .tb button{border:0;background:none;padding:10px 16px;font-size:16px;font-weight:700;color:var(--muted);border-bottom:4px solid transparent;cursor:pointer}
+  #sa .tb button[aria-selected=true]{color:var(--brand);border-color:#FFDB00}
+  #sa .kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}#sa .kp b{display:block;font-size:23px;line-height:1.25;color:var(--brand)}
+  #sa .up{color:#0F6E56}#sa .dn{color:#B23A2E}#sa .z{color:#767676}
+  #sa .ax{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;align-items:end}#sa .ax label{font-size:13px}#sa .ax select{display:block;height:40px;padding:0 8px;background:#fff;font-weight:600;font-size:14px}
+  #sa .wn{background:#FFF8CC;border:1px solid #E8D27A;padding:9px 12px;margin:0 0 12px;font-size:13px}
+  #sa .sc{overflow:auto;max-height:600px;border:1px solid var(--line)}
+  #sa table{border-collapse:collapse;width:100%;font-size:13px}#sa th,#sa td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;vertical-align:top}
+  #sa th{position:sticky;top:0;z-index:2;font-weight:600}#sa .n{text-align:right;font-variant-numeric:tabular-nums}
+  #sa .pv th{overflow-wrap:normal;word-break:keep-all;min-width:88px}
+  #sa .pv td:first-child,#sa .pv th:first-child{position:sticky;left:0;background:#fff;z-index:1;font-weight:700;max-width:280px;overflow:hidden;text-overflow:ellipsis}#sa .pv th:first-child{z-index:3;background:#F5F5F5}
+  #sa td.c{cursor:pointer}#sa td.c:hover,#sa td.c:focus{outline:2px solid var(--brand);outline-offset:-2px}#sa .t{font-weight:800;background:#FAFAFA}
+  #sa .mx td{white-space:normal;min-width:125px}#sa .mx td:first-child{min-width:190px}#sa .op td{white-space:normal}#sa .op .w{white-space:nowrap}
+  #sa .g{display:inline-block;border-radius:4px;padding:1px 7px;font-weight:700;font-size:12.5px;white-space:nowrap}
+  #sa .g.ok{background:#E3F2EC;color:#0F6E56}#sa .g.go{background:#FFDB00;color:#111}#sa .g.re{background:#FBE4E0;color:#8f2b20}#sa .g.wt{background:#FCEFD8;color:#7a5000}#sa .g.no{background:#EEE;color:#555}#sa .g.li{background:#E6F0F8;color:#003E72}
+  #sa .sg button{border:1px solid var(--line);background:#fff;min-height:40px;padding:0 16px;font-weight:700;color:var(--muted);cursor:pointer;border-radius:64px}#sa .sg button.on{background:var(--brand);color:#fff}
+  #sa .ck{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--ink);margin:0}
+  #sa details li{margin:4px 0}#sa summary{cursor:pointer;font-weight:700;color:var(--brand)}
+  @media(max-width:700px){body{padding:10px}#sa .fs{grid-template-columns:1fr 1fr}#sa .f:nth-child(even) .pop{left:auto;right:0}#sa .f:nth-child(odd) .pop{right:auto;left:0}#sa .pv td:first-child,#sa .pv th:first-child{max-width:42vw}#sa .kp{grid-template-columns:1fr 1fr}}
+</style>
+<link rel="stylesheet" href="refatrix-i18n.css?v=20260621j">
+<!-- __rfxTheme 20261127k · 공통 디자인(차종으로 제품찾기 기준) — 화면 자체 스타일 뒤에 로드 -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="refatrix-theme.css?v=20261127k" id="rfx-theme">
+</head>
+<body>
+<div id="sa">
+  <div class="sa-top"><div><h1>판매분석</h1><div>월 · 고객 · 제품 · 차종 · 카테고리를 겹쳐 보고, 가용재고로 제안할 제품을 찾습니다</div></div><div id="who"></div></div>
+  <div class="msg" id="msg">불러오는 중…</div>
+  <div id="main" class="hidden">
+    <section class="card"><div class="fs" id="fs"></div><div class="r" id="chips" style="margin-top:8px"></div></section>
+    <nav class="tb" role="tablist"><button type="button" role="tab" id="tA" data-t="a">판매분석</button><button type="button" role="tab" id="tB" data-t="b">제안 기회</button></nav>
+    <section id="pa">
+      <div class="card kp" id="kpi"></div>
+      <div class="card"><div class="ax" id="ax"></div>
+        <p class="wn hidden" id="vw">차종별 숫자는 그 차종에 맞는 제품의 매출입니다. 여러 차종에 맞는 제품은 차종마다 잡히므로 차종을 더한 값은 전체보다 클 수 있고, 「전체」는 한 번씩만 셉니다.</p>
+        <div class="sc"><table class="pv" id="pv"></table></div><div class="r" style="margin-top:8px"><span class="mu" id="pn"></span><button type="button" class="btn hidden" id="moreA">더 보기</button></div></div>
+      <div class="card hidden" id="dr"></div>
+    </section>
+    <section id="pb" class="hidden">
+      <div class="card r"><div class="r sg"><button type="button" data-dir="c">고객 기준</button><button type="button" data-dir="p">재고 기준</button></div><span class="mu" id="dirn"></span><span class="sp"></span>
+        <label class="ck"><input type="checkbox" id="stk">재고·운송중 있는 것만</label><label class="ck"><input type="checkbox" id="low">신뢰도 낮음도 보기</label></div>
+      <div id="pbody"></div>
+      <details class="card"><summary>판단 기준 보기</summary><ul>
+        <li><b>차종 신뢰도</b> 높음 = 그 차종에만 맞는 제품을 삼 · 보통 = 공용 제품이지만 2개 카테고리 이상 삼 · 낮음 = 공용 제품 1개 카테고리만 삼</li>
+        <li><b>못 판 제품</b> 고객이 원했지만 재고가 모자라 아직 못 채운 것 · <b>견적만</b> 최근 12개월 안에 견적은 냈지만 매출로 이어지지 않은 것</li>
+        <li><b>재구매</b> 예전에 샀지만 6개월 넘게 안 산 것 · <b>신규</b> 그 차종 부품은 사지만 이 제품은 산 적 없는 것</li>
+        <li><b>순위</b> 이유(못 판 제품 › 견적만·재구매 › 신규) + 차종 신뢰도 + 바로 줄 수 있는 재고로 A·B·C. 같은 차종·카테고리의 다른 제품을 이미 사고 있으면 낮춥니다.</li>
+        <li><b>가용재고</b> 현재고 − 견적 예약(견적 화면과 같은 기준). L/R 제품은 짝이 맞는 세트 수</li>
+        <li>예약이 살아 있는 견적에 든 제품은 「견적 진행 중」으로 보고 제안 목록에서 뺍니다. 판매중지 · 키트 · PRO 상품도 뺍니다.</li>
+        <li>제안 기회는 월 조건과 상관없이 최근 36개월 구매 이력을 봅니다. 영업담당은 고객의 현재 담당자입니다.</li></ul></details>
+    </section>
+  </div>
+</div>
+<script>
+(function(){
+  'use strict';
+  const $=i=>document.getElementById(i);
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+  const nf=x=>Math.round(Number(x)||0).toLocaleString('en-US');
+  const hide=(id,h)=>$(id).classList.toggle('hidden',!!h);
+  const XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+  let ses=null,D=null,L=[],CAT={},H=new Map(),LO=new Map(),QU=new Map(),BUY=[],G=[],GP=[],cutoff='',PV=null,OPS=[],NA=100,NB=50;
+  const DK=['m','c','p','v','k','r'],DN={m:'월',c:'고객',p:'제품',v:'차종',k:'카테고리',r:'영업담당'};
+  const st={tab:'a',row:'c',row2:'',col:'v',me:'amt',cmp:'y',dir:'c',stk:true,low:false,yr:'',open:'',q:'',drill:null,f:{m:[],c:[],p:[],v:[],k:[],r:[]}};
+  const sel=new Set();
+  let F={};                                                     // 조건을 Set 으로(그릴 때마다 새로)
+
+  // ---------------- 자료 준비 ----------------
+  function prep(d){
+    D=d;CAT={};d.cats.forEach(c=>CAT[c.key]=c.label);
+    d.products.forEach((p,i)=>{p.i=i;p.vs=[...new Set(p.apps.map(a=>a[0]))];});
+    d.customers.forEach((c,i)=>{c.i=i;c.rep=c.rep||'(담당 없음)';});
+    d.reps=[...new Set(d.customers.map(c=>c.rep))].sort();
+    L=d.lines.map(l=>{const v=d.invoices[l[0]];return {inv:l[0],d:v[0],m:v[0].slice(0,7),c:v[1],no:v[2],p:l[1],q:l[2],amt:l[3],cost:l[4]||0};});
+    // L/R 짝 묶음
+    G=[];GP=[];d.products.forEach(p=>{if(GP[p.i])return;const o=p.pair>=0?d.products[p.pair]:null;
+      const ps=o?[p,o].sort((a,b)=>a.code<b.code?-1:1):[p];
+      const g={i:G.length,ps,set:ps.length>1,cat:ps[0].cat,code:ps.length>1?ps[0].code.slice(0,-1)+' L/R':p.code,name:ps[0].name,off:ps.some(x=>x.off),
+        av:Math.min(...ps.map(x=>x.av)),inc:Math.min(...ps.map(x=>x.inc)),eta:ps.map(x=>x.eta).filter(Boolean).sort().pop()||''};
+      G.push(g);ps.forEach(x=>GP[x.i]=g);});
+    H=new Map();BUY=d.customers.map(()=>new Set());
+    L.forEach(l=>{const g=GP[l.p].i,k=l.c+'|'+g;let h=H.get(k);if(!h)H.set(k,h={q:0,last:'',inv:new Set()});h.q+=l.q;if(l.d>h.last)h.last=l.d;h.inv.add(l.inv);BUY[l.c].add(l.p);});
+    LO=new Map();d.lost.forEach(x=>{const k=x[0]+'|'+GP[x[1]].i;LO.set(k,(LO.get(k)||0)+x[2]);});
+    QU=new Map();d.quoted.forEach(x=>{const k=x[0]+'|'+GP[x[1]].i,o=QU.get(k)||{q:0,d:'',live:0};o.q+=x[2];if(x[3]>o.d)o.d=x[3];o.live=o.live||x[4];QU.set(k,o);});
+    // 재구매 기준일 = 오늘 − 6개월(월말은 그 달 마지막 날로)
+    const [y,m,dd]=d.today.split('-').map(Number),t=new Date(Date.UTC(y,m-1-d.rebuy_months,1)),ld=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();
+    t.setUTCDate(Math.min(dd,ld));cutoff=t.toISOString().slice(0,10);
+    st.f.m=d.months.slice(-12);
+  }
+
+  // ---------------- 조건 ----------------
+  const optsOf={m:()=>[...D.months].reverse(),c:()=>D.customers.map(c=>c.i),p:()=>D.products.map(p=>p.i),
+    v:()=>{const u=new Set();D.products.forEach(p=>p.vs.forEach(v=>u.add(v)));return [...u].sort((a,b)=>D.vehicles[a].name<D.vehicles[b].name?-1:1);},
+    k:()=>D.cats.map(c=>c.key),r:()=>D.reps};
+  const lab=(d,x)=>d==='c'?D.customers[x].name:d==='p'?D.products[x].code:d==='v'?D.vehicles[x].name:d==='k'?CAT[x]:x;
+  const optTxt=(d,x)=>{if(d==='p'){const p=D.products[x];return p.code+(p.syd?' · SYD '+p.syd:'')+' · '+p.name;}return lab(d,x);};
+  const optKey=(d,x)=>(optTxt(d,x)+(d==='v'?' '+D.vehicles[x].makers:'')).toLowerCase();
+  const val=(d,s)=>d==='c'||d==='p'||d==='v'?Number(s):s;
+  const appOk=(p,v)=>!st.yr||p.apps.some(a=>a[0]===v&&a[1]!=null&&+st.yr>=a[1]&&+st.yr<=(a[2]==null?a[1]:a[2]));
+  function sync(){F={};DK.forEach(d=>F[d]=new Set(st.f[d]));
+    D.products.forEach(p=>{p.sv=p.vs.filter(v=>(!F.v.size||F.v.has(v))&&appOk(p,v));p.ok=(!F.p.size||F.p.has(p.i))&&(!F.k.size||F.k.has(p.cat))&&(!(F.v.size||st.yr)||p.sv.length>0);});
+    D.customers.forEach(c=>c.ok=(!F.c.size||F.c.has(c.i))&&(!F.r.size||F.r.has(c.rep)));}
+  const pick=ms=>{const M=new Set(ms);return L.filter(l=>M.has(l.m)&&D.customers[l.c].ok&&D.products[l.p].ok);};
+  const curM=()=>st.f.m.length?[...st.f.m].sort():D.months;
+  function prevM(){const ix=curM().map(m=>D.months.indexOf(m)),n=st.cmp==='y'?12:ix[ix.length-1]-ix[0]+1;
+    const p=ix.map(i=>D.months[i-n]);return p.every(Boolean)?p:null;}                 // 비교 기간이 36개월 밖이면 비교하지 않는다
+  function mSum(a){if(!a.length)return '최근 36개월';const s=[...a].sort(),i=s.map(m=>D.months.indexOf(m));return s.length===1?s[0]:i[i.length-1]-i[0]+1===s.length?s[0]+' ~ '+s[s.length-1]:s[0]+' 외 '+(s.length-1);}
+  const matches=d=>{const q=st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);return optsOf[d]().filter(x=>{const k=optKey(d,x);return q.every(w=>k.includes(w));});};
+  function listHtml(d){const s=new Set(st.f[d]),a=matches(d),on=a.filter(x=>s.has(x)),off=a.filter(x=>!s.has(x)),w=[...on,...off].slice(0,200);
+    return w.map(x=>`<label><input type="checkbox" data-d="${d}" value="${esc(x)}" ${s.has(x)?'checked':''}><span>${esc(optTxt(d,x))}</span></label>`).join('')+(a.length>200?`<p class="mu">검색어를 넣으면 더 찾을 수 있습니다</p>`:'')||'<p class="mu">검색 결과가 없습니다</p>';}
+  function drawF(){
+    $('fs').innerHTML=DK.map(d=>{const a=st.f[d],o=st.open===d;return `<div class="f"><button type="button" class="fb${a.length?' on':''}" data-o="${d}" aria-expanded="${o}"><small>${DN[d]}</small><b>${d==='m'?mSum(a):a.length?esc(lab(d,a[0]))+(a.length>1?' 외 '+(a.length-1):''):'전체'}</b></button>${o?`<div class="pop"><input type="search" id="fq" placeholder="검색" aria-label="검색" value="${esc(st.q)}"><div class="r">${d==='m'?[3,6,12,24].map(n=>`<button type="button" class="lk" data-mm="${n}">${n}개월</button>`).join(''):'<button type="button" class="lk" data-every="'+d+'">검색 결과 모두 선택</button>'}</div><div class="ls" id="ls">${listHtml(d)}</div><div class="r"><button type="button" class="lk" data-clr="${d}">선택 해제</button><span class="sp"></span><button type="button" class="btn p" data-o="${d}">닫기</button></div></div>`:''}</div>`;}).join('')
+      +`<label class="yr"><small>연식</small><input id="yr" inputmode="numeric" maxlength="4" placeholder="예: 2018" value="${esc(st.yr)}"></label>`;
+    drawChips();}
+  function drawChips(){const c=DK.filter(d=>d!=='m').flatMap(d=>st.f[d].slice(0,12).map(x=>`<button type="button" class="chp" data-x="${d}" data-v="${esc(x)}">${esc(lab(d,x))} ✕</button>`).concat(st.f[d].length>12?[`<span class="mu">외 ${st.f[d].length-12}</span>`]:[])).join('');
+    $('chips').innerHTML=c+(c||st.yr?'<button type="button" class="lk" data-all="1">모두 해제</button>':'');}
+
+  // ---------------- 판매분석(교차표) ----------------
+  const DIM={m:l=>[l.m],c:l=>[l.c],p:l=>[l.p],v:l=>D.products[l.p].sv,k:l=>[D.products[l.p].cat],r:l=>[D.customers[l.c].rep]};
+  const ME={amt:'매출 (IVA 제외)',q:'수량',n:'구매 횟수',gp:'이익률 %'};
+  const acc=()=>({amt:0,q:0,cost:0,inv:new Set()});
+  const put=(a,l)=>{a.amt+=l.amt;a.q+=l.q;a.cost+=l.cost;a.inv.add(l.inv);};
+  const get=(a,k)=>!a?0:k==='n'?a.inv.size:k==='gp'?(a.amt?(a.amt-a.cost)/a.amt*100:0):a[k];
+  const fm=x=>st.me==='gp'?x.toFixed(1)+'%':st.me==='amt'?'$'+nf(x):nf(x);
+  const NOC='<span class="z">비교 없음</span>';
+  function dl(a,b,none){if(none||!b)return NOC;const r=Math.round((a-b)/Math.abs(b)*100);return r===0?'<span class="z">변동 없음</span>':`<span class="${r>0?'up':'dn'}">${r>0?'▲':'▼'} ${nf(Math.abs(r))}%</span>`;}
+  function dlM(a,b,none){if(st.me!=='gp')return dl(a,b,none);if(none||!b)return NOC;const r=a-b;return `<span class="${r>=0?'up':'dn'}">${r>=0?'+':'−'}${Math.abs(r).toFixed(1)}%p</span>`;}
+  const rowKeys=l=>{const a=DIM[st.row](l);return st.row2&&st.row2!==st.row?a.flatMap(x=>DIM[st.row2](l).map(y=>x+'\u0001'+y)):a.map(String);};
+  function pivot(){
+    const pm=prevM(),cur=pick(curM()),prv=pm?pick(pm):[],R=new Map(),C=new Map(),T=acc(),PR=new Map(),PT=acc();
+    cur.forEach(l=>{put(T,l);const cs=st.col?DIM[st.col](l):[];cs.forEach(c=>{let a=C.get(c);if(!a)C.set(c,a=acc());put(a,l);});
+      rowKeys(l).forEach(k=>{let r=R.get(k);if(!r)R.set(k,r={k,t:acc(),c:new Map()});put(r.t,l);cs.forEach(c=>{let a=r.c.get(c);if(!a)r.c.set(c,a=acc());put(a,l);});});});
+    prv.forEach(l=>{put(PT,l);rowKeys(l).forEach(k=>{let a=PR.get(k);if(!a)PR.set(k,a=acc());put(a,l);});});
+    const srt=st.me==='gp'?'amt':st.me;
+    const rows=[...R.values()].sort((a,b)=>st.row==='m'?(a.k<b.k?-1:1):get(b.t,srt)-get(a.t,srt)||(a.k<b.k?-1:1));
+    let cols=[...C.keys()];
+    if(st.col==='m')cols.sort();else if(st.col==='k')cols.sort((a,b)=>optsOf.k().indexOf(a)-optsOf.k().indexOf(b));else cols.sort((a,b)=>get(C.get(b),srt)-get(C.get(a),srt));
+    return {cur,prv,none:!pm,rows,cols,C,T,PR,PT};}
+  const rowTxt=k=>{const a=k.split('\u0001');return [lab(st.row,val(st.row,a[0])),a[1]!=null?lab(st.row2,val(st.row2,a[1])):null];};
+  function drawA(){
+    PV=pivot();const {cur,prv,none,rows,cols,C,T,PR,PT}=PV,un=(a,k)=>new Set(a.map(l=>l[k])).size;
+    $('kpi').innerHTML=[['매출 (IVA 제외)','$'+nf(T.amt),dl(T.amt,PT.amt,none)],['수량',nf(T.q),dl(T.q,PT.q,none)],['구매 고객',nf(un(cur,'c')),dl(un(cur,'c'),un(prv,'c'),none)],['팔린 제품',nf(un(cur,'p')),dl(un(cur,'p'),un(prv,'p'),none)]]
+      .concat(D.margin?[['이익률',get(T,'gp').toFixed(1)+'%','&nbsp;']]:[]).map(k=>`<div><span class="mu">${k[0]}</span><b>${k[1]}</b><span class="mu">${k[2]}</span></div>`).join('');
+    const o=(v,nn)=>(nn?'<option value="">없음</option>':'')+DK.map(d=>`<option value="${d}" ${v===d?'selected':''}>${DN[d]}</option>`).join('');
+    $('ax').innerHTML=`<label>행<select id="row">${o(st.row)}</select></label><label>행 2<select id="row2">${o(st.row2,1)}</select></label><label>열<select id="col">${o(st.col,1)}</select></label><label>값<select id="me">${Object.keys(ME).filter(k=>k!=='gp'||D.margin).map(k=>`<option value="${k}" ${st.me===k?'selected':''}>${ME[k]}</option>`).join('')}</select></label><label>비교<select id="cmp"><option value="y" ${st.cmp==='y'?'selected':''}>전년 같은 달</option><option value="p" ${st.cmp==='p'?'selected':''}>직전 같은 기간</option></select></label><span class="sp"></span><button type="button" class="btn" id="xa">⬇ 엑셀</button>`;
+    hide('vw',![st.row,st.row2,st.col].includes('v'));
+    const sc=cols.slice(0,st.col==='m'?36:20),w=rows.slice(0,NA);let mx=1;w.forEach(r=>sc.forEach(c=>mx=Math.max(mx,get(r.c.get(c),st.me))));
+    const nm=k=>{const [a,b]=rowTxt(k),p=st.row==='p'&&b==null?D.products[k]:null;return `<span title="${esc(a+(b!=null?' › '+b:''))}">${esc(a)}${b!=null?` <span class="s2">› ${esc(b)}</span>`:''}${p?` <span class="s2">${esc(CAT[p.cat])}</span>`:''}</span>`;};
+    $('pv').innerHTML=rows.length?`<thead><tr><th>${DN[st.row]}${st.row2&&st.row2!==st.row?' › '+DN[st.row2]:''}</th>${sc.map(c=>`<th class="n">${esc(lab(st.col,c))}</th>`).join('')}<th class="n">합계</th><th class="n">비교</th></tr></thead><tbody>`
+      +w.map((r,i)=>`<tr><td>${nm(r.k)}</td>${sc.map((c,j)=>{const a=r.c.get(c);if(!a)return '<td class="n z">·</td>';const v=get(a,st.me);return `<td class="n c" tabindex="0" data-r="${i}" data-c="${j}" style="background:rgba(0,88,163,${st.me==='gp'?0:Math.max(0,v/mx*.36).toFixed(2)})">${fm(v)}</td>`;}).join('')}<td class="n t c" tabindex="0" data-r="${i}" data-c="-1">${fm(get(r.t,st.me))}</td><td class="n">${dlM(get(r.t,st.me),get(PR.get(r.k),st.me),none)}</td></tr>`).join('')
+      +`<tr><td class="t">전체 (중복 없음)</td>${sc.map(c=>`<td class="n t">${fm(get(C.get(c),st.me))}</td>`).join('')}<td class="n t">${fm(get(T,st.me))}</td><td class="n t">${dlM(get(T,st.me),get(PT,st.me),none)}</td></tr></tbody>`
+      :'<tbody><tr><td>조건에 맞는 판매가 없습니다. 조건을 줄여 보세요.</td></tr></tbody>';
+    $('pn').textContent=(cols.length>sc.length?`열은 큰 순서로 ${sc.length}개만 보입니다(엑셀에는 전부) · `:'')+(rows.length>w.length?`${rows.length}행 중 ${w.length}행 · `:'')+'숫자를 누르면 인보이스가 나옵니다';
+    hide('moreA',rows.length<=w.length);drawD();}
+  function drawD(){const d=st.drill;hide('dr',!d);if(!d)return;
+    const a=PV.cur.filter(l=>rowKeys(l).includes(d.k)&&(d.c==null||DIM[st.col](l).includes(d.c))).sort((x,y)=>x.d<y.d?1:x.d>y.d?-1:0);
+    const t=rowTxt(d.k).filter(x=>x!=null);if(d.c!=null)t.push(lab(st.col,d.c));
+    $('dr').innerHTML=`<div class="r"><h2>${esc(t.join(' · '))}</h2><span class="mu">인보이스 ${new Set(a.map(l=>l.inv)).size}건</span><span class="sp"></span><button type="button" class="lk" id="dx">닫기</button></div><div class="sc" style="max-height:340px"><table><thead><tr><th>날짜</th><th>인보이스</th><th>고객</th><th>제품</th><th>카테고리</th><th class="n">수량</th><th class="n">매출</th></tr></thead><tbody>${a.slice(0,200).map(l=>`<tr><td>${l.d}</td><td>${esc(l.no||'—')}</td><td>${esc(D.customers[l.c].name)}</td><td>${esc(D.products[l.p].code)}</td><td>${esc(CAT[D.products[l.p].cat])}</td><td class="n">${nf(l.q)}</td><td class="n">$${nf(l.amt)}</td></tr>`).join('')}</tbody></table></div>${a.length>200?'<p class="mu">최근 200줄만 보입니다</p>':''}`;}
+
+  // ---------------- 제안 기회 ----------------
+  const RANK=['높음','보통','낮음'],WHY={'못 판 제품':[40,'re'],'견적만':[30,'go'],'재구매':[30,'go'],'신규':[15,'go']};
+  const noOffer=g=>g.off||g.cat==='pro'||g.cat==='kit';
+  // 고객별 차종 신뢰도 · 관련 매출(최근 12개월)
+  function confs(){const y=D.months[D.months.length-12],amt=D.customers.map(()=>new Map());
+    L.forEach(l=>{if(l.m<y||!D.customers[l.c].ok)return;D.products[l.p].sv0.forEach(v=>amt[l.c].set(v,(amt[l.c].get(v)||0)+l.amt));});
+    return D.customers.map(c=>{const m=new Map();if(!c.ok||c.off)return m;
+      BUY[c.i].forEach(pi=>{const p=D.products[pi];if(p.cat==='pro'||p.cat==='kit')return;p.sv0.forEach(v=>{let o=m.get(v);if(!o)m.set(v,o={x:0,k:new Set(),amt:amt[c.i].get(v)||0});if(p.vs.length===1)o.x=1;o.k.add(p.cat);});});
+      m.forEach(o=>o.cf=o.x?0:o.k.size>1?1:2);return m;});}
+  function opps(){
+    D.products.forEach(p=>p.sv0=p.vs.filter(v=>(!F.v.size||F.v.has(v))&&appOk(p,v)));
+    const CF=confs(),gs=G.filter(g=>g.ps.some(p=>p.ok)&&!noOffer(g)&&(!st.stk||g.av>0||g.inc>0)),out=[];
+    const recent=(ci,g)=>{const h=H.get(ci+'|'+g.i);return !!h&&h.last>=cutoff;};
+    // 「같은 차종·카테고리의 다른 제품을 사는 중」 판단용: 고객 × 차종 × 카테고리 → 최근 산 묶음
+    D.customers.forEach(c=>{const cf=CF[c.i];if(!cf.size)return;const now=new Map();
+      BUY[c.i].forEach(pi=>{const g=GP[pi];if(recent(c.i,g))g.ps.forEach(p=>p.sv0.forEach(v=>{const k=v+'|'+g.cat;if(!now.has(k))now.set(k,new Set());now.get(k).add(g.i);}));});
+      gs.forEach(g=>{const vs=[...new Set(g.ps.flatMap(p=>p.sv0))].filter(v=>cf.has(v)&&(st.low||cf.get(v).cf<2));if(!vs.length)return;
+        const key=c.i+'|'+g.i,h=H.get(key),q=QU.get(key),lo=LO.get(key);if((h&&h.last>=cutoff)||(q&&q.live))return;
+        vs.sort((a,b)=>cf.get(a).cf-cf.get(b).cf||cf.get(b).amt-cf.get(a).amt);
+        const best=cf.get(vs[0]).cf,why=lo?'못 판 제품':q?'견적만':h?'재구매':'신규',alt=vs.some(v=>{const s=now.get(v+'|'+g.cat);return s&&[...s].some(x=>x!==g.i);});
+        const sc=WHY[why][0]+[30,15,0][best]+(g.av>0?20:0)-(alt?15:0);
+        out.push({id:key,c,g,vs,why,best,h,q,lo,alt,sc,gr:sc>=75?'A':sc>=55?'B':'C',amt:Math.max(...vs.map(v=>cf.get(v).amt))});});});
+    out.sort((a,b)=>b.sc-a.sc||b.amt-a.amt||b.g.av-a.g.av);return {out,CF};}
+  const stock=g=>(g.av>0?`<b>${nf(g.av)}</b> ${g.set?'세트':'개'}`:'<b>0</b>')+(g.inc>0?`<br><span class="${g.av>0?'s2':'g wt'}">운송중 ${nf(g.inc)}</span>${g.eta?`<br><span class="s2">도착 ${esc(g.eta)}</span>`:''}`:'');
+  const vTxt=o=>esc(o.vs.slice(0,3).map(v=>D.vehicles[v].name).join(', '))+(o.vs.length>3?` <span class="s2">외 ${o.vs.length-3}</span>`:'');
+  const hist=o=>[o.h?`구매 ${nf(o.h.q)}개 · ${o.h.inv.size}회<br><span class="s2">마지막 ${o.h.last}</span>`:'',o.lo?`<span class="s2">못 판 수량 ${nf(o.lo)}</span>`:'',o.q?`<span class="s2">견적 ${nf(o.q.q)}개 · ${o.q.d}</span>`:'',o.alt?'<span class="s2">같은 품목 다른 제품은 구매 중</span>':''].filter(Boolean).join('<br>')||'<span class="z">구매 없음</span>';
+  function drawB(){
+    document.querySelectorAll('#sa [data-dir]').forEach(b=>b.classList.toggle('on',b.dataset.dir===st.dir));$('stk').checked=st.stk;$('low').checked=st.low;
+    $('dirn').textContent=st.dir==='c'?'고객이 사는 차종에서 비어 있는 카테고리를 찾습니다':'재고가 있는 제품을 살 만한 고객을 찾습니다';
+    const {out,CF}=opps();OPS=out;let h='';
+    const xb=`<span class="mu" id="sn"></span><button type="button" class="btn" id="xb">⬇ 엑셀</button>`;
+    if(st.dir==='c'){
+      const all=[];CF.forEach((m,ci)=>m.forEach((o,v)=>{if(st.low||o.cf<2)all.push({c:D.customers[ci],v,o});}));all.sort((a,b)=>b.o.amt-a.o.amt||a.o.cf-b.o.cf);
+      const top=all.slice(0,15),cats=['rotula','terminal_ext','terminal_int','horquilla','tornillo','buje'].filter(k=>!F.k.size||F.k.has(k));
+      if(cats.length&&top.length)h+=`<div class="card"><h2>고객 × 차종 카테고리 지도</h2><p class="mu">최근 12개월 관련 매출이 큰 순서${all.length>15?' · 상위 15개':''}</p><div class="sc"><table class="mx"><thead><tr><th>고객 · 차종</th>${cats.map(k=>`<th>${esc(CAT[k])}</th>`).join('')}</tr></thead><tbody>${top.map(r=>`<tr><td><b>${esc(r.c.name)}</b> · ${esc(D.vehicles[r.v].name)}<br><span class="s2">$${nf(r.o.amt)} · 신뢰도 ${RANK[r.o.cf]}</span></td>${cats.map(k=>mapCell(r,k)).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+      const w=out.slice(0,NB);
+      h+=`<div class="card"><div class="r"><h2>제안 목록</h2><span class="mu">${nf(out.length)}건</span><span class="sp"></span>${xb}</div><div class="sc" style="margin-top:8px"><table class="op"><thead><tr><th>선택</th><th>순위</th><th>고객</th><th>제안 제품</th><th>차종</th><th>이유</th><th>이력</th><th class="n">가용재고</th></tr></thead><tbody>${w.map(o=>`<tr><td><input type="checkbox" data-op="${o.id}" ${sel.has(o.id)?'checked':''} aria-label="${esc(o.c.name+' '+o.g.code)}"></td><td><b>${o.gr}</b></td><td><b>${esc(o.c.name)}</b><br><span class="s2">${esc(o.c.rep)}</span></td><td class="w"><b>${esc(o.g.code)}</b><br><span class="s2">${esc(CAT[o.g.cat])}</span></td><td>${vTxt(o)}<br><span class="s2">신뢰도 ${RANK[o.best]}</span></td><td><span class="g ${WHY[o.why][1]}">${o.why}</span></td><td>${hist(o)}</td><td class="n w">${stock(o.g)}</td></tr>`).join('')||'<tr><td colspan="8">조건에 맞는 제안이 없습니다.</td></tr>'}</tbody></table></div>${out.length>w.length?`<div class="r" style="margin-top:8px"><button type="button" class="btn" id="moreB">더 보기</button></div>`:''}</div>`;
+    }else{
+      const by=new Map();out.forEach(o=>{if(!by.has(o.g.i))by.set(o.g.i,[]);by.get(o.g.i).push(o);});
+      const y=D.months[D.months.length-12],sold=new Map();L.forEach(l=>{if(l.m<y||!D.customers[l.c].ok)return;const g=GP[l.p].i;let s=sold.get(g);if(!s)sold.set(g,s={q:0,c:new Set()});s.q+=l.q;s.c.add(l.c);});
+      const gs=[...by.entries()].map(([i,o])=>({g:G[i],o,s:sold.get(i)})).sort((a,b)=>b.g.av-a.g.av||b.o.length-a.o.length),w=gs.slice(0,NB);
+      h+=`<div class="card"><div class="r"><h2>재고가 있고 제안할 고객이 있는 제품</h2><span class="mu">가용재고가 많은 순서 · 제품 ${nf(gs.length)}개</span><span class="sp"></span>${xb}</div><div class="sc" style="margin-top:8px"><table class="op"><thead><tr><th>제품</th><th>차종</th><th class="n">가용재고</th><th class="n">최근 12개월 판매</th><th>제안할 고객</th></tr></thead><tbody>${w.map(x=>`<tr><td class="w"><b>${esc(x.g.code)}</b><br><span class="s2">${esc(CAT[x.g.cat])}</span></td><td>${vTxt({vs:[...new Set(x.o.flatMap(o=>o.vs))]})}</td><td class="n w">${stock(x.g)}</td><td class="n">${nf(x.s?x.s.q:0)}<br><span class="s2">고객 ${x.s?x.s.c.size:0}</span></td><td><div class="r">${x.o.slice(0,12).map(o=>`<label class="ck" style="margin-right:10px"><input type="checkbox" data-op="${o.id}" ${sel.has(o.id)?'checked':''}><b>${esc(o.c.name)}</b> <span class="g ${WHY[o.why][1]}">${o.why}</span></label>`).join('')}${x.o.length>12?`<span class="mu">외 ${x.o.length-12}곳</span>`:''}</div></td></tr>`).join('')||'<tr><td colspan="5">조건에 맞는 제품이 없습니다.</td></tr>'}</tbody></table></div>${gs.length>w.length?`<div class="r" style="margin-top:8px"><button type="button" class="btn" id="moreB">더 보기</button></div>`:''}</div>`;
+    }
+    $('pbody').innerHTML=h;selN();}
+  function mapCell(r,k){
+    const gs=G.filter(g=>g.cat===k&&!noOffer(g)&&g.ps.some(p=>p.sv0.includes(r.v)));if(!gs.length)return '<td class="z">제품 없음</td>';
+    let last='',q=0,av=0,inc=0,live=0;gs.forEach(g=>{const key=r.c.i+'|'+g.i,h=H.get(key),u=QU.get(key);if(h){q+=h.q;if(h.last>last)last=h.last;}if(u&&u.live)live=1;av+=g.av;inc+=g.inc;});
+    if(last&&last>=cutoff)return `<td><span class="g ok">구매 중</span><br><span class="s2">${nf(q)}개 · ${last}</span></td>`;
+    if(live)return `<td><span class="g li">견적 진행 중</span><br><span class="s2">가용 ${nf(av)}</span></td>`;
+    return `<td><span class="g ${av>0?'go':inc>0?'wt':'no'}">${av>0?(last?'재구매 제안':'제안'):inc>0?'입고 후 제안':'재고 없음'}</span><br><span class="s2">${last?'마지막 '+last:'산 적 없음'} · 가용 ${nf(av)}</span></td>`;}
+  function selN(){const n=OPS.filter(o=>sel.has(o.id)).length;if($('sn'))$('sn').textContent=n?`${n}건 선택 — 선택한 것만 엑셀로`:'';}
+
+  // ---------------- 엑셀 ----------------
+  function xlsx(){return window.XLSX?Promise.resolve(window.XLSX):new Promise((ok,no)=>{const s=document.createElement('script');s.src=XLSX_URL;s.onload=()=>window.XLSX?ok(window.XLSX):no(new Error('xlsx'));s.onerror=()=>no(new Error('xlsx'));document.head.appendChild(s);});}
+  const condTxt=()=>['월 '+mSum(st.f.m)].concat(DK.filter(d=>d!=='m'&&st.f[d].length).map(d=>DN[d]+' '+st.f[d].map(x=>lab(d,x)).join(', ')),st.yr?['연식 '+st.yr]:[]).join(' · ');
+  async function save(name,sheet,aoa,wch){try{const X=await xlsx(),ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=wch.map(w=>({wch:w}));const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,sheet);X.writeFile(wb,name+'_'+D.today.replace(/-/g,'')+'.xlsx');}catch(e){console.error(e);say('엑셀을 만들지 못했습니다. 새로고침 후 다시 시도하세요.',1);}}
+  const rnd=x=>Math.round(x*100)/100;
+  function exA(){const {rows,cols,C,T,PR,PT,none}=PV,two=st.row2&&st.row2!==st.row;
+    const head=[DN[st.row],...(two?[DN[st.row2]]:[]),...cols.map(c=>String(lab(st.col,c))),'합계',st.cmp==='y'?'전년 같은 달':'직전 같은 기간'];
+    const aoa=[['판매분석 · '+ME[st.me]+' · '+condTxt()],[],head,...rows.map(r=>[...rowTxt(r.k).slice(0,two?2:1),...cols.map(c=>r.c.has(c)?rnd(get(r.c.get(c),st.me)):''),rnd(get(r.t,st.me)),none?'':rnd(get(PR.get(r.k),st.me))]),
+      ['전체 (중복 없음)',...(two?['']:[]),...cols.map(c=>rnd(get(C.get(c),st.me))),rnd(get(T,st.me)),none?'':rnd(get(PT,st.me))]];
+    save('refatrix_sales_analysis','판매분석',aoa,head.map((x,i)=>i<(two?2:1)?28:13));}
+  function exB(){const s=OPS.filter(o=>sel.has(o.id)),a=s.length?s:OPS,head=['순위','고객','영업담당','제안 제품','SYD','제품명','카테고리','차종','차종 신뢰도','이유','구매 수량','마지막 구매','못 판 수량','견적 수량','마지막 견적','가용재고','단위','운송중','도착 예정','같은 품목 다른 제품 구매 중'];
+    save('refatrix_sales_opportunities','제안 기회',[['제안 기회 · '+condTxt().replace(/^월 [^·]*( · )?/,'')],[],head,...a.map(o=>[o.gr,o.c.name,o.c.rep,o.g.code,o.g.ps.map(p=>p.syd).filter(Boolean).join(' / '),o.g.name,CAT[o.g.cat],o.vs.map(v=>D.vehicles[v].name).join(', '),RANK[o.best],o.why,o.h?o.h.q:'',o.h?o.h.last:'',o.lo||'',o.q?o.q.q:'',o.q?o.q.d:'',o.g.av,o.g.set?'세트':'개',o.g.inc||'',o.g.eta||'',o.alt?'예':''])],[6,28,16,14,20,28,20,40,10,12,10,12,10,10,12,10,7,9,12,12]);}
+
+  // ---------------- 그리기 · 이벤트 ----------------
+  function say(t,err){$('msg').textContent=t||'';$('msg').className='msg'+(err?' err':'')+(t?'':' hidden');}
+  function body(){sync();['a','b'].forEach(t=>{hide('p'+t,st.tab!==t);$('t'+t.toUpperCase()).setAttribute('aria-selected',String(st.tab===t));});if(st.tab==='a')drawA();else drawB();}
+  function draw(){drawF();body();}
+  const reset=()=>{NA=100;NB=50;st.drill=null;};
+  document.addEventListener('click',e=>{const t=e.target;if(!D||!t.closest)return;const b=t.closest('#sa button,#sa td.c');
+    if(!b){if(st.open&&!t.closest('#sa .f')){st.open='';drawF();}return;}
+    const d=b.dataset;
+    if(d.o){st.open=st.open===d.o?'':d.o;st.q='';drawF();if(st.open&&window.matchMedia&&matchMedia('(hover:hover)').matches)$('fq').focus();}
+    else if(d.mm){st.f.m=D.months.slice(-d.mm);reset();draw();}
+    else if(d.every){st.f[d.every]=[...new Set([...st.f[d.every],...matches(d.every)])];reset();draw();}
+    else if(d.clr){st.f[d.clr]=[];reset();draw();}
+    else if(d.x){st.f[d.x]=st.f[d.x].filter(v=>String(v)!==d.v);reset();draw();}
+    else if(d.all){DK.forEach(k=>{if(k!=='m')st.f[k]=[];});st.yr='';reset();draw();}
+    else if(d.t){st.tab=d.t;st.open='';draw();}
+    else if(d.dir){st.dir=d.dir;NB=50;body();}
+    else if(d.r!=null){const r=PV.rows[+d.r];st.drill={k:r.k,c:+d.c<0?null:PV.cols[+d.c]};drawD();if($('dr').scrollIntoView)$('dr').scrollIntoView({block:'nearest'});}
+    else if(b.id==='dx'){st.drill=null;drawD();}
+    else if(b.id==='moreA'){NA+=100;drawA();}else if(b.id==='moreB'){NB+=50;drawB();}
+    else if(b.id==='xa')exA();else if(b.id==='xb')exB();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&st.open){st.open='';drawF();}else if(e.key==='Enter'&&e.target.matches&&e.target.matches('#sa td.c'))e.target.click();});
+  document.addEventListener('input',e=>{const t=e.target;if(t.id==='fq'){st.q=t.value;$('ls').innerHTML=listHtml(st.open);}
+    else if(t.id==='yr'){const y=/^(19|20)\d\d$/.test(t.value)?t.value:'';if(y!==st.yr){st.yr=y;reset();drawChips();body();}}});
+  document.addEventListener('change',e=>{const t=e.target,d=t.dataset||{};if(!D)return;
+    if(d.d&&t.type==='checkbox'&&t.closest('#ls')){const v=val(d.d,t.value);st.f[d.d]=t.checked?[...st.f[d.d],v]:st.f[d.d].filter(x=>x!==v);reset();
+      const b=document.querySelector('#sa [data-o="'+d.d+'"].fb'),a=st.f[d.d];b.classList.toggle('on',a.length>0);b.querySelector('b').textContent=d.d==='m'?mSum(a):a.length?lab(d.d,a[0])+(a.length>1?' 외 '+(a.length-1):''):'전체';drawChips();body();}
+    else if(d.op){if(t.checked)sel.add(d.op);else sel.delete(d.op);selN();}
+    else if(t.id==='stk'||t.id==='low'){st[t.id]=t.checked;NB=50;body();}
+    else if(['row','row2','col','me','cmp'].includes(t.id)){st[t.id]=t.value;reset();body();}});
+
+  // ---------------- 불러오기 ----------------
+  function session(){
+    try{const o=JSON.parse(sessionStorage.getItem('refatrix_session')||'null');if(o&&o.token)return o;}catch(e){}
+    try{const p=new URLSearchParams(location.hash.slice(1)),token=p.get('token');if(token){const o={token,api:p.get('api')||'',user:JSON.parse(p.get('user')||'{}')};try{sessionStorage.setItem('refatrix_session',JSON.stringify(o));}catch(e){}return o;}}catch(e){}
+    return null;}
+  async function load(){
+    ses=session();if(!ses){location.replace('refatrix-portal.html');return;}
+    const api=(ses.api||'https://refatrix-production.up.railway.app').replace(/\/+$/,'');
+    try{const r=await fetch(api+'/api/sales-analysis',{headers:{Authorization:'Bearer '+ses.token}}),d=await r.json().catch(()=>({}));
+      if(r.status===401){say('로그인이 만료되었습니다. 포털에서 다시 로그인하세요.',1);return;}
+      if(r.status===403){say('판매분석은 매출 또는 견적 권한이 있어야 볼 수 있습니다.',1);return;}
+      if(r.status===404){say('서버가 아직 새 버전이 아닙니다. 백엔드 배포 후 다시 여세요.',1);return;}
+      if(!r.ok||d.error){say('불러오기 실패: '+(d.error||r.status),1);return;}
+      prep(d);$('who').textContent=(ses.user&&ses.user.name?ses.user.name+' · ':'')+(d.scope==='all'?'전체 고객':'내 팀 고객');
+      say('');hide('main',false);draw();
+    }catch(e){console.error(e);say('서버에 연결할 수 없습니다.',1);}}
+  window.__sa={st,get D(){return D;},get OPS(){return OPS;},get PV(){return PV;},draw};   // 테스트용
+  load();
+})();
+</script>
+<script src="refatrix-nav.js?v=20261231sa"></script>
+</body>
+</html>

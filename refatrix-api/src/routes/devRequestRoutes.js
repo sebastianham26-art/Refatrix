@@ -14,6 +14,7 @@ import { devOfferInfo, devOfferState, createDevOfferSheets } from '../devOffer.j
 import { poColumnReady, poSelectFrag } from '../quoteBuild.js';
 import { xrefMasterReady, normBrand, COMPETITOR_BRANDS, normCode as xmNorm } from '../xrefMaster.js';
 import { bawReady } from '../bawCodes.js';   // 1214 · 제품 BAW 칸(0385)   // 0325 · 브랜드 · 자동 검수 결과
+import { notPromoSql } from '../quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 function d10(d) { if (!d) return null; if (d instanceof Date) return d.toISOString().slice(0, 10); return String(d).slice(0, 10); }
 function daysBetween(a, b) {
@@ -532,7 +533,7 @@ export default async function devRequestRoutes(app) {
     const ql = (await query(
       `SELECT ql.stock_flag AS flag, COUNT(*)::int AS sku, COALESCE(SUM(ql.qty),0)::numeric AS qty
          FROM quote_lines ql JOIN quotes q ON q.id=ql.quote_id
-        WHERE q.deleted_at IS NULL AND q.status <> 'delete_pending' AND to_char(q.quote_date,'YYYY-MM') = ANY($1)
+        WHERE q.deleted_at IS NULL AND q.status <> 'delete_pending' AND ${notPromoSql('q')} AND to_char(q.quote_date,'YYYY-MM') = ANY($1)
         GROUP BY ql.stock_flag`, [months])).rows;
     const flag = { ok: { sku: 0, qty: 0 }, low_stock: { sku: 0, qty: 0 }, not_found: { sku: 0, qty: 0 } };
     let reqSku = 0, reqQty = 0;
@@ -603,7 +604,7 @@ export default async function devRequestRoutes(app) {
            LEFT JOIN users ou ON ou.id=c.owner_id
            LEFT JOIN quote_packing_docs pd ON pd.quote_id=q.id
            LEFT JOIN sales_invoices si ON si.id=q.invoice_id
-          WHERE q.deleted_at IS NULL AND q.status <> 'delete_pending'${otc}
+          WHERE q.deleted_at IS NULL AND q.status <> 'delete_pending' AND ${notPromoSql('q')}${otc}
           GROUP BY q.id, q.quote_no, q.quote_date, c.name, q.status, q.created_at,
                    q.packing_printed_at, q.packing_due_at, q.invoice_id,
                    q.packed_at, si.id, si.created_at, si.sat_no, si.sat_entered_at, si.due_date, si.total_mxn,
@@ -654,7 +655,7 @@ export default async function devRequestRoutes(app) {
               COUNT(*)::int AS sku, COALESCE(SUM(ql.qty),0)::numeric AS qty, COALESCE(SUM(ql.line_total),0)::numeric AS amt
          FROM quote_lines ql JOIN quotes q ON q.id=ql.quote_id
          LEFT JOIN customers c ON c.id=q.customer_id
-        WHERE q.deleted_at IS NULL AND q.status <> 'delete_pending' AND to_char(q.quote_date,'YYYY-MM') = ANY($1)${mtc}
+        WHERE q.deleted_at IS NULL AND q.status <> 'delete_pending' AND ${notPromoSql('q')} AND to_char(q.quote_date,'YYYY-MM') = ANY($1)${mtc}
         GROUP BY 1,2`, margs)).rows;
     const map = {};
     for (const m of months) map[m] = { ym: m, label: m, req_sku: 0, req_qty: 0, ok_sku: 0, ok_qty: 0, short_sku: 0, short_qty: 0, dev_sku: 0, dev_qty: 0, ok_amt: 0, short_amt: 0 };
@@ -735,7 +736,7 @@ export default async function devRequestRoutes(app) {
               COALESCE(SUM(ql.qty) FILTER (WHERE ql.stock_flag='not_found'),0)::numeric AS dev_qty
          FROM quotes q JOIN quote_lines ql ON ql.quote_id=q.id
          LEFT JOIN customers c ON c.id=q.customer_id
-        WHERE q.deleted_at IS NULL AND q.status <> 'delete_pending' AND to_char(q.quote_date,'YYYY-MM') = ANY($1)${ftc}
+        WHERE q.deleted_at IS NULL AND q.status <> 'delete_pending' AND ${notPromoSql('q')} AND to_char(q.quote_date,'YYYY-MM') = ANY($1)${ftc}
         GROUP BY q.id, q.quote_no, q.quote_date, q.invoice_id, c.name, q.guest_name, q.customer_id
         ORDER BY q.quote_date DESC, q.id DESC`, fargs)).rows;
     return {
@@ -807,7 +808,7 @@ export default async function devRequestRoutes(app) {
               COUNT(*) FILTER (WHERE ql.stock_flag='ok')::int AS ok_sku,
               COALESCE(SUM(ql.qty) FILTER (WHERE ql.stock_flag='ok'),0)::numeric AS ok_qty
          FROM quotes q JOIN quote_lines ql ON ql.quote_id=q.id LEFT JOIN customers c ON c.id=q.customer_id
-        WHERE q.deleted_at IS NULL AND q.status IN ('draft','confirmed')
+        WHERE q.deleted_at IS NULL AND q.status IN ('draft','confirmed') AND ${notPromoSql('q')}
               AND (to_char(q.quote_date,'YYYY-MM') = ANY($1) OR ${like ? 'TRUE' : 'FALSE'})${aTeam}${aSearch}
         GROUP BY q.id, q.quote_no, q.quote_date, ${poReady ? 'q.customer_po_no, ' : ''}c.name, q.guest_name, q.customer_id
         HAVING COUNT(*) FILTER (WHERE ql.stock_flag='ok') > 0

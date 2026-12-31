@@ -379,7 +379,7 @@ export default async function stockRoutes(app) {
         ctr_code: r.ctr_code, product_name: r.product_name,
         move_type: r.move_type, qty: Number(r.qty), unit_cost_mxn: r.unit_cost_mxn != null ? Number(r.unit_cost_mxn) : null,
         ref: r.ref, note: r.note, moved_at: r.moved_at,
-        origin: r.sales_invoice_id ? '매출' : (r.batch_id ? '수입' : (r.source === 'manual' ? '수동' : '기타')),
+        origin: r.sales_invoice_id ? '매출' : (r.batch_id ? '수입' : (r.source === 'manual' ? '수동' : (r.source === 'promo' ? '판촉' : '기타'))),
         created_by_name: r.created_by_name || null,
         customer_name: r.customer_name || null, sat_no: r.sat_no || null,
       })),

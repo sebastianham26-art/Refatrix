@@ -1,3 +1,4 @@
+import { isPromoSel } from './quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 // =====================================================================
 // Refatrix ERP · quoteShortage.js — 견적 부족분을 **견적 저장 즉시** 부족분 대장(stock_shortages)에 기록
 //   2026-10-15 · 디렉터 지시
@@ -46,7 +47,7 @@ export async function syncQuoteShortages(c, quoteId, opt = {}) {
   const mode = opt.mode === 'convert' ? 'convert' : 'live';
   const out = { open: 0, cancelled: 0, created: 0 };
   const q = (await c.query(
-    `SELECT id, quote_no, customer_id, status, deleted_at, created_by FROM quotes WHERE id=$1`, [quoteId])).rows[0];
+    `SELECT id, quote_no, customer_id, status, deleted_at, created_by, ${isPromoSel('q')} AS is_promo FROM quotes q WHERE id=$1`, [quoteId])).rows[0];
   if (!q) return { ...out, skipped: 'not_found' };
   if (mode === 'live' && (q.deleted_at || !LIVE.includes(q.status))) return { ...out, skipped: 'not_live' };
 
@@ -60,7 +61,8 @@ export async function syncQuoteShortages(c, quoteId, opt = {}) {
     `SELECT product_id, qty, reserved_qty, final_price
        FROM quote_lines WHERE quote_id=$1 AND product_id IS NOT NULL`, [quoteId])).rows;
   const agg = new Map();
-  for (const l of lines) {
+  // 0414 · 판촉물(비매출) 견적의 모자란 수량은 판매 기회 손실이 아니다 — 새로 적지 않고, 판매 견적일 때 적힌 행은 정리한다.
+  for (const l of (q.is_promo ? [] : lines)) {
     const pid = Number(l.product_id);
     const qty = Number(l.qty) || 0;
     const resv = Math.min(Math.max(Number(l.reserved_qty) || 0, 0), qty);

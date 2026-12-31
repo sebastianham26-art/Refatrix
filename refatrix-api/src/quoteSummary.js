@@ -6,9 +6,10 @@
 // =====================================================================
 import { query } from './db.js';
 import { fobCostBasis } from './priceMaster.js';
+import { notPromoSql } from './quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 export async function computeQuoteSummary({ yms = [], all = false, scope = null } = {}, q = query) {
-  const args = []; const conds = [`q.deleted_at IS NULL`, `q.status IN ('draft','confirmed','converted','expired')`];
+  const args = []; const conds = [`q.deleted_at IS NULL`, notPromoSql('q'), `q.status IN ('draft','confirmed','converted','expired')`];
   if (!all) {
     if (!yms.length) return { period: [], empty: true };
     args.push([...new Set(yms)]); conds.push(`to_char(q.quote_date, 'YYYY-MM') = ANY($${args.length}::text[])`);

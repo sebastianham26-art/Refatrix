@@ -25,6 +25,7 @@ import { query } from './db.js';
 import { sendWaText, sendWaTemplate, sendWaImageTemplate, sendWaImage, sendWaTemplateParams, uploadWaMedia, waApiReady } from './waSend.js';
 import { windowState } from './waWebhook.js';
 import { computeQuoteSummary } from './quoteSummary.js';   // 0257 · 당월 요약(KPI 7칸)
+import { notPromoSql } from './quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 export const MAX_ATTEMPTS = 3;
 export const LOOKBACK_HOURS = 24;
@@ -468,7 +469,7 @@ export async function runQuoteNotifyJob({ q = query } = {}) {
   if (!rc.length) return { skipped: 'no_recipients' };
   const ids = (await q(
     `SELECT q.id FROM quotes q
-      WHERE q.deleted_at IS NULL AND q.status NOT IN ('pricelist','cancelled')
+      WHERE q.deleted_at IS NULL AND q.status NOT IN ('pricelist','cancelled') AND ${notPromoSql('q')}
         AND q.created_at > now() - ($1 || ' hours')::interval
         AND q.created_at >= (SELECT min(created_at) FROM quote_wa_recipients WHERE active AND deleted_at IS NULL)
         AND EXISTS (SELECT 1 FROM quote_wa_recipients r

@@ -8,6 +8,7 @@
 import { query } from './db.js';
 import { visibleTeamIds } from './teams.js';
 import { ORDER_WINDOW_DAYS, ORDER_WAIT_STATUSES } from './processWindow.js';
+import { notPromoSql } from './quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 // 단계별 "현재 대기" 코호트 — 팀 가시성(visibleTeamIds) 적용. wbr·portal 공용 단일 기준.
 //   각 단계 = 지금 그 단계에 막혀있는(아직 안 끝난) 건. 월 무관(시점 기준).
@@ -31,7 +32,7 @@ export async function buildStageCohorts(perm, reqTeam, opts = {}) {
     `SELECT q.created_at, q.total_mxn AS amount, c.name AS customer_name, (SELECT COUNT(*) FROM quote_lines ql WHERE ql.quote_id=q.id) AS sku_count, (SELECT COALESCE(SUM(ql.qty),0) FROM quote_lines ql WHERE ql.quote_id=q.id) AS total_qty
        FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id
       WHERE q.deleted_at IS NULL AND q.status IN (${ORDER_WAIT_STATUSES.map((s) => `'${s}'`).join(',')})
-        AND q.packing_printed_at IS NULL
+        AND q.packing_printed_at IS NULL AND ${notPromoSql('q')}
         AND q.created_at >= now() - (${ORDER_WINDOW_DAYS} || ' days')::interval${tcl}`, a)).rows;
 
   a = []; tcl = tc(a);
@@ -39,7 +40,7 @@ export async function buildStageCohorts(perm, reqTeam, opts = {}) {
   cohorts.packing = (await query(
     `SELECT COALESCE((SELECT MIN(occurred_at) FROM audit_log WHERE action='print' AND target='packing_print' AND detail->>'quote_id' = q.id::text), q.packing_printed_at) AS packing_printed_at, q.packing_due_at, q.total_mxn AS amount, c.name AS customer_name, (SELECT COUNT(*) FROM quote_lines ql WHERE ql.quote_id=q.id) AS sku_count, (SELECT COALESCE(SUM(ql.qty),0) FROM quote_lines ql WHERE ql.quote_id=q.id) AS total_qty
        FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id
-      WHERE q.deleted_at IS NULL AND q.packing_printed_at IS NOT NULL AND q.status <> 'converted'
+      WHERE q.deleted_at IS NULL AND q.packing_printed_at IS NOT NULL AND q.status <> 'converted' AND ${notPromoSql('q')}
         AND NOT EXISTS (SELECT 1 FROM quote_packing_docs pd WHERE pd.quote_id=q.id)${tcl}`, a)).rows;
 
   a = []; tcl = tc(a);

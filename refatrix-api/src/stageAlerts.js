@@ -13,6 +13,7 @@
 import { query } from './db.js';
 import { computeQuoteStage } from './quoteStage.js';
 import { mxTodayStr } from './workingHours.js';
+import { notPromoSql } from './quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 const ALERT_WARN_TYPES = new Set(['created', 'printing', 'await_sat', 'await_collect']);
 
@@ -40,7 +41,7 @@ export async function sweepStageAlerts() {
        LEFT JOIN quote_packing_docs pd ON pd.quote_id=q.id
        LEFT JOIN sales_invoices si ON si.id=q.invoice_id
       WHERE q.deleted_at IS NULL
-        AND q.status NOT IN ('cancelled','expired','delete_pending')
+        AND q.status NOT IN ('cancelled','expired','delete_pending') AND ${notPromoSql('q')}
         AND (q.quote_date >= (CURRENT_DATE - INTERVAL '180 days')
              OR q.id IN (SELECT quote_id FROM quote_stage_alerts WHERE resolved_at IS NULL))
       ORDER BY q.id

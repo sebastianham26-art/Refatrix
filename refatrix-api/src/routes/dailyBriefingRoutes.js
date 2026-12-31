@@ -25,6 +25,7 @@ import { buildStageCohorts } from '../stageCohorts.js';
 import { mxTodayStr, MX_OFFSET_MIN } from '../workingHours.js';
 import { getUsdMxnRate } from '../fx.js';
 import { briefingViewer } from '../briefingShare.js';
+import { notPromoSql } from '../quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 // ── 포맷 헬퍼(서버측 한국어 문장 조립용) ──
 function n(v) { return Number(v) || 0; }
@@ -111,7 +112,7 @@ async function sectionQuotes(mxYesterday) {
   const rows = (await query(
     `SELECT q.total_mxn, q.sku_count, q.total_qty, q.customer_id, q.guest_name, c.name AS customer_name
        FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id
-      WHERE q.deleted_at IS NULL AND q.status <> 'pricelist' AND q.quote_date = $1
+      WHERE q.deleted_at IS NULL AND q.status <> 'pricelist' AND ${notPromoSql('q')} AND q.quote_date = $1
       ORDER BY q.id`, [mxYesterday])).rows;
   const cnt = rows.length;
   let sku = 0, tqty = 0, amt = 0;

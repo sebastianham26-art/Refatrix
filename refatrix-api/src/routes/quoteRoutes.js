@@ -45,6 +45,7 @@ import { rackStockReady, quotePicks, snapshotQuotePicks, rackMap } from '../rack
 import { ACTIVE_RESERVATION_SQL } from '../reservations.js';   // 2026-11-05 avl · 미리보기 가용 = 저장 예약과 같은 정의
 import { pairHints } from '../lrPair.js';   // 2026-10-20 · L/R 짝맞춤 안내(막지 않음)   // 0245 · 피킹 위치(fast moving 우선)
 import { normBrand, xrefMasterReady } from '../xrefMaster.js';   // 0325 · 붙여넣기 브랜드 · 크로스레퍼런스
+import { promoReady, preparePromoLines, promoBadCodes, promoFail, PromoError, isPromoSel, notPromoSql, PROMO_MIGRATION_NOTE } from '../quotePromo.js';   // 0414 · 판촉물(비매출) 견적
 import { plQty } from '../quoteQtyCols.js';   // 2026-10-22 · 견적 엑셀 수량열 4종(가용·운송중·생산중)
 
 // 0235 · 견적의 판매 영업사원. 독점 중이면 독점권자로 고정, 영업이 남의 독점 고객 견적을 만들면 차단.
@@ -59,6 +60,9 @@ async function stampQuoteSeller(c, quoteId, sellerId) {
   if (!(await exclusivityReady())) return;
   await c.query(`UPDATE quotes SET seller_id=$1 WHERE id=$2`, [sellerId || null, quoteId]);
 }
+
+// 0414 · 판촉 출고 확정된 견적은 내용이 잠긴다(바꾸려면 출고 취소부터)
+const PROMO_DONE = { error: 'promo_issued', note: '판촉 출고가 확정된 견적입니다. 바꾸려면 디렉터가 「출고 취소」를 먼저 하세요.' };
 
 export default async function quoteRoutes(app) {
   // 0245 · 포장작업지시서에 오르는 줄(= 전환 미리보기 ① 즉시 매출과 같은 판정) → [{product_id, qty}]
@@ -216,8 +220,10 @@ export default async function quoteRoutes(app) {
   // 견적 줄 계산 미리보기 (저장 없이): body { customer_id, lines:[{code, product_id?, qty}] }
   app.post('/api/quotes/preview', { preHandler: [authGuard, requirePageEditAny(['quote','sales'])] }, async (req) => {
     const b = req.body || {};
+    const isPromo = b.is_promo === true;   // 0414 · 판촉물(비매출) — 금액 0 으로 보여준다
     let discountRate = 0;
-    if (b.customer_id) {
+    if (isPromo) discountRate = 0;
+    else if (b.customer_id) {
       const cust = (await query(`SELECT discount FROM customers WHERE id=$1 AND deleted_at IS NULL`, [Number(b.customer_id)])).rows[0];
       discountRate = cust ? Number(cust.discount) || 0 : 0;
     } else if (b.discount_rate != null && b.discount_rate !== '') {
@@ -289,7 +295,7 @@ export default async function quoteRoutes(app) {
       if (!prod) { out.push({ input_code: ln.code, qty, stock_flag: 'not_found', matched: false, input_brand: inBrand }); continue; }
       const sydRows = (await query(`SELECT syd_code FROM product_syd_codes WHERE product_id=$1`, [prod.id])).rows.map((x) => x.syd_code);
       const oeItems = (await oeByProduct([prod.id])).get(Number(prod.id)) || [];   // 0228
-      const calc = computeQuoteLine({ listPrice: prod.list_price, discountRate, qty, ivaRate });
+      const calc = computeQuoteLine({ listPrice: isPromo ? 0 : prod.list_price, discountRate, qty, ivaRate });
       const pidN = Number(prod.id);
       const physical = prod.stock_qty != null ? Number(prod.stock_qty) : null;
       let avail = physical, resvOther = 0, resvHolders = [], usedBefore = 0;
@@ -306,7 +312,7 @@ export default async function quoteRoutes(app) {
         syd_codes: sydRows, product_name: prod.name, app_text: prod.app, qty,
         oe_codes: oeItems.map(oeToken),                 // 0228 — 전체(FOR·SYD 표기 포함, 화면용)
         oe_ref: customerOeText(oeItems),                // 0228 — 고객 견적서 「Referencia OE」(직접 OE 만)
-        list_price: round2(prod.list_price), discount_rate: discountRate,
+        list_price: isPromo ? 0 : round2(prod.list_price), discount_rate: discountRate,
         final_price: calc.finalPrice, line_subtotal: calc.lineSubtotal, line_iva: calc.lineIva, line_total: calc.lineTotal,
         avail_stock: avail, stock_flag: stockFlag({ matched: true, qty, availStock: avail }),
         incoming_qty: Number(prod.incoming_qty) || 0,
@@ -332,7 +338,9 @@ export default async function quoteRoutes(app) {
     try {
       if (await dimsReady()) ship = await shipForProducts(query, out.filter((l) => !l.ambiguous).map((l) => ({ product_id: l.matched ? l.product_id : null, qty: l.qty })));
     } catch (e) { ship = null; try { console.error('[quotes/preview] ship', e.message); } catch (_) {} }
-    return { discountRate, ivaRate, lines: out, totals, pair_hints, kits, ...(ship ? { ship } : {}),
+    return { discountRate, ivaRate, lines: out, totals, pair_hints, kits,
+      is_promo: isPromo, ...(isPromo ? { promo_bad: promoBadCodes(out) } : {}),   // 0414
+      ...(ship ? { ship } : {}),
       ...(kitExpanded ? { input_lines: inLines.map((l) => ({ code: l.code, product_id: l.product_id || null, qty: l.qty, ...(l.kit_no ? { kit_no: l.kit_no } : {}), ...(l.brand ? { brand: l.brand } : {}) })) } : {}) };
   });
 
@@ -447,7 +455,11 @@ export default async function quoteRoutes(app) {
       discountRate = Number(cust.discount) || 0;
     }
     const ivaRate = 16;
-    const qsel = await quoteSeller(customerId, b.seller_id, req.ctx.perm);
+    // 0414 · 판촉물(비매출) — 매출이 아니므로 영업사원 독점 판정을 하지 않고 할인율도 쓰지 않는다.
+    const isPromo = b.is_promo === true;
+    if (isPromo && !(await promoReady())) return reply.code(503).send({ error: 'migration_required', migration: '0414', note: PROMO_MIGRATION_NOTE });
+    if (isPromo) discountRate = 0;
+    const qsel = isPromo ? { ok: true, seller_id: null } : await quoteSeller(customerId, b.seller_id, req.ctx.perm);
     if (!qsel.ok) return reply.code(qsel.code || 409).send({ error: qsel.error, note: qsel.note, holder: qsel.holder || null });
     // 0224 — 비활성(판매중단) SKU 가 섞여 있어도 **거절하지 않고 접수한다.**
     //
@@ -461,10 +473,12 @@ export default async function quoteRoutes(app) {
     // 0225 · 고객 PO번호 — 마이그레이션 전이면 조용히 건너뛴다(견적 저장 자체는 막지 않는다).
     const poNo = normalizePoNo(b.customer_po_no);
     const poReady = await poColumnReady();
-    const result = await withTx(async (c) => {
+    let result;
+    try { result = await withTx(async (c) => {
       const year = (b.quote_date ? String(b.quote_date).slice(0, 4) : String(new Date().getFullYear()));
       const quoteNo = await nextQuoteNo(c, year);
-      const lines = await buildLines(discountRate, ivaRate, Array.isArray(b.lines) ? b.lines : []);
+      let lines = await buildLines(discountRate, ivaRate, Array.isArray(b.lines) ? b.lines : []);
+      if (isPromo) lines = preparePromoLines(lines);   // 0414 · PRO 품목만 · 단가 0
       const totals = computeQuoteTotals(lines.filter((l) => l.product_id).map((l) => ({ lineSubtotal: l.line_subtotal, lineIva: l.line_iva, lineTotal: l.line_total, qty: l.qty })));
       const q = (await c.query(
         `INSERT INTO quotes (quote_no, customer_id, guest_name, quote_date, discount_rate, iva_rate, memo, status, subtotal_mxn, iva_mxn, total_mxn, total_qty, sku_count, created_by, reserve_expires_at${poReady ? ', customer_po_no' : ''})
@@ -473,6 +487,7 @@ export default async function quoteRoutes(app) {
           ? [quoteNo, customerId, guestName, b.quote_date || null, discountRate, ivaRate, b.memo || null, totals.subtotal, totals.iva, totals.total, totals.totalQty, totals.skuCount, req.ctx.perm.userId, poNo, reserveExpiresAt(new Date())]
           : [quoteNo, customerId, guestName, b.quote_date || null, discountRate, ivaRate, b.memo || null, totals.subtotal, totals.iva, totals.total, totals.totalQty, totals.skuCount, req.ctx.perm.userId, reserveExpiresAt(new Date())])).rows[0];
       await stampQuoteSeller(c, q.id, qsel.seller_id);
+      if (isPromo) await c.query(`UPDATE quotes SET is_promo=true WHERE id=$1`, [q.id]);   // 0414 — 부족분 동기화보다 먼저
       for (const l of lines) {
         await c.query(
           `INSERT INTO quote_lines (quote_id, line_no, product_id, input_code, ctr_code, syd_codes, product_name, app_text, qty, list_price, discount_rate, final_price, line_subtotal, line_iva, line_total, avail_stock, stock_flag, issue)
@@ -487,10 +502,10 @@ export default async function quoteRoutes(app) {
       await recordQuoteDevDemand(c, q.id, { userId: req.ctx.perm.userId });
       const devLines = await quoteDevLines(c, q.id);
       return { ...q, lines, devLines };
-    });
-    await logEvent({ userId: req.ctx.perm.userId, action: 'create', target: `quote:${result.id}` });
-    kickQuoteNotify(result.id, app);   // 0256 · 응답 뒤 지정 수신자에게 WhatsApp(기다리지 않음)
-    if (customerId) {
+    }); } catch (e) { return promoFail(reply, e); }
+    await logEvent({ userId: req.ctx.perm.userId, action: 'create', target: `quote:${result.id}`, ...(isPromo ? { detail: { is_promo: true } } : {}) });
+    if (!isPromo) kickQuoteNotify(result.id, app);   // 0256 · 응답 뒤 지정 수신자에게 WhatsApp(기다리지 않음) · 0414 판촉물은 알리지 않음
+    if (customerId && !isPromo) {
       // 단계 자동 전진(전진만): 이름입력으로 신규 자동등록된 미등록 고객 → 접촉(20),
       //  기존 등록 고객(선택 또는 동명 재사용) 견적 작성 → 견적(30).
       const isNewGuest = !!(autoCustomer && autoCustomer.created);
@@ -516,7 +531,7 @@ export default async function quoteRoutes(app) {
     } catch (_) { shortLines = []; }
     const inactiveLines = (result.lines || []).filter((l) => l.issue === 'inactive')
       .map((l) => ({ line_no: l.line_no, code: l.ctr_code || l.input_code, name: l.product_name }));
-    return { id: result.id, quote_no: result.quote_no, customer_id: customerId || null, auto_customer: autoCustomer,
+    return { id: result.id, quote_no: result.quote_no, customer_id: customerId || null, auto_customer: autoCustomer, is_promo: isPromo,
       customer_po_no: poReady ? poNo : null,
       // 마이그레이션 전에 PO 를 보냈다면 **말해 준다.** 조용히 버리면 영업사원은 넣은 줄 안다.
       po_pending_migration: (!poReady && !!poNo) || undefined,
@@ -531,14 +546,20 @@ export default async function quoteRoutes(app) {
   app.put('/api/quotes/:id', { preHandler: [authGuard, requirePageEditAny(['quote','sales'])] }, async (req, reply) => {
     const id = Number(req.params.id);
     const b = req.body || {};
-    const q = (await query(`SELECT status, customer_id, created_at FROM quotes WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
+    const q = (await query(`SELECT status, customer_id, created_at, packing_printed_at, ${isPromoSel('q')} AS is_promo FROM quotes q WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!q) return reply.code(404).send({ error: 'not_found' });
     if (q.status === 'converted') return reply.code(409).send({ error: 'already_converted' });
+    if (q.status === 'promo_issued') return reply.code(409).send(PROMO_DONE);
+    // 0414 · 판촉물 체크는 **보내 왔을 때만** 바꾼다. 포장지시서를 출력한 뒤에는 바꿀 수 없다.
+    const isPromo = typeof b.is_promo === 'boolean' ? b.is_promo : q.is_promo;
+    if (isPromo && !(await promoReady())) return reply.code(503).send({ error: 'migration_required', migration: '0414', note: PROMO_MIGRATION_NOTE });
+    const promoFlip = isPromo !== q.is_promo;
+    if (promoFlip && q.packing_printed_at) return reply.code(409).send({ error: 'promo_locked', note: '포장작업지시서를 출력한 뒤에는 판매/판촉물 구분을 바꿀 수 없습니다.' });
     const customerId = Number(b.customer_id) || q.customer_id;
     const cust = (await query(`SELECT discount FROM customers WHERE id=$1`, [customerId])).rows[0];
-    const discountRate = cust ? Number(cust.discount) || 0 : 0;
+    const discountRate = isPromo ? 0 : (cust ? Number(cust.discount) || 0 : 0);
     const ivaRate = 16;
-    const qsel = await quoteSeller(customerId, b.seller_id, req.ctx.perm);
+    const qsel = isPromo ? { ok: true, seller_id: null } : await quoteSeller(customerId, b.seller_id, req.ctx.perm);
     if (!qsel.ok) return reply.code(qsel.code || 409).send({ error: qsel.error, note: qsel.note, holder: qsel.holder || null });
     // 0179/0224 — 이미 이 견적에 들어 있던 SKU 는 비활성이어도 **그대로** 둔다.
     //   비활성 전에 확정된 오더를 계속 정리할 수 있어야 하므로, 그 줄에는 issue 를 달지
@@ -550,9 +571,18 @@ export default async function quoteRoutes(app) {
       `SELECT DISTINCT product_id FROM quote_lines WHERE quote_id=$1 AND product_id IS NOT NULL`, [id]))
       .rows.map((r) => Number(r.product_id)));
     const poReady = await poColumnReady();
-    const flagged = await withTx(async (c) => {
+    let flagged;
+    try { flagged = await withTx(async (c) => {
       const hit = [];
-      const lines = await buildLines(discountRate, ivaRate, Array.isArray(b.lines) ? b.lines : []);
+      let lines = await buildLines(discountRate, ivaRate, Array.isArray(b.lines) ? b.lines : []);
+      if (isPromo) lines = preparePromoLines(lines);   // 0414
+      // 잠그고 다시 본다 — 그 사이 출고 확정·지시서 출력이 끝났으면 줄을 갈아 끼우면 안 된다
+      {
+        const cur = (await c.query(`SELECT status, packing_printed_at FROM quotes WHERE id=$1 FOR UPDATE`, [id])).rows[0];
+        if (cur && cur.status === 'promo_issued') throw new PromoError(409, PROMO_DONE);
+        if (promoFlip && cur && cur.packing_printed_at) throw new PromoError(409, { error: 'promo_locked', note: '포장작업지시서를 출력한 뒤에는 판매/판촉물 구분을 바꿀 수 없습니다.' });
+      }
+      if (promoFlip) await c.query(`UPDATE quotes SET is_promo=$1 WHERE id=$2`, [isPromo, id]);
       // 중단 시각과 견적 생성 시각을 비교한다. 「원래 있던 줄」이라도 견적 자체가
       // 중단 **이후**에 만들어졌다면(포털 수신 견적 등) 표시를 유지해야 한다 —
       // 안 그러면 수정 한 번으로 0원짜리 줄의 확정 잠금이 풀린다.
@@ -590,8 +620,8 @@ export default async function quoteRoutes(app) {
       await recordQuoteDevDemand(c, id, { userId: req.ctx.perm.userId });
       hit.devLines = await quoteDevLines(c, id);
       return hit;
-    });
-    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `quote:${id}` });
+    }); } catch (e) { return promoFail(reply, e); }
+    await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `quote:${id}`, ...(promoFlip ? { detail: { is_promo: isPromo } } : {}) });
     const devLines = flagged.devLines || [];
     return { ok: true, inactive_lines: [...flagged],
       inactive_note: flagged.length ? esInactiveNote(flagged) : null,
@@ -606,6 +636,7 @@ export default async function quoteRoutes(app) {
     const q = (await query(`SELECT status FROM quotes WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!q) return reply.code(404).send({ error: 'not_found' });
     if (q.status === 'converted') return reply.code(409).send({ error: 'already_converted' });
+    if (q.status === 'promo_issued') return reply.code(409).send(PROMO_DONE);   // 0414
     // 0220/0224b · **확정을 막는 것은 「해석 못 한 줄」뿐이다.**
     //   못 찾은 코드(not_found)·다중매칭(multi_match) 은 단가 0 으로 들어가고 합계에서도
     //   빠진다 — 그대로 확정하면 0원짜리 줄이 붙은 견적이 고객에게 나간다. 그건 계속 막는다.
@@ -717,7 +748,7 @@ export default async function quoteRoutes(app) {
     const conds = [`q.deleted_at IS NULL`]; const args = [];
     if (/^\d{4}-\d{2}-\d{2}$/.test(from)) { args.push(from); conds.push(`q.quote_date >= $${args.length}`); }
     if (/^\d{4}-\d{2}-\d{2}$/.test(to)) { args.push(to); conds.push(`q.quote_date <= $${args.length}`); }
-    if (['draft', 'confirmed', 'converted', 'cancelled', 'pricelist', 'expired'].includes(status)) { args.push(status); conds.push(`q.status=$${args.length}`); }
+    if (['draft', 'confirmed', 'converted', 'cancelled', 'pricelist', 'expired', 'promo_issued'].includes(status)) { args.push(status); conds.push(`q.status=$${args.length}`); }
     if (req.query.open === '1') conds.push(`q.status IN ('draft','confirmed')`);          // 견적후 미결
     if (req.query.guest === '1') conds.push(`q.customer_id IS NULL AND q.status IN ('draft','confirmed')`); // 불특정·미등록
     // 0225 · 한 칸 검색 — 견적번호 · 고객명 · 고객 PO번호.
@@ -780,6 +811,7 @@ export default async function quoteRoutes(app) {
       `SELECT q.id, q.quote_no, q.quote_date, q.status, q.subtotal_mxn, q.iva_mxn, q.total_mxn, q.total_qty, q.sku_count,
               q.invoice_id, q.guest_name, q.customer_id, q.created_by, q.reserve_expires_at, q.packing_printed_at, q.created_at,
               ${poSelectFrag(poReady)} AS customer_po_no,
+              ${isPromoSel('q')} AS is_promo, to_jsonb(q)->>'promo_issue_date' AS promo_issue_date,
               c.name AS customer_name, c.team_id,
               uc.name AS creator_name,
               (EXISTS(SELECT 1 FROM field_surveys fs WHERE fs.quote_id=q.id AND fs.deleted_at IS NULL)) AS from_field_survey,
@@ -823,7 +855,7 @@ export default async function quoteRoutes(app) {
       return Date.now() - shipT0 < 1500 ? shipFromRow(r, g) : shipFromRow(r);
     };
     const gpOf = (r) => {
-      if (!gpDir || r.status === 'pricelist') return undefined;
+      if (!gpDir || r.status === 'pricelist' || r.is_promo) return undefined;   // 0414 · 판촉물은 매출이익 대상이 아니다
       const sale = r.status === 'converted' && Number(r.s_n || 0) > 0;
       const k = sale ? 's_' : '';
       const unit = gpBasis && gpBasis.fx > 0 ? gpBasis.fx * (1 + gpBasis.oh_rate) : 0;   // FOB 1달러당 원가(MXN)
@@ -845,6 +877,7 @@ export default async function quoteRoutes(app) {
         sale_total: (r.status === 'converted') ? Number(r.sale_total || 0) : null,
         shortage_cnt: Number(r.shortage_cnt || 0),
         is_guest: r.customer_id == null,
+        is_promo: !!r.is_promo, promo_issue_date: r.promo_issue_date || null,   // 0414
         customer_po_no: r.customer_po_no || null,          // 0225 · 고객이 관리하는 오더번호
         party_name: r.customer_id == null ? (r.guest_name || '불특정 고객') : r.customer_name,
         creator_name: r.creator_name || null,
@@ -914,7 +947,7 @@ export default async function quoteRoutes(app) {
     }
     const r = (await query(
       `SELECT
-         COUNT(*) FILTER (WHERE q.status IN ('draft','confirmed'))::int AS open,
+         COUNT(*) FILTER (WHERE q.status IN ('draft','confirmed') AND ${notPromoSql('q')})::int AS open,
          COUNT(*) FILTER (WHERE q.status IN ('draft','confirmed') AND q.customer_id IS NULL)::int AS guest_pending,
          COUNT(*) FILTER (WHERE q.status='delete_pending')::int AS delete_pending
        FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id
@@ -1030,6 +1063,7 @@ export default async function quoteRoutes(app) {
     const q = (await query(`SELECT status FROM quotes WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!q) return reply.code(404).send({ error: 'not_found' });
     if (q.status === 'converted') return reply.code(409).send({ error: 'already_converted', note: '매출 전환된 견적은 삭제 요청할 수 없습니다.' });
+    if (q.status === 'promo_issued') return reply.code(409).send(PROMO_DONE);   // 0414
     if (q.status === 'delete_pending') {
       // 이미 삭제 대기 — 오류 대신 사유만 최신화하고 정상 처리(멱등)
       await query(`UPDATE quotes SET del_reason=$1, del_requested_by=$2, del_requested_at=now(), updated_at=now() WHERE id=$3`,
@@ -1194,7 +1228,8 @@ export default async function quoteRoutes(app) {
     return {
       rack_stock_ready: rackReady,
       is_guest: q.customer_id == null,
-      already: q.status === 'converted',
+      already: q.status === 'converted' || q.status === 'promo_issued',
+      is_promo: q.is_promo === true, packed: !!q.packed_at,   // 0414
       counts: { in_stock: inStock.length, shortage: shortage.length, new_dev: newDev.length, partial: partial.length },
       in_stock: inStock, shortage, new_dev: newDev,
       // 2026-11-05 avl · 포장작업지시서 = 매출될 수량 전부(전량 + 부분 확보분). 구버전 화면은 in_stock 만 본다.
@@ -1345,7 +1380,7 @@ export default async function quoteRoutes(app) {
   // 업로드(교체) — 이미지/PDF, 약 5MB 이하 base64 data URL
   app.post('/api/quotes/:id/packing-doc', { preHandler: [authGuard, requirePageEditAny(['quote', 'sales'])] }, async (req, reply) => {
     const id = Number(req.params.id);
-    const q = (await query(`SELECT id, customer_id, quote_no FROM quotes WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
+    const q = (await query(`SELECT id, customer_id, quote_no, ${isPromoSel('q')} AS is_promo FROM quotes q WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!q) return reply.code(404).send({ error: 'not_found' });
     const data = String(req.body?.data || '');
     const name = (req.body?.file_name || '').toString().slice(0, 200) || null;
@@ -1361,15 +1396,16 @@ export default async function quoteRoutes(app) {
     await logEvent({ userId: req.ctx.perm.userId, action: 'update', target: `quote:${id}`, detail: { packing_doc_uploaded: name || true } });
     try { await maybeMarkPacked(id); } catch (_) {}   // 종이문서까지 올라오면 3조건 검사 → packed_at 확정
     // 포장작업지시서 스캔본 업로드 시점에도 단계 수주(50) 백스톱(전진만)
-    if (q.customer_id) { try { await autoStage({ customerId: q.customer_id, targetSort: 50, userId: req.ctx.perm.userId, note: `자동: 포장작업지시서 (${q.quote_no || id}) · 수주 단계` }); } catch (_) {} }
+    if (q.customer_id && !q.is_promo) { try { await autoStage({ customerId: q.customer_id, targetSort: 50, userId: req.ctx.perm.userId, note: `자동: 포장작업지시서 (${q.quote_no || id}) · 수주 단계` }); } catch (_) {} }
     return { ok: true };
   });
 
   // 포장작업지시서 "출력(인쇄)" 시점에 단계 수주(50) 자동 전진(전진만). 프런트 printPickList에서 호출.
   app.post('/api/quotes/:id/packing-printed', { preHandler: [authGuard, requirePageEditAny(['quote', 'sales'])] }, async (req, reply) => {
     const id = Number(req.params.id);
-    const q = (await query(`SELECT id, customer_id, quote_no, packing_printed_at, packing_due_at FROM quotes WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
+    const q = (await query(`SELECT id, customer_id, quote_no, status, packing_printed_at, packing_due_at, ${isPromoSel('q')} AS is_promo FROM quotes q WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!q) return reply.code(404).send({ error: 'not_found' });
+    if (q.status === 'promo_issued') return reply.code(409).send(PROMO_DONE);   // 0414
     // 0224b — **포장은 막지 않는다**(디렉터 지시, 2026-09-18).
     //   한 견적에 즉시 출고 가능한 SKU 가 20개인데 단종 1줄 때문에 지시서가 안 나가면
     //   그 20개가 통째로 멈춘다. 단종 줄은 재고가 없어 어차피 피킹 목록에 안 들어가므로,
@@ -1393,7 +1429,7 @@ export default async function quoteRoutes(app) {
         printedAt = rr.packing_printed_at; dueAt = rr.packing_due_at;
       }
     }
-    if (q.customer_id) { try { await autoStage({ customerId: q.customer_id, targetSort: 50, userId: req.ctx.perm.userId, note: `자동: 포장작업지시서 출력 (${q.quote_no || id}) · 수주 단계` }); } catch (_) {} }
+    if (q.customer_id && !q.is_promo) { try { await autoStage({ customerId: q.customer_id, targetSort: 50, userId: req.ctx.perm.userId, note: `자동: 포장작업지시서 출력 (${q.quote_no || id}) · 수주 단계` }); } catch (_) {} }
     // 0245 · 지시서에 찍히는 피킹 위치를 저장한다 — 매출 전환 때 **이 위치에서 자동 차감**(디렉터 결정 2026-10-01).
     //   재출력 시 수량이 바뀐 SKU 만 다시 잡는다(이미 차감된 위치는 건드리지 않음).
     let picks = null, racksAll = null;
@@ -1417,6 +1453,8 @@ export default async function quoteRoutes(app) {
     const q = (await query(`SELECT * FROM quotes WHERE id=$1 AND deleted_at IS NULL`, [id])).rows[0];
     if (!q) return reply.code(404).send({ error: 'not_found' });
     if (q.status === 'converted') return reply.code(409).send({ error: 'already_converted', invoice_id: q.invoice_id });
+    // 0414 · 판촉물(비매출) 견적은 인보이스를 만들지 않는다 — 「판촉 출고 확정」으로만 닫는다.
+    if (q.is_promo) return reply.code(409).send({ error: 'promo_quote', note: '판촉물(비매출) 견적입니다. 매출 전환 대신 「판촉 출고 확정」을 사용하세요.' });
     if (!q.packing_printed_at && (q.status === 'expired' || (q.reserve_expires_at && new Date(q.reserve_expires_at) <= new Date())))
       return reply.code(409).send({ error: 'quote_expired', note: '예약 24시간이 지나 무효화된 견적입니다. 전환할 수 없습니다. 견적을 복제해 새로 진행하세요.' });
     // 0224b — **매출 전환도 막지 않는다**(포장과 같은 이유).
@@ -1619,14 +1657,15 @@ export default async function quoteRoutes(app) {
     //   만료된 견적을 살리는 경로인데 PO 만 사라지면 창고가 다시 대조를 못 한다.
     const poReady = await poColumnReady();
     const src = (await query(
-      `SELECT id, customer_id, quote_no, memo, status, ${poSelectFrag(poReady)} AS customer_po_no
+      `SELECT id, customer_id, quote_no, memo, status, ${isPromoSel('q')} AS is_promo, ${poSelectFrag(poReady)} AS customer_po_no
          FROM quotes q WHERE id=$1 AND deleted_at IS NULL`, [srcId])).rows[0];   // 0224c · 별칭 q 누락 → 복제 500 (poSelectFrag 는 q.customer_po_no)
     if (!src) return reply.code(404).send({ error: 'not_found' });
     const customerId = src.customer_id;
     if (!customerId) return reply.code(409).send({ error: 'customer_required', note: '고객이 지정된 견적만 복제할 수 있습니다.' });
     const cust = (await query(`SELECT discount FROM customers WHERE id=$1 AND deleted_at IS NULL`, [customerId])).rows[0];
     if (!cust) return reply.code(404).send({ error: 'customer_not_found' });
-    const discountRate = Number(cust.discount) || 0;
+    const isPromo = !!src.is_promo;   // 0414 · 판촉물 견적의 복제도 판촉물
+    const discountRate = isPromo ? 0 : (Number(cust.discount) || 0);
     const ivaRate = 16;
     const kitCol = await kitColReady();   // 0306 · 키트 번호도 복제본으로
     const brCol = await xrefMasterReady();   // 0325 · 입력 브랜드도 복제본으로
@@ -1637,10 +1676,12 @@ export default async function quoteRoutes(app) {
       : { code: l.input_code, qty: Number(l.qty) }), ...(l.kit_no ? { kit_no: l.kit_no } : {}), ...(l.input_brand ? { brand: l.input_brand } : {}) }));
     // 0224 — 복제는 "새 견적"이다. 비활성 SKU 가 섞여 있어도 막지 않고 접수하되,
     //   그 줄을 표시해 확정을 잠근다(새 견적 저장과 같은 규칙).
-    const result = await withTx(async (c) => {
+    let result;
+    try { result = await withTx(async (c) => {
       const year = String(new Date().getFullYear());
       const quoteNo = await nextQuoteNo(c, year);
-      const lines = await buildLines(discountRate, ivaRate, inputLines);
+      let lines = await buildLines(discountRate, ivaRate, inputLines);
+      if (isPromo) lines = preparePromoLines(lines);   // 0414
       const totals = computeQuoteTotals(lines.filter((l) => l.product_id).map((l) => ({ lineSubtotal: l.line_subtotal, lineIva: l.line_iva, lineTotal: l.line_total, qty: l.qty })));
       const q = (await c.query(
         `INSERT INTO quotes (quote_no, customer_id, quote_date, discount_rate, iva_rate, memo, status, subtotal_mxn, iva_mxn, total_mxn, total_qty, sku_count, created_by, reserve_expires_at${poReady ? ', customer_po_no' : ''})
@@ -1659,6 +1700,7 @@ export default async function quoteRoutes(app) {
           [q.id, l.line_no, l.product_id, l.input_code, l.ctr_code, l.syd_codes, l.product_name, l.app_text, l.qty, l.list_price, l.discount_rate, l.final_price, l.line_subtotal, l.line_iva, l.line_total, l.avail_stock, l.stock_flag, screenIssue(l.issue)]);
       }
       await stampLineMeta(c, q.id, lines);   // 0228
+      if (isPromo) await c.query(`UPDATE quotes SET is_promo=true WHERE id=$1`, [q.id]);   // 0414 — 부족분 동기화보다 먼저
       await assignReservations(c, q.id);
       // 2026-10-15 · 새 견적의 부족분을 바로 기록. 만료·취소된 원본의 미해소 부족 기록은 이 복제본이 이어받으므로
       //   원본 쪽은 정리(cancelled — 지우지 않음)해 같은 수요가 두 번 잡히지 않게 한다.
@@ -1675,9 +1717,9 @@ export default async function quoteRoutes(app) {
       await recordQuoteDevDemand(c, q.id, { userId: req.ctx.perm.userId });   // 2026-09-21
       const devLines = await quoteDevLines(c, q.id);
       return { ...q, lines, devLines };
-    });
+    }); } catch (e) { return promoFail(reply, e); }
     await logEvent({ userId: req.ctx.perm.userId, action: 'create', target: `quote:${result.id}`, detail: { cloned_from: srcId } });
-    kickQuoteNotify(result.id, app);   // 0256 · 복제도 새 견적
+    if (!isPromo) kickQuoteNotify(result.id, app);   // 0256 · 복제도 새 견적
     const cloneInactive = (result.lines || []).filter((l) => l.issue === 'inactive')
       .map((l) => ({ line_no: l.line_no, code: l.ctr_code || l.input_code, name: l.product_name }));
     return { id: result.id, quote_no: result.quote_no, customer_id: customerId,

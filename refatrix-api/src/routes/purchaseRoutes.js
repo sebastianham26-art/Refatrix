@@ -661,13 +661,13 @@ export default async function purchaseRoutes(app) {
       const q = Number(r.qty) || 0; const absq = Math.abs(q);
       const origin = r.move_type === 'in' ? '입고' : (r.move_type === 'out' ? '출고' : '조정');
       let destination;
-      if (r.move_type === 'out') destination = r.customer_name || (r.sat_no ? `SAT ${r.sat_no}` : (r.ref || '—'));
+      if (r.move_type === 'out') destination = r.source === 'promo' ? (r.note || '판촉 출고') : r.customer_name || (r.sat_no ? `SAT ${r.sat_no}` : (r.ref || '—'));
       else if (r.move_type === 'in') destination = r.batch_no ? `수입 ${r.batch_no}` : (r.ref ? `수입 ${r.ref}` : '수입입고');
       else destination = r.note || r.ref || '조정';
       return {
         id: Number(r.id), moved_at: r.moved_at, move_type: r.move_type, origin,
         qty: absq, signed_qty: q, destination, sat_no: r.sat_no || null, ref: r.ref || null, note: r.note || null,
-        source: r.sales_invoice_id ? '매출' : (r.batch_id ? '수입' : (r.source === 'manual' ? '수동' : '기타')),
+        source: r.sales_invoice_id ? '매출' : (r.batch_id ? '수입' : (r.source === 'manual' ? '수동' : (r.source === 'promo' ? '판촉' : '기타'))),
         pct: totalAbs > 0 ? Math.round((absq / totalAbs) * 10000) / 100 : 0,   // 전체 이동수량 대비 %
       };
     });

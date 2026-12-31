@@ -29,6 +29,7 @@ import { MERGE_MOVES, MOVED_TABLES, safeIdent, residualLabel,
 import { computeNextCode } from '../customerCode.js';
 import { planOwnerChange, applyOwnerTransfer } from '../exclusivity.js';   // 0280 · 담당자 변경 ↔ 독점 이전
 import { verifyPin } from '../auth.js';   // 20261019dpin · 할인율 수정 PIN
+import { notPromoSql } from '../quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 const VISIT_TZ = 'America/Mexico_City';   // 방문 시각 표시 기준(현지)
 const VISIT_HIST_LIMIT = 300;             // 상담·방문 이력 1회 조회 상한(방문·미팅 각각)
@@ -903,8 +904,8 @@ export default async function customerRoutes(app) {
     // 거래가 있는 연도(연도 ◀▶ 이동 범위). 셋 중 하나라도 있으면 그 해를 넣는다.
     const yearRows = (await query(
       `SELECT DISTINCT y FROM (
-          SELECT to_char(quote_date,'YYYY') AS y FROM quotes
-           WHERE customer_id=$1 AND deleted_at IS NULL AND status NOT IN ('cancelled','pricelist')
+          SELECT to_char(quote_date,'YYYY') AS y FROM quotes q
+           WHERE ${notPromoSql('q')} AND customer_id=$1 AND deleted_at IS NULL AND status NOT IN ('cancelled','pricelist')
           UNION ALL
           SELECT to_char(inv_date,'YYYY') FROM sales_invoices
            WHERE customer_id=$1 AND status='posted'
@@ -931,8 +932,8 @@ export default async function customerRoutes(app) {
               COALESCE(SUM(subtotal_mxn),0) AS amt,
               COUNT(*) FILTER (WHERE status='converted')::int AS conv_cnt,
               COALESCE(SUM(subtotal_mxn) FILTER (WHERE status='converted'),0) AS conv_amt
-         FROM quotes
-        WHERE customer_id=$1 AND deleted_at IS NULL
+         FROM quotes q
+        WHERE customer_id=$1 AND deleted_at IS NULL AND ${notPromoSql('q')}
           AND status NOT IN ('cancelled','pricelist')
           AND to_char(quote_date,'YYYY')=$2
         GROUP BY 1`, [id, ys])).rows;

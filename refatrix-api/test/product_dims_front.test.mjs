@@ -48,7 +48,7 @@ async function bootList(quote = QUOTE) {
 
 test('① 견적 목록 — 무게 · 사이즈(약) 칸 · 자료 없는 줄 표시 · 옛 서버/가격표는 —', opts, async () => {
   const w = await bootList();
-  assert.match(w.document.title, /ql-1119w/);
+  assert.match(w.document.title, /ql-1231promo/);
   w.render([
     { ...QUOTE, id: 1, quote_no: 'Q1' },
     { ...QUOTE, id: 2, quote_no: 'Q2', ship: undefined },                      // 0327 전 서버
@@ -255,7 +255,7 @@ test('⑧ 견적 입력 — 📦 대략 무게 · 사이즈(현실 적재 · 묶
   });
   await new Promise((r) => dom.window.addEventListener('load', r));
   const w = dom.window;
-  assert.match(w.document.title, /qt-1214baw/);
+  assert.match(w.document.title, /qt-1231promo/);
   const one = w.qtShipHtml({ weight_kg: 16.3, dims: { l: 46, w: 34, h: 25 }, vol_m3: 0.039, vol_weight_kg: 7.8,
     pack: { method: 'stack', boxes: 10, layers: 3, fill: 0.809, stacks: 1 }, wt_miss: 1, wt_miss_qty: 2, d_nobox: 0, d_nosize: 1, d_nosize_qty: 3, nosize_boxes: ['NUEVA'], unreg: 1 });
   const t1 = new w.DOMParser().parseFromString(one, 'text/html').body.textContent;

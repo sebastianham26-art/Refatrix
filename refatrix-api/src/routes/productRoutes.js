@@ -1133,7 +1133,7 @@ export default async function productRoutes(app) {
       id: Number(r.id), move_type: r.move_type, qty: Number(r.qty),
       signed_qty: signedQty(r.move_type, r.qty), moved_at: r.moved_at,
       ref: r.ref || null, note: r.note || null, event_no: r.event_no == null ? null : Number(r.event_no),
-      origin: r.sales_invoice_id ? '매출' : (r.batch_id ? '수입' : (r.source === 'manual' ? '수동' : '기타')),
+      origin: r.sales_invoice_id ? '매출' : (r.batch_id ? '수입' : (r.source === 'manual' ? '수동' : (r.source === 'promo' ? '판촉' : '기타'))),
       customer_name: r.customer_name || null, sat_no: r.sat_no || null,
       created_by_name: r.created_by_name || null,
     }));

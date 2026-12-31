@@ -16,6 +16,7 @@ import {
   distanceM, autoAdvance, prefillFromProspect, buildAltaPrompt, parseAltaDraft,
   infoCompleteness, scoreOf, deriveStage, stageRank, nameSimilarity, isClosedStage,
 } from './prospectCore.js';
+import { notPromoSql } from './quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 export const QUICK_PLACEHOLDER = '(업체 미입력)';
 
@@ -63,7 +64,7 @@ export async function recomputeProspect(q, prospectId, { userId = null, reason =
   if (!p) return null;
   const ev = (await q(
     `SELECT (SELECT COUNT(*)::int FROM sales_consults c WHERE c.prospect_id=$1 AND c.deleted_at IS NULL) AS visits,
-            EXISTS (SELECT 1 FROM quotes qq WHERE qq.status <> 'cancelled'
+            EXISTS (SELECT 1 FROM quotes qq WHERE qq.status <> 'cancelled' AND ${notPromoSql('qq')}
                       AND (qq.prospect_id=$1 OR ($2::bigint IS NOT NULL AND qq.customer_id=$2))) AS quoted,
             EXISTS (SELECT 1 FROM prospect_stage_history h WHERE h.prospect_id=$1 AND h.to_stage IN ('interesado','cotizado') AND NOT h.auto) AS interest_confirmed,
             ($2::bigint IS NOT NULL AND EXISTS (SELECT 1 FROM sales_invoices si WHERE si.customer_id=$2 AND si.status='posted' AND si.deleted_at IS NULL)

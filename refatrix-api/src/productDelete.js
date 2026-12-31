@@ -68,6 +68,7 @@ export const BLOCK_LABELS = {
   product_rack_stock: '랙별 재고',                 // 0245 — 실물이 랙에 있다고 기록된 제품은 지우지 않는다
   product_rack_moves: '랙별 재고 이력',
   quote_pick_alloc: '포장지시서 피킹 위치',
+  promo_issue_lines: '판촉물 출고 내역',        // 0414
 };
 
 // 「판매」·「구매」로 묶어 화면에 한 줄 요약을 만들기 위한 분류.

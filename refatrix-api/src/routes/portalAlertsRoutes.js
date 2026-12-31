@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { authGuard } from '../middleware/authGuard.js';
+import { isPromoSel } from '../quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 // =====================================================================
 // Refatrix ERP · portalAlertsRoutes.js  (포털 통합 알림 폴링)
@@ -73,12 +74,12 @@ async function packableLines(quoteId) {
 
 async function packingReadyItems() {
   const cands = (await query(
-    `SELECT q.id, q.quote_no, q.total_mxn,
+    `SELECT q.id, q.quote_no, q.total_mxn, ${isPromoSel('q')} AS is_promo,
             COALESCE(c.name, q.guest_name, '\u2014') AS customer_name
        FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id
       WHERE q.deleted_at IS NULL
         AND q.packing_printed_at IS NOT NULL
-        AND q.status NOT IN ('converted','cancelled','expired','delete_pending')
+        AND q.status NOT IN ('converted','cancelled','expired','delete_pending','promo_issued')
         AND NOT EXISTS (SELECT 1 FROM quote_packing_docs pd WHERE pd.quote_id=q.id)
       ORDER BY q.packing_printed_at`)).rows;
   const out = [];
@@ -92,7 +93,7 @@ async function packingReadyItems() {
     if (!complete) continue;
     const boxes = (await query(`SELECT id FROM packing_box WHERE quote_id=$1`, [q.id])).rows;
     if (!boxes.length) continue;
-    out.push({ quote_id: Number(q.id), quote_no: q.quote_no || ('#' + q.id), customer_name: q.customer_name,
+    out.push({ quote_id: Number(q.id), quote_no: q.quote_no || ('#' + q.id), customer_name: q.customer_name, is_promo: !!q.is_promo,
                sku_count: lines.length, total_qty: lines.reduce((a, l) => a + l.required, 0),
                total_mxn: Number(q.total_mxn) || 0 });
   }

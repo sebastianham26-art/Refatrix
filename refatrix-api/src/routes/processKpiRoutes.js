@@ -2,6 +2,7 @@ import { query } from '../db.js';
 import { authGuard, requireDirector } from '../middleware/authGuard.js';
 import { ORDER_WINDOW_DAYS, ORDER_WAIT_STATUSES } from '../processWindow.js';
 import { bizMinutes } from '../businessHours.js';
+import { notPromoSql } from '../quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 const hoursBetween = (a, b) => (new Date(b) - new Date(a)) / 3600000;
 const daysBetween = (a, b) => (new Date(String(b).slice(0, 10) + 'T00:00:00Z') - new Date(String(a).slice(0, 10) + 'T00:00:00Z')) / 86400000;
@@ -61,7 +62,7 @@ export default async function processKpiRoutes(app) {
          JOIN customers c ON c.id = q.customer_id
          LEFT JOIN quote_packing_docs pd ON pd.quote_id = q.id
          LEFT JOIN sales_invoices si ON si.id = q.invoice_id AND si.deleted_at IS NULL
-        WHERE q.created_at >= $1::date AND q.created_at < ($2::date + INTERVAL '1 day')
+        WHERE ${notPromoSql('q')} AND q.created_at >= $1::date AND q.created_at < ($2::date + INTERVAL '1 day')
         ORDER BY q.created_at DESC`,
       [from, to])).rows;
 

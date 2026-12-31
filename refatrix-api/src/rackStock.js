@@ -316,10 +316,12 @@ export async function setRackQty(exec, productId, rack, qty, meta) {
 
 /** 매출 출고 차감 — 견적 지시서 위치 → (모자라면) 남은 랙을 피킹 순서로 → 그래도 남으면 위치 미지정.
  *  lines: [{product_id, qty}] */
-export async function deductForSale(exec, { invoiceId, quoteId = null, lines, userId }) {
+export async function deductForSale(exec, { invoiceId, quoteId = null, lines, userId, promoRef = null }) {
   const run = runner(exec);
   const want = groupItems(lines);
-  const meta = { reason: 'sale', ref: `sales:${invoiceId}`, invoiceId, quoteId, userId };
+  // 0414 · promoRef 가 있으면 판촉 출고(인보이스 없음) — 견적 상태가 promo_issued 라 지시서 위치는 저절로 풀린다.
+  const meta = promoRef ? { reason: 'promo', ref: promoRef, invoiceId: null, quoteId, userId }
+    : { reason: 'sale', ref: `sales:${invoiceId}`, invoiceId, quoteId, userId };
   const result = [];
   for (const [pid, qty] of want) {
     const used = [];
@@ -352,7 +354,7 @@ export async function deductForSale(exec, { invoiceId, quoteId = null, lines, us
         if (t > 0) { rem = n3(rem - t); used.push({ rack: p.rack, qty: t }); }
       }
     }
-    if (quoteId) {
+    if (quoteId && !promoRef) {
       await run(`UPDATE quote_pick_alloc SET consumed_invoice_id=$1 WHERE quote_id=$2 AND product_id=$3 AND consumed_invoice_id IS NULL`,
         [invoiceId, quoteId, pid]);
     }

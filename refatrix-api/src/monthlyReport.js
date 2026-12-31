@@ -1,3 +1,4 @@
+import { notPromoSql } from './quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 // =====================================================================
 // Refatrix ERP · monthlyReport.js — 월간 WhatsApp 보고 (숫자=SQL 확정치, AI 미사용)
 //   gatherMonthly(q, ym, today) : DB 조회 → 보고 데이터 객체
@@ -87,8 +88,8 @@ export async function gatherMonthly(q, ym, today) {
 
   // ⑤ 견적(당월, 취소·가격표 제외) + 매출 연결(converted)
   const qRows = (await q(
-    `SELECT status, sku_count, total_qty FROM quotes
-      WHERE deleted_at IS NULL AND quote_date >= $1 AND quote_date < $2
+    `SELECT status, sku_count, total_qty FROM quotes q
+      WHERE ${notPromoSql('q')} AND deleted_at IS NULL AND quote_date >= $1 AND quote_date < $2
         AND status IN ('draft','confirmed','converted')`, [r.from, r.to])).rows;
   const quotes = { n: qRows.length, sku: 0, qty: 0, convN: 0, convSku: 0, convQty: 0 };
   for (const row of qRows) {

@@ -12,6 +12,7 @@ import { rackStockReady, quotePicks, picksText, rackMap,
   rackEditReady, pickOptions, recordPick, resetPick, RackError } from '../rackStock.js';   // 0269 · 피킹 기록
 // 0306 · 키트 묶음(키트 번호 순) — 포장지시 · Lista de empaque
 import { kitSummaries } from '../vioPromos.js';
+import { isPromoSel } from '../quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 // =====================================================================
 // Refatrix ERP · warehouseRoutes.js  (창고 모듈)
@@ -40,14 +41,14 @@ export default async function warehouseRoutes(app) {
               ${poSelectFrag(poReady)} AS customer_po_no,
               c.name AS customer_name,
               q.packing_printed_at, q.packing_due_at,
-              q.total_qty, q.sku_count, q.total_mxn,
+              q.total_qty, q.sku_count, q.total_mxn, ${isPromoSel('q')} AS is_promo,
               (SELECT COALESCE(SUM(bl.qty),0)::int FROM packing_box_line bl WHERE bl.quote_id = q.id) AS packed_qty
          FROM quotes q
          LEFT JOIN customers c ON c.id = q.customer_id
         WHERE q.packing_printed_at IS NOT NULL
           AND q.invoice_id IS NULL
           AND q.packed_at IS NULL
-          AND q.status NOT IN ('converted','cancelled')
+          AND q.status NOT IN ('converted','cancelled','promo_issued')
           AND q.deleted_at IS NULL
         ORDER BY q.packing_printed_at ASC, q.id ASC`)).rows;
 
@@ -57,6 +58,7 @@ export default async function warehouseRoutes(app) {
       quote_no: r.quote_no || null,
       customer_po_no: r.customer_po_no || null,
       customer: r.customer_name || r.guest_name || '—',
+      is_promo: !!r.is_promo,   // 0414
       is_guest: r.customer_id == null,
       printed_at: r.packing_printed_at,
       due_at: r.packing_due_at,
@@ -88,7 +90,7 @@ export default async function warehouseRoutes(app) {
     const q = (await query(
       `SELECT q.id, q.quote_no, q.customer_id, q.guest_name, c.name AS customer_name,
               ${poSelectFrag(poReady)} AS customer_po_no,
-              q.packing_printed_at, q.packing_due_at, q.status, q.invoice_id
+              q.packing_printed_at, q.packing_due_at, q.status, q.invoice_id, ${isPromoSel('q')} AS is_promo
          FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id
         WHERE q.id=$1 AND q.deleted_at IS NULL`, [id])).rows[0];
     if (!q) return reply.code(404).send({ error: 'not_found' });
@@ -272,7 +274,7 @@ export default async function warehouseRoutes(app) {
     const q = (await query(
       `SELECT q.id, q.quote_no, q.customer_id, q.guest_name, c.name AS customer_name,
               ${poSelectFrag(poReady)} AS customer_po_no,
-              q.packing_printed_at, q.packing_due_at, q.status, q.invoice_id
+              q.packing_printed_at, q.packing_due_at, q.status, q.invoice_id, ${isPromoSel('q')} AS is_promo
          FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id
         WHERE q.id=$1 AND q.deleted_at IS NULL`, [id])).rows[0];
     if (!q) return reply.code(404).send({ error: 'not_found' });
@@ -336,7 +338,7 @@ export default async function warehouseRoutes(app) {
     const photosOk = boxOut.length > 0 && boxOut.every((b) => b.photo_count >= 1);
 
     return {
-      quote_id: Number(q.id), quote_no: q.quote_no || null,
+      quote_id: Number(q.id), quote_no: q.quote_no || null, is_promo: !!q.is_promo,
       customer_po_no: q.customer_po_no || null,
       customer: q.customer_name || q.guest_name || '—',
       printed_at: q.packing_printed_at,
@@ -361,6 +363,7 @@ export default async function warehouseRoutes(app) {
     }
     const q = (await query(`SELECT id, invoice_id, status, packing_printed_at FROM quotes WHERE id=$1 AND deleted_at IS NULL`, [quoteId])).rows[0];
     if (!q) { reply.code(404).send({ error: 'not_found' }); return null; }
+    if (q.status === 'promo_issued') { reply.code(409).send({ error: 'promo_issued', note: '판촉 출고가 확정된 오더입니다 — 피킹 위치는 차감이 끝났습니다.' }); return null; }   // 0414
     if (q.invoice_id || q.status === 'converted') { reply.code(409).send({ error: 'already_converted', note: '이미 매출로 전환된 오더입니다 — 피킹 위치는 차감이 끝났습니다.' }); return null; }
     if (!q.packing_printed_at) { reply.code(409).send({ error: 'not_printed', note: '포장작업지시서가 아직 출력되지 않았습니다.' }); return null; }
     const line = (await packableLines(quoteId)).filter((l) => l.product_id === Number(productId));
@@ -602,12 +605,12 @@ export default async function warehouseRoutes(app) {
     const role = req.ctx.perm.role;
     if (role !== 'sales_support' && role !== 'director') return reply.code(403).send({ error: 'forbidden' });
     const cands = (await query(
-      `SELECT q.id, q.quote_no, q.total_mxn,
+      `SELECT q.id, q.quote_no, q.total_mxn, ${isPromoSel('q')} AS is_promo,
               COALESCE(c.name, q.guest_name, '\u2014') AS customer_name
          FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id
         WHERE q.deleted_at IS NULL
           AND q.packing_printed_at IS NOT NULL
-          AND q.status NOT IN ('converted','cancelled','expired','delete_pending')
+          AND q.status NOT IN ('converted','cancelled','expired','delete_pending','promo_issued')
           AND NOT EXISTS (SELECT 1 FROM quote_packing_docs pd WHERE pd.quote_id=q.id)
         ORDER BY q.packing_printed_at`)).rows;
     const out = [];
@@ -621,7 +624,7 @@ export default async function warehouseRoutes(app) {
       if (!complete) continue;
       const boxes = (await query(`SELECT id FROM packing_box WHERE quote_id=$1`, [q.id])).rows;
       if (!boxes.length) continue;
-      out.push({ quote_id: Number(q.id), quote_no: q.quote_no || ('#' + q.id), customer_name: q.customer_name,
+      out.push({ quote_id: Number(q.id), quote_no: q.quote_no || ('#' + q.id), customer_name: q.customer_name, is_promo: !!q.is_promo,
                  sku_count: lines.length, total_qty: lines.reduce((a, l) => a + l.required, 0),
                  total_mxn: Number(q.total_mxn) || 0 });
     }
@@ -639,6 +642,7 @@ export default async function warehouseRoutes(app) {
     const poReady = await poColumnReady();
     const rows = (await query(
       `SELECT q.id, q.quote_no, q.packed_at, q.total_qty, q.sku_count, q.quote_date, q.invoice_id,
+              ${isPromoSel('q')} AS is_promo, q.status, to_jsonb(q)->>'promo_issue_date' AS promo_issue_date,
               ${poSelectFrag(poReady)} AS customer_po_no,
               COALESCE(c.name, q.guest_name, '\u2014') AS customer_name, c.code AS customer_code,
               si.sat_no, si.inv_date::text AS inv_date, si.total_mxn, q.shipped_at::text AS shipped_at,
@@ -657,7 +661,8 @@ export default async function warehouseRoutes(app) {
         quote_id: Number(r.id), quote_no: r.quote_no || ('#' + r.id),
         customer_po_no: r.customer_po_no || null,
         customer: r.customer_name, customer_code: r.customer_code || null,
-        sat_no: realSat ? r.sat_no : null, has_sat: !!realSat, inv_date: r.inv_date,
+        is_promo: !!r.is_promo, promo_issued: r.status === 'promo_issued',   // 0414 · 판촉물은 SAT 번호가 없다
+        sat_no: realSat ? r.sat_no : null, has_sat: !!realSat, inv_date: r.is_promo ? (r.promo_issue_date || null) : r.inv_date,
         box_count: Number(r.box_count) || 0,
         total_qty: r.total_qty != null ? Number(r.total_qty) : null,
         sku_count: r.sku_count != null ? Number(r.sku_count) : null,
@@ -672,6 +677,9 @@ export default async function warehouseRoutes(app) {
   app.post('/api/warehouse/ship/:id/complete', { preHandler: [authGuard, requirePage('warehouse')] }, async (req, reply) => {
     if (req.ctx.perm.role !== 'director' && req.ctx.perm.role !== 'sales_support') return reply.code(403).send({ error: 'forbidden', note: '\ub514\ub809\ud130 \ub610\ub294 \uc601\uc5c5\uc9c0\uc6d0\ub9cc \uac00\ub2a5\ud569\ub2c8\ub2e4.' });
     const id = Number(req.params.id);
+    // 0414 · 판촉물은 「판촉 출고 확정」(재고 차감)이 끝난 뒤에만 출고완료 — 재고가 안 빠진 채 나가지 않게
+    const pm = (await query(`SELECT status, ${isPromoSel('q')} AS is_promo FROM quotes q WHERE id=$1`, [id])).rows[0];
+    if (pm && pm.is_promo && pm.status !== 'promo_issued') return reply.code(409).send({ error: 'promo_not_issued', note: '판촉물 견적입니다 — 견적 목록에서 「판촉 출고 확정」을 먼저 하세요. · Confirme primero la salida promocional.' });
     const r = (await query(`UPDATE quotes SET shipped_at=now(), shipped_by=$2 WHERE id=$1 AND packed_at IS NOT NULL AND shipped_at IS NULL AND deleted_at IS NULL RETURNING id`, [id, req.ctx.perm.userId])).rows[0];
     if (!r) return reply.code(409).send({ error: 'not_updatable', note: '\ud3ec\uc7a5\uc644\ub8cc \uc0c1\ud0dc\uac00 \uc544\ub2c8\uac70\ub098 \uc774\ubbf8 \ucd9c\uace0\uc644\ub8cc\ub428' });
     return { ok: true, id };
@@ -689,6 +697,7 @@ export default async function warehouseRoutes(app) {
     const poReady = await poColumnReady();
     const q = (await query(
       `SELECT q.id, q.quote_no, q.quote_date::text AS quote_date, q.packed_at, q.total_qty, q.sku_count, q.invoice_id,
+              ${isPromoSel('q')} AS is_promo, q.status, to_jsonb(q)->>'promo_issue_date' AS promo_issue_date,
               ${poSelectFrag(poReady)} AS customer_po_no,
               COALESCE(c.name, q.guest_name, '\u2014') AS customer_name, c.code AS customer_code, c.rfc AS customer_rfc,
               c.ship_address,
@@ -731,7 +740,8 @@ export default async function warehouseRoutes(app) {
       customer_po_no: q.customer_po_no || null,
       customer: q.customer_name, customer_code: q.customer_code || null, customer_rfc: q.customer_rfc || null,
       ship_address: q.ship_address || null,
-      sat_no: realSat ? q.sat_no : null, has_sat: !!realSat, inv_date: q.inv_date, total_mxn: q.total_mxn != null ? Number(q.total_mxn) : null,
+      is_promo: !!q.is_promo, promo_issued: q.status === 'promo_issued',   // 0414
+      sat_no: realSat ? q.sat_no : null, has_sat: !!realSat, inv_date: q.is_promo ? (q.promo_issue_date || null) : q.inv_date, total_mxn: q.total_mxn != null ? Number(q.total_mxn) : null,
       packed_at: q.packed_at,
       box_count: boxOut.length, total_qty: totQty, sku_count: skuSet.size,
       boxes: boxOut, kits,

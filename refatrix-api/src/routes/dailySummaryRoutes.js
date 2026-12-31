@@ -37,6 +37,7 @@ import { windowState } from '../waWebhook.js';   // 1009 · 창 밖·모름이�
 import { loadSchedule, isDue, targetDate, mxParts } from '../waSchedule.js';   // 0262 · 발송 시각 설정
 import { loadSettings as loadWorkplanSettings, isWorkday as isWorkplanDay, loadTargets as loadWorkplanTargets } from '../workplan.js';   // 1014 · 팀 업무
 import { dailyWaTemplate, dailyWaTemplateLang, buildDailyWaSections } from '../dailySummaryWa.js';   // 1014 · 요약본 템플릿
+import { notPromoSql } from '../quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 const MODEL = process.env.DAILY_SUMMARY_MODEL || 'claude-sonnet-4-5-20250929';
 const MAX_DATES = 7;               // 한 번에 생성할 최대 날짜 수(순차 처리)
@@ -297,7 +298,7 @@ export async function collectDayDigest(dateStr) {
          FROM quotes q
          LEFT JOIN customers c ON c.id = q.customer_id
          LEFT JOIN users u ON u.id = q.created_by
-        WHERE q.deleted_at IS NULL AND q.status <> 'pricelist' AND q.quote_date = $1
+        WHERE q.deleted_at IS NULL AND q.status <> 'pricelist' AND ${notPromoSql('q')} AND q.quote_date = $1
         ORDER BY q.id`, [dateStr])).rows;
     let sku = 0, tqty = 0, amt = 0;
     const items = rows.map((r) => {

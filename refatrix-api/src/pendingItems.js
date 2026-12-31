@@ -17,6 +17,7 @@
 //   심각도 severity: age_days<=1 'info' / <=3 'warn' / >3 'bad'  (미결 강조·에스컬레이션용)
 // =====================================================================
 import { query } from './db.js';
+import { notPromoSql } from './quotePromo.js';   // 0414 · 판촉물(비매출) 견적은 집계에서 뺀다
 
 function n(v) { return Number(v) || 0; }
 function d10(d) { if (!d) return null; if (d instanceof Date) return d.toISOString().slice(0, 10); return String(d).slice(0, 10); }
@@ -45,7 +46,7 @@ export async function collectPending(mxToday, quoteDelayDays = 3) {
               q.customer_id, q.guest_name, c.name AS customer_name
          FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id
         WHERE q.deleted_at IS NULL AND q.packing_printed_at IS NOT NULL
-          AND q.status NOT IN ('converted','cancelled')
+          AND q.status NOT IN ('converted','cancelled','promo_issued')
           AND NOT EXISTS (SELECT 1 FROM quote_packing_docs pd WHERE pd.quote_id=q.id)`)).rows;
     for (const r of rows) {
       const fd = d10(r.first_at);
@@ -99,7 +100,7 @@ export async function collectPending(mxToday, quoteDelayDays = 3) {
       `SELECT q.id, q.total_mxn AS amount, q.created_at AS first_at,
               q.customer_id, q.guest_name, c.name AS customer_name
          FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id
-        WHERE q.deleted_at IS NULL AND q.status IN ('draft','confirmed')
+        WHERE q.deleted_at IS NULL AND q.status IN ('draft','confirmed') AND ${notPromoSql('q')}
           AND q.packing_printed_at IS NULL
           AND q.created_at < now() - ($1 || ' days')::interval`, [String(quoteDelayDays)])).rows;
     for (const r of rows) {
