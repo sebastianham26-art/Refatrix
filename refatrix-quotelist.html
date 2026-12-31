@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 견적 목록 · ql-1127L</title>
+<title>Refatrix ERP · 견적 목록 · ql-1231promo</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;
     --income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;--brand:#0058A3;--gold:#B8893B;--radius:12px;}
@@ -60,6 +60,8 @@
   .st.converted{background:var(--income-bg);color:var(--income)}.st.cancelled{background:var(--expense-bg);color:var(--expense)}
   .st.pricelist{background:#eaf1f7;color:#2b5a78}.st.delete_pending{background:#f3e9e9;color:#9a3a3a}
   .st.delete_pending{background:#fbe7e2;color:var(--expense);border:1px dashed #e7a99f}
+  .st.promo_issued{background:#FBF3E0;color:#8a6a1f}
+  .promotag{display:inline-block;margin-left:6px;font-size:10px;font-weight:800;color:#8a6a1f;background:#FBF3E0;border:1px solid #E7D5A8;border-radius:10px;padding:1px 7px;white-space:nowrap}
   .st.expired{background:#edeef0;color:#8a8f98;border:1px dashed #c7ccd3}
   tr.qexp td{opacity:.55}
   tr.qexp td .qlink{color:#8a8f98 !important}
@@ -216,6 +218,7 @@
       <div id="sumBox"></div>
       <div class="hint" id="qSearchNote" style="margin-top:8px;display:none"></div>
       <div class="chips" id="chips" style="margin-top:12px"></div>
+      <div class="chips" id="kindChips" style="margin-top:8px"></div>
       <div class="chips" id="clsChips" style="margin-top:8px"></div>
       <div class="msg" id="msg"></div>
       <div id="clsBanner"></div>
@@ -257,7 +260,7 @@
 <div id="cvModal" style="display:none;position:fixed;inset:0;background:rgba(20,30,26,.45);z-index:100;align-items:flex-start;justify-content:center;padding:50px 16px;overflow:auto">
   <div style="background:#fff;border-radius:14px;max-width:460px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.3);max-height:calc(100vh - 100px);display:flex;flex-direction:column">
     <div style="display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)">
-      <span style="font-size:15px;font-weight:800;color:var(--brand)">매출 전환</span>
+      <span id="cvTitle" style="font-size:15px;font-weight:800;color:var(--brand)">매출 전환</span>
       <button class="btn ghost sm" style="margin-left:auto" onclick="closeConvert()">닫기 ✕</button>
     </div>
     <div style="padding:16px 18px;overflow:auto;flex:1">
@@ -277,12 +280,14 @@
         <div class="hint" style="margin:4px 0 10px">불특정 고객 견적은 등록된 고객을 지정해야 매출로 전환됩니다.</div>
       </div>
       <!-- 0235 · 판매 영업사원. 독점 고객이면 독점권자로 고정, 개방 고객이면 선택 필수(그 사람이 1년 독점). -->
+      <div id="cvSellerWrap">
       <label>판매 영업사원 (Vendedor)</label>
       <select id="cvSeller" style="width:100%;max-width:280px"><option value="">— 선택 —</option></select>
       <div id="cvExcl" class="hint" style="margin:4px 0 10px"></div>
-      <label>매출일 (인보이스 기록일)</label>
+      </div>
+      <label id="cvDateLbl">매출일 (인보이스 기록일)</label>
       <input id="cvDate" type="date" style="width:170px">
-      <div class="hint" style="margin-top:8px">전환하면 재고가 차감되고, 임시 SAT 번호(TMP-)가 부여됩니다. 실제 SAT는 나중에 입력할 수 있습니다.</div>
+      <div class="hint" id="cvNote" style="margin-top:8px">전환하면 재고가 차감되고, 임시 SAT 번호(TMP-)가 부여됩니다. 실제 SAT는 나중에 입력할 수 있습니다.</div>
       <div class="msg" id="cvMsg"></div>
       <div id="cvGateHint" class="hint" style="display:none;color:#9a6512;margin-top:8px"></div>
       <div style="display:flex;gap:8px;margin-top:14px">
@@ -313,7 +318,7 @@
     return new Date(d.getTime()-360*60000).toISOString().slice(0,16).replace('T',' ');
   }
 
-  const QL_BUILD='ql-1119w';         // 배포 확인용 — 콘솔에 찍힌 값으로 최신 여부 판별
+  const QL_BUILD='ql-1231promo';         // 배포 확인용 — 콘솔에 찍힌 값으로 최신 여부 판별
   try{ console.log('[quotelist] build '+QL_BUILD); }catch(e){}
   let session={token:null,user:null,api:''};
   let isDirector=false;
@@ -470,6 +475,17 @@
     el.innerHTML='<span class="hint" style="align-self:center;margin-right:4px">수주현황</span>'
       +CLS_DEFS.map(([k,label])=>'<div class="clschip'+(clsFilter===k?' on':'')+'" onclick="setClsFilter(\''+k+'\')">'+label+'</div>').join('');
   }
+  // ===== 0414 · 판매 / 판촉물(비매출) 구분 =====
+  let kindFilter='all';
+  const promoTag='<span class="promotag" title="Material promocional — 매출·수금에 잡히지 않습니다">🎁 판촉물</span>';
+  function renderKindChips(){
+    const el=$('kindChips'); if(!el) return;
+    const n=lastItems.filter(q=>q.is_promo).length;
+    if(!n&&kindFilter==='all'){ el.innerHTML=''; return; }
+    el.innerHTML='<span class="hint" style="align-self:center;margin-right:4px">구분</span>'
+      +[['all','전체'],['sale','판매'],['promo','🎁 판촉물 '+n]].map(([k,l])=>'<div class="clschip'+(kindFilter===k?' on':'')+'" data-kind="'+k+'">'+l+'</div>').join('');
+    el.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{ kindFilter=b.getAttribute('data-kind'); applyAndRender(); }));
+  }
   function setClsFilter(k){ clsFilter=k; renderClsChips(); applyAndRender(); }
   function clsMatch(q){
     if(clsFilter==='all') return true;
@@ -480,8 +496,9 @@
     return true;
   }
   function applyAndRender(){
-    renderClsChips();
+    renderClsChips(); renderKindChips();
     let items=lastItems;
+    if(kindFilter!=='all') items=items.filter(q=>(kindFilter==='promo')===!!q.is_promo);   // 0414
     if(clsFilter!=='all') items=items.filter(q=>!q.open ? false : clsMatch(q)); // 분류필터 활성 시 미결만
     renderClsBanner(items);
     render(items);
@@ -489,7 +506,7 @@
   // 미결 견적 수주현황 합계 배너
   function renderClsBanner(items){
     const el=$('clsBanner'); if(!el) return;
-    const open=items.filter(q=>q.open);
+    const open=items.filter(q=>q.open&&!q.is_promo);   // 0414 · 판촉물은 수주현황 합계에서 뺀다
     if(!open.length){ el.innerHTML=''; return; }
     const s={ok:0,short:0,dev:0,ok_qty:0,short_qty:0,dev_qty:0,ok_amt:0,short_amt:0};
     open.forEach(q=>{const c=q.cls||{};s.ok+=c.ok||0;s.short+=c.short||0;s.dev+=c.dev||0;s.ok_qty+=c.ok_qty||0;s.short_qty+=c.short_qty||0;s.dev_qty+=c.dev_qty||0;s.ok_amt+=c.ok_amt||0;s.short_amt+=c.short_amt||0;});
@@ -1069,7 +1086,7 @@
 
   function render(items){
     if(!items.length){ $('listWrap').innerHTML='<div class="hint" style="margin-top:12px">해당 조건의 견적이 없습니다.</div>'; return; }
-    const stLbl={draft:'작성중',confirmed:'확정',converted:'매출전환',cancelled:'취소',delete_pending:'🗑 삭제대기',pricelist:'가용재고 및 견적',expired:'만료'};
+    const stLbl={draft:'작성중',confirmed:'확정',converted:'매출전환',cancelled:'취소',delete_pending:'🗑 삭제대기',pricelist:'가용재고 및 견적',expired:'만료',promo_issued:'판촉 출고'};
     let html='<table data-sort="quotelist:main"><thead><tr>'
       +'<th>견적번호</th><th data-type="date">견적일</th><th>고객</th><th>작성자</th><th class="r">SKU</th><th class="r">총수량</th><th class="r wrapth" data-nosort title="제품마스터의 무게 · 사이즈(제품 자체 → 없으면 포장 박스 마스터)로 계산한 대략값 — 박스를 실제로 쌓은 배치">무게<br>사이즈(약)</th><th data-nosort>수주현황</th><th class="r">견적액 / 실매출액</th><th>상태</th><th data-type="date">매출일 / SAT</th><th data-nosort>작업</th>'
       +'</tr></thead><tbody>';
@@ -1082,22 +1099,23 @@
       // 0224b · 판매중단(비활성) 줄이 있다는 **표시**. 흐름은 막지 않는다 —
       //   포장도 매출 전환도 그대로 되고, 그 줄은 「고객이 단종품을 찾았다」는 기록으로 남는다.
       if((q.inactive_cnt||0)>0) action+=' <span class="hint" style="color:#8A5A12;font-weight:700" title="Contiene productos descontinuados (inactivos). El empaque y la conversión a venta siguen su curso normal; estas líneas quedan registradas como demanda en Productos y Marketing > Búsqueda de productos («Solicitudes tras descontinuar»).">📌 Descontinuado '+(q.inactive_cnt||0)+'</span>';
-      if(canConvert) action+=' <button class="btn sm" onclick=\'openConvert('+JSON.stringify(q.id)+','+JSON.stringify(q.is_guest)+','+JSON.stringify(q.party_name||'')+')\'>매출 전환</button>';
+      if(canConvert) action+=' <button class="btn sm" onclick=\'openConvert('+JSON.stringify(q.id)+','+JSON.stringify(q.is_guest)+','+JSON.stringify(q.party_name||'').replace(/'/g,'&#39;')+')\'>'+(q.is_promo?'🎁 출고 확정':'매출 전환')+'</button>';
       else if(expd) action+=' <button class="btn ghost sm" onclick=\'cloneQuote('+JSON.stringify(q.id)+')\' title="만료된 견적을 복제해 새 24시간 예약으로 진행">복제</button>';
       else if(conv) action+=' <span class="hint">전환완료</span>';
+      else if(q.status==='promo_issued') action+=' <span class="hint">출고완료</span>';   // 0414
       html+='<tr'+(expd?' class="qexp"':'')+'>'
         // 0225 · 고객 PO 는 **견적번호 바로 아래에 작게.** 두 번호가 같은 칸에 붙어 있어야
         //   전화를 받으면서 한눈에 대조된다(칼럼을 따로 만들면 가로 스크롤 밖으로 밀린다).
         +'<td><b class="qlink" style="cursor:pointer;color:var(--brand);text-decoration:underline;text-underline-offset:2px" onclick=\'openDetail('+JSON.stringify(q.id)+')\'>'+esc(q.quote_no||'')+'</b>'
           +poSmall(q.customer_po_no)+codeHitSmall(q)+'</td>'
         +'<td data-sv="'+esc(q.quote_date||'')+'">'+esc(q.quote_date||'')+recvSmall(q)+'</td>'
-        +'<td class="custc">'+esc(q.party_name||'')+(q.is_guest?'<span class="guest">불특정</span>':'')+(q.from_field_survey?'<span style="display:inline-block;margin-left:6px;font-size:10px;font-weight:800;color:#0F6E56;background:#E4F0EB;border-radius:10px;padding:1px 7px;white-space:nowrap">📍현장</span>':'')+'</td>'
+        +'<td class="custc">'+esc(q.party_name||'')+(q.is_promo?promoTag:'')+(q.is_guest?'<span class="guest">불특정</span>':'')+(q.from_field_survey?'<span style="display:inline-block;margin-left:6px;font-size:10px;font-weight:800;color:#0F6E56;background:#E4F0EB;border-radius:10px;padding:1px 7px;white-space:nowrap">📍현장</span>':'')+'</td>'
         +'<td>'+esc(q.creator_name||'—')+'</td>'
         +'<td class="r">'+(q.status==='pricelist'?'—':(q.sku_count||0))+'</td>'
         +'<td class="r">'+(q.status==='pricelist'?'—':fmtq(q.total_qty))+'</td>'
         +'<td class="r shipc">'+(q.status==='pricelist'?'<span class="hint">—</span>':shipCellHtml(q.ship))+'</td>'
         +'<td>'+(q.status==='pricelist'?'<span class="hint">—</span>':clsCellHtml(q))+'</td>'
-        +'<td class="r">'+(q.status==='pricelist'?'—':fmt(q.total_mxn)
+        +'<td class="r">'+(q.is_promo?'<span class="hint">비매출</span>':q.status==='pricelist'?'—':fmt(q.total_mxn)
           +(q.status==='converted' ? (function(){
               var rz=Number(q.sale_total||0);
               if(rz<=0) return '<br><span style="font-size:11px;color:var(--expense);font-weight:700">실매출 0 · 재고부족</span>';
@@ -1107,7 +1125,7 @@
           +(q.shortage_cnt>0 ? '<br><span class="hint" style="color:var(--expense)">부족 '+q.shortage_cnt+'건 기록</span>' : ''))
           +'</td>'
         +'<td><span class="st '+(expd?'expired':q.status)+'">'+(expd?'만료':(stLbl[q.status]||q.status))+'</span>'+((q.open&&!expd)?('<br>'+resvBadge(q)):'')+gpSmall(q)+'</td>'
-        +'<td>'+(conv?('<span class="arrow">→ '+esc(q.sale_date||'')+'</span>'+(q.sale_sat_no?'<br><span class="hint">'+esc(q.sale_sat_no)+'</span>':'')):'<span class="hint">미전환</span>')+'</td>'
+        +'<td>'+(conv?('<span class="arrow">→ '+esc(q.sale_date||'')+'</span>'+(q.sale_sat_no?'<br><span class="hint">'+esc(q.sale_sat_no)+'</span>':'')):q.is_promo?(q.status==='promo_issued'?'<span class="arrow">🎁 '+esc(q.promo_issue_date||'')+'</span>':'<span class="hint">미출고</span>'):'<span class="hint">미전환</span>')+'</td>'
         +'<td class="actc">'+action+'</td>'
         +'</tr>';
     });
@@ -1164,7 +1182,7 @@
     else dtSort={key, dir:(key==='ctr'?'asc':'desc')};
     renderDetail();
   }
-  const stLblFull={draft:'작성중',confirmed:'확정',converted:'매출전환',cancelled:'취소',delete_pending:'삭제 승인대기',pricelist:'가용재고 및 견적',expired:'만료(미확정)'};
+  const stLblFull={draft:'작성중',confirmed:'확정',converted:'매출전환',cancelled:'취소',delete_pending:'삭제 승인대기',pricelist:'가용재고 및 견적',expired:'만료(미확정)',promo_issued:'🎁 판촉 출고 완료'};
   async function openDetail(id){
     dtId=id; dtEdit=false; dtSort={key:'ctr',dir:'asc'}; dtReval=null;
     $('dtBody').innerHTML='<div class="hint">불러오는 중…</div>';
@@ -1188,7 +1206,7 @@
     const co=await getCompany();
     const custName=q.party_name||'';
     const date=q.quote_date||'';
-    const isMatched=(l)=> !!(l.product_name) && Number(l.final_price)>0;
+    const isMatched=(l)=> !!(l.product_name) && (q.is_promo || Number(l.final_price)>0);
     const showExist=dtColExist, showTransit=dtColTransit, showBack=dtColBack;   // 선택한 열만 출력(중복선택)
     const showList=dtColList, showDisc=dtColDisc;   // PDF 전용: List Price·Descuento — 고객 발송용으로 숨김 가능
     const hasKit=dtHasKits(); let pdfKit='';   // qlkit
@@ -1225,10 +1243,12 @@
     }).join('');
     const thExtra=(showExist?'<th>Existencia</th>':'')+(showTransit?'<th>En tránsito</th>':'')+(showBack?'<th>Backorder</th>':'');
     const bankParts=[];
+    if(!q.is_promo){
     if(co.bank_name)bankParts.push('Banco: '+esc(co.bank_name));
     if(co.bank_account)bankParts.push('Cuenta: '+esc(co.bank_account));
     if(co.bank_clabe)bankParts.push('CLABE: '+esc(co.bank_clabe));
     if(co.bank_holder)bankParts.push('Beneficiario: '+esc(co.bank_holder));
+    }
     const logo=co.logo_data?'<img src="'+co.logo_data+'" style="max-height:64px;max-width:220px">':'<div class="emisor-name">'+esc(co.emisor||'Refatrix')+'</div>';
     const custMeta=[];
     if(q.customer_rfc)custMeta.push('RFC: '+esc(q.customer_rfc));
@@ -1262,7 +1282,7 @@
       +'</style></head><body>'
       +'<div class="head"><div>'+logo+'<div class="co">'+(co.emisor&&co.logo_data?'<b>'+esc(co.emisor)+'</b><br>':'')+(co.domicilio?esc(co.domicilio)+'<br>':'')+(co.rfc?'RFC: '+esc(co.rfc)+'<br>':'')+(co.phone?'Tel: '+esc(co.phone)+' · ':'')+(co.homepage?esc(co.homepage):'')+'</div></div>'
       +qrBox
-      +'<div class="title"><h2>COTIZACIÓN</h2><div class="qn">No. '+esc(q.quote_no||'')+'</div></div></div>'
+      +'<div class="title"><h2>'+(q.is_promo?'MATERIAL PROMOCIONAL':'COTIZACIÓN')+'</h2><div class="qn">No. '+esc(q.quote_no||'')+(q.is_promo?'<br>Sin valor comercial':'')+'</div></div></div>'
       +'<div class="meta"><b>Cliente:</b> '+esc(custName)+(custMeta.length?' &nbsp; <span style="color:#666">('+custMeta.join(' · ')+')</span>':'')+'<br>'
       // 0225 · 고객이 자기 PO번호로 대조할 수 있게 견적서에도 실어 보낸다. 없으면 줄 자체가 없다.
       +(q.customer_po_no?('<b>Su orden de compra (O.C.):</b> '+esc(q.customer_po_no)+'<br>'):'')
@@ -1321,7 +1341,7 @@
     const q=dtData.quote;
     // 전환(매출됨) 견적: "재고분" = 확보되어 출고된 분량. 현재고 기준으로 거르면
     // 이미 판매된 라인이 전부 빠져 보이는 문제(2026-08-20) → 확보수량 기준으로 전환.
-    const xConv=(q.status==='converted');
+    const xConv=(q.status==='converted'||q.status==='promo_issued');
     const xAvail=(l)=> xConv ? (Number(l.reserved_qty)||0) : (Number(liveAvail(l))||0);
     const rows=(dtData.lines||[]).filter(l=> xAvail(l)>0);
     if(!rows.length){ alert(xConv?'출고(확보)된 항목이 없습니다.':'현재 재고가 있는 항목이 없습니다.'); return; }
@@ -1451,7 +1471,9 @@
     const editable = (q.status==='draft' || q.status==='confirmed') && !expd;
     if(dtEdit){ renderEdit(); return; }
     // ── 사용자 친화 배치: 액션 버튼·요약을 상단으로, 라인표는 내부 스크롤 ──
-    const hint='<div class="hint" style="margin-bottom:10px">고객 <b>'+esc(q.party_name||'')+'</b>'+(q.is_guest?' <span class="guest">불특정</span>':'')+' · 견적일 '+esc(q.quote_date||'')+recvText(q)+(q.memo?(' · 메모: '+esc(q.memo)):'')+(q.packing_printed_at?(' · <span style="color:#2f6b54;font-weight:700">📦 포장작업지시서 출력 — 유효 고정(시간 무관)</span>'):((q.status==='draft'||q.status==='confirmed')&&q.reserve_expires_at?(' · '+(expd?'<span style="color:#9a3a3a;font-weight:700">⏳ 재고 예약 만료</span>':'<span style="color:#2f6b54;font-weight:700">⏳ 재고 예약 잔여 '+(function(){var r=new Date(q.reserve_expires_at).getTime()-Date.now();var h=Math.floor(r/3600000),m=Math.floor((r%3600000)/60000);return h>0?(h+'시간'+(m>0?(' '+m+'분'):'')):(m+'분');})()+'</span>')):''))+'</div>';
+    const hint=(q.is_promo?'<div id="dtPromoBar" style="margin-bottom:10px;padding:8px 12px;border:1px solid #E7D5A8;background:#FBF3E0;border-radius:10px;font-size:12.5px;color:#6b5118"><b>🎁 판촉물(비매출) 견적</b> — '
+      +(q.status==='promo_issued'?('출고일 <b>'+esc(String(q.promo_issue_date||'').slice(0,10))+'</b> · 재고가 차감됐고 매출·수금에는 잡히지 않습니다.'):'포장 후 「판촉 출고 확정」을 누르면 재고만 차감됩니다. 매출·SAT·수금은 만들지 않습니다.')+'</div>':'')
+      +'<div class="hint" style="margin-bottom:10px">고객 <b>'+esc(q.party_name||'')+'</b>'+(q.is_guest?' <span class="guest">불특정</span>':'')+' · 견적일 '+esc(q.quote_date||'')+recvText(q)+(q.memo?(' · 메모: '+esc(q.memo)):'')+(q.packing_printed_at?(' · <span style="color:#2f6b54;font-weight:700">📦 포장작업지시서 출력 — 유효 고정(시간 무관)</span>'):((q.status==='draft'||q.status==='confirmed')&&q.reserve_expires_at?(' · '+(expd?'<span style="color:#9a3a3a;font-weight:700">⏳ 재고 예약 만료</span>':'<span style="color:#2f6b54;font-weight:700">⏳ 재고 예약 잔여 '+(function(){var r=new Date(q.reserve_expires_at).getTime()-Date.now();var h=Math.floor(r/3600000),m=Math.floor((r%3600000)/60000);return h>0?(h+'시간'+(m>0?(' '+m+'분'):'')):(m+'분');})()+'</span>')):''))+'</div>';
 
     // 액션 버튼 (상단)
     let actions='<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center">';
@@ -1477,6 +1499,9 @@
         actions+='<button class="btn" id="revalBtn" onclick="revalidateStock()" title="다른 견적이 삭제·만료·전환되어 재고가 풀렸는지 지금 다시 확인해 즉시매출가능/재고부족을 갱신합니다. 가격·수량·만료시각은 바뀌지 않습니다.">🔄 재고 재검증</button>';
       }
       actions+='<button class="btn" onclick="startEdit()">✎ SKU·수량 편집</button>';
+      // 0414 · 판매 ↔ 판촉물 — 포장지시서 출력 전까지만. 판촉물로는 PRO 품목만 있을 때.
+      const allPro=(dtData.lines||[]).length>0&&(dtData.lines||[]).every(l=>l.product_id&&/^PRO/i.test(String(l.ctr_code||'').trim()));
+      if(!q.packing_printed_at&&(q.is_promo||allPro)) actions+='<button class="btn ghost" id="dtPromoFlip">'+(q.is_promo?'판매 견적으로 변경':'🎁 판촉물로 변경')+'</button>';
       actions+='<button class="btn ghost" style="color:var(--expense);border-color:#e7b6af" onclick="askDelete()">🗑 삭제 요청</button>';
     } else if(q.status==='delete_pending'){
       actions+='<span class="hint" style="color:#9a6512">🗑 삭제 승인 대기 중'+(q.del_reason?(' — 사유: '+esc(q.del_reason)):'')+'. 디렉터 승인 전까지 집계에서 제외됩니다.</span>';
@@ -1484,6 +1509,9 @@
     } else if(expd){
       actions+='<span class="hint" style="color:#8a8f98">⏳ 예약 24시간이 지나 <b>만료(미확정)</b>된 견적입니다 — 재고 예약이 해제되어 다른 견적이 사용할 수 있습니다. 보기 전용입니다.</span>';
       actions+='<button class="btn" onclick="cloneQuote('+q.id+')" title="이 견적을 복제해 새 24시간 예약으로 진행">⧉ 복제해서 새로 진행</button>';
+    } else if(q.status==='promo_issued'){
+      actions+='<span class="hint">판촉 출고가 확정된 견적입니다(보기 전용).</span>';
+      if(isDirector) actions+='<button class="btn ghost" id="dtPromoCancel" style="color:var(--expense);border-color:#e7b6af">↩ 출고 취소 (재고 복원)</button>';
     } else actions+='<span class="hint">전환·취소된 견적은 편집·삭제할 수 없습니다 (보기 전용).</span>';
     actions+='<button class="btn ghost" onclick="closeDetail()" style="margin-left:auto">닫기</button></div>';
 
@@ -1513,7 +1541,7 @@
         +'<th class="r" style="cursor:pointer;user-select:none" onclick="dtSetSort(\'qty\')" title="수량순 정렬">수량'+(dtSort.key==='qty'?(dtSort.dir==='asc'?' ▲':' ▼'):' ⇅')+'</th>'
         +'<th class="r" style="cursor:pointer;user-select:none" onclick="dtSetSort(\'price\')" title="단가순 정렬">단가'+(dtSort.key==='price'?(dtSort.dir==='asc'?' ▲':' ▼'):' ⇅')+'</th>'
         +'<th class="r">할인%</th><th class="r">라인합계</th><th>재고</th></tr></thead><tbody>';
-    const dtConv=(q.status==='converted');   // 매출전환됨 — 재고 열은 출고(확보) 기준으로(2026-08-20)
+    const dtConv=(q.status==='converted'||q.status==='promo_issued');   // 매출전환됨 — 재고 열은 출고(확보) 기준으로(2026-08-20)
     const dHasKit=dtHasKits(); let dKit='';   // qlkit
     lines.forEach(l=>{
       const cp=codePair(l); const kn=dtKitNo(l);
@@ -1533,7 +1561,7 @@
             // 전환된 견적: "즉시/재고 0" 상충 표시 대신 출고(확보) 결과를 보여준다(2026-08-20 디렉터 보고)
             if(dtConv&&l.product_name){
               const rq=Number(l.reserved_qty)||0, qn=Number(l.qty)||0;
-              const tag=(rq>=qn)?'<span style="color:var(--income);font-weight:700">✔ 매출됨</span>'
+              const tag=(rq>=qn)?'<span style="color:var(--income);font-weight:700">'+(q.is_promo?'✔ 출고됨':'✔ 매출됨')+'</span>'
                 :'<span style="color:#9a6512;font-weight:700">부분 '+fmtq(rq)+'/'+fmtq(qn)+'</span>';
               return tag+'<br><span class="hint" style="font-size:10px">출고 '+fmtq(rq)+(l.cur_stock!=null?(' · 현재고 '+fmtq(l.cur_stock)):'')+'</span>';
             }
@@ -1548,6 +1576,32 @@
     $('dtBody').innerHTML = hint + poBoxHtml(q) + actions + '<div id="delForm" style="margin:0 0 10px"></div>' + revalBox + summary + table;
     try{ if(window.RefXrefCols&&$('dtXcPick')) RefXrefCols.picker($('dtXcPick'),{label:'<span style="color:#666">엑셀 경쟁사 코드:</span>'}); }catch(e){}   // 0325b
     bindPoBox();
+    if($('dtPromoFlip')) $('dtPromoFlip').addEventListener('click',flipPromo);
+    if($('dtPromoCancel')) $('dtPromoCancel').addEventListener('click',cancelPromoIssue);
+  }
+  // ===== 0414 · 판매 ↔ 판촉물 변경 / 판촉 출고 취소 =====
+  async function promoCall(method,path,body){
+    const res=await fetch(session.api+path,{method,headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify(body||{})});
+    const d=await res.json().catch(()=>({}));
+    if(!res.ok||d.error) throw new Error(d.note||d.error||('HTTP '+res.status));
+    return d;
+  }
+  async function flipPromo(){
+    const q=dtData.quote, to=!q.is_promo, id=dtId;
+    if(!confirm(to?'이 견적을 판촉물(비매출)로 바꿀까요? 모든 단가가 0원이 되고 매출·수금에 잡히지 않습니다.':'판매 견적으로 바꿀까요? 제품 정가와 고객 할인율로 금액을 다시 계산합니다.')) return;
+    const b=$('dtPromoFlip'); b.disabled=true;
+    try{
+      await promoCall('PUT','/api/quotes/'+id,{customer_id:q.customer_id||null,memo:q.memo||null,is_promo:to,
+        lines:(dtData.lines||[]).map(l=>{ const o={code:l.ctr_code||l.input_code,qty:Number(l.qty)||0}; if(l.product_id) o.product_id=Number(l.product_id); if(l.kit_no) o.kit_no=l.kit_no; return o; })});
+      await openDetail(id); load();
+    }catch(e){ alert('변경 실패: '+e.message); b.disabled=false; }
+  }
+  async function cancelPromoIssue(){
+    const id=dtId, reason=(prompt('출고 취소 사유를 입력하세요. 재고가 원래 랙으로 복원됩니다.')||'').trim();
+    if(!reason) return;
+    const b=$('dtPromoCancel'); b.disabled=true;
+    try{ await promoCall('POST','/api/quotes/'+id+'/promo-cancel',{reason}); await openDetail(id); load(); }
+    catch(e){ alert('취소 실패: '+e.message); b.disabled=false; }
   }
 
   // ===== 고객 PO번호(O.C.) — 상세에서 언제든 넣고 고친다 (0225) =====
@@ -1627,7 +1681,7 @@
     const lines=(dtData._edit||[]).filter(l=>l.input_code&&l.qty>0).map(l=>({code:l.input_code,qty:l.qty}));
     if(!lines.length){ $('edPreview').textContent='유효한 줄이 없습니다.'; return; }
     try{
-      const body={customer_id:dtData.quote.customer_id||null,lines};
+      const body={customer_id:dtData.quote.customer_id||null,lines,...(dtData.quote.is_promo?{is_promo:true}:{})};
       const d=await fetch(session.api+'/api/quotes/preview',{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify(body)}).then(r=>r.json());
       if(d&&d.lines){ dtData._edit.forEach(e=>{ const m=d.lines.find(x=>(x.ctr_code===e.input_code||x.input_code===e.input_code)); if(m){ e._name=m.product_name||'(미등록)'; e._flag=m.stock_flag; } });
         const t=d.totals||{}; renderEdit();
@@ -1643,7 +1697,7 @@
       const body={customer_id:dtData.quote.customer_id||null,memo:dtData.quote.memo||null,lines};
       const res=await fetch(session.api+'/api/quotes/'+dtId,{method:'PUT',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify(body)});
       const d=await res.json();
-      if(!res.ok||d.error){ m.className='msg err'; m.textContent='저장 실패: '+(d.error==='already_converted'?'이미 매출 전환된 견적입니다':(d.error||res.status)); return; }
+      if(!res.ok||d.error){ m.className='msg err'; m.textContent='저장 실패: '+(d.error==='already_converted'?'이미 매출 전환된 견적입니다':(d.note||d.error||res.status)); return; }
       m.className='msg ok'; m.textContent='저장되었습니다.';
       dtData._edit=null; dtEdit=false;
       dtData=await fetch(session.api+'/api/quotes/'+dtId,{headers:auth()}).then(r=>r.json());
@@ -1684,7 +1738,7 @@
     }catch(e){ alert('서버 연결 실패'); }
   }
 
-  let cvId=null, cvGuest=false, custCache=null;
+  let cvId=null, cvGuest=false, custCache=null, cvPromo=false;
   async function loadCustomersOnce(){
     if(custCache)return custCache;
     try{ const d=await fetch(session.api+'/api/customers',{headers:auth()}).then(r=>r.json()); custCache=d.items||[]; }catch(e){ custCache=[]; }
@@ -1719,6 +1773,13 @@
   async function openConvert(id,isGuest,party){
     cvId=id; cvGuest=!!isGuest;
     cvPrinted=false; cvHasDoc=false; cvDocMeta=null;
+    // 0414 · 판촉물(비매출)이면 같은 창을 「판촉 출고 확정」으로 쓴다 — 판매자·SAT·매출일 없음
+    cvPromo=!!(qRowsById[id]&&qRowsById[id].is_promo);
+    $('cvTitle').textContent=cvPromo?'🎁 판촉 출고 확정':'매출 전환';
+    $('cvBtn').textContent=cvPromo?'판촉 출고 확정':'전환 실행';
+    $('cvSellerWrap').style.display=cvPromo?'none':'';
+    $('cvDateLbl').textContent=cvPromo?'출고일':'매출일 (인보이스 기록일)';
+    $('cvNote').textContent=cvPromo?'확정하면 재고와 랙 수량만 차감되고 고객별 판촉물 출고 내역에 기록됩니다. 인보이스·SAT·입금예정은 만들지 않습니다.':'전환하면 재고가 차감되고, 임시 SAT 번호(TMP-)가 부여됩니다. 실제 SAT는 나중에 입력할 수 있습니다.';
     $('cvMsg').className='msg';
     $('cvBtn').disabled=true;
     $('cvPackBox').classList.add('hidden');
@@ -1734,14 +1795,14 @@
     }
     $('cvPreview').innerHTML='<div class="hint">분류 미리보기 불러오는 중…</div>';
     $('cvModal').style.display='flex';
-    await cvLoadSellers();
+    if(!cvPromo){ await cvLoadSellers();
     try{
       const qd=await fetch(session.api+'/api/quotes/'+id,{headers:auth()}).then(r=>r.json());
       const qq=qd.quote||qd||{};
       cvQuoteSeller=qq.seller_id||null;
       if(!cvGuest) await cvCheckExcl(qq.customer_id, cvQuoteSeller);
       else { $('cvExcl').textContent='고객을 지정하면 독점 여부를 확인합니다.'; if(cvQuoteSeller) $('cvSeller').value=String(cvQuoteSeller); }
-    }catch(e){}
+    }catch(e){} }
     try{
       const pv=await fetch(session.api+'/api/quotes/'+id+'/convert-preview',{headers:auth()}).then(r=>r.json());
       cvPreviewData=pv;
@@ -1758,12 +1819,13 @@
     const pickable=!!(cvPreviewData && cvPickList(cvPreviewData).length>0);
     // 2026-09-24 — 정가 없는 품목이 있으면 전환 잠금(서버도 409 no_list_price 로 막는다)
     const np=(cvPreviewData && cvPreviewData.no_price_items)||[];
-    const ok = (!pickable || cvHasDoc) && !np.length;
+    const ok = (cvPromo ? (pickable && cvHasDoc) : (!pickable || cvHasDoc)) && !np.length;
     $('cvBtn').disabled = !ok;
     const g=$('cvGateHint');
     if(np.length){ g.style.display='block'; g.textContent='⚠ 정가 없는 품목: '+np.map(x=>x.code).join(', ')+' — 제품/마케팅 › 제품 찾기에서 ✎ 수정으로 정가(List Price)를 입력한 뒤 이 창을 다시 여세요. (Sin precio de lista — no se puede facturar)'; }
     else if(ok){ g.style.display='none'; g.textContent=''; }
-    else { g.style.display='block'; g.textContent='전환하려면 ① 포장작업지시서를 PDF로 출력 → ② 서명 → ③ 스캔본 업로드를 완료하세요.'; }
+    else if(cvPromo && !pickable){ g.style.display='block'; g.textContent='출고할 재고가 없습니다. 견적 상세에서 「재고 재검증」을 먼저 하세요.'; }
+    else { g.style.display='block'; g.textContent=(cvPromo?'출고를 확정':'전환')+'하려면 ① 포장작업지시서를 PDF로 출력 → ② 서명 → ③ 스캔본 업로드를 완료하세요.'; }
     $('cvUploadBtn').disabled = !(cvPrinted || cvHasDoc);
     $('cvUploadBtn').title = (cvPrinted||cvHasDoc) ? '' : '먼저 포장작업지시서를 PDF로 출력하세요.';
   }
@@ -1782,7 +1844,7 @@
       st.innerHTML='<span style="color:var(--income);font-weight:700">✅ 업로드됨</span> · '+esc(cvDocMeta.file_name||'스캔문서')+when+who;
       vb.style.display='';
     } else {
-      st.textContent='서명한 포장작업지시서 스캔본(PDF/이미지)을 업로드하면 전환 실행이 활성화됩니다.';
+      st.textContent='서명한 포장작업지시서 스캔본(PDF/이미지)을 업로드하면 '+(cvPromo?'출고 확정이':'전환 실행이')+' 활성화됩니다.';
       vb.style.display='none';
     }
   }
@@ -1802,6 +1864,7 @@
       if(!res.ok || d.error){ st.textContent='업로드 실패: '+(d.note||d.error||('HTTP '+res.status)); return; }
       cvPrinted=true;                 // 업로드했다면 출력·서명 과정을 거친 것으로 간주
       await refreshPackingDoc();
+      if(cvPromo){ try{ cvPreviewData=await fetch(session.api+'/api/quotes/'+cvId+'/convert-preview',{headers:auth()}).then(r=>r.json()); renderPreview(cvPreviewData); }catch(_){} }   // 0414 · 포장완료 표시 갱신
       updateCvGate();
     }catch(e){ st.textContent='업로드 실패(서버 연결).'; }
   }
@@ -1827,15 +1890,17 @@
     const shSku=(pv.shortage||[]).length, shQty=sumQty(pv.shortage);
     const shShort=(pv.shortage||[]).reduce((s,x)=>s+(Number(x.short)||0),0);
     const devSku=(pv.new_dev||[]).length, devQty=sumQty(pv.new_dev);
-    let h='<div style="font-weight:700;color:var(--brand);margin-bottom:6px">전환 미리보기 (3갈래 분류)</div>';
-    h+='<div class="pvrow">'
+    let h='<div style="font-weight:700;color:var(--brand);margin-bottom:6px">'+(cvPromo?'판촉 출고 미리보기':'전환 미리보기 (3갈래 분류)')+'</div>';
+    if(cvPromo) h+='<div class="pvrow"><span class="pvtag ok">출고 SKU '+cvPickList(pv).length+'개 · 총수량 '+sumQty(cvPickList(pv))+'개</span>'+(shShort>0?' <span class="pvtag warn">재고 부족으로 못 나가는 수량 '+shShort+'개</span>':'')+'</div>'
+      +(cvHasDoc&&!pv.packed?'<div class="hint" id="cvPackWarn" style="color:#9a6512;margin:6px 0">⚠ 창고의 박스 스캔이 아직 끝나지 않았습니다. 지금 확정하면 창고 포장 대기에서 빠지고 라벨·패킹리스트를 출력할 수 없습니다.</div>':'');
+    else h+='<div class="pvrow">'
       +'<span class="pvtag ok">① 즉시 매출 SKU '+inSku+'개 · 총수량 '+inQty+'개</span> '
       +'<span class="pvtag warn">② 부족(발주) SKU '+shSku+'개 · 총수량 '+shQty+'개 (부족 '+shShort+'개)</span> '
       +'<span class="pvtag dev">③ 개발요청(미등록) SKU '+devSku+'개 · 총수량 '+devQty+'개</span></div>';
     // 0245 · 피킹 위치(랙 × 수량, fast moving 먼저)를 같이 보여준다.
     const pkTxt=(x)=>{ const p=(x.picks||[]).filter(k=>k.rack); return p.length?(' · 📍 '+p.map(k=>esc(k.rack)+' ×'+k.qty).join(' · ')):''; };
-    if((pv.in_stock||[]).length) h+='<div class="pvseg"><b>① 즉시 매출</b><br>'+pv.in_stock.map(x=>esc(x.ctr_code)+' ×'+x.qty+' (재고 '+x.avail+')'+pkTxt(x)).join('<br>')+'</div>';
-    if((pv.shortage||[]).length) h+='<div class="pvseg"><b>② 부족 → 가용분만 매출 + 부족분 기록</b><br>'+pv.shortage.map(x=>{
+    if((pv.in_stock||[]).length) h+='<div class="pvseg"><b>'+(cvPromo?'출고':'① 즉시 매출')+'</b><br>'+pv.in_stock.map(x=>esc(x.ctr_code)+' ×'+x.qty+' (재고 '+x.avail+')'+pkTxt(x)).join('<br>')+'</div>';
+    if((pv.shortage||[]).length) h+='<div class="pvseg"><b>'+(cvPromo?'재고 부족 → 있는 수량만 출고':'② 부족 → 가용분만 매출 + 부족분 기록')+'</b><br>'+pv.shortage.map(x=>{
         const pk=(pv.pick_items||[]).find(p=>p.partial&&Number(p.product_id)===Number(x.product_id));
         return esc(x.ctr_code)+(x.kit_no?' <span class="hint">('+esc(x.kit_no)+')</span>':'')+' 요청 '+x.qty+' / 출고 '+x.fulfill+' / <span style="color:var(--expense)">부족 '+x.short+'</span>'
           +(x.fulfill>0&&Array.isArray(pv.pick_items)?' · 📦 지시서에 '+x.fulfill+'개 포함'+(pk?pkTxt(pk):''):'');
@@ -1850,7 +1915,7 @@
     }).map(x=>x.ctr_code||'');
     if(cvPickList(pv).length) h+='<div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">'
       +'<button class="btn" type="button" onclick="printPickList()">📦 포장작업지시서 출력 (PDF)</button> '
-      +'<span class="hint">① 즉시 매출 '+inSku+'개 SKU'+(Number((pv.counts||{}).partial)>0?(' + ② 부분 출고 '+pv.counts.partial+'개 SKU(확보분만)'):'')+'의 창고 피킹·포장 지시서를 인쇄/PDF로 만듭니다. (랙 위치 순 정렬 · 랙 × 수량 · fast moving 랙 먼저 · 매출 전환 때 이 위치에서 자동 차감)</span>'
+      +(cvPromo?'<span class="hint">창고 피킹·포장 지시서입니다. 출고를 확정할 때 지시서의 랙 위치에서 자동 차감합니다.</span>':'<span class="hint">① 즉시 매출 '+inSku+'개 SKU'+(Number((pv.counts||{}).partial)>0?(' + ② 부분 출고 '+pv.counts.partial+'개 SKU(확보분만)'):'')+'의 창고 피킹·포장 지시서를 인쇄/PDF로 만듭니다. (랙 위치 순 정렬 · 랙 × 수량 · fast moving 랙 먼저 · 매출 전환 때 이 위치에서 자동 차감)</span>')
       +(noRackList.length?('<div class="hint" style="color:var(--expense);margin-top:6px">⚠ 랙 위치가 없는 SKU '+noRackList.length+'개 — 지시서에 <b>SIN UBICACIÓN</b> 으로 나갑니다: '
         +esc(noRackList.slice(0,8).join(', '))+(noRackList.length>8?' 외 '+(noRackList.length-8)+'개':'')
         +' · 제품 화면에서 랙을 등록하세요.</div>'):'')
@@ -1976,7 +2041,7 @@
     const headerHtml=
       '<div class="pk-head">'
       +'<div class="pk-brand">'+logo+'<div class="pk-co">'+(co.rfc?'RFC: '+esc(co.rfc)+(co.phone?' · ':''):'')+(co.phone?'Tel: '+esc(co.phone):'')+'</div></div>'
-      +'<div class="pk-title"><h1>ORDEN DE SURTIDO Y EMPAQUE</h1><div class="pk-sub">Lista de surtido y empaque'+(quoteNo?(' · Cotización '+esc(quoteNo)):'')+'</div></div>'
+      +'<div class="pk-title"><h1>ORDEN DE SURTIDO Y EMPAQUE</h1><div class="pk-sub">'+(cvPromo?'<b>MATERIAL PROMOCIONAL — SIN VENTA</b> · ':'')+'Lista de surtido y empaque'+(quoteNo?(' · Cotización '+esc(quoteNo)):'')+'</div></div>'
       +'</div>'
       +'<div class="pk-sum">'
         +'<div class="pk-cell big"><span class="k">Cliente</span><span class="v">'+esc(custDisplay)+'</span></div>'
@@ -2108,7 +2173,17 @@
     cvPrinted=true; updateCvGate();   // 출력 완료 → 스캔 업로드 단계 활성화
     // (포장출력 기록·완료기한 수신은 위에서 이미 처리: packing-printed 호출 → packDueAt)
   }
+  async function doPromoIssue(){   // 0414
+    const m=$('cvMsg'); m.className='msg'; $('cvBtn').disabled=true;
+    try{
+      const d=await promoCall('POST','/api/quotes/'+cvId+'/promo-issue',{issue_date:$('cvDate').value||null});
+      m.className='msg ok';
+      m.textContent='🎁 판촉 출고 확정 — '+d.issued.length+' SKU · '+fmtq(d.total_qty)+'개 재고 차감'+(d.missing.length?(' · 못 나간 품목: '+d.missing.map(x=>x.code+' '+fmtq(x.missing)+'개').join(', ')):'');
+      setTimeout(()=>{ closeConvert(); load(); }, d.missing.length?3200:1600);
+    }catch(e){ m.className='msg err'; m.textContent='확정 실패: '+e.message; $('cvBtn').disabled=false; }
+  }
   async function doConvert(){
+    if(cvPromo) return doPromoIssue();
     const m=$('cvMsg');m.className='msg';
     const body={inv_date:$('cvDate').value||null};
     if(cvGuest){
@@ -2450,6 +2525,7 @@
   },100);
 })();
 </script>
-<script src="refatrix-nav.js?v=20261231sa"></script>
+<script src="refatrix-promo.js?v=20261231a"></script>
+<script src="refatrix-nav.js?v=20261226i"></script>
 </body>
 </html>

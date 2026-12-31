@@ -101,11 +101,11 @@ import { startWaPromoWorker } from './waPromo.js';
 import metaLeadsRoutes from './routes/metaLeadsRoutes.js';   // 0270 · Meta 광고 문의(Messenger · Instagram) 가져오기
 import positionRoutes from './routes/positionRoutes.js';       // 0292 · 제품 장착 위치(앞/뒤·상/하·좌/우) 업로드·조회
 import vehicleMapRoutes from './routes/vehicleMapRoutes.js';   // 2026-11-27 · 차종으로 제품찾기 차량 도면
+import promoQuoteRoutes from './routes/promoQuoteRoutes.js';   // 0414 · 판촉물(비매출) 출고 확정 · 내역
 import vioPromoRoutes from './routes/vioPromoRoutes.js';   // 0293 · VIO 프로모션(키트) K0001…
 import productPhotoRoutes from './routes/productPhotoRoutes.js';   // 2026-12-31 · PRO* 제품 사진 올리기
 import promoImgRoutes from './routes/promoImgRoutes.js';       // 2026-10-19 · VIO 제품찾기·프로모션 — 홍보 이미지용 사진 중계(캔버스 CORS)
 import salesTrendRoutes from './routes/salesTrendRoutes.js';     // 2026-10-16 · 구매 › 판매 이력·주기(디렉터·소시오)
-import salesAnalysisRoutes from './routes/salesAnalysisRoutes.js';   // 2026-12-31 · 영업 › 판매분석
 import bizplanRoutes from './routes/bizplanRoutes.js';           // 2026-12-19 · 0404 일정 › 사업계획 (2027 매출계획 · 디렉터 목표 · 가정값)
 import cfdiRoutes from './routes/cfdiRoutes.js';               // 0371 · 2026-12-08 재무 › CFDI 발행(SAT) — FiscalAPI
 import { startCfdiWorker } from './cfdiService.js';
@@ -238,11 +238,11 @@ export function buildApp() {
   app.register(waPromoRoutes);      // 0260 · 제품·마케팅 › WhatsApp 마케팅
   app.register(positionRoutes);     // 0292 · /api/products/positions/*
   app.register(vehicleMapRoutes);   // 2026-11-27 · /api/products/vehicle-map
+  app.register(promoQuoteRoutes);   // 0414 · /api/quotes/:id/promo-* · /api/promo-issues*
   app.register(vioPromoRoutes);   // 0293 · /api/vio-promos/*
   app.register(productPhotoRoutes);  // 2026-12-31 · /api/products/:id/photos (PRO* 만)
   app.register(promoImgRoutes);     // 2026-10-19 · GET /api/promo-img (R2·위키미디어·SYD 사진만)
   app.register(salesTrendRoutes);   // 2026-10-16 · 구매 › 판매 이력·주기 — 월별 판매 흐름·수요유형·예측·구매 제안
-  app.register(salesAnalysisRoutes);   // 2026-12-31 · 영업 › 판매분석 — 고객·차종·카테고리 교차 · 제안 기회
   app.register(bizplanRoutes);      // 2026-12-19 · /api/bizplan/* — 사업계획 저장·조회·제품찾기
   app.register(cfdiRoutes);         // 0371 · /api/cfdi/* — 판매 I · 취소 · NC Egreso · REP · 고객 세무정보 · 설정
   app.register(satReceivedRoutes);  // 0373 · /api/sat-received/* — 받은 CFDI 목록 · e.firma · 수집 요청

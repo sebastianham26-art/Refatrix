@@ -2828,7 +2828,7 @@
       +'<th style="text-align:left">요청일</th><th style="text-align:left">견적번호</th><th style="text-align:left">고객</th>'
       +'<th style="text-align:right">수량</th><th style="text-align:left">출처</th><th style="text-align:left">작성자</th><th style="text-align:left">상태</th>'
       +'</tr></thead><tbody>';
-    const stLblQ={draft:'작성중',confirmed:'확정',converted:'매출전환',cancelled:'취소',expired:'만료'};
+    const stLblQ={draft:'작성중',confirmed:'확정',converted:'매출전환',cancelled:'취소',expired:'만료',promo_issued:'판촉 출고'};
     items.forEach(function(x){
       h+='<tr><td>'+escP(x.quote_date||mxDia(x.created_at||''))+'</td>'
         +'<td>'+escP(x.quote_no||'')+'</td>'
@@ -3442,6 +3442,6 @@
   (function(){ const ps=portalSession(); if(ps&&ps.token){ if(ps.api)$('api').value=ps.api; $('lid').value='-'; $('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
 <script src="refatrix-devmatch.js?v=20261111xr"></script>
-<script src="refatrix-nav.js?v=20261231sa"></script>
+<script src="refatrix-nav.js?v=20261226i"></script>
 </body>
 </html>

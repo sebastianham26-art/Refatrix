@@ -8,7 +8,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix ERP · 견적 (수주관리) · qt-1214baw</title>
+<title>Refatrix ERP · 견적 (수주관리) · qt-1231promo</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;
     --income:#0F6E56;--income-bg:#E4F0EB;--expense:#B23A2E;--expense-bg:#F6E7E4;
@@ -152,6 +152,12 @@
     <!-- 견적 헤더 -->
     <div class="card">
       <div class="card-h">새 견적 작성</div>
+      <!-- 0414 · 판촉물(비매출) — 포장·기록·재고 차감만 하고 매출·수금은 만들지 않는다 -->
+      <label id="promoBox" style="display:flex;gap:9px;align-items:flex-start;cursor:pointer;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#FAFAFA">
+        <input type="checkbox" id="promoChk" style="width:auto;margin:3px 0 0">
+        <span><b>🎁 판촉물 (비매출)</b> <span class="hint" style="font-weight:500">Material promocional — sin venta</span>
+          <span class="hint" style="display:block;font-weight:500;margin-top:2px">PRO 품목만 담습니다. 포장과 재고 차감은 똑같이 하고, 매출·SAT·수금·커미션에는 잡히지 않습니다.</span></span>
+      </label>
       <div class="inrow">
         <div style="flex:1;min-width:200px"><label>고객</label>
           <select id="custSel" onchange="onCustChange()" style="width:100%"></select></div>
@@ -440,6 +446,37 @@
     }catch(e){ $('custHint').textContent='고객 목록을 불러오지 못했습니다.'; }
   }
   let isGuest=false;
+  // ===== 0414 · 판촉물(비매출) =====
+  let isPromo=false;
+  function setPromo(v){
+    isPromo=!!v; $('promoChk').checked=isPromo;
+    $('promoBox').style.background=isPromo?'#FBF3E0':'#FAFAFA'; $('promoBox').style.borderColor=isPromo?'#C9A24B':'';
+    const w=$('sellerSel').closest('div'); if(w) w.style.display=isPromo?'none':'';   // 매출이 아니라 판매자·독점 판정이 없다
+    promoDisc();
+    $('saveBtn').textContent=isPromo?'🎁 판촉물 견적 저장':'견적 저장';
+    if(lines.length) recalc();
+  }
+  // 판촉물은 0원이라 할인율을 쓰지 않는다 — 화면에도 40% 같은 값을 남기지 않는다
+  function promoDisc(){
+    const w=$('discShow').closest('div'); if(w) w.style.display=isPromo?'none':'';
+    if(isPromo) $('custHint').textContent='판촉물 견적은 모든 단가가 0원입니다. 고객은 등록된 고객이어야 합니다.';
+    else if(!isGuest) $('custHint').textContent=$('custSel').value?('할인율 '+curDisc+'%가 모든 품목에 자동 적용됩니다.'):'고객을 선택하면 할인율이 자동 적용됩니다. 불특정 고객은 할인율을 직접 입력합니다.';
+  }
+  const isProCode=(c)=>/^PRO/i.test(String(c||'').trim());
+  // 판촉물 견적: 담을 수 없는 줄 경고 / 일반 견적인데 PRO 만 있으면 체크를 제안
+  function promoNote(d){
+    const L=d.lines||[]; if(!L.length) return '';
+    if(isPromo){
+      const bad=L.filter(l=>!(l.matched&&isProCode(l.ctr_code))).map(l=>l.ctr_code||l.input_code||'—');
+      return bad.length
+        ? '<div class="msg err" id="promoBad" style="display:block;margin-top:8px;white-space:normal">⛔ 판촉물 견적에는 PRO 품목만 담을 수 있습니다. 이 줄을 지우거나 판촉물 체크를 해제하세요: <b>'+esc(bad.join(', '))+'</b></div>'
+        : '<div class="msg ok" style="display:block;margin-top:8px;white-space:normal">🎁 판촉물 견적 — 모든 단가가 0원이며 매출·수금에 잡히지 않습니다.</div>';
+    }
+    if(L.every(l=>l.matched&&isProCode(l.ctr_code)))
+      return '<div class="msg warn" id="promoAsk" style="display:block;margin-top:8px;white-space:normal">🎁 PRO 품목만 있습니다. 판매가 아니라면 판촉물로 저장하세요. '
+        +'<button type="button" class="btn sm" id="promoAskBtn">판촉물로 체크</button></div>';
+    return '';
+  }
   function onCustChange(){
     const sel=$('custSel');
     isGuest = sel.value==='__guest__';
@@ -455,6 +492,7 @@
       $('discShow').value=sel.value?(curDisc+'%'):'';
       $('custHint').textContent=sel.value?('할인율 '+curDisc+'%가 모든 품목에 자동 적용됩니다.'):'고객을 선택하면 할인율이 자동 적용됩니다. 불특정 고객은 할인율을 직접 입력합니다.';
     }
+    if(isPromo) promoDisc();   // 0414
     checkExcl();
     if(lines.length) recalc();
     if(typeof qvmSync==='function') qvmSync();   // 11-27f · 고객이 정해져야 「차종으로 찾기」가 켜진다
@@ -618,10 +656,12 @@
         +'</tr>';
     }).join('');
     const bankParts=[];
+    if(!isPromo){
     if(co.bank_name)bankParts.push('Banco: '+esc(co.bank_name));
     if(co.bank_account)bankParts.push('Cuenta: '+esc(co.bank_account));
     if(co.bank_clabe)bankParts.push('CLABE: '+esc(co.bank_clabe));
     if(co.bank_holder)bankParts.push('Beneficiario: '+esc(co.bank_holder));
+    }
     const logo=co.logo_data?'<img src="'+co.logo_data+'" style="max-height:64px;max-width:220px">':'<div class="emisor-name">'+esc(co.emisor||'Refatrix')+'</div>';
     const html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Cotización</title><style>'
       +'body{font-family:Arial,system-ui,sans-serif;color:#1c1b19;padding:26px;font-size:12px}'
@@ -644,7 +684,7 @@
       +'@media print{.noprint{display:none}}'
       +'</style></head><body>'
       +'<div class="head"><div>'+logo+'<div class="co">'+(co.emisor&&co.logo_data?'<b>'+esc(co.emisor)+'</b><br>':'')+(co.domicilio?esc(co.domicilio)+'<br>':'')+(co.phone?'Tel: '+esc(co.phone)+' · ':'')+(co.homepage?esc(co.homepage):'')+'</div></div>'
-      +'<div class="title"><h2>COTIZACIÓN</h2></div></div>'
+      +'<div class="title"><h2>'+(isPromo?'MATERIAL PROMOCIONAL':'COTIZACIÓN')+'</h2>'+(isPromo?'<div>Sin valor comercial</div>':'')+'</div></div>'
       +'<div class="meta"><b>Cliente:</b> '+esc(custName)+' &nbsp;&nbsp; <b>Fecha:</b> '+esc(date)+' &nbsp;&nbsp; <b>Atendió:</b> '+esc(issuerLabel())+(sellerName()?' &nbsp;&nbsp; <b>Vendedor:</b> '+esc(sellerName()):'')+'</div>'
       +'<table><thead><tr><th>CTR</th><th>SYD</th><th>Ref. OE</th><th>Producto / Aplicación</th><th>Cant.</th><th>List</th><th>Desc.</th><th>P.Unit</th><th>IVA</th><th>Total c/IVA</th><th>Existencia</th></tr></thead>'
       +'<tbody>'+rowsHtml+'</tbody></table>'
@@ -2088,7 +2128,7 @@
   function addPair(pid, code, qty){ lines.push({code, product_id:pid, qty:qty||1}); recalc(); }
   // 0225 · 전체 비우기는 「다음 견적」 을 시작하는 버튼이다 — 앞 고객의 PO 가 남아 있으면
   //   다른 고객 오더에 그대로 따라붙는다. 패킹리스트까지 가서야 드러나므로 여기서 같이 지운다.
-  function clearLines(){ lines=[]; var po=$('custPo'); if(po) po.value=''; recalc(); }
+  function clearLines(){ lines=[]; var po=$('custPo'); if(po) po.value=''; setPromo(false); recalc(); }
 
   // 미리보기 계산(서버) → 표 렌더
   async function recalc(){
@@ -2096,6 +2136,7 @@
     const cid=$('custSel').value;
     if(!cid){ $('linesWrap').innerHTML='<div class="hint" style="color:var(--expense)">먼저 고객을 선택하세요(할인율 적용).</div>'; return; }
     const body=isGuest ? {discount_rate:curDisc,lines} : {customer_id:Number(cid),lines};
+    if(isPromo) body.is_promo=true;   // 0414
     try{
       const d=await fetch(session.api+'/api/quotes/preview',{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify(body)}).then(r=>r.json());
       // 0293 · 키트(K0001 …)는 서버가 구성 부품 줄로 풀어 준다 — 화면 줄 목록도 그것으로 바꾼다
@@ -2154,6 +2195,7 @@
     html+='<tfoot><tr><td class="l" colspan="3">합계</td><td>'+fmtq(t.totalQty||0)+'</td><td colspan="3"></td><td>'+fmt(t.subtotal||0)+'</td><td><b>'+fmt(t.total||0)+'</b></td><td colspan="3"></td></tr></tfoot>';
     html+='</table>';
     // 2026-09-24 — 정가 없는 품목 안내(견적은 저장되지만 매출 전환은 서버가 막는다)
+    html+=promoNote(d);   // 0414
     const np=L.filter(l=>l.matched&&l.no_price);
     if(np.length){
       html+='<div class="msg err" style="display:block;margin-top:8px;white-space:normal">⚠ <b>정가 없는 품목 '+np.length+'개</b>: '+np.map(l=>esc(l.ctr_code)).join(', ')
@@ -2183,6 +2225,7 @@
         +' — 입력 코드와 브랜드가 그대로 기록되고, 견적을 저장하면 <b>제품·마케팅 › 개발 요청</b>에 남습니다. 브랜드를 잘못 골랐으면 줄을 지우고 브랜드를 바꿔 다시 넣으세요.</div>';
     }
     $('linesWrap').innerHTML=html;
+    if($('promoAskBtn')) $('promoAskBtn').addEventListener('click',()=>setPromo(true));   // 0414
     $('linesWrap').querySelectorAll('.pickbtn[data-amb]').forEach(b=>b.addEventListener('click',()=>{
       const i=Number(b.getAttribute('data-amb')); const l=L[i]; if(!l) return;
       openCand(l.input_code,l.qty,l.candidates||[],!!l.pick_required,{brand:(lines[i]&&lines[i].brand)||l.input_brand||'',idx:i});
@@ -2342,7 +2385,7 @@
     if(!cid){m.className='msg err';m.textContent='고객을 선택하세요.';return;}
     if(isGuest){
       if(!$('guestName').value.trim()){m.className='msg err';m.textContent='Escriba el nombre del cliente.';return;}
-      if(($('discShow').value||'').trim()===''){m.className='msg err';m.textContent='Escriba el descuento (obligatorio para cliente no registrado).';return;}
+      if(!isPromo&&($('discShow').value||'').trim()===''){m.className='msg err';m.textContent='Escriba el descuento (obligatorio para cliente no registrado).';return;}
     }
     const valid=lines.filter(l=>l.product_id||l.code);
     if(!valid.length){m.className='msg err';m.textContent='품목을 추가하세요.';return;}
@@ -2350,9 +2393,10 @@
     try{
       const poNo=($('custPo')&&$('custPo').value||'').replace(/\s+/g,' ').trim().slice(0,60);
       const body=isGuest
-        ? {guest:true,guest_name:$('guestName').value.trim(),discount_rate:curDisc,quote_date:$('qDate').value||null,customer_po_no:poNo||null,lines}
+        ? {guest:true,guest_name:$('guestName').value.trim(),discount_rate:isPromo?0:curDisc,quote_date:$('qDate').value||null,customer_po_no:poNo||null,lines}
         : {customer_id:Number(cid),quote_date:$('qDate').value||null,customer_po_no:poNo||null,lines};
-      if($('sellerSel').value) body.seller_id=Number($('sellerSel').value);   // 0235
+      if(isPromo) body.is_promo=true;   // 0414
+      else if($('sellerSel').value) body.seller_id=Number($('sellerSel').value);   // 0235
       const res=await fetch(session.api+'/api/quotes',{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify(body)});
       const d=await res.json();
       if(!res.ok||d.error){
@@ -2366,6 +2410,8 @@
           // 0185 — 고객 자동생성 폐지. 등록·승인 화면으로 안내한다.
           m.textContent=(d.note||'등록·승인된 고객만 견적을 쓸 수 있습니다.')
             +' → 「고객 등록」 화면에서 RFC 를 입력해 등록하세요.';
+        } else if(d.error==='promo_only_pro'||d.error==='promo_no_lines'||d.error==='migration_required'){
+          m.textContent='저장 실패: '+(d.note||d.error);   // 0414
         } else if(d.error==='exclusive_other'||d.error==='seller_self_only'){
           m.textContent='⛔ '+(d.note||'독점 고객입니다.');   // 0235
         } else { m.textContent='저장 실패: '+(d.error||res.status); }
@@ -2381,7 +2427,7 @@
       const devl=(d.dev_lines||[]);
       const shl=(d.short_lines||[]);   // 2026-11-05 avl · 저장 결과 실제 확보가 요청보다 적은 줄
       m.className=(inact.length||devl.length||shl.length)?'msg warn':'msg ok';
-      m.textContent='저장됨: '+d.quote_no+' — 총 '+LP.length+'줄 (매칭 '+matched+(unmatched?(' · 미매칭 '+unmatched+'줄은 제품코드 확인 필요'):'')+')'+(d.auto_customer?(' · 기존 고객 연결: '+esc(d.auto_customer.name)):'')
+      m.textContent=(isPromo?'🎁 판촉물 견적 ':'')+'저장됨: '+d.quote_no+' — 총 '+LP.length+'줄 (매칭 '+matched+(unmatched?(' · 미매칭 '+unmatched+'줄은 제품코드 확인 필요'):'')+')'+(d.auto_customer?(' · 기존 고객 연결: '+esc(d.auto_customer.name)):'')
         +(d.customer_po_no?(' · 고객 PO: '+d.customer_po_no):'')
         // 마이그레이션 전이면 PO 는 저장되지 않았다 — 조용히 넘기지 않는다.
         +(d.po_pending_migration?('  ⚠ 고객 PO번호는 아직 저장되지 않았습니다(서버 마이그레이션 0225 대기). 견적 상세에서 다시 넣어 주세요.'):'')
@@ -2389,18 +2435,19 @@
           +'). La cotización sigue su curso; estas líneas quedan registradas como demanda en '+ES_INACT_WHERE+'.'):'')
         +(devl.length?('  📝 Fuera de catálogo: '+devl.length+' ('+devl.map(x=>(x.brand?x.brand+' ':'')+x.code).join(', ')
           +'). Quedan registrados como solicitud de desarrollo en '+ES_DEV_WHERE+'.'):'')
-        +(shl.length?('  ⚠ 재고 확보 부족 '+shl.length+'개 SKU — 매출 시 확보분만 인보이스됩니다: '
+        +(shl.length?('  ⚠ 재고 확보 부족 '+shl.length+'개 SKU — '+(isPromo?'확보분만 출고됩니다: ':'매출 시 확보분만 인보이스됩니다: ')
           +shl.map(x=>x.code+(x.kit_no?'('+x.kit_no+')':'')+' 확보 '+x.reserved+'/'+x.qty).join(', ')
-          +' · Existencia apartada menor a lo solicitado: sólo se facturará lo apartado.'):'');
+          +(isPromo?'':' · Existencia apartada menor a lo solicitado: sólo se facturará lo apartado.')):'');
       if(d.auto_customer){ loadCustomers(); }
     }catch(e){m.className='msg err';m.textContent='서버 연결 실패';}
     finally{$('saveBtn').disabled=false;}
   }
 
   $('go').addEventListener('click',login);
+  $('promoChk').addEventListener('change',e=>setPromo(e.target.checked));   // 0414
   $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
   (function(){ const ps=portalSession(); if(ps&&ps.token){ $('api').value=ps.api||$('api').value; $('lid').value='-';$('pin').value='-'; setTimeout(()=>login(),30); } })();
 </script>
-<script src="refatrix-nav.js?v=20261231sa"></script>
+<script src="refatrix-nav.js?v=20261226i"></script>
 </body>
 </html>

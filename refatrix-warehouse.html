@@ -6,7 +6,7 @@
 <!-- __loginGate --><script>(function(){try{function ok(t){try{var p=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return !!p&&(!p.exp||p.exp*1000>Date.now());}catch(e){return false;}}var a=false;try{var o=JSON.parse(sessionStorage.getItem("refatrix_session")||"null");a=!!(o&&o.token&&ok(o.token));}catch(e){}if(!a){try{var h=location.hash.slice(1);var t=h&&new URLSearchParams(h).get("token");a=!!(t&&ok(t));}catch(e){}}if(!a){document.documentElement.style.visibility="hidden";location.replace("refatrix-portal.html");}}catch(e){}})();</script>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refatrix · 창고 포장 · build 1214sph</title>
+<title>Refatrix · 창고 포장 · build 1231promo</title>
 <style>
   :root{--paper:#F5F5F5;--card:#FFFFFF;--ink:#1C1B19;--muted:#6F6A60;--line:#DFDFDF;--steel:#52708A;--steel-d:#33495C;--gold:#B8893B;--red:#C0533B;--green:#3E7D5A;--radius:16px;}
   *{box-sizing:border-box}
@@ -605,7 +605,7 @@
   function mxHoy(){ return new Date(Date.now()-360*60000).toISOString().slice(0,10); }
 
 (function(){
-  try{ console.log('[refatrix-warehouse] build 1214sph — 0384 샘플 사진 전송'); }catch(e){}
+  try{ console.log('[refatrix-warehouse] build 1231promo — 0414 판촉물(비매출) 출고'); }catch(e){}
   try{ console.log('[refatrix-warehouse] photo lazy-load active'); }catch(e){}  // 재배포용 마커
   function sess(){
     try{ var r=sessionStorage.getItem('refatrix_session'); if(r){ var o=JSON.parse(r); if(o&&o.token) return o; } }catch(e){}
@@ -918,7 +918,7 @@
     status=status||SHIP_STATUS;
     if(!items.length){ box.innerHTML='<div class="empty">'+(status==='shipped'?'출고완료 내역이 없습니다.':'출고 대기 건이 없습니다.')+'</div>'; return; }
     box.innerHTML=items.map(function(it){
-      var satHtml=(it.has_sat?'<div class="sat"><span class="lab">No. factura</span> <b>'+esc(it.sat_no)+'</b></div>':'<div class="sat nosat"><span class="satwarn">\u26a0 SAT 번호를 넣으세요</span></div>');
+      var satHtml=it.is_promo?'<div class="sat'+(it.promo_issued?'':' nosat')+'">'+promoBadge(true)+(it.promo_issued?'':'<br><span class="satwarn">'+PT('\u26a0 판촉 출고 확정 전','\u26a0 Falta confirmar la salida')+'</span>')+'</div>':(it.has_sat?'<div class="sat"><span class="lab">No. factura</span> <b>'+esc(it.sat_no)+'</b></div>':'<div class="sat nosat"><span class="satwarn">\u26a0 SAT 번호를 넣으세요</span></div>');
       var shipdt=(status==='shipped'&&it.shipped_at)?'<div class="shipdt">\u2713 출고완료 '+esc(mxDia(it.shipped_at))+'</div>':'';
       var actBtn='';
       if(CAN_SHIP){
@@ -953,7 +953,7 @@
     }).catch(function(){ alert('불러오기 실패(통신)'); });
   }
   function renderShipDetail(d){
-    $('shipHead').innerHTML='<span class="no">'+esc(d.quote_no)+poBadge(d.customer_po_no)+'</span><span class="cu">'+esc(d.customer)+'</span><span class="el">'+(d.has_sat?('No. factura '+esc(d.sat_no)):'\u26a0 SAT 번호를 넣으세요')+' \u00b7 박스 '+d.box_count+' \u00b7 '+d.total_qty+'피스</span>'
+    $('shipHead').innerHTML='<span class="no">'+esc(d.quote_no)+poBadge(d.customer_po_no)+'</span><span class="cu">'+esc(d.customer)+'</span><span class="el">'+(d.is_promo?(promoBadge(true)+(d.promo_issued?'':' '+PT('\u26a0 판촉 출고 확정 전','\u26a0 Falta confirmar la salida'))):d.has_sat?('No. factura '+esc(d.sat_no)):'\u26a0 SAT 번호를 넣으세요')+' \u00b7 박스 '+d.box_count+' \u00b7 '+d.total_qty+'피스</span>'
       +(d.ship_address
         ?'<div class="shipadr">\ud83d\udccd '+esc(d.ship_address)+'</div>'
         :'<div class="shipadr none">\ud83d\udccd 배송지 미입력 — 고객마스터(고객 수정)에서 배송지를 입력하면 라벨에 인쇄됩니다</div>');
@@ -1005,6 +1005,10 @@
     if(!po) return '';
     return '<span style="display:inline-block;margin-left:6px;font-size:10.5px;font-weight:800;color:#8a6a1f;background:#FBF3E0;border:1px solid #E7D5A8;border-radius:8px;padding:0 6px;white-space:nowrap" title="Orden de compra del cliente">PO '+esc(po)+'</span>';
   }
+  // 0414 · 판촉물(비매출) — SAT 번호가 없는 것이 정상이다
+  function PT(ko,es){ return LANG==='es'?es:ko; }
+  function promoBadge(on){ return on?'<span class="promoB" style="display:inline-block;margin-left:6px;font-size:10.5px;font-weight:800;color:#8a6a1f;background:#FBF3E0;border:1px solid #E7D5A8;border-radius:8px;padding:0 6px;white-space:nowrap">\ud83c\udf81 '+PT('판촉물','Promocional')+'</span>':''; }
+  var PROMO_TXT='Material promocional \u2013 sin valor comercial';
   function pedidoText(d){
     var ours=String((d&&d.quote_no)||'');
     var po=String((d&&d.customer_po_no)||'').trim();
@@ -1036,7 +1040,7 @@
       var vehs=nos.map(function(no){ return kitVehicle(kitMeta[no]); }).filter(Boolean).filter(function(v,i,a){ return a.indexOf(v)===i; });
       return '<section class="lbl"><div class="lhdr"><div class="bx">CAJA '+b.box_no+' / '+M+'</div><div class="dt">'+esc(d.inv_date||d.quote_date||'')+'</div></div>'
         +'<div class="cust">'+esc(d.customer)+(d.customer_code?' ('+esc(d.customer_code)+')':'')+'</div>'
-        +'<div class="meta"><b>No. de factura:</b> '+esc(d.sat_no||'PENDIENTE')+'</div>'
+        +(d.is_promo?'<div class="meta"><b>'+PROMO_TXT+'</b></div>':'<div class="meta"><b>No. de factura:</b> '+esc(d.sat_no||'PENDIENTE')+'</div>')
         +(d.ship_address?'<div class="shipto"><span class="stl">ENTREGAR EN:</span><br>'+esc(d.ship_address)+'</div>':'')
         +'<div class="meta"><b>Pedido:</b> '+esc(pedidoText(d))+' &nbsp; SKU: '+b.box_sku+' &nbsp; Pzas: '+b.box_qty+'</div>'
         +(vehs.length?'<div class="veh"><b>Veh\u00edculo:</b> '+esc(vehs.join(' / '))+'</div>':'')
@@ -1103,7 +1107,7 @@
           +'</div></div>';
       }
       return '<section class="pg">'+cohead+'<div class="top"><div class="title">LISTA DE EMPAQUE</div><div class="cp">'+tag+'</div></div>'
-        +'<table class="hd"><tr><td><b>Cliente:</b> '+esc(d.customer)+(d.customer_code?' ('+esc(d.customer_code)+')':'')+'</td><td><b>No. de factura:</b> '+esc(d.sat_no||'PENDIENTE')+'</td></tr>'
+        +'<table class="hd"><tr><td><b>Cliente:</b> '+esc(d.customer)+(d.customer_code?' ('+esc(d.customer_code)+')':'')+'</td><td>'+(d.is_promo?'<b>'+PROMO_TXT+'</b>':'<b>No. de factura:</b> '+esc(d.sat_no||'PENDIENTE'))+'</td></tr>'
         +'<tr><td><b>RFC:</b> '+esc(d.customer_rfc||'-')+'</td><td><b>Pedido:</b> '+esc(pedidoText(d))+'</td></tr>'
         +'<tr><td><b>Fecha:</b> '+esc(d.inv_date||d.quote_date||'')+'</td><td><b>Cajas:</b> '+d.box_count+' \u00b7 <b>SKU:</b> '+d.sku_count+' \u00b7 <b>Piezas:</b> '+d.total_qty+'</td></tr>'
         +(d.ship_address?'<tr><td colspan="2"><b>Entregar en (direcci\u00f3n de env\u00edo):</b> '+esc(d.ship_address)+'</td></tr>':'')
@@ -1265,7 +1269,7 @@
         doc.setFont('helvetica','bold'); doc.setFontSize(12);
         doc.text(custL, M, y); y+=custL.length*5+1.5;
         doc.setFontSize(9.5);
-        doc.text('No. de factura: '+(d.sat_no||'PENDIENTE'), M, y); y+=4.6;
+        doc.text(d.is_promo?'Material promocional - sin valor comercial':'No. de factura: '+(d.sat_no||'PENDIENTE'), M, y); y+=4.6;
         // ===== 배송지 블록(매 라벨 반복) — 자동 줄바꿈, 잘림 없음 =====
         if(adrL){
           doc.setFont('helvetica','bold'); doc.setFontSize(8);
@@ -1360,7 +1364,7 @@
     if(!items.length){ box.innerHTML='<div class="empty">대기 중인 포장지시가 없습니다.</div>'; return; }
     box.innerHTML=items.map(function(it){
       return '<div class="qcard'+(it.overdue?' overdue':'')+'" data-id="'+it.quote_id+'">'
-        +'<div class="no">'+esc(it.quote_no||('#'+it.quote_id))+poBadge(it.customer_po_no)+'</div>'
+        +'<div class="no">'+esc(it.quote_no||('#'+it.quote_id))+poBadge(it.customer_po_no)+promoBadge(it.is_promo)+'</div>'
         +'<div class="cu">'+esc(it.customer)+'</div>'
         +'<button type="button" class="qmap" data-id="'+it.quote_id+'">🗺 도면</button>'
         +'<div class="meta"><span><span class="lab">포장지시</span> <span class="val">'+fmtDT(it.printed_at)+'</span></span>'
@@ -1694,7 +1698,7 @@
   $('pmClose').addEventListener('click',function(){ $('pickModal').classList.remove('on'); focusScan(); });
   function renderPacking(){
     var d=PK;
-    $('pHead').innerHTML='<span class="no">'+esc(d.quote_no||('#'+d.quote_id))+poBadge(d.customer_po_no)+'</span><span class="cu">'+esc(d.customer)+'</span>'
+    $('pHead').innerHTML='<span class="no">'+esc(d.quote_no||('#'+d.quote_id))+poBadge(d.customer_po_no)+promoBadge(d.is_promo)+'</span><span class="cu">'+esc(d.customer)+'</span>'
       +'<span class="el" id="pEl">경과 '+fmtHoursDec(drillElapsedSec)+' (업무시간 기준)</span>';
     var pct=d.required_total? Math.round(d.scanned_total/d.required_total*100):0;
     var kg=kitGroups(d);   // 0306 · 키트별 진행
@@ -2327,6 +2331,6 @@
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="refatrix-nav.js?v=20261231sa"></script>
+<script src="refatrix-nav.js?v=20261226i"></script>
 </body>
 </html>
